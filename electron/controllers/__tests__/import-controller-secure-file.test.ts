@@ -484,6 +484,10 @@ describe('拆书导入读不了文件时说出原因（#763）', () => {
       const holder = spawn('powershell.exe', ['-NoProfile', '-Command',
         `$ErrorActionPreference='Stop'; $h=[IO.File]::Open('${file.replaceAll("'", "''")}','Open','Read','None'); [Console]::Out.WriteLine('held'); [Console]::In.ReadLine() | Out-Null`],
       { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
+      const holderGone = new Promise<void>(resolve => {
+        holder.once('exit', () => resolve())
+        holder.once('error', () => resolve())
+      })
       try {
         await new Promise<void>((resolve, reject) => {
           holder.once('error', reject)
@@ -496,6 +500,7 @@ describe('拆书导入读不了文件时说出原因（#763）', () => {
         })
       } finally {
         if (holder.exitCode === null) execFileSync('taskkill', ['/T', '/F', '/PID', String(holder.pid)], { stdio: 'ignore' })
+        await holderGone
       }
     }, 30_000)
   })
