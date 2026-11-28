@@ -455,7 +455,7 @@ describe('createRepairFinalizeWorkflow', () => {
       uiLocale: 'en-US',
       title: 'Chapter 3 · Repair post-processing',
       steps: [{
-        name: 'Rebuild post-processing',
+        name: { key: 'chapter.rebuild-post-process' },
         description: 'Regenerate chapter notes, continuity facts, and character state from the finalized manuscript',
       }],
       onComplete: { mode: 'open', message: 'Chapter 3 post-processing repair completed' },

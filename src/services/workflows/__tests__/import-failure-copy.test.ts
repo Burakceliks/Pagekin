@@ -85,7 +85,7 @@ async function onRunCard(thrown: unknown, runLocale: Locale, interfaceLocale: In
   setInterface(interfaceLocale)
   const runId = await useWorkflowStore.getState().startWorkflow({
     type: 'novel_import', title: '导入', projectPath: session.projectPath, projectSession: session, uiLocale: runLocale,
-    steps: [{ name: '蓝图', description: '蓝图', executor: async () => { throw thrown } }],
+    steps: [{ name: { key: 'blueprints.generate' }, description: '蓝图', executor: async () => { throw thrown } }],
   })
   return shownOnRunCard(useWorkflowStore.getState().history.find(run => run.id === runId)!, interfaceLocale)
 }

@@ -243,7 +243,7 @@ export function createChapterWorkflow(
     ),
     steps: [
       {
-        name: localize(uiLocale, '写稿', 'Draft chapter'),
+        name: { key: 'chapter.draft' },
         description: localize(
           uiLocale,
           '基于架构 + 蓝图 + 上下文调用 Command 生成草稿',
@@ -289,7 +289,7 @@ export function createRefineOnlyWorkflow(
     ),
     steps: [
       {
-        name: localize(uiLocale, '修稿', 'Revise draft'),
+        name: { key: 'chapter.revise' },
         description: localize(
           uiLocale,
           '在保留作者事实与叙事意图的前提下精修草稿，保存修订并打开合并视图',
@@ -333,7 +333,7 @@ export function createRefineFromReviewWorkflow(
     ),
     steps: [
       {
-        name: localize(uiLocale, '审稿驱动修稿', 'Revise from review'),
+        name: { key: 'chapter.revise-from-review' },
         description: localize(
           uiLocale,
           '根据审稿报告精准修复问题调用 Command',
@@ -378,7 +378,7 @@ export function createReviewOnlyWorkflow(
     ),
     steps: [
       {
-        name: localize(uiLocale, '审稿', 'Review chapter'),
+        name: { key: 'chapter.review' },
         description: localize(
           uiLocale,
           '一致性检查（角色/剧情/世界观），生成审稿报告',
@@ -430,7 +430,7 @@ export function createFinalizeWorkflow(
     ),
     steps: [
       {
-        name: localize(uiLocale, '定稿', 'Finalize chapter'),
+        name: { key: 'chapter.finalize' },
         description: localize(
           uiLocale,
           '写入 manuscript/，开启后处理 Command 更新三路大纲',
@@ -487,7 +487,7 @@ export function createRepairFinalizeWorkflow(
     ),
     steps: [
       {
-        name: text('重建后处理', 'Rebuild post-processing'),
+        name: { key: 'chapter.rebuild-post-process' },
         description: text(
           '从定稿正文重新生成章节要点、连续性事实和角色状态',
           'Regenerate chapter notes, continuity facts, and character state from the finalized manuscript',

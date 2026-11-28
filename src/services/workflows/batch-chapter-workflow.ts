@@ -393,17 +393,7 @@ export function createBatchChapterWorkflow(params: BatchChapterWorkflowParams): 
     steps: Array.from({ length: chapterCount }, (_, index) => {
       const chapterNumber = startChapterNumber + index
       return {
-        name: completionMode === 'draft_review'
-          ? localeText(
-            uiLocale,
-            `第 ${chapterNumber} 章 · 生成草稿待审`,
-            `Chapter ${chapterNumber} · Generate review draft`,
-          )
-          : localeText(
-            uiLocale,
-            `第 ${chapterNumber} 章 · 自动定稿与后处理`,
-            `Chapter ${chapterNumber} · Auto-finalize and post-process`,
-          ),
+        name: { key: completionMode === 'draft_review' ? 'batch.review-draft' : 'batch.auto-finalize', params: { chapter: chapterNumber } } as const,
         description: completionMode === 'draft_review'
           ? localeText(
             uiLocale,

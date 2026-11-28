@@ -14,11 +14,12 @@ import { ipc } from '../ipc-client'
 import { copyLocale, errorLocaleForRun, localize } from '../../i18n/core'
 import { authorError, caughtFailure, displayedErrorMessage, errorCodeOf, failureText, resultFailure } from '../../i18n/app-errors'
 import { authorOwned, note, type Failure } from '../../shared/failure'
-import type { ErrorDisplayLocale } from '../../i18n/types'
+import type { ErrorDisplayLocale, InterfaceLocale } from '../../i18n/types'
 import { currentInterfaceLocale } from '../../stores/locale-store'
 import { isWorkflowCancellation, WorkflowCancelledError } from './workflow-cancellation'
 import { workflowMainProcessError } from './workflow-project-session'
 import { describeFinalizationStepError, finalizationStepErrorCode, POST_PROCESS_INTERRUPTED, POST_PROCESS_STEP_FAILED } from '../../shared/finalization-step-error'
+import { postProcessStepName } from '../../shared/run-step-names'
 
 /** 步骤表里的码按步骤说明；其余（含落库的裸码或带 IPC 包装的原文）交给通用报错说明。 */
 export function finalizationStepErrorMessage(locale: ErrorDisplayLocale, error: unknown): string {
@@ -197,10 +198,10 @@ export async function isAllCriticalPassed(
 }
 
 /** 提取失败步骤的展示标签列表 */
-export function getFailedStepLabels(status: PostProcessStatus): string[] {
-  return Object.values(status.steps)
-    .filter(s => !s.ok)
-    .map(s => s.label)
+export function getFailedStepLabels(status: PostProcessStatus, locale: InterfaceLocale): string[] {
+  return Object.entries(status.steps)
+    .filter(([, s]) => !s.ok)
+    .map(([key, s]) => postProcessStepName(locale, key, s.label))
 }
 
 /** 获取章节定稿后处理的 scope 标识 */

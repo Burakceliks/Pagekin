@@ -217,7 +217,7 @@ export async function guardChapterWriting(
           ),
         }
       }
-      const failedLabels = getFailedStepLabels(prevStatus)
+      const failedLabels = getFailedStepLabels(prevStatus, shown())
       return {
         ok: false,
         message: localize(

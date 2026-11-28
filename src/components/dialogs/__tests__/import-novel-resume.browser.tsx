@@ -596,10 +596,9 @@ describe('current-project reference import', () => {
 
     expect(startWorkflow).toHaveBeenCalledOnce()
     const workflow = startWorkflow.mock.calls[0][0] as WorkflowDefinition
-    expect(workflow.steps.map(step => step.name)).toEqual([
-      '提交权威定稿快照', '发布实体正文', '更新连续性事实', '刷新项目状态',
+    expect(workflow.steps.map(step => step.name.key)).toEqual([
+      'import.author-commit', 'import.author-publish', 'import.author-postprocess', 'import.refresh',
     ])
-    expect(workflow.steps.map(step => step.name).join('\n')).not.toMatch(/知识库|文风|蓝图/)
     const prepareCall = invoke.mock.calls.find(([channel]) => channel === 'db:import-run-prepare-inspection')
     expect(prepareCall?.[1]).toMatchObject({
       purpose: 'author-manuscript',

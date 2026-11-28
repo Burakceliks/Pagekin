@@ -599,7 +599,7 @@ describe('ImportRunOrchestrator', () => {
     try {
       await useWorkflowStore.getState().startWorkflow({
         runId: 'import-cancel-run', type: 'novel_import', title: '小说拆解与仿写', projectPath: session.projectPath, projectSession: session,
-        steps: [{ name: '导入参照文本与构建知识库', description: '', executor: async (_step, context, stepCallbacks) => {
+        steps: [{ name: { key: 'import.knowledge' }, description: '', executor: async (_step, context, stepCallbacks) => {
           await new ImportRunOrchestrator(deps).executeStage('run-1', 'knowledge', 'test-runner', context, stepCallbacks)
         } }],
       })

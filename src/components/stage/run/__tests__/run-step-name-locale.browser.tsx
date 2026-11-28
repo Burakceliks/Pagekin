@@ -62,7 +62,7 @@ it('中文界面建的运行，切到英文界面后运行卡片的步骤名显�
 it('中文界面建的运行，切到日文界面后运行卡片的步骤名显示日文', async () => {
   await startInChinese()
   await showIn('ja-JP')
-  expect(stepNames()).toEqual(['プロジェクトの知識ベースに追加'])
+  expect(stepNames()).toEqual(['プロジェクトのナレッジベースに追加'])
 })
 
 it('中文界面建的运行，复制的安全诊断按复制时的语言写步骤名', async () => {

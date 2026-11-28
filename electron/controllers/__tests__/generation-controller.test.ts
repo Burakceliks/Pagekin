@@ -417,7 +417,7 @@ describe('generation public IPC with actual project authority and SQLite', () =>
     await holding
     let rejection: unknown
     await useWorkflowStore.getState().startWorkflow({ runId: '取消窗口', type: 'chapter_creation', title: '写第 1 章', projectPath: session.projectPath, projectSession: session,
-      steps: [{ name: '写正文', description: '', executor: async (_step, context) => {
+      steps: [{ name: { key: 'chapter.draft' }, description: '', executor: async (_step, context) => {
         let mainSide: Promise<unknown> | undefined
         context.requestMainGenerationCancellation = async () => { mainSide = inWindow(run.handle) }
         const executing = ipc.invokeWithProjectSession(session, 'generation:execute', { handle: run.handle, invocationNonce: '正文',

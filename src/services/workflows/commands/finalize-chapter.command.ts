@@ -53,7 +53,7 @@ import type { Locale } from '../../../i18n/types'
 import type { FinalizedCharacterGenerationReceipt } from '../../../shared/finalized-character-generation'
 import {
   finalizationStepErrorCode,
-  REPLACED_FINAL_CLEANUP_STEP_LABELS,
+  FINALIZE_POST_PROCESS_STEP_NAMES,
   type FinalizePostProcessStepKey,
   type ReplacedFinalCleanupStepKey,
 } from '../../../shared/finalization-step-error'
@@ -118,12 +118,13 @@ export function buildFinalizePostProcessSteps(
 ): PostProcessStep[] {
   const steps: (PostProcessStep & { key: FinalizePostProcessStepKey })[] = []
   const text = (zhCNText: string, enUSText: string) => localize(uiLocale, zhCNText, enUSText)
+  const stepLabel = (key: FinalizePostProcessStepKey) => localize(uiLocale, ...FINALIZE_POST_PROCESS_STEP_NAMES[key])
   let generatedChapterNotes: string | undefined
 
   // ─── 步骤 1: 导入知识库 ───────────────────────────────────────────
   steps.push({
     key: 'kb_import',
-    label: text('导入知识库', 'Import into knowledge base'),
+    label: stepLabel('kb_import'),
     critical: true,
     executor: async (callbacks, context) => {
       if (!context) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('定稿后处理缺少冻结工作流上下文', 'Post-finalization processing is missing the frozen workflow context.') })
@@ -172,7 +173,7 @@ export function buildFinalizePostProcessSteps(
   // ─── 步骤 2: 本章剧情要点提取 ─────────────────────────────────────
   steps.push({
       key: 'chapter_notes',
-      label: text('章节剧情要点', 'Chapter plot notes'),
+      label: stepLabel('chapter_notes'),
       critical: true,
       executor: async (callbacks, context) => {
         if (!context) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('定稿后处理缺少冻结工作流上下文', 'Post-finalization processing is missing the frozen workflow context.') })
@@ -268,7 +269,7 @@ export function buildFinalizePostProcessSteps(
   // Model IDs refer only to the identity snapshot frozen by the original finalization.
   steps.push({
     key: 'character_cards',
-    label: text('角色状态更新', 'Update character state'),
+    label: stepLabel('character_cards'),
     critical: false,
     executor: async (callbacks, context) => {
       if (!context || context.cancelled) throw new Error('GENERATION_WORKFLOW_CANCELLED')
@@ -306,7 +307,7 @@ export function buildFinalizePostProcessSteps(
       key: ReplacedFinalCleanupStepKey,
       done: [zhCNText: string, enUSText: string],
     ): PostProcessStep & { key: FinalizePostProcessStepKey } => {
-      const label = text(...REPLACED_FINAL_CLEANUP_STEP_LABELS[key])
+      const label = stepLabel(key)
       return {
         key,
         label,

@@ -143,8 +143,8 @@ describe('createImportWorkflow', () => {
 
     expect(workflow).toMatchObject({ runId: 'import-run-1', uiLocale: 'zh-CN', projectSession: session })
     expect(workflow.steps.map(step => step.name)).toEqual([
-      '导入参照文本与构建知识库', '反推设定、架构与角色', '反推文风',
-      '为没有蓝图的章反推蓝图', '刷新项目状态',
+      { key: 'import.knowledge' }, { key: 'import.global' }, { key: 'import.style' },
+      { key: 'import.blueprints' }, { key: 'import.refresh' },
     ])
     expect(workflow.steps[0].description).toContain('不写入草稿或正文')
   })
@@ -157,7 +157,7 @@ describe('createImportWorkflow', () => {
       executionOwner,
     })
     expect(workflow.title).toBe('Novel analysis and style study (1 chapter)')
-    expect(workflow.steps[0].name).toBe('Import reference text and build the knowledge base')
+    expect(workflow.steps[0].description).toBe('Import 1 chapter of reference text in bounded batches without creating drafts or manuscript text')
   })
 
   it('builds blueprint prompt context in the frozen project writing language, not the UI locale', async () => {
@@ -416,9 +416,8 @@ describe('createImportWorkflow', () => {
 
     expect(workflow.title).toBe('导入作者原稿（1 章）')
     expect(workflow.steps.map(step => step.name)).toEqual([
-      '提交权威定稿快照', '发布实体正文', '更新连续性事实', '刷新项目状态',
+      { key: 'import.author-commit' }, { key: 'import.author-publish' }, { key: 'import.author-postprocess' }, { key: 'import.refresh' },
     ])
-    expect(workflow.steps.map(step => step.name).join('\n')).not.toMatch(/知识库|文风|蓝图/)
   })
 
   it('勾选反推的作者原稿：后处理之后接三个反推步骤，设定、架构、蓝图、角色名单都取写锁', () => {
@@ -434,8 +433,8 @@ describe('createImportWorkflow', () => {
     })
 
     expect(workflow.steps.map(step => step.name)).toEqual([
-      '提交权威定稿快照', '发布实体正文', '更新连续性事实',
-      '反推设定、架构与角色', '反推文风', '为没有蓝图的章反推蓝图', '刷新项目状态',
+      { key: 'import.author-commit' }, { key: 'import.author-publish' }, { key: 'import.author-postprocess' },
+      { key: 'import.global' }, { key: 'import.style' }, { key: 'import.blueprints' }, { key: 'import.refresh' },
     ])
     expect(workflow.resourceKeys).toEqual(expect.arrayContaining(['novel-config', 'architecture', 'blueprints', 'character-roster']))
     expect(workflow.readResourceKeys ?? []).toEqual([])

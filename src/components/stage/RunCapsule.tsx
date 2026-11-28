@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Check } from 'lucide-react'
 import { sameProjectPathKey } from '../../shared/project-session-context'
-import { useLocaleStore } from '../../stores/locale-store'
+import { runStepName } from '../../shared/run-step-names'
+import { activeInterfaceLocale, useLocaleStore } from '../../stores/locale-store'
 import { navigate } from '../../stores/navigation/navigation-intents'
 import { useStageStore } from '../../stores/navigation/stage-store'
 import { useProjectStore } from '../../stores/project-store'
@@ -15,6 +16,7 @@ const DONE_VISIBLE_MS = 1800
 
 export default function RunCapsule() {
   const text = useLocaleStore(s => s.text)
+  const interfaceLocale = useLocaleStore(activeInterfaceLocale)
   const projectPath = useProjectStore(s => s.currentProject?.path)
   const allRuns = useWorkflowStore(s => s.activeRuns)
   const lastEnded = useWorkflowStore(s => projectPath ? s.history.find(run => sameProjectPathKey(run.projectPath, projectPath)) : undefined)
@@ -45,11 +47,12 @@ export default function RunCapsule() {
 
   const [run] = runs
   const step = run.steps[run.currentStepIndex]
+  const stepInTitle = step && run.title.includes(runStepName(run.uiLocale, step.name))
   const percent = Math.round(runProgress(run) * 100)
   return (
     <button type="button" className="stage-capsule" data-tone={waiting ? 'warn' : undefined} aria-expanded={sheetOpen} onClick={() => toggle(run.id)}>
       <ProgressRing size={18} stroke={2} ratio={percent / 100} />
-      <span className="stage-capsule-label">{waiting ? text(`${run.title} · 等你确认`, `${run.title} · needs you`) : step && !run.title.includes(step.name) ? `${run.title} · ${step.name}` : run.title}</span>
+      <span className="stage-capsule-label">{waiting ? text(`${run.title} · 等你确认`, `${run.title} · needs you`) : step && !stepInTitle ? `${run.title} · ${runStepName(interfaceLocale, step.name)}` : run.title}</span>
       <b className="stage-capsule-value">{percent}%</b>
       <CapsuleWait runs={runs} />
     </button>

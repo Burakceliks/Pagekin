@@ -3,11 +3,12 @@ import { ipc } from '../../services/ipc-client'
 import { createCharacterProposalChoices, type CharacterProposalChoices } from '../../services/character-proposal-choices'
 import type { CharacterProposalBatch } from '../../shared/character-proposal'
 import { projectSessionContextFromProject, sameProjectSessionContext } from '../../shared/project-session-context'
+import type { RunStepName } from '../../shared/run-step-names'
 import { useProjectStore } from '../../stores/project-store'
 import { useWorkflowStore, type WorkflowRun } from '../../stores/workflow-store'
 
 export interface WorkflowConfirmation {
-  nextStepName: string
+  nextStepName: RunStepName
   proposal?: {
     batch: CharacterProposalBatch
     choices: CharacterProposalChoices
