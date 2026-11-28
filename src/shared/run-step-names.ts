@@ -52,7 +52,7 @@ export function runStepName(locale: InterfaceLocale, name: RunStepName): string 
   return selectCopy(locale, zhCN, enUS, jaJP, name.params)
 }
 
-/** 落库的定稿后处理步骤按键取当前界面语言的名字；旧版本留下、现在已没有的键显示存下的原文。 */
+/** 旧版本落库、现已不存在的键，显示存下的原文。 */
 export function postProcessStepName(locale: InterfaceLocale, key: string, storedLabel: string): string {
   return Object.hasOwn(FINALIZE_POST_PROCESS_STEP_NAMES, key) ? selectCopy(locale, ...FINALIZE_POST_PROCESS_STEP_NAMES[key as FinalizePostProcessStepKey]) : storedLabel
 }
