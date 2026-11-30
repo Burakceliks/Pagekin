@@ -107,4 +107,5 @@ it('失败说明里的长文件路径可折行不撑出卡片（#936）', async 
   const noticeText = host.querySelector<HTMLElement>('.pi-notice-text')
   expect(noticeText).not.toBeNull()
   expect(getComputedStyle(noticeText!).overflowWrap).toBe('anywhere')
+  expect(noticeText!.scrollWidth).toBeLessThanOrEqual(noticeText!.clientWidth + 1)
 })
