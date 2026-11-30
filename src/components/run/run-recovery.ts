@@ -275,15 +275,26 @@ export function outlineSourceChangedNote(recovery: Pick<GenerationRecoveryContex
       'The model settings, book settings, a prompt template, or a writing skill changed, so the recovery draft can only be viewed or copied. Generate the plot outline again.')
 }
 
+export function isBlueprintRecoveryEmpty(
+  recovery: Pick<GenerationRecoveryContext, 'blueprintRecovery' | 'plotOutlineRecovery'>,
+): boolean {
+  return Boolean(recovery.blueprintRecovery) && !recovery.plotOutlineRecovery
+    && typeof recovery.blueprintRecovery?.draft === 'string'
+    && recovery.blueprintRecovery.draft.trim() === ''
+}
+
 function planningEntry(recovery: GenerationRecoveryContext, locale: Locale, earlier: PlanningEntry[] = []): PlanningEntry {
   const t = lang(locale)
   const guide = recovery.plotOutlineRecovery ? outlineRecoveryGuide(recovery, undefined, locale) : null
+  const emptyBlueprint = isBlueprintRecoveryEmpty(recovery)
   return {
     kind: 'planning',
     key: recovery.handle.runId,
     title: planningTitle(recovery, locale),
     meta: planningMeta(recovery, locale),
-    note: guide?.note ?? t('自动生成已保留候选。可编辑并本地保存，或明确继续缺少的章节。', 'The candidate is preserved. Edit and save it locally, or explicitly generate the remaining chapters.'),
+    note: guide?.note ?? (emptyBlueprint
+      ? t('上次生成未成功保留候选内容。可打开恢复稿重新生成缺少的章节。', 'The previous generation did not preserve any candidate content. Open the recovery draft to generate the missing chapters.')
+      : t('自动生成已保留候选。可编辑并本地保存，或明确继续缺少的章节。', 'The candidate is preserved. Edit and save it locally, or explicitly generate the remaining chapters.')),
     actionLabel: outlineRecoveryViewOnly(guide) ? t('查看恢复稿', 'View recovery draft') : t('编辑恢复稿', 'Edit recovery draft'),
     canDismiss: recovery.planningContinuation?.state !== 'in-flight',
     earlier,

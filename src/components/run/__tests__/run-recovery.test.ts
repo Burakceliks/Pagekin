@@ -441,3 +441,23 @@ describe('批注统一修改的恢复卡', () => {
     expect(entry('en-US')).toMatchObject({ title: 'Annotation revision', instructionNote: '100 author annotations' })
   })
 })
+
+describe('空蓝图恢复稿不宣称保留了候选（#959）', () => {
+  it('draft 为空时不写已保留候选，非空时保持原有说明', () => {
+    const emptyRec = {
+      ...blueprint('空蓝图', 1, 3, at(8, 0)) as object,
+      blueprintRecovery: { draft: '   ' },
+    } as never
+    const [zhEmpty] = buildRecoveryEntries({ ...EMPTY_RECOVERY_SOURCES, planning: [emptyRec] }, 'zh-CN')
+    expect(zhEmpty.kind === 'planning' && zhEmpty.note).not.toContain('已保留候选')
+    const [enEmpty] = buildRecoveryEntries({ ...EMPTY_RECOVERY_SOURCES, planning: [emptyRec] }, 'en-US')
+    expect(enEmpty.kind === 'planning' && enEmpty.note).not.toContain('candidate is preserved')
+
+    const nonEmptyRec = {
+      ...blueprint('有内容', 1, 3, at(8, 1)) as object,
+      blueprintRecovery: { draft: '第 1 章 概要' },
+    } as never
+    const [zhOk] = buildRecoveryEntries({ ...EMPTY_RECOVERY_SOURCES, planning: [nonEmptyRec] }, 'zh-CN')
+    expect(zhOk.kind === 'planning' && zhOk.note).toContain('已保留候选')
+  })
+})

@@ -1,3 +1,4 @@
+import { isBlueprintRecoveryEmpty } from '../../run/run-recovery'
 import { useEffect, useMemo, useState } from 'react'
 import { BookOpen, ListChecks, MoreHorizontal, ScanSearch, Sparkles } from 'lucide-react'
 import { blueprintWritePrefill } from '../../../services/workflows/chapter-write-launch'
@@ -181,8 +182,11 @@ export default function StageBlueprint({ projectKey, initialChapterNumber, selec
           title={text('有一份蓝图恢复稿', 'A blueprint recovery draft is available')}
           actions={<Button variant="secondary" size="sm" onClick={plan.openPlanningRecovery}>{text('编辑恢复稿', 'Edit recovery draft')}</Button>}
         >
-          {text('上次生成蓝图时中断，恢复出了一部分。保存恢复稿才会替换现有蓝图，也可以在恢复稿里接着生成缺的章节。',
-            'The last blueprint generation stopped partway. Saving the recovery draft replaces the current blueprints; you can also generate the missing chapters from it.')}
+          {isBlueprintRecoveryEmpty(plan.planningRecovery)
+            ? text('上次生成蓝图时中断，未能恢复出内容。可以在恢复稿里重新生成缺的章节。',
+              'The last blueprint generation stopped before any content was preserved. You can generate the missing chapters from the recovery draft.')
+            : text('上次生成蓝图时中断，恢复出了一部分。保存恢复稿才会替换现有蓝图，也可以在恢复稿里接着生成缺的章节。',
+              'The last blueprint generation stopped partway. Saving the recovery draft replaces the current blueprints; you can also generate the missing chapters from it.')}
         </Notice>
       )}
 
