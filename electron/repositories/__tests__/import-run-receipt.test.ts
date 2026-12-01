@@ -477,6 +477,24 @@ describe('import-run durable effect receipt', () => {
     expect(BlueprintRepository.getCommittedRangeOperation('import-blueprints-receipt-run-1-1')).not.toBeNull()
   })
 
+  it('refuses to clear all blueprints while that import is still refreshing', () => {
+    prepareCommittedBlueprintReceipt()
+    getProjectDb()!.prepare("UPDATE import_runs SET stage = 'refresh' WHERE id = 'receipt-run'").run()
+
+    expect(() => BlueprintRepository.clearAll()).toThrow('BLUEPRINT_CLEAR_IMPORT_RUNNING')
+    expect(BlueprintRepository.getAll()).toEqual([blueprint])
+    expect(BlueprintRepository.getCommittedRangeOperation('import-blueprints-receipt-run-1-1')).not.toBeNull()
+    expect(ImportRunRepository.get('receipt-run')).toMatchObject({ stage: 'refresh', status: 'running' })
+  })
+
+  it('neither blocks on nor rewinds a refreshing import whose plan has no blueprint stage', () => {
+    prepareCommittedBlueprintReceipt()
+    getProjectDb()!.prepare("UPDATE import_runs SET stage = 'refresh', purpose = 'author-manuscript' WHERE id = 'receipt-run'").run()
+
+    expect(() => BlueprintRepository.clearAll()).not.toThrow()
+    expect(getProjectDb()!.prepare("SELECT stage FROM import_runs WHERE id = 'receipt-run'").pluck().get()).toBe('refresh')
+  })
+
   it('keeps a committed batch and its ledger through clear-all, so replaying it fills the blueprints back without a new commit', () => {
     prepareCommittedBlueprintReceipt()
     getProjectDb()!.prepare("UPDATE import_runs SET lease_expires_at = 0 WHERE id = 'receipt-run'").run()

@@ -25,8 +25,18 @@ function anotherImport(root: GenerationClick | undefined, importRunId: string): 
     && root.uiActionNonce.slice('import:'.length).split(':')[0] !== importGenerationSlotKey({ runId: importRunId, stage, batchId: 'done' })
 }
 
-function endsBefore(prior: ImportGenerationSlot, slot: ImportGenerationSlot): boolean {
-  return parseImportRunChapterBatchCheckpointId(prior.batchId)!.endChapter < parseImportRunChapterBatchCheckpointId(slot.batchId)!.startChapter
+const chapterRange = (slot: ImportGenerationSlot) => parseImportRunChapterBatchCheckpointId(slot.batchId)!
+const overlaps = (left: ImportGenerationSlot, right: ImportGenerationSlot) => {
+  const a = chapterRange(left), b = chapterRange(right)
+  return a.startChapter <= b.endChapter && b.startChapter <= a.endChapter
+}
+
+/** 蓝图清空后会重新分批，这类旧批次不会再提交，不必等它的收据（#974）。 */
+function regroupedBlueprintBatch(prior: ImportGenerationSlot, slot: ImportGenerationSlot): boolean {
+  if (prior.stage !== 'blueprints' || slot.stage !== 'blueprints') return false
+  if (chapterRange(prior).endChapter >= chapterRange(slot).startChapter) return true
+  return (ImportRunRepository.get(slot.runId)?.completedBatches.blueprints ?? [])
+    .some(batchId => batchId !== prior.batchId && overlaps(prior, { ...slot, batchId }))
 }
 
 /** Existing import checkpoints own effects; this class only joins their generation runs. */
@@ -156,9 +166,7 @@ export class ImportGeneration {
       const prior = this.context(run).slot
       if (importGenerationSlotKey(prior) === key) continue
       const receipt = ImportRunRepository.getEffectReceipt(prior.runId, prior.stage, prior.batchId)
-      // 蓝图清空后会重新分批，下列旧批次不会再提交，不必等它的收据：与当前批次重叠或排在其后的，以及已被拒收可重试的（#974）
-      const regrouped = prior.stage === 'blueprints' && slot.stage === 'blueprints' && (!endsBefore(prior, slot) || this.retryable(run))
-      if (receipt?.state !== 'committed' && !regrouped) throw new Error('GENERATION_IMPORT_PREVIOUS_EFFECT_REQUIRED')
+      if (receipt?.state !== 'committed' && !regroupedBlueprintBatch(prior, slot)) throw new Error('GENERATION_IMPORT_PREVIOUS_EFFECT_REQUIRED')
     }
     const latest = records.at(-1)
     if (selection.parentRootActionId && selection.parentRootActionId !== latest?.rootActionId) throw new Error('GENERATION_IMPORT_ROOT_CHANGED')

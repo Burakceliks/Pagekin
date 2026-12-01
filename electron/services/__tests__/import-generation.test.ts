@@ -208,6 +208,28 @@ it('#974 清空后重新分批和旧批次重叠：旧批次有可用输出也�
 
   expect(() => begin(numbered.slice(0, 2))).not.toThrow()
 })
+it('#974 旧批次的章已由重新分批后的批次提交：它排在前面也不再挡住后面的批次', async () => {
+  const f = fixture(async (_request, options) => { options.onVisible({ kind: 'delta', text: '{"blueprints":[]}' }); return { finishReason: 'stop', usage: null } })
+  f.db.prepare("UPDATE import_runs SET status='cancelled' WHERE id='导入任务'").run()
+  const chapters = ['第一章 海港\r\n林岚到港。', '第二章 北堤\r\n林岚上堤。', '第三章 灯塔\r\n林岚点灯。'].map((text, index) => ({
+    number: index + 1, title: `第${index + 1}章`, content: text, contentSize: Buffer.byteLength(text), contentFingerprint: createHash('sha256').update(text).digest('hex') }))
+  ImportRunRepository.prepare({ runId: '覆盖分批', purpose: 'reference', sourceFingerprint: 'e'.repeat(64), locale: 'zh-CN',
+    sourceDisplay: [{ displayName: '参考小说.txt', mediaType: 'text/plain', size: 64 }], chapters })
+  f.db.prepare("UPDATE import_runs SET stage='blueprints' WHERE id='覆盖分批'").run()
+  const execution = ImportRunRepository.startOrResume('覆盖分批', '合成执行器').execution
+  const numbered = f.db.prepare("SELECT chapter_number AS number, content_fingerprint AS contentFingerprint FROM import_run_chapters WHERE run_id='覆盖分批' ORDER BY chapter_number").all() as { number: number; contentFingerprint: string }[]
+  const begin = (batch: typeof numbered) => f.owner.begin({ ...f.selection, operation: 'import-blueprints', uiActionNonce: `导入批次:${batch[0]!.number}`,
+    promptKeys: ['infer_single_chapter_blueprint'], importSlot: { runId: '覆盖分批', stage: 'blueprints', batchId: createImportRunChapterBatchCheckpointId(batch) },
+    importExecution: { owner: execution.owner, epoch: execution.epoch } })
+  const old = begin(numbered.slice(0, 1))
+  await f.owner.executeImportGeneration({ execution, handle: old.handle, ordinal: 0, task: { ...task, purpose: 'import-chapter-blueprints' } })
+
+  expect(() => begin(numbered.slice(2))).toThrow('GENERATION_IMPORT_PREVIOUS_EFFECT_REQUIRED')
+  f.db.prepare("INSERT INTO import_effect_ledger(run_id,stage,batch_id,effect_namespace,effect_key,state,evidence_kind,diagnostic_code) VALUES('覆盖分批','blueprints',?,'import:reference:覆盖分批',?,'complete','receipt','')")
+    .run(createImportRunChapterBatchCheckpointId(numbered.slice(0, 2)), `blueprints:${createImportRunChapterBatchCheckpointId(numbered.slice(0, 2))}`)
+
+  expect(() => begin(numbered.slice(2))).not.toThrow()
+})
 it('同slot不同nonce加入同run，并冻结实际manifest正文',()=>{
  const f=fixture(),first=f.owner.begin(f.selection),second=f.owner.begin({...f.selection,uiActionNonce:'另一次点击'})
  expect(second.handle).toEqual(first.handle)

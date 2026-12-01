@@ -987,10 +987,10 @@ function recordPreparedEffect(row: ImportRunRow, receipt: Pick<ImportRunEffectRe
 
 function forgetRefreshCheckpoint(runId: string): void {
   if (hasEffectLedger()) {
-    db().prepare("DELETE FROM import_effect_ledger WHERE run_id = ? AND stage = 'refresh'").run(runId)
+    db().prepare("DELETE FROM import_effect_ledger WHERE run_id = ? AND stage = 'refresh' AND state = 'complete'").run(runId)
     return
   }
-  const completed = parseJson<Record<string, unknown>>(db().prepare('SELECT completed_batches_json FROM import_runs WHERE id = ?').pluck().get(runId) as string, {})
+  const completed = { ...completedBatches(readRunRow(runId)!) }
   delete completed.refresh
   db().prepare('UPDATE import_runs SET completed_batches_json = ? WHERE id = ?').run(JSON.stringify(completed), runId)
 }
