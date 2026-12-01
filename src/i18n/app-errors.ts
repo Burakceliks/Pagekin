@@ -800,9 +800,8 @@ function authoredText(locale: ErrorDisplayLocale, failure: Failure, join: Failur
   const [first, ...rest] = sentences(locale, failure)
   if (first === undefined) return undefined
   const chinese = copyLocale(locale) === 'zh-CN'
-  // 中文接「：」时去掉前一句的句号，免得成「。：」
-  const attach = (text: string, joiner: string) => (joiner === '：' ? text.replace(/。$/u, '') : text) + joiner
-  return rest.reduce((text, next, i) => attach(text, (i === 0 ? JOINERS[join] : JOINERS.sentence)(chinese)) + next, first)
+  const dropPeriodBeforeColon = (text: string, joiner: string) => (joiner === '：' ? text.replace(/。$/u, '') : text) + joiner
+  return rest.reduce((text, next, i) => dropPeriodBeforeColon(text, (i === 0 ? JOINERS[join] : JOINERS.sentence)(chinese)) + next, first)
 }
 
 function unexplained(locale: ErrorDisplayLocale, failure: Failure | undefined, fallback?: string): string {
