@@ -70,7 +70,6 @@ const WRITES = [...EXEMPTION_WRITES, ...ROSTER_WRITES]
 
 const RETIRED_WRITES = [
   ['db:continuity-save-finalized', [{ draftId: 7 }, PATH]],
-  ['db:continuity-save-character-state-candidates', [{ draftId: 7 }, PATH]],
 ] as const
 
 const READS = [
