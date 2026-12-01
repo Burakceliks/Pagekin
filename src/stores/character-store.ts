@@ -204,7 +204,6 @@ interface CharacterState {
   stateEffectiveChapter: number | undefined
   setStateEffectiveChapter: (chapter: number | undefined) => void
   selectedId: string | null
-  selectedName: string | null
   saving: boolean
   identityBusy: boolean
   loaded: boolean
@@ -245,7 +244,6 @@ interface CharacterState {
     operationKind?: 'delete',
   ) => Promise<void>
 
-  loadCharacters: (projectPath: string, expectedProjectSession?: ProjectSessionContext) => Promise<void>
 }
 
 export const useCharacterStore = create<CharacterState>()((set, get) => ({
@@ -282,7 +280,7 @@ export const useCharacterStore = create<CharacterState>()((set, get) => ({
   currentDerivedFields: {},
   stateEffectiveChapter: undefined,
   setStateEffectiveChapter: chapter => set({ stateEffectiveChapter: chapter }),
-  selectedId: null, selectedName: null,
+  selectedId: null,
   saving: false,
   identityBusy: false,
   loaded: false,
@@ -305,7 +303,6 @@ export const useCharacterStore = create<CharacterState>()((set, get) => ({
         characters: [],
         currentDerivedFields: {},
         stateEffectiveChapter: undefined,
-        selectedName: null,
         loaded: false,
         dataProjectKey: null,
         dataProjectSession: null,
@@ -379,7 +376,6 @@ export const useCharacterStore = create<CharacterState>()((set, get) => ({
         loadingProjectSession: null,
         lastError: null,
         selectedId: selected ? characterSelectionKey(selected, visibleCards.indexOf(selected)) : null,
-        selectedName: selected?.name ?? null,
       })
       if (requestedProjectKey && getProjectEditorDraft(draftLedger, requestedProjectKey)) {
         persistCharacterDraftLedger(restored.ledger)
@@ -392,7 +388,7 @@ export const useCharacterStore = create<CharacterState>()((set, get) => ({
       set({
         characters: [],
         currentDerivedFields: {},
-        selectedId: null, selectedName: null,
+        selectedId: null,
         loaded: false,
         dataProjectKey: requestedProjectKey,
         dataProjectSession: projectSession,
@@ -404,10 +400,6 @@ export const useCharacterStore = create<CharacterState>()((set, get) => ({
     }
   },
 
-  loadCharacters: async (projectPath, expectedProjectSession) => {
-    await get().load(projectPath, expectedProjectSession)
-  },
-
   beginProjectLoad: (projectPath) => {
     characterReads.begin()
     set({
@@ -415,7 +407,7 @@ export const useCharacterStore = create<CharacterState>()((set, get) => ({
       characters: [],
       currentDerivedFields: {},
       stateEffectiveChapter: undefined,
-      selectedId: null, selectedName: null,
+      selectedId: null,
       saving: false,
       identityBusy: false,
       loaded: false,
@@ -435,7 +427,7 @@ export const useCharacterStore = create<CharacterState>()((set, get) => ({
       characters: [],
       currentDerivedFields: {},
       stateEffectiveChapter: undefined,
-      selectedId: null, selectedName: null,
+      selectedId: null,
       saving: false,
       identityBusy: false,
       loaded: false,
@@ -456,7 +448,7 @@ export const useCharacterStore = create<CharacterState>()((set, get) => ({
     const pending = !sameProjectSessionContext(state.dataProjectSession, projectSession)
       || state.loadingProjectSession !== null
       || state.lastError !== null
-    set({ selectedId: card || pending ? id : null, selectedName: card?.name ?? null })
+    set({ selectedId: card || pending ? id : null })
   },
 
   setSelectedName: name => {
@@ -487,7 +479,7 @@ export const useCharacterStore = create<CharacterState>()((set, get) => ({
     }
     set((s) => ({
       characters: [...s.characters, newCard],
-      selectedId: newCard.characterId!, selectedName: newCard.name,
+      selectedId: newCard.characterId!,
     }))
     persistCharacterDraftLedger(recordProjectEditorEdit(
       readCharacterDraftLedger(projectKey),
@@ -523,7 +515,6 @@ export const useCharacterStore = create<CharacterState>()((set, get) => ({
       characters: remaining,
       avatarDrafts: Object.fromEntries(Object.entries(get().avatarDrafts).filter(([id]) => id !== name)),
       selectedId: selected ? characterSelectionKey(selected, remaining.indexOf(selected)) : null,
-      selectedName: selected?.name ?? null,
     })
     let nextLedger = recordProjectEditorEdit(ledger, projectKey, characters, remaining)
     nextLedger = setCharacterDraftRenames(nextLedger, projectKey, nextRenames)
@@ -552,7 +543,7 @@ export const useCharacterStore = create<CharacterState>()((set, get) => ({
     if (characters.length === 0) return Promise.resolve(true)
 
     const ledger = readCharacterDraftLedger(projectKey)
-    set({ characters: [], avatarDrafts: {}, selectedId: null, selectedName: null })
+    set({ characters: [], avatarDrafts: {}, selectedId: null })
     let nextLedger = recordProjectEditorEdit(ledger, projectKey, characters, [])
     nextLedger = setCharacterDraftRenames(nextLedger, projectKey, [])
     persistCharacterDraftLedger(nextLedger)
@@ -586,10 +577,7 @@ export const useCharacterStore = create<CharacterState>()((set, get) => ({
     const characters = before.map((character, index) => (
       index === targetIndex ? { ...character, name: newName } : character
     ))
-    set({
-      characters,
-      selectedName: get().selectedId === name ? newName : get().selectedName,
-    })
+    set({ characters })
 
     let nextLedger = recordProjectEditorEdit(ledger, projectKey, before, characters)
     nextLedger = setCharacterDraftRenames(nextLedger, projectKey, nextRenames)
@@ -619,7 +607,7 @@ export const useCharacterStore = create<CharacterState>()((set, get) => ({
     ) {
       const restored = projectDraft.baseValue
       const selected = restored.find((card, index) => characterSelectionKey(card, index) === get().selectedId) ?? restored[0]
-      set({ characters: restored, avatarDrafts: {}, selectedId: selected ? characterSelectionKey(selected, restored.indexOf(selected)) : null, selectedName: selected?.name ?? null })
+      set({ characters: restored, avatarDrafts: {}, selectedId: selected ? characterSelectionKey(selected, restored.indexOf(selected)) : null })
     }
 
     persistCharacterDraftLedger(discardProjectEditorDraft(ledger, projectPath))
@@ -749,14 +737,10 @@ export const useCharacterStore = create<CharacterState>()((set, get) => ({
       ) {
         const previousId = get().selectedId
         const selectedId = result.receipt.created?.find(item => item.selectionKey === previousId)?.characterId ?? previousId
-        const selectedIndex = savedRosterCards.findIndex(character => character.characterId === selectedId)
         set({
           characters: savedRosterCards,
           selectedId, identityRevision: result.receipt.snapshot.identityRevision ?? null,
           rosterRevision: result.receipt.revision,
-          selectedName: selectedIndex >= 0
-            ? savedRosterCards[selectedIndex].name
-            : get().selectedName,
         })
       } else if (isCharacterProjectSessionCurrent(projectSession)) {
         set({ characters: currentValue, selectedId: createdIds.get(get().selectedId ?? '') ?? get().selectedId, rosterRevision: result.receipt.revision, identityRevision: result.receipt.snapshot.identityRevision ?? null })
