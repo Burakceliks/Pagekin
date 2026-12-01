@@ -139,6 +139,7 @@ function physicalPath(entry: string, info: fs.BigIntStats, pairedLink?: string):
   if (normalized(real) === normalized(entry)) return true
   return pairedLink !== undefined && info.nlink === 2n && normalized(real) === normalized(pairedLink)
     && same(fs.lstatSync(real, { bigint: true }), info)
+    && normalized(fs.realpathSync.native(path.dirname(entry))) === normalized(path.dirname(entry))
 }
 
 function exactOwned(owned: OwnedPath): fs.BigIntStats {
