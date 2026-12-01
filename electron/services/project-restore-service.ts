@@ -133,11 +133,20 @@ function same(left: fs.BigIntStats, right: fs.BigIntStats): boolean {
   return left.dev === right.dev && left.ino === right.ino
 }
 
+// ReFS 上多链接文件的 realpath 报的是最先建的那条链接，不是打开用的路径（#1005）。
+// 对不上时只认一种情形：报出的是同一文件的另一条链接，且这条路径所在的目录没被重定向。
+function physicalPath(entry: string, info: fs.BigIntStats): boolean {
+  const real = fs.realpathSync.native(entry)
+  if (normalized(real) === normalized(entry)) return true
+  return !info.isDirectory() && info.nlink > 1n && same(fs.lstatSync(real, { bigint: true }), info)
+    && normalized(fs.realpathSync.native(path.dirname(entry))) === normalized(path.dirname(entry))
+}
+
 function exactOwned(owned: OwnedPath): fs.BigIntStats {
   const actual = fs.lstatSync(owned.path, { bigint: true })
   const rightKind = owned.kind === 'file' ? actual.isFile() : actual.isDirectory()
   if (!rightKind || actual.isSymbolicLink() || !same(owned.identity, actual)
-    || normalized(fs.realpathSync.native(owned.path)) !== normalized(owned.path)) fail('PORTABLE_RESTORE_UNSAFE_TARGET')
+    || !physicalPath(owned.path, actual)) fail('PORTABLE_RESTORE_UNSAFE_TARGET')
   return actual
 }
 
@@ -148,14 +157,14 @@ function readPhysicalFile(file: string, maxBytes = 4 * 1024 * 1024): { bytes: Bu
     const opened = fs.fstatSync(descriptor, { bigint: true })
     const current = fs.lstatSync(file, { bigint: true })
     if (!opened.isFile() || opened.size > BigInt(maxBytes) || !current.isFile() || current.isSymbolicLink()
-      || !same(opened, current) || normalized(fs.realpathSync.native(file)) !== normalized(file)) {
+      || !same(opened, current) || !physicalPath(file, current)) {
       fail('PORTABLE_RESTORE_UNSAFE_TARGET')
     }
     const bytes = fs.readFileSync(descriptor)
     const finalOpened = fs.fstatSync(descriptor, { bigint: true })
     const final = fs.lstatSync(file, { bigint: true })
     if (bytes.length !== Number(opened.size) || !same(opened, finalOpened) || !same(opened, final)
-      || final.isSymbolicLink() || normalized(fs.realpathSync.native(file)) !== normalized(file)) {
+      || final.isSymbolicLink() || !physicalPath(file, final)) {
       fail('PORTABLE_RESTORE_UNSAFE_TARGET')
     }
     return { bytes, identity: opened }
@@ -165,7 +174,7 @@ function readPhysicalFile(file: string, maxBytes = 4 * 1024 * 1024): { bytes: Bu
 function unlinkIdentity(file: string, identity: fs.BigIntStats): void {
   const actual = fs.lstatSync(file, { bigint: true })
   if (!actual.isFile() || actual.isSymbolicLink() || !same(identity, actual)
-    || normalized(fs.realpathSync.native(file)) !== normalized(file)) fail('PORTABLE_RESTORE_UNSAFE_TARGET')
+    || !physicalPath(file, actual)) fail('PORTABLE_RESTORE_UNSAFE_TARGET')
   fs.unlinkSync(file)
 }
 
@@ -182,7 +191,7 @@ function captureAttempt(root: string, archivePaths: readonly string[]): OwnedAtt
     }
     const info = fs.lstatSync(candidate, { bigint: true })
     if (info.isSymbolicLink() || !contained(absolute, candidate)
-      || normalized(fs.realpathSync.native(candidate)) !== normalized(candidate)) fail('PORTABLE_RESTORE_UNSAFE_TARGET')
+      || !physicalPath(candidate, info)) fail('PORTABLE_RESTORE_UNSAFE_TARGET')
     const kind = info.isFile() ? 'file' : info.isDirectory() ? 'directory' : fail('PORTABLE_RESTORE_UNSAFE_TARGET')
     if (kind !== expectedKind || kind === 'file' && info.nlink !== 1n) fail('PORTABLE_RESTORE_UNSAFE_TARGET')
     paths.set(resolved, { path: resolved, kind, identity: info })
@@ -213,7 +222,7 @@ function cleanupAttempt(attempt: OwnedAttempt | undefined): void {
     try {
       const actual = fs.lstatSync(owned.path, { bigint: true })
       if (actual.isSymbolicLink() || !same(owned.identity, actual)
-        || normalized(fs.realpathSync.native(owned.path)) !== normalized(owned.path)) continue
+        || !physicalPath(owned.path, actual)) continue
       if (owned.kind === 'file' && actual.isFile()) fs.unlinkSync(owned.path)
       if (owned.kind === 'directory' && actual.isDirectory()) fs.rmdirSync(owned.path)
     } catch { /* Preserve missing, replaced, or non-empty paths. */ }
@@ -274,7 +283,7 @@ function captureGeneratedFileIfPresent(attempt: OwnedAttempt, file: string): voi
   if (attempt.paths.has(absolute)) fail('PORTABLE_RESTORE_INVALID')
   const identity = fs.lstatSync(absolute, { bigint: true })
   if (!identity.isFile() || identity.isSymbolicLink() || identity.nlink !== 1n
-    || !contained(attempt.root, absolute) || normalized(fs.realpathSync.native(absolute)) !== normalized(absolute)) {
+    || !contained(attempt.root, absolute) || !physicalPath(absolute, identity)) {
     fail('PORTABLE_RESTORE_UNSAFE_TARGET')
   }
   attempt.paths.set(absolute, { path: absolute, kind: 'file', identity })
@@ -285,7 +294,7 @@ function captureGeneratedTree(attempt: OwnedAttempt, root: string): void {
     const absolute = path.resolve(entry)
     if (!contained(attempt.root, absolute) || attempt.paths.has(absolute)) fail('PORTABLE_RESTORE_UNSAFE_TARGET')
     const identity = fs.lstatSync(absolute, { bigint: true })
-    if (identity.isSymbolicLink() || normalized(fs.realpathSync.native(absolute)) !== normalized(absolute)) {
+    if (identity.isSymbolicLink() || !physicalPath(absolute, identity)) {
       fail('PORTABLE_RESTORE_UNSAFE_TARGET')
     }
     const kind = identity.isDirectory() ? 'directory' : identity.isFile() && identity.nlink === 1n
@@ -442,7 +451,7 @@ function cleanupInstallTemporaries(journal: ReadInstallJournal, targetRoot: stri
     for (const name of fs.readdirSync(directory)) {
       const entry = path.join(directory, name)
       const info = fs.lstatSync(entry, { bigint: true })
-      if (info.isSymbolicLink() || normalized(fs.realpathSync.native(entry)) !== normalized(entry)) {
+      if (info.isSymbolicLink() || !physicalPath(entry, info)) {
         fail('PORTABLE_RESTORE_UNSAFE_TARGET')
       }
       if (info.isDirectory()) { visit(entry); continue }
@@ -499,11 +508,11 @@ async function hashFile(file: string): Promise<string> {
 async function hashPhysicalFile(file: string): Promise<string> {
   const before = fs.lstatSync(file, { bigint: true })
   if (!before.isFile() || before.isSymbolicLink()
-    || normalized(fs.realpathSync.native(file)) !== normalized(file)) fail('PORTABLE_RESTORE_UNSAFE_TARGET')
+    || !physicalPath(file, before)) fail('PORTABLE_RESTORE_UNSAFE_TARGET')
   const digest = await hashFile(file)
   const after = fs.lstatSync(file, { bigint: true })
   if (!after.isFile() || after.isSymbolicLink() || !same(before, after)
-    || normalized(fs.realpathSync.native(file)) !== normalized(file)) fail('PORTABLE_RESTORE_UNSAFE_TARGET')
+    || !physicalPath(file, after)) fail('PORTABLE_RESTORE_UNSAFE_TARGET')
   return digest
 }
 
@@ -590,7 +599,7 @@ function listPhysicalTree(root: string): { files: Set<string>; directories: Map<
     for (const name of fs.readdirSync(directory)) {
       const entry = path.join(directory, name)
       const info = fs.lstatSync(entry, { bigint: true })
-      if (info.isSymbolicLink() || normalized(fs.realpathSync.native(entry)) !== normalized(entry)) {
+      if (info.isSymbolicLink() || !physicalPath(entry, info)) {
         fail('PORTABLE_RESTORE_UNSAFE_TARGET')
       }
       const relative = path.relative(root, entry)
@@ -644,7 +653,7 @@ async function installStagedProject(
     if (!fs.existsSync(temporary)) continue
     const temporaryInfo = fs.lstatSync(temporary, { bigint: true })
     if (!temporaryInfo.isFile() || temporaryInfo.isSymbolicLink()
-      || normalized(fs.realpathSync.native(temporary)) !== normalized(temporary)) fail('PORTABLE_RESTORE_UNSAFE_TARGET')
+      || !physicalPath(temporary, temporaryInfo)) fail('PORTABLE_RESTORE_UNSAFE_TARGET')
     const target = path.join(targetStorage, path.relative(storage, source.path))
     if (fs.existsSync(target)) {
       const targetInfo = fs.lstatSync(target, { bigint: true })
