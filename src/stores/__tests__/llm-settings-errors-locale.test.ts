@@ -59,10 +59,10 @@ describe('model settings refusals from the main process (#474 B6)', () => {
     expect(shownChinese).not.toContain('LLM_')
   })
 
-  it('模型设置失败不显示主进程交来的异常原文，删除模型改说删除失败', async () => {
+  it('模型设置失败不显示主进程交来的异常原文，删除模型改说删除失败，设默认模型说出动作', async () => {
     invoke.mockImplementation(async (called: string) => (called.startsWith('llm:') ? { success: false, failure: { code: 'IPC_HANDLER_FAILED' } } : undefined))
     await expect(shownError('en-US', () => useLLMStore.getState().deleteModel('model-1'))).resolves.toBe('Could not delete the model.')
-    await expect(shownError('zh-CN', () => useLLMStore.getState().setDefaultModel('model-1'))).resolves.toBe('出了意外问题，暂时说不清原因。请再试一次。')
+    await expect(shownError('zh-CN', () => useLLMStore.getState().setDefaultModel('model-1'))).resolves.toBe('没能保存默认模型，请再试一次。')
     await expect(shownError('en-US', () => useLLMStore.getState().setStageModel('planning', 'model-1'))).resolves.toBe('Something unexpected went wrong. Try again.')
   })
 })
