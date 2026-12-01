@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { cleanAgentVisibleText, parseToolCalls } from '../agent-engine'
 import { toolRegistry } from '../tool-registry'
 import { startHostedAgentTurn } from './agent-generation.fixture'
 
@@ -208,24 +207,6 @@ describe('Agent raw tool-call compatibility', () => {
     )
   })
 
-  it.each([
-    ['unknown tool', '<tool_call><unknown_tool>\n</unknown_tool></tool_call>'],
-    ['non-empty content', '<tool_call><read_blueprint>chapter 1</read_blueprint></tool_call>'],
-    ['tag attributes', '<tool_call><read_blueprint chapter="1">\n</read_blueprint></tool_call>'],
-  ])('rejects an empty-tag tool call with %s', (_label, response) => {
-    toolRegistry.register({
-      name: 'read_blueprint',
-      description: 'read blueprints',
-      source: 'builtin',
-      inputSchema: { type: 'object', properties: {} },
-      requiresConfirmation: false,
-      isReadOnly: true,
-      execute: vi.fn(),
-    })
-
-    expect(parseToolCalls(response)).toEqual({ textParts: [], toolCalls: [] })
-  })
-
   it('uses the frozen UI locale for tool cards and writing language for model observations', async () => {
     toolRegistry.register({
       name: 'status_probe',
@@ -366,47 +347,5 @@ describe('Agent raw tool-call compatibility', () => {
     expect(sink.onTextChunk).toHaveBeenCalledOnce()
     expect(sink.onTextChunk).toHaveBeenCalledWith('第 2 章蓝图显示作者指导为空。')
     expect(sink.onTextChunk).not.toHaveBeenCalledWith(expect.stringContaining('"read_blueprint"'))
-  })
-
-  it.each([
-    ['unknown tool', '说明\n\n{"name":"unknown_tool","arguments":{}}'],
-    ['malformed JSON', '说明\n\n{"name":"read_blueprint","arguments":{'],
-    ['non-object arguments', '说明\n\n{"name":"read_blueprint","arguments":[] }'],
-    ['JSON followed by prose', '{"name":"read_blueprint","arguments":{}}\n补充说明'],
-    ['multiple JSON calls', '{"name":"read_blueprint","arguments":{}}\n{"name":"read_blueprint","arguments":{}}'],
-    ['JSON envelope with extra fields', '{"name":"read_blueprint","arguments":{},"comment":"run this"}'],
-    ['ordinary prose', '好的，我会读取第 2 章蓝图。'],
-  ])('does not execute %s as a trailing JSON tool call', (_label, response) => {
-    toolRegistry.register({
-      name: 'read_blueprint',
-      description: 'read one blueprint',
-      source: 'builtin',
-      inputSchema: { type: 'object', properties: {} },
-      requiresConfirmation: false,
-      isReadOnly: true,
-      execute: vi.fn(),
-    })
-
-    expect(parseToolCalls(response)).toEqual({ textParts: [response], toolCalls: [] })
-  })
-
-  it('does not treat a raw name-plus-JSON block as a command unless the whole response is the registered call', () => {
-    registerStartWorkflow()
-
-    expect(parseToolCalls(`${RAW_START_WORKFLOW}\n补充说明`)).toEqual({
-      textParts: [`${RAW_START_WORKFLOW}\n补充说明`],
-      toolCalls: [],
-    })
-    expect(parseToolCalls('unregistered_tool\n{}')).toEqual({
-      textParts: ['unregistered_tool\n{}'],
-      toolCalls: [],
-    })
-  })
-
-  it('drops DSML protocol blocks even when their payload is invalid', () => {
-    const response = '<｜DSML｜tool_call>not-json</｜DSML｜tool_call>'
-
-    expect(parseToolCalls(response)).toEqual({ textParts: [], toolCalls: [] })
-    expect(cleanAgentVisibleText(`before\n${response}\nafter`)).toBe('before\n\nafter')
   })
 })

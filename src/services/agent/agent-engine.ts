@@ -7,7 +7,6 @@ import {
 } from './tool-registry'
 import { writingLanguageText, type WritingLanguage } from '../../shared/writing-language'
 import type { FileWriteCommitState } from '../../shared/ipc-channels'
-import { parseAgentResponseProtocol, cleanAgentProtocolVisibleText } from '../../shared/agent-response-protocol'
 import type { AgentGenerationRound, AgentToolAction } from '../../shared/agent-generation'
 import { providerContextFailureText } from '../generation/prompt-budget-failure'
 
@@ -51,10 +50,6 @@ export interface AgentEngineCallbacks {
 export interface LLMMessage {
   role: 'system' | 'user' | 'assistant'
   content: string
-}
-
-export function cleanAgentVisibleText(text: string): string {
-  return cleanAgentProtocolVisibleText(text, toolRegistry.listAll().map(tool => tool.name))
 }
 
 export async function runAgentLoop(
@@ -185,11 +180,6 @@ export async function runAgentLoop(
       + (providerRejection ? `\n\n${providerRejection}` : ''), calls, artifacts)
     else callbacks.onError(providerRejection ?? ui('AI 请求失败，请重试。', 'The AI request failed. Please try again.'))
   }
-}
-
-export function parseToolCalls(text: string) {
-  const { textParts, toolCalls } = parseAgentResponseProtocol(text, toolRegistry.listAll().map(tool => tool.name))
-  return { textParts, toolCalls }
 }
 
 async function executeToolWithTimeout(
