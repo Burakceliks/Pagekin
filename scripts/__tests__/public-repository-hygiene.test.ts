@@ -35,4 +35,9 @@ describe('public repository hygiene', () => {
       expect(rootGitignore).toContain(entry)
     }
   })
+
+  it('redirects tsconfig.node tsbuildinfo out of the repository root', () => {
+    const nodeTsconfig = JSON.parse(readFileSync('tsconfig.node.json', 'utf8'))
+    expect(nodeTsconfig.compilerOptions?.tsBuildInfoFile).toBe('./node_modules/.tmp/tsconfig.node.tsbuildinfo')
+  })
 })
