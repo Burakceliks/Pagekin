@@ -6,6 +6,7 @@ import { ipc } from '../ipc-client'
 import { ReviewChapterCommand, canCommitRecoveredReview } from './commands/review-chapter.command'
 import { RefineDraftCommand } from './commands/refine-draft.command'
 import { RefineFromReviewCommand } from './commands/refine-from-review.command'
+import { runStepName } from '../../shared/run-step-names'
 
 /** Recover the selected durable action; a saved effect is opened without requesting another model result. */
 export async function createReviewRevisionRecoveryWorkflow(projectSession: ProjectSessionContext,
@@ -28,10 +29,8 @@ export async function createReviewRevisionRecoveryWorkflow(projectSession: Proje
         title: blueprint?.title ?? '', role: blueprint?.role ?? '', purpose: blueprint?.purpose ?? '',
         characters: blueprint?.characters ?? [], keyEvents: blueprint?.keyEvents ?? '' } })
   const requestsReview = frozen.operation === 'review-chapter' && !recovery.saved && !canCommitRecoveredReview(recovery)
-  const name = requestsReview
-    ? (frozen.uiLocale === 'en-US' ? `Chapter ${source.chapterNumber} · Review again` : `第 ${source.chapterNumber} 章 · 重新审稿`)
-    : frozen.uiLocale === 'en-US' ? `Chapter ${source.chapterNumber} · Recover review or revision` : `第 ${source.chapterNumber} 章 · 恢复审稿或修稿`
-  return { type: 'chapter_creation', title: name, projectPath: session.projectPath, projectSession: session,
+  const name = { key: requestsReview ? 'chapter.review-again' : 'chapter.recover-review-or-revision', params: { chapter: source.chapterNumber } } as const
+  return { type: 'chapter_creation', title: runStepName(frozen.uiLocale, name), projectPath: session.projectPath, projectSession: session,
     generationModelId: recovery.modelId, uiLocale: frozen.uiLocale,
     resourceKeys: [workflowResourceKey('chapter', source.chapterNumber)],
     backgroundNotice: { stage: frozen.operation === 'review-chapter' ? 'review' : 'revise', chapterNumber: source.chapterNumber },

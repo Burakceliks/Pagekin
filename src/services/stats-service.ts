@@ -1,7 +1,9 @@
 import { ipc } from './ipc-client'
 import type { ProjectSessionContext } from '../shared/ipc-channels'
 import type { LLMFinishReason } from '../shared/ipc-channels'
+import type { InterfaceLocale } from '../i18n/types'
 import { sameProjectPathKey } from '../shared/project-session-context'
+import { runStepName } from '../shared/run-step-names'
 import { SQLITE_TIMESTAMP } from '../shared/sqlite-time'
 import type { WorkflowRun } from '../stores/workflow-store'
 import type { SafeDiagnosticWorkflow } from './safe-call-diagnostic'
@@ -50,6 +52,7 @@ export function diagnosticWorkflowForCall(
   call: LLMCallRecord,
   runs: readonly WorkflowRun[],
   projectPath: string,
+  locale: InterfaceLocale,
 ): SafeDiagnosticWorkflow {
   const diagnostic: SafeDiagnosticWorkflow = call.finishReason
     ? { finishReason: call.finishReason }
@@ -76,7 +79,7 @@ export function diagnosticWorkflowForCall(
     ...diagnostic,
     status: run.status,
     failureCode: run.failureCode,
-    stepName: step.name,
+    stepName: runStepName(locale, step.name),
     stepStatus: step.status,
     stepFailureCode: step.failureCode,
     promptBudgetReport: step.promptBudgetReport ?? run.promptBudgetReport,

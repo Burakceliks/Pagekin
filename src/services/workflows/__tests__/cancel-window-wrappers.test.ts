@@ -71,7 +71,7 @@ afterEach(() => {
 async function runOneStep(executor: (context: WorkflowContext, callbacks: StepCallbacks) => Promise<unknown>) {
   await useWorkflowStore.getState().startWorkflow({
     runId: RUN_ID, type: 'batch_generate', title: '批量创作 · 第 5 章', projectPath, projectSession: session,
-    steps: [{ name: '第 5 章', description: '', executor: async (_step, context, callbacks) => {
+    steps: [{ name: { key: 'chapter.draft' }, description: '', executor: async (_step, context, callbacks) => {
       await executor(context, callbacks)
       return undefined
     } }],

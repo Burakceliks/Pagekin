@@ -11,12 +11,13 @@ import type { ProjectSessionContext } from '../../shared/ipc-channels'
 import { sameProjectPathKey } from '../../shared/project-session-context'
 import { FINALIZATION_SHARED_WRITE_RESOURCE_KINDS, type WorkflowResourceClaims } from '../../shared/workflow-resource-claims'
 import { normalizeChapterWordsTarget } from './chapter-creation-parameters'
-import { errorLocaleForRun, localize } from '../../i18n/core'
+import { copyLocale, errorLocaleForRun, localize } from '../../i18n/core'
 import { authorError } from '../../i18n/app-errors'
 import { authorOwned, note } from '../../shared/failure'
 import type { Locale } from '../../i18n/types'
 import { currentInterfaceLocale, useLocaleStore } from '../../stores/locale-store'
 import { FINALIZE_POST_PROCESS_KEY } from './stage-notice'
+import { postProcessStepName } from '../../shared/run-step-names'
 
 // ==========================================
 // 1. 结构与类型导出 (保留对外的向后兼容)
@@ -243,7 +244,7 @@ export function createChapterWorkflow(
     ),
     steps: [
       {
-        name: localize(uiLocale, '写稿', 'Draft chapter'),
+        name: { key: 'chapter.draft' },
         description: localize(
           uiLocale,
           '基于架构 + 蓝图 + 上下文调用 Command 生成草稿',
@@ -289,7 +290,7 @@ export function createRefineOnlyWorkflow(
     ),
     steps: [
       {
-        name: localize(uiLocale, '修稿', 'Revise draft'),
+        name: { key: 'chapter.revise' },
         description: localize(
           uiLocale,
           '在保留作者事实与叙事意图的前提下精修草稿，保存修订并打开合并视图',
@@ -333,7 +334,7 @@ export function createRefineFromReviewWorkflow(
     ),
     steps: [
       {
-        name: localize(uiLocale, '审稿驱动修稿', 'Revise from review'),
+        name: { key: 'chapter.revise-from-review' },
         description: localize(
           uiLocale,
           '根据审稿报告精准修复问题调用 Command',
@@ -378,7 +379,7 @@ export function createReviewOnlyWorkflow(
     ),
     steps: [
       {
-        name: localize(uiLocale, '审稿', 'Review chapter'),
+        name: { key: 'chapter.review' },
         description: localize(
           uiLocale,
           '一致性检查（角色/剧情/世界观），生成审稿报告',
@@ -430,7 +431,7 @@ export function createFinalizeWorkflow(
     ),
     steps: [
       {
-        name: localize(uiLocale, '定稿', 'Finalize chapter'),
+        name: { key: 'chapter.finalize' },
         description: localize(
           uiLocale,
           '写入 manuscript/，开启后处理 Command 更新三路大纲',
@@ -487,7 +488,7 @@ export function createRepairFinalizeWorkflow(
     ),
     steps: [
       {
-        name: text('重建后处理', 'Rebuild post-processing'),
+        name: { key: 'chapter.rebuild-post-process' },
         description: text(
           '从定稿正文重新生成章节要点、连续性事实和角色状态',
           'Regenerate chapter notes, continuity facts, and character state from the finalized manuscript',
@@ -579,10 +580,11 @@ export function createRepairFinalizeWorkflow(
           })
           const failedSteps = Object.entries(status.steps)
             .filter(([key, result]) => (!stepKeys || stepKeys.includes(key)) && !result.ok)
-            .map(([, result]) => result.label)
           if (failedSteps.length > 0) {
-            const labels = authorOwned(failedSteps.join(uiLocale === 'en-US' ? ', ' : '、'))
-            throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note(
+            const errorLocale = errorLocaleForRun(uiLocale, currentInterfaceLocale())
+            const sentenceLocale = copyLocale(errorLocale)
+            const labels = authorOwned(failedSteps.map(([key, result]) => postProcessStepName(sentenceLocale, key, result)).join(sentenceLocale === 'en-US' ? ', ' : '、'))
+            throw authorError(errorLocale, { note: note(
               '后处理修复失败：{labels}。已定稿正文和已成功步骤已保留。',
               'Post-processing repair failed: {labels}. The finalized manuscript and successful steps were preserved.',
               { labels },

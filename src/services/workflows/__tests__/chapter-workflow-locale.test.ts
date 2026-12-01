@@ -80,15 +80,14 @@ describe('chapter workflow locale', () => {
       description: workflow.steps[0].description,
       completion: workflow.onComplete?.message,
     }))).toEqual([
-      expect.objectContaining({ locale: 'en-US', title: 'Chapter 2 · Draft', step: 'Draft chapter' }),
-      expect.objectContaining({ locale: 'en-US', title: 'Chapter 2 · Review', step: 'Review chapter' }),
-      expect.objectContaining({ locale: 'en-US', title: 'Chapter 2 · Revise', step: 'Revise draft' }),
-      expect.objectContaining({ locale: 'en-US', title: 'Chapter 2 · Apply review', step: 'Revise from review' }),
-      expect.objectContaining({ locale: 'en-US', title: 'Chapter 2 · Finalize', step: 'Finalize chapter' }),
+      expect.objectContaining({ locale: 'en-US', title: 'Chapter 2 · Draft', step: { key: 'chapter.draft' } }),
+      expect.objectContaining({ locale: 'en-US', title: 'Chapter 2 · Review', step: { key: 'chapter.review' } }),
+      expect.objectContaining({ locale: 'en-US', title: 'Chapter 2 · Revise', step: { key: 'chapter.revise' } }),
+      expect.objectContaining({ locale: 'en-US', title: 'Chapter 2 · Apply review', step: { key: 'chapter.revise-from-review' } }),
+      expect.objectContaining({ locale: 'en-US', title: 'Chapter 2 · Finalize', step: { key: 'chapter.finalize' } }),
     ])
     expect(workflows.flatMap(workflow => [
       workflow.title,
-      workflow.steps[0].name,
       workflow.steps[0].description,
       workflow.onComplete?.message ?? '',
     ]).join('\n')).not.toMatch(/[\u4e00-\u9fff]/u)

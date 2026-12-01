@@ -77,10 +77,10 @@ function postProcessStatus(characterOk = true, notesOk = true): PostProcessStatu
     allCriticalPassed: notesOk,
     steps: {
       chapter_notes: {
-        label: '章节要点', critical: true, ok: notesOk, lastAttemptAt: '', attemptCount: 1,
+        storedLabel: '章节要点', critical: true, ok: notesOk, lastAttemptAt: '', attemptCount: 1,
       },
       character_cards: {
-        label: '角色状态', critical: false, ok: characterOk, lastAttemptAt: '', attemptCount: 1,
+        storedLabel: '角色状态', critical: false, ok: characterOk, lastAttemptAt: '', attemptCount: 1,
         ...(!characterOk ? { error: '角色状态提取失败' } : {}),
       },
     },
@@ -113,7 +113,7 @@ afterEach(() => {
     waitingForConfirm: false, waitingAfterStepIndex: -1,
   })
   vi.unstubAllGlobals()
-  useLocaleStore.setState({ locale: originalLocale })
+  useLocaleStore.setState({ locale: originalLocale, interfaceLocale: originalLocale })
   useProjectStore.setState({ currentProject: null })
 })
 
@@ -258,7 +258,7 @@ describe('createRepairFinalizeWorkflow', () => {
     const statusOf = (rows: Row[]): PostProcessStatus => ({
       scope: 'chapter_3_finalize', sourceLabel: '第3章定稿', createdAt: '', updatedAt: '', allCriticalPassed: true,
       steps: Object.fromEntries(rows.map(row => [row.stepKey, {
-        label: row.stepKey, critical: false, ok: row.ok, lastAttemptAt: '', attemptCount: 1, ...(row.errorMsg ? { error: row.errorMsg } : {}),
+        storedLabel: row.stepKey, critical: false, ok: row.ok, lastAttemptAt: '', attemptCount: 1, ...(row.errorMsg ? { error: row.errorMsg } : {}),
       }])),
     })
 
@@ -353,8 +353,21 @@ describe('createRepairFinalizeWorkflow', () => {
         { stepKey: 'chapter_notes', ok: true },
         { stepKey: 'character_cards', ok: false, errorMsg: 'FINALIZATION_GENERATION_INCOMPLETE' },
         { stepKey: 'remove_replaced_knowledge', ok: false, errorMsg: 'FINALIZATION_REPLACED_KNOWLEDGE_NOT_REMOVED' },
-      ])).rejects.toThrow('remove_replaced_knowledge')
+      ])).rejects.toThrow('删除旧版本的知识库文档')
       expect(postProcess.params.map(params => params.stepKeys)).toEqual([['character_cards', 'remove_replaced_knowledge'], ['chapter_notes', 'character_cards']])
+    })
+
+    it('英文界面时落库的步骤在中文运行里修复失败：报错按中文步骤名列出', async () => {
+      const englishRow = { stepKey: 'kb_import', ok: false, errorMsg: '向量服务没有响应' }
+      postProcess.execute.mockResolvedValue({ ...statusOf([englishRow]), steps: { kb_import: { storedLabel: 'Import into knowledge base', critical: false, ok: false, lastAttemptAt: '', attemptCount: 2, error: '向量服务没有响应' } } })
+      await expect(retryCard([englishRow])).rejects.toThrow('后处理修复失败：导入知识库。')
+    })
+
+    it('英文运行在日文界面修复失败：报错句是英文，步骤名与分隔符跟句子同用英文', async () => {
+      useLocaleStore.setState({ locale: 'en-US', interfaceLocale: 'ja-JP' })
+      const rows = [{ stepKey: 'kb_import', ok: false, errorMsg: '向量服务没有响应' }, { stepKey: 'chapter_notes', ok: false, errorMsg: '模型长时间没有响应' }]
+      postProcess.execute.mockResolvedValue(statusOf(rows))
+      await expect(retryCard(rows)).rejects.toThrow('Post-processing repair failed: Import into knowledge base, Chapter plot notes.')
     })
 
     it('reruns only once: a second report that the notes no longer count is left for the author to retry', async () => {
@@ -367,7 +380,7 @@ describe('createRepairFinalizeWorkflow', () => {
         { stepKey: 'kb_import', ok: true },
         { stepKey: 'chapter_notes', ok: true },
         { stepKey: 'character_cards', ok: false, errorMsg: 'FINALIZATION_GENERATION_INCOMPLETE' },
-      ])).rejects.toThrow('character_cards')
+      ])).rejects.toThrow('角色状态更新')
       expect(postProcess.params.map(params => params.stepKeys)).toEqual([['character_cards'], ['chapter_notes', 'character_cards']])
     })
 
@@ -455,7 +468,7 @@ describe('createRepairFinalizeWorkflow', () => {
       uiLocale: 'en-US',
       title: 'Chapter 3 · Repair post-processing',
       steps: [{
-        name: 'Rebuild post-processing',
+        name: { key: 'chapter.rebuild-post-process' },
         description: 'Regenerate chapter notes, continuity facts, and character state from the finalized manuscript',
       }],
       onComplete: { mode: 'open', message: 'Chapter 3 post-processing repair completed' },

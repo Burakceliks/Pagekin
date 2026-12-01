@@ -544,8 +544,8 @@ describe('批量创作占着这一章时定稿、审稿与修稿（本批真实�
     resourceKeys: ['chapter:3', 'chapter:4'], readResourceKeys: ['novel-config', 'architecture', 'blueprints'],
     uiLocale: 'zh-CN', writingLanguage: 'zh-CN', createdAt: '2026-11-05T08:00:00.000Z', currentStepIndex,
     steps: [
-      { id: 's3', name: '第 3 章 · 生成草稿待审', description: '', status: currentStepIndex > 0 ? 'completed' : 'pending', logs: [] },
-      { id: 's4', name: '第 4 章 · 生成草稿待审', description: '', status: 'pending', logs: [] },
+      { id: 's3', name: { key: 'batch.review-draft', params: { chapter: 3 } }, description: '', status: currentStepIndex > 0 ? 'completed' : 'pending', logs: [] },
+      { id: 's4', name: { key: 'batch.review-draft', params: { chapter: 4 } }, description: '', status: 'pending', logs: [] },
     ],
   })
   const blockedToast = () => [...document.querySelectorAll('.pi-toast')].find(card => card.textContent?.includes('还不能定稿'))
@@ -656,8 +656,8 @@ describe('批量创作占着这一章时定稿、审稿与修稿（本批真实�
     ...batch(status, 1), title: AUTO_FINALIZE_TITLE,
     resourceKeys: ['chapter:5', 'chapter:6', 'character-roster', 'continuity', 'chapter-summary'],
     steps: [
-      { id: 's5', name: '第 5 章 · 写稿并定稿', description: '', status: 'completed', logs: [] },
-      { id: 's6', name: '第 6 章 · 写稿并定稿', description: '', status: status === 'running' ? 'running' : 'pending', logs: [] },
+      { id: 's5', name: { key: 'batch.auto-finalize', params: { chapter: 5 } }, description: '', status: 'completed', logs: [] },
+      { id: 's6', name: { key: 'batch.auto-finalize', params: { chapter: 6 } }, description: '', status: status === 'running' ? 'running' : 'pending', logs: [] },
     ],
   })
   const sharedToast = () => [...document.querySelectorAll('.pi-toast')].find(card => card.textContent?.includes(AUTO_FINALIZE_TITLE))
