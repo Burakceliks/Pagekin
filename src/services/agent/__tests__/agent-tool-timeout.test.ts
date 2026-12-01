@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { runAgentLoop } from '../agent-engine'
 import { toolRegistry, type AgentExecutionContext, type ToolResult } from '../tool-registry'
-import { shown } from '../../../i18n/__tests__/shown-locale'
+import { startHostedAgentTurn } from './agent-generation.fixture'
 
 function callbacks() {
   return {
@@ -15,17 +14,12 @@ function callbacks() {
   }
 }
 
-function context(): AgentExecutionContext {
-  return {
-    projectSession: null,
-    selectedModelId: 'model',
-    uiLocale: 'en-US', interfaceLocale: shown('en-US'),
-    writingLanguage: 'en-US',
-  }
-}
+const english = { writingLanguage: 'en-US', uiLocale: 'en-US' } as const
+const call = (name: string) => `<tool_call>{"name":"${name}","arguments":{}}</tool_call>`
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllGlobals()
   toolRegistry.unregister('timeout_read_probe')
   toolRegistry.unregister('timeout_write_probe')
   toolRegistry.unregister('delayed_write_probe')
@@ -52,15 +46,7 @@ describe('Agent tool timeout boundary', () => {
       }),
     })
     const ui = callbacks()
-    const run = runAgentLoop(
-      'system', [], 'read', 'model',
-      vi.fn()
-        .mockResolvedValueOnce('<tool_call>{"name":"timeout_read_probe","arguments":{}}</tool_call>')
-        .mockResolvedValueOnce('done'),
-      ui,
-      undefined,
-      context(),
-    )
+    const { run } = await startHostedAgentTurn([call('timeout_read_probe'), 'done'], ui, english)
 
     await vi.advanceTimersByTimeAsync(30_000)
     await run
@@ -87,15 +73,7 @@ describe('Agent tool timeout boundary', () => {
       }),
     })
     const ui = callbacks()
-    const run = runAgentLoop(
-      'system', [], 'write', 'model',
-      vi.fn()
-        .mockResolvedValueOnce('<tool_call>{"name":"timeout_write_probe","arguments":{}}</tool_call>')
-        .mockResolvedValueOnce('done'),
-      ui,
-      undefined,
-      context(),
-    )
+    const { run } = await startHostedAgentTurn([call('timeout_write_probe'), 'done'], ui, english)
 
     await vi.advanceTimersByTimeAsync(30_000)
     const abortedAtDeadline = observedAbort
@@ -125,15 +103,7 @@ describe('Agent tool timeout boundary', () => {
       execute,
     })
     const ui = callbacks()
-    const run = runAgentLoop(
-      'system', [], 'write', 'model',
-      vi.fn()
-        .mockResolvedValueOnce('<tool_call>{"name":"delayed_write_probe","arguments":{}}</tool_call>')
-        .mockResolvedValueOnce('done'),
-      ui,
-      undefined,
-      context(),
-    )
+    const { run } = await startHostedAgentTurn([call('delayed_write_probe'), 'done'], ui, english)
     await vi.advanceTimersByTimeAsync(30_000)
 
     expect(ui.onDone).toHaveBeenCalledWith(
@@ -168,13 +138,7 @@ describe('Agent tool timeout boundary', () => {
     })
     const controller = new AbortController()
     const ui = callbacks()
-    const run = runAgentLoop(
-      'system', [], 'write', 'model',
-      vi.fn().mockResolvedValue('<tool_call>{"name":"cancelled_write_probe","arguments":{}}</tool_call>'),
-      ui,
-      controller.signal,
-      context(),
-    )
+    const { run } = await startHostedAgentTurn([call('cancelled_write_probe')], ui, { ...english, signal: controller.signal })
     await vi.waitFor(() => expect(reachCommitBoundary).toBeTypeOf('function'))
 
     controller.abort()
@@ -197,14 +161,11 @@ describe('Agent tool timeout boundary', () => {
       execute,
     })
     const ui = callbacks()
-    const generate = vi.fn()
-      .mockResolvedValueOnce('<tool_call>{"name":"unknown_write_probe","arguments":{}}</tool_call>')
-      .mockResolvedValueOnce('<tool_call>{"name":"unknown_write_probe","arguments":{}}</tool_call>')
-
-    await runAgentLoop('system', [], 'write', 'model', generate, ui, undefined, context())
+    const { run, response } = await startHostedAgentTurn([call('unknown_write_probe'), call('unknown_write_probe')], ui, english)
+    await run
 
     expect(execute).toHaveBeenCalledOnce()
-    expect(generate).toHaveBeenCalledOnce()
+    expect(response).toHaveBeenCalledOnce()
     expect(ui.onToolCallComplete).toHaveBeenCalledWith(expect.objectContaining({
       status: 'result_unknown',
       commitState: 'unknown',
@@ -233,14 +194,11 @@ describe('Agent tool timeout boundary', () => {
       execute,
     })
     const ui = callbacks()
-    const generate = vi.fn()
-      .mockResolvedValueOnce('<tool_call>{"name":"returned_unknown_write_probe","arguments":{}}</tool_call>')
-      .mockResolvedValueOnce('<tool_call>{"name":"returned_unknown_write_probe","arguments":{}}</tool_call>')
-
-    await runAgentLoop('system', [], 'write', 'model', generate, ui, undefined, context())
+    const { run, response } = await startHostedAgentTurn([call('returned_unknown_write_probe'), call('returned_unknown_write_probe')], ui, english)
+    await run
 
     expect(execute).toHaveBeenCalledOnce()
-    expect(generate).toHaveBeenCalledOnce()
+    expect(response).toHaveBeenCalledOnce()
     expect(ui.onToolCallComplete).toHaveBeenCalledWith(expect.objectContaining({
       status: 'result_unknown',
       commitState: 'unknown',
@@ -260,13 +218,10 @@ describe('Agent tool timeout boundary', () => {
       execute,
     })
     const ui = callbacks()
-    const generate = vi.fn()
-      .mockResolvedValueOnce('<tool_call>{"name":"returned_not_committed_write_probe","arguments":{}}</tool_call>')
-      .mockResolvedValueOnce('handled')
+    const { run, response } = await startHostedAgentTurn([call('returned_not_committed_write_probe'), 'handled'], ui, english)
+    await run
 
-    await runAgentLoop('system', [], 'write', 'model', generate, ui, undefined, context())
-
-    expect(generate).toHaveBeenCalledTimes(2)
+    expect(response).toHaveBeenCalledTimes(2)
     expect(ui.onToolCallComplete).toHaveBeenCalledWith(expect.objectContaining({
       status: 'failed',
       commitState: 'not_committed',
@@ -280,15 +235,7 @@ describe('Agent tool timeout boundary', () => {
       execute: async () => { throw new Error('validation failed before dispatch') },
     })
     const ui = callbacks()
-    await runAgentLoop(
-      'system', [], 'write', 'model',
-      vi.fn()
-        .mockResolvedValueOnce('<tool_call>{"name":"precommit_failure_probe","arguments":{}}</tool_call>')
-        .mockResolvedValueOnce('handled'),
-      ui,
-      undefined,
-      context(),
-    )
+    await (await startHostedAgentTurn([call('precommit_failure_probe'), 'handled'], ui, english)).run
 
     expect(ui.onToolCallComplete).toHaveBeenCalledWith(expect.objectContaining({
       status: 'failed',
@@ -303,15 +250,7 @@ describe('Agent tool timeout boundary', () => {
       execute: async () => { throw new Error('read failed') },
     })
     const ui = callbacks()
-    await runAgentLoop(
-      'system', [], 'read', 'model',
-      vi.fn()
-        .mockResolvedValueOnce('<tool_call>{"name":"read_failure_probe","arguments":{}}</tool_call>')
-        .mockResolvedValueOnce('handled'),
-      ui,
-      undefined,
-      context(),
-    )
+    await (await startHostedAgentTurn([call('read_failure_probe'), 'handled'], ui, english)).run
 
     const completed = ui.onToolCallComplete.mock.calls[0]?.[0]
     expect(completed).toMatchObject({ status: 'failed' })

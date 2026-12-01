@@ -33,10 +33,10 @@ vi.mock('../../services/project-access', () => ({
 }))
 
 import { registerFSController } from '../fs-controller'
-import { runAgentLoop } from '../../../src/services/agent/agent-engine'
 import { toolRegistry } from '../../../src/services/agent/tool-registry'
 import { createAgentExecutionContext } from '../../../src/services/agent/tools/project-context'
 import { writeFileTool } from '../../../src/services/agent/tools/write-file.tool'
+import { startHostedAgentTurn } from '../../../src/services/agent/__tests__/agent-generation.fixture'
 import { useProjectStore } from '../../../src/stores/project-store'
 import { withShownError } from '../../../test/helpers/shown-ipc-failure'
 
@@ -371,30 +371,22 @@ describe('Agent write_file commit result integration', () => {
         novelConfig: { writingLanguage: 'en-US' },
       } as never,
     })
-    vi.stubGlobal('window', {
-      aiNovelAPI: {
-        invoke: (channel: string, ...args: unknown[]) => rawHandler(channel)({}, ...args),
-        on: vi.fn(),
-        once: vi.fn(),
-        send: vi.fn(),
-      },
-    })
     toolRegistry.register(writeFileTool)
+    const controllerIpc = (channel: string, ...args: unknown[]) => rawHandler(channel)({}, ...args)
+    return (callbacks: ReturnType<typeof agentCallbacks>, responses: readonly string[]) => startHostedAgentTurn(responses, callbacks, {
+      session: createAgentExecutionContext().projectSession!, writingLanguage: 'en-US', passthrough: controllerIpc,
+    })
   }
 
   it('writes once through controller and reports the committed receipt to the confirmed Agent call', async () => {
-    prepareAgentBoundary()
+    const startTurn = prepareAgentBoundary()
     const callbacks = agentCallbacks()
     const target = path.join(projectAPath, 'agent-output.md')
     const writeSpy = vi.spyOn(testFileSystem, 'writeTextAtomically')
-    const generate = vi.fn()
-      .mockResolvedValueOnce('<tool_call>{"name":"write_file","arguments":{"file_path":"agent-output.md","content":"committed once"}}</tool_call>')
-      .mockResolvedValueOnce('done')
-
-    await runAgentLoop(
-      'system', [], 'write', 'model', generate, callbacks, undefined,
-      createAgentExecutionContext(),
-    )
+    await (await startTurn(callbacks, [
+      '<tool_call>{"name":"write_file","arguments":{"file_path":"agent-output.md","content":"committed once"}}</tool_call>',
+      'done',
+    ])).run
 
     expect(callbacks.onToolCallConfirmRequired).toHaveBeenCalledOnce()
     expect(writeSpy).toHaveBeenCalledOnce()
@@ -406,22 +398,18 @@ describe('Agent write_file commit result integration', () => {
   })
 
   it('stops without replay when controller returns an unknown helper receipt', async () => {
-    prepareAgentBoundary()
+    const startTurn = prepareAgentBoundary()
     const callbacks = agentCallbacks()
     const writeSpy = vi.spyOn(testFileSystem, 'writeTextAtomically').mockRejectedValueOnce(Object.assign(
       new Error('SECURE_FS_HELPER_TIMEOUT'),
       { commitState: 'unknown' as const },
     ))
-    const generate = vi.fn()
-      .mockResolvedValue('<tool_call>{"name":"write_file","arguments":{"file_path":"agent-unknown.md","content":"maybe"}}</tool_call>')
-
-    await runAgentLoop(
-      'system', [], 'write', 'model', generate, callbacks, undefined,
-      createAgentExecutionContext(),
-    )
+    const writeCall = '<tool_call>{"name":"write_file","arguments":{"file_path":"agent-unknown.md","content":"maybe"}}</tool_call>'
+    const { run, response } = await startTurn(callbacks, [writeCall, writeCall])
+    await run
 
     expect(writeSpy).toHaveBeenCalledOnce()
-    expect(generate).toHaveBeenCalledOnce()
+    expect(response).toHaveBeenCalledOnce()
     expect(callbacks.onToolCallComplete).toHaveBeenCalledWith(expect.objectContaining({
       status: 'result_unknown',
       commitState: 'unknown',

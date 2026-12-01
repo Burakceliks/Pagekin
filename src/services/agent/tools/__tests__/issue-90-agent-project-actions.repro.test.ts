@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useProjectStore } from '../../../../stores/project-store'
 import { useLocaleStore } from '../../../../stores/locale-store'
 import { useWorkflowStore } from '../../../../stores/workflow-store'
-import { runAgentLoop } from '../../agent-engine'
+import type { AgentEngineCallbacks } from '../../agent-engine'
 import { toolRegistry, type AgentExecutionContext } from '../../tool-registry'
+import { startHostedAgentTurn } from '../../__tests__/agent-generation.fixture'
 import type { AgentToolActionRef } from '../../../../shared/agent-generation'
 import { launchCreativeWorkflow } from '../../../workflows/creative-workflow-launcher'
 import { PROJECT_FACT_TARGETS } from '../../../project-fact-targets'
@@ -44,6 +45,14 @@ const startWorkflowTool = {
     issuedActions.set(ref.toolCallId, { args: structuredClone(args), modelId: context?.selectedModelId ?? 'model' })
     return productionStartWorkflowTool.execute(args, { ...(context ?? createAgentExecutionContext()), agentToolAction: ref })
   },
+}
+
+async function startHostedWorkflowTurn(responses: readonly string[], callbacks: AgentEngineCallbacks, modelId?: string) {
+  toolRegistry.register(productionStartWorkflowTool)
+  const workflowIpc = (window as unknown as { aiNovelAPI: { invoke: (channel: string, ...args: unknown[]) => Promise<unknown> } }).aiNovelAPI.invoke
+  return startHostedAgentTurn(responses, callbacks, {
+    session: createAgentExecutionContext().projectSession!, modelId, passthrough: workflowIpc,
+  })
 }
 
 function stubWorkflowIpc(overrides: Partial<Record<string, unknown>> = {}): ReturnType<typeof vi.fn> {
@@ -253,7 +262,6 @@ describe('Issue #90 AI assistant project actions', () => {
       finishGuard = resolve
     })
     stubWorkflowIpc({ 'db:project-core-get': guardResult })
-    toolRegistry.register(startWorkflowTool)
     const callbacks = {
       onTextChunk: vi.fn(),
       onToolCallStart: vi.fn(),
@@ -262,18 +270,7 @@ describe('Issue #90 AI assistant project actions', () => {
       onDone: vi.fn(),
       onError: vi.fn(),
     }
-    const run = runAgentLoop(
-      'system',
-      [],
-      '生成章节蓝图',
-      'model',
-      vi.fn()
-        .mockResolvedValueOnce('start_workflow\n{"workflow":"generate_blueprint"}')
-        .mockResolvedValueOnce('已停止。'),
-      callbacks,
-      undefined,
-      createAgentExecutionContext(),
-    )
+    const { run } = await startHostedWorkflowTurn(['start_workflow\n{"workflow":"generate_blueprint"}', '已停止。'], callbacks)
 
     await vi.advanceTimersByTimeAsync(30_000)
     await run
@@ -379,7 +376,6 @@ describe('Issue #90 AI assistant project actions', () => {
 
   it('executes a confirmed raw start_workflow response through the real draft launcher', async () => {
     stubWorkflowIpc()
-    toolRegistry.register(startWorkflowTool)
     const callbacks = {
       onTextChunk: vi.fn(),
       onToolCallStart: vi.fn(),
@@ -388,20 +384,8 @@ describe('Issue #90 AI assistant project actions', () => {
       onDone: vi.fn(),
       onError: vi.fn(),
     }
-    const generate = vi.fn()
-      .mockResolvedValueOnce('start_workflow\n{"workflow":"generate_draft","chapter_number":1}')
-      .mockResolvedValueOnce('已开始生成第一章。')
 
-    await runAgentLoop(
-      'system',
-      [],
-      '生成第一章',
-      'model',
-      generate,
-      callbacks,
-      undefined,
-      createAgentExecutionContext(),
-    )
+    await (await startHostedWorkflowTurn(['start_workflow\n{"workflow":"generate_draft","chapter_number":1}', '已开始生成第一章。'], callbacks)).run
 
     expect(callbacks.onToolCallConfirmRequired).toHaveBeenCalledOnce()
     expect(callbacks.onTextChunk).toHaveBeenCalledWith('已开始生成第一章。')
@@ -415,7 +399,6 @@ describe('Issue #90 AI assistant project actions', () => {
 
   it('freezes the Agent-selected model into a confirmed draft workflow instead of falling back to the default model', async () => {
     stubWorkflowIpc()
-    toolRegistry.register(startWorkflowTool)
     const callbacks = {
       onTextChunk: vi.fn(),
       onToolCallStart: vi.fn(),
@@ -424,18 +407,11 @@ describe('Issue #90 AI assistant project actions', () => {
       onDone: vi.fn(),
       onError: vi.fn(),
     }
-    const generate = vi.fn()
-      .mockResolvedValueOnce('start_workflow\n{"workflow":"generate_draft","chapter_number":1,"model_id":"untrusted-model"}')
-      .mockResolvedValueOnce('已开始生成第一章。')
 
-    await runAgentLoop(
-      'system',
-      [],
-      '生成第一章',
-      'grok-selected-model',
-      generate,
-      callbacks,
-    )
+    await (await startHostedWorkflowTurn([
+      'start_workflow\n{"workflow":"generate_draft","chapter_number":1,"model_id":"untrusted-model"}',
+      '已开始生成第一章。',
+    ], callbacks, 'grok-selected-model')).run
 
     expect(useWorkflowStore.getState().activeRuns).toContainEqual(expect.objectContaining({
       type: 'chapter_creation',
