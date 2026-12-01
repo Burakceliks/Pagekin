@@ -985,23 +985,35 @@ function recordPreparedEffect(row: ImportRunRow, receipt: Pick<ImportRunEffectRe
     expectedState === 'partial' ? 'EFFECT_PREPARED_NOT_COMMITTED' : '')
 }
 
+function forgetRefreshCheckpoint(runId: string): void {
+  if (hasEffectLedger()) {
+    db().prepare("DELETE FROM import_effect_ledger WHERE run_id = ? AND stage = 'refresh'").run(runId)
+    return
+  }
+  const completed = parseJson<Record<string, unknown>>(db().prepare('SELECT completed_batches_json FROM import_runs WHERE id = ?').pluck().get(runId) as string, {})
+  delete completed.refresh
+  db().prepare('UPDATE import_runs SET completed_batches_json = ? WHERE id = ?').run(JSON.stringify(completed), runId)
+}
+
 /**
- * 清空蓝图前调用。没导完的导入，已提交批次的收据指向蓝图提交记录，续导入靠它们补回蓝图，
- * 所以返回要保留的记录；停在刷新阶段的退回蓝图阶段，补回才会发生（#974）。
+ * 清空蓝图前调用。没导完的导入靠已提交批次的收据补回蓝图，所以返回要保留的记录；
+ * 停在刷新阶段的退回蓝图阶段，补回才会发生（#974）。
+ * 有导入正在运行时抛 BLUEPRINT_CLEAR_IMPORT_RUNNING，不清空。
  */
 export function prepareImportsForBlueprintClearWithinTransaction(now = Date.now()): string[] {
   const freeze = readPortableRuntimeFreeze(getCurrentProjectPath())
-  const runs = (db().prepare(`SELECT id, purpose, stage, status, lease_expires_at FROM import_runs
-    WHERE stage IN ('blueprints', 'refresh') AND status <> 'completed'`).all() as Array<Pick<ImportRunRow, 'id' | 'purpose' | 'stage' | 'status' | 'lease_expires_at'>>)
+  const runs = (db().prepare(`SELECT id, purpose, stage, status, execution_owner, lease_expires_at FROM import_runs
+    WHERE stage IN ('blueprints', 'refresh') AND status <> 'completed' AND resumable = 1`).all() as Array<Pick<ImportRunRow, 'id' | 'purpose' | 'stage' | 'status' | 'execution_owner' | 'lease_expires_at'>>)
     .filter(run => !freeze.isFrozen('import_runs', run.id))
     .filter(run => run.stage === 'blueprints' || importStagesFor({ purpose: run.purpose, authorInference: readAuthorInference(run.id) }).includes('blueprints'))
-  const rewind = db().prepare(`UPDATE import_runs SET stage = 'blueprints', updated_at = datetime('now')
-    WHERE id = ? AND stage = 'refresh' AND (status <> 'running' OR lease_expires_at <= ?)`)
+  const running = (row: Pick<ImportRunRow, 'status' | 'execution_owner' | 'lease_expires_at'>) => row.status === 'running' && row.execution_owner !== '' && row.lease_expires_at > now
+  if (runs.some(running)) throw new Error('BLUEPRINT_CLEAR_IMPORT_RUNNING')
+  const rewind = db().prepare(`UPDATE import_runs SET stage = 'blueprints', updated_at = datetime('now') WHERE id = ? AND stage = 'refresh'`)
   const payloads = db().prepare(`SELECT payload_json FROM import_run_receipts
     WHERE run_id = ? AND stage = 'blueprints' AND state = 'committed'`).pluck()
   const kept: string[] = []
   for (const run of runs) {
-    if (run.stage === 'refresh' && rewind.run(run.id, now).changes === 0) continue
+    if (run.stage === 'refresh' && rewind.run(run.id).changes === 1) forgetRefreshCheckpoint(run.id)
     for (const payload of payloads.all(run.id) as string[]) {
       const operationId = parseJson<{ operationId?: unknown }>(payload, {}).operationId
       if (typeof operationId === 'string') kept.push(operationId)

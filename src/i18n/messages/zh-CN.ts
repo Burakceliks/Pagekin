@@ -345,6 +345,7 @@ export const zhCN = {
   'error.consistencyExemptionWriteFailed': '一致性安排没有改动。这次修改没能写进作品，请再试一次。',
   'error.characterRosterWriteFailed': '角色卡没有改动。这次修改没能写进作品，请再试一次。',
   'error.draftWriteFailed': '已存的稿件都还在。这次改动没有保存成功，请再试一次。',
+  'error.blueprintClearImportRunning': '导入还在反推蓝图，等它停下再清空。',
   'error.blueprintWriteFailed': '已有的章节蓝图都还在。这次修改没能写进作品，请再试一次。',
   'error.blueprintSaveFailed': '保存失败',
   'error.blueprintsSaveFailed': '保存失败',

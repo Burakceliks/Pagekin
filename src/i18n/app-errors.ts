@@ -442,6 +442,7 @@ const ERROR_KEYS = {
   CHARACTER_ROSTER_WRITE_FAILED: 'error.characterRosterWriteFailed',
   DRAFT_WRITE_FAILED: 'error.draftWriteFailed',
   BLUEPRINT_WRITE_FAILED: 'error.blueprintWriteFailed',
+  BLUEPRINT_CLEAR_IMPORT_RUNNING: 'error.blueprintClearImportRunning',
   PROJECT_CORE_WRITE_FAILED: 'error.projectCoreWriteFailed',
   PROJECT_CLEAR_FAILED: 'error.projectClearFailed',
   PROJECT_CLEAR_RESTORE_FAILED: 'error.projectClearRestoreFailed',

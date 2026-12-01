@@ -25,10 +25,8 @@ function anotherImport(root: GenerationClick | undefined, importRunId: string): 
     && root.uiActionNonce.slice('import:'.length).split(':')[0] !== importGenerationSlotKey({ runId: importRunId, stage, batchId: 'done' })
 }
 
-/** 蓝图清空后前面的章会重新分批，排在已跑过的后面批次之前；后面的批次不是前一个效果（#974）。 */
-function laterBlueprintBatch(prior: ImportGenerationSlot, slot: ImportGenerationSlot): boolean {
-  if (prior.stage !== 'blueprints' || slot.stage !== 'blueprints') return false
-  return parseImportRunChapterBatchCheckpointId(prior.batchId)!.startChapter > parseImportRunChapterBatchCheckpointId(slot.batchId)!.endChapter
+function endsBefore(prior: ImportGenerationSlot, slot: ImportGenerationSlot): boolean {
+  return parseImportRunChapterBatchCheckpointId(prior.batchId)!.endChapter < parseImportRunChapterBatchCheckpointId(slot.batchId)!.startChapter
 }
 
 /** Existing import checkpoints own effects; this class only joins their generation runs. */
@@ -158,7 +156,9 @@ export class ImportGeneration {
       const prior = this.context(run).slot
       if (importGenerationSlotKey(prior) === key) continue
       const receipt = ImportRunRepository.getEffectReceipt(prior.runId, prior.stage, prior.batchId)
-      if (receipt?.state !== 'committed' && !laterBlueprintBatch(prior, slot)) throw new Error('GENERATION_IMPORT_PREVIOUS_EFFECT_REQUIRED')
+      // 蓝图清空后会重新分批，下列旧批次不会再提交，不必等它的收据：与当前批次重叠或排在其后的，以及已被拒收可重试的（#974）
+      const regrouped = prior.stage === 'blueprints' && slot.stage === 'blueprints' && (!endsBefore(prior, slot) || this.retryable(run))
+      if (receipt?.state !== 'committed' && !regrouped) throw new Error('GENERATION_IMPORT_PREVIOUS_EFFECT_REQUIRED')
     }
     const latest = records.at(-1)
     if (selection.parentRootActionId && selection.parentRootActionId !== latest?.rootActionId) throw new Error('GENERATION_IMPORT_ROOT_CHANGED')

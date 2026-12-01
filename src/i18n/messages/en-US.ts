@@ -343,6 +343,7 @@ export const enUS = {
   'error.consistencyExemptionWriteFailed': 'The consistency arrangement was not changed. This change could not be saved to the project. Try again.',
   'error.characterRosterWriteFailed': 'The character cards were not changed. This change could not be saved to the project. Try again.',
   'error.draftWriteFailed': 'Your saved drafts are all still there. This change did not finish saving. Try again.',
+  'error.blueprintClearImportRunning': 'An import is still inferring blueprints. Clear them after it stops.',
   'error.blueprintWriteFailed': 'Your existing chapter blueprints are all still there. This change could not be saved to the project. Try again.',
   'error.blueprintSaveFailed': 'Could not save the blueprint.',
   'error.blueprintsSaveFailed': 'Could not save the blueprints.',

@@ -450,6 +450,26 @@ describe('ImportRunOrchestrator with the real import repository', () => {
     expect(modelCalls).toEqual([[1, 2]])
   })
 
+  it('refreshes the project again after filling the blueprints back when the earlier refresh had finished before the import stopped', async () => {
+    const callbacks = { log: vi.fn(), setProgress: vi.fn(), appendText: vi.fn() }
+    const refreshed = vi.fn(async () => undefined)
+    const stopsBeforeComplete = { ...realDependencies([], { current: false }), refresh: refreshed, complete: async () => { throw new Error('injected stop before completion') } }
+    await new ImportRunOrchestrator(stopsBeforeComplete).executeStage('integration-run', 'blueprints', 'renderer-first', { cancelled: false }, callbacks)
+    await expect(new ImportRunOrchestrator(stopsBeforeComplete).executeStage('integration-run', 'refresh', 'renderer-first', { cancelled: false }, callbacks))
+      .rejects.toThrow('injected stop before completion')
+    expect(ImportRunRepository.get('integration-run')!.completedBatches.refresh).toEqual(['done'])
+    BlueprintRepository.clearAll()
+
+    expect(ImportRunRepository.get('integration-run')!.completedBatches.refresh).toBeUndefined()
+    const resumed = new ImportRunOrchestrator({ ...realDependencies([], { current: false }), refresh: refreshed })
+    await resumed.executeStage('integration-run', 'blueprints', 'renderer-after-clear', { cancelled: false }, callbacks)
+    await resumed.executeStage('integration-run', 'refresh', 'renderer-after-clear', { cancelled: false }, callbacks)
+
+    expect(ImportRunRepository.get('integration-run')).toMatchObject({ stage: 'completed', status: 'completed' })
+    expect(BlueprintRepository.getAll()).toEqual([blueprint(1), blueprint(2)])
+    expect(refreshed).toHaveBeenCalledTimes(2)
+  })
+
   it('re-imports the chapter an earlier pass skipped for an author blueprint once clear-all removed that blueprint', async () => {
     BlueprintRepository.upsert({ ...blueprint(1), title: 'Author original 1' })
     const callbacks = { log: vi.fn(), setProgress: vi.fn(), appendText: vi.fn() }
@@ -497,6 +517,8 @@ describe('ImportRunOrchestrator with the real import repository', () => {
     expect(ImportRunRepository.get(runId)).toMatchObject({ stage: 'refresh', status: 'running' })
     expect(BlueprintRepository.getAll()).toEqual(chapterNumbers.map(number => ({ ...blueprint(number), characters: ['Mara'] })))
     expect(BlueprintRepository.listPendingCharacterSyncOperations()).toEqual([])
+    expect(trace.blueprintModelCalls).toEqual([chapterNumbers.slice(0, 5), chapterNumbers.slice(5), chapterNumbers.slice(5)])
+    expect(trace.replayedBlueprintBatches).toHaveLength(1)
   })
 
   it('resumes after the author deletes one committed blueprint and rewrites another, filling only the deleted chapter back', async () => {

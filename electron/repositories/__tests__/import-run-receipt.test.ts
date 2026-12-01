@@ -469,9 +469,19 @@ describe('import-run durable effect receipt', () => {
       .stage({ kind: 'directory', operationId: 'blueprint-sync-import-blueprints-receipt-run-1-1' })).not.toThrow()
   })
 
+  it('refuses to clear all blueprints while the import that committed them is still running', () => {
+    prepareCommittedBlueprintReceipt()
+
+    expect(() => BlueprintRepository.clearAll()).toThrow('BLUEPRINT_CLEAR_IMPORT_RUNNING')
+    expect(BlueprintRepository.getAll()).toEqual([blueprint])
+    expect(BlueprintRepository.getCommittedRangeOperation('import-blueprints-receipt-run-1-1')).not.toBeNull()
+  })
+
   it('keeps a committed batch and its ledger through clear-all, so replaying it fills the blueprints back without a new commit', () => {
-    const execution = prepareCommittedBlueprintReceipt()
+    prepareCommittedBlueprintReceipt()
+    getProjectDb()!.prepare("UPDATE import_runs SET lease_expires_at = 0 WHERE id = 'receipt-run'").run()
     BlueprintRepository.clearAll()
+    const { execution } = ImportRunRepository.startOrResume('receipt-run', 'renderer-b')
 
     expect(BlueprintRepository.getAll()).toEqual([])
     expect(ImportRunRepository.getEffectReceipt('receipt-run', 'blueprints', '1-1-52367a66')).toMatchObject({ state: 'committed' })
@@ -481,6 +491,14 @@ describe('import-run durable effect receipt', () => {
     expect(replayed.receipt).toMatchObject({ state: 'committed', effectReceipt: { operationId: 'import-blueprints-receipt-run-1-1' } })
     expect(sourcesChecked).not.toHaveBeenCalled()
     expect(BlueprintRepository.getAll()).toEqual([blueprint])
+  })
+
+  it('clears the ledger of an import that can no longer be continued', () => {
+    prepareCommittedBlueprintReceipt()
+    getProjectDb()!.prepare("UPDATE import_runs SET resumable = 0 WHERE id = 'receipt-run'").run()
+    BlueprintRepository.clearAll()
+
+    expect(BlueprintRepository.getCommittedRangeOperation('import-blueprints-receipt-run-1-1')).toBeNull()
   })
 
   it('still clears the ledger of an import that already finished', () => {
@@ -494,6 +512,7 @@ describe('import-run durable effect receipt', () => {
 
   it('keeps the batch committed when clearing all blueprints fails', () => {
     prepareCommittedBlueprintReceipt()
+    getProjectDb()!.prepare("UPDATE import_runs SET lease_expires_at = 0 WHERE id = 'receipt-run'").run()
     getProjectDb()!.exec("CREATE TRIGGER reject_clear BEFORE DELETE ON blueprints BEGIN SELECT RAISE(ABORT,'CLEAR_DISK_FAILURE'); END")
 
     expect(() => BlueprintRepository.clearAll()).toThrow('CLEAR_DISK_FAILURE')
