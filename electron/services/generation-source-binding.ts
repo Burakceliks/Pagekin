@@ -100,7 +100,6 @@ export interface GenerationSourceBindingResult {
     }[];
 }
 function fail(code: string): never { throw new Error(code); }
-/** 生成 IPC 把文件名接在码后面交给渲染端，作者看得到是哪个提示词文件坏了。 */
 export class GenerationPromptInvalidError extends Error {
     constructor(readonly file: string) { super('GENERATION_PROMPT_INVALID'); }
 }

@@ -76,7 +76,7 @@ export function codeOf(failure: Failure): FailureCode | undefined {
 
 const CODE_ONLY = /^(?:Error invoking remote method '[^']+': )?(?:[A-Za-z]*Error: )?([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)$/u
 
-/** 主进程生成准入读到改坏的提示词时，码后面接文件名过 IPC（GENERATION_PROMPT_INVALID:文件名）。 */
+/** 码后面的文件名只认提示词文件的命名，别的后缀不当作文件名。 */
 export const PROMPT_FILE_NAME = /^[a-z0-9_]+(?:\.(?:zh-CN|en-US))?\.json$/u
 const DAMAGED_PROMPT = /^(?:Error invoking remote method '[^']+': )?(?:[A-Za-z]*Error: )?GENERATION_PROMPT_INVALID:(\S+)$/u
 

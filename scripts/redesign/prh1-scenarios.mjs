@@ -82,7 +82,6 @@ export const PRH1_SCENARIOS = {
     return { notice }
   } },
 
-  // 坏 JSON 在主进程生成准入时先失败；码后面带着文件名过 IPC（#998）。
   'prh1-prompt-bad-json-en': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
     const dir = join(context.samplePath, '.ai-novel', 'prompts')
     await mkdir(dir, { recursive: true })
