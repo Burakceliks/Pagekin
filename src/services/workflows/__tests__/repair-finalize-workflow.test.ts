@@ -353,7 +353,7 @@ describe('createRepairFinalizeWorkflow', () => {
         { stepKey: 'chapter_notes', ok: true },
         { stepKey: 'character_cards', ok: false, errorMsg: 'FINALIZATION_GENERATION_INCOMPLETE' },
         { stepKey: 'remove_replaced_knowledge', ok: false, errorMsg: 'FINALIZATION_REPLACED_KNOWLEDGE_NOT_REMOVED' },
-      ])).rejects.toThrow('remove_replaced_knowledge')
+      ])).rejects.toThrow('删除旧版本的知识库文档')
       expect(postProcess.params.map(params => params.stepKeys)).toEqual([['character_cards', 'remove_replaced_knowledge'], ['chapter_notes', 'character_cards']])
     })
 
@@ -373,7 +373,7 @@ describe('createRepairFinalizeWorkflow', () => {
         { stepKey: 'kb_import', ok: true },
         { stepKey: 'chapter_notes', ok: true },
         { stepKey: 'character_cards', ok: false, errorMsg: 'FINALIZATION_GENERATION_INCOMPLETE' },
-      ])).rejects.toThrow('character_cards')
+      ])).rejects.toThrow('角色状态更新')
       expect(postProcess.params.map(params => params.stepKeys)).toEqual([['character_cards'], ['chapter_notes', 'character_cards']])
     })
 
