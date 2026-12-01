@@ -78,7 +78,7 @@ jobs:
     env:
       CI: 'true'
       TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
-      # 部分 runner 的 D: 是 ReFS，原生 realpath 会把硬链接解析到 store 里的那条，tsc 随后在 store 里找不到相邻依赖（#1009）。
+      # D: 为 ReFS 时原生 realpath 把硬链接解析回 store，tsc 找不到相邻依赖，故用 copy（#1009）。
       pnpm_config_package_import_method: copy
 
     steps:
