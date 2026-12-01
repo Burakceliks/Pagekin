@@ -10,6 +10,7 @@ import {
   BlueprintRepository,
   type BlueprintData,
   type BlueprintRangeCommitReceipt,
+  type BlueprintRangeCommitRequest,
 } from '../blueprint-repository'
 import { CharacterProposalService } from '../../services/character-proposal-service'
 import { proveCharacterProposal } from '../../services/generation-character-proposal-proof'
@@ -454,7 +455,7 @@ describe('ImportRunOrchestrator with the real import repository', () => {
     const proposing = realDependencies([], { current: true })
     const infer = proposing.inferBlueprints
     proposing.inferBlueprints = async (chapters, checkpoint, run, commit) => infer(chapters, checkpoint, run,
-      request => commit({ ...request, blueprints: request.blueprints.map(item => item.chapterNumber === 1 ? committed : item) }))
+      request => commit({ ...(request as BlueprintRangeCommitRequest), blueprints: (request as BlueprintRangeCommitRequest).blueprints.map(item => item.chapterNumber === 1 ? committed : item) }))
     await expect(new ImportRunOrchestrator(proposing).executeStage(
       'integration-run', 'blueprints', 'renderer-before-crash', { cancelled: false }, callbacks,
     )).rejects.toThrow('injected crash after durable blueprint commit')
@@ -474,6 +475,7 @@ describe('ImportRunOrchestrator with the real import repository', () => {
     expect(BlueprintRepository.getAll()).toEqual([rewritten, blueprint(2)])
     const batch = characterProposals().stage({ kind: 'directory', operationId })
     expect(batch.items.map(item => item.fields)).toEqual([{ name: '雾灯人', role: 'supporting' }])
+    expect(() => characterProposals().readPendingFinalized(batch.proposalBatchId)).toThrow('CHARACTER_PROPOSAL_SOURCE_CHANGED')
   })
 
   it('fills back the blueprint its batch committed, the author original it kept included, when the author later deletes that chapter', async () => {

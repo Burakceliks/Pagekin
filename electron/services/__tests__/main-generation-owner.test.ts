@@ -1704,7 +1704,7 @@ describe('durable directory commit and remaining stage', () => {
     expect(roster()).toEqual(before)
   })
   describe('蓝图提案的新角色进角色页的待处理建议', () => {
-    async function newcomerProposal(candidates = true) {
+    async function newcomerProposal(candidates = true, beforeStage?: (db: ReturnType<typeof directoryFixture>['db']) => void) {
       const f = directoryFixture('chapter-blueprint-directory')
       const read = CharacterRosterRepository.read(f.db)
       commitAuthorCharacterRoster(f.db, { operationId: 'seed-heroine', schemaVersion: 1, intent: 'manual_edit', expectedRevision: read.revision,
@@ -1718,6 +1718,7 @@ describe('durable directory commit and remaining stage', () => {
         relationshipHints: [{ from: '雾灯人', to: '林岚', relation: '暗中守护' }] }
       f.commit(f.owner, run.handle, request, { startChapter: 1, endChapter: 3 })
       const operation = BlueprintRepository.getCommittedRangeOperation(request.operationId)!
+      beforeStage?.(f.db)
       const batch = f.owner.characterProposals.stage({ kind: 'directory', operationId: operation.characterSyncOperation.operationId })
       const heroine = CharacterRosterRepository.read(f.db).entries.find(entry => entry.name === '林岚')!.characterId
       return { f, batch, heroine }
@@ -1756,6 +1757,15 @@ describe('durable directory commit and remaining stage', () => {
       expect(() => f.owner.approveCharacterProposal({ proposalBatchId: batch.proposalBatchId, expectedRevision: batch.revision, operationId: 'stale',
         selections: [{ selectionKey: '2:0', action: 'create' }] })).toThrow('CHARACTER_PROPOSAL_SOURCE_CHANGED')
       expect(f.owner.characterProposals.listPendingFinalized()).toEqual([])
+    })
+
+    it('登记前作者改了那章蓝图，仍按提交时的蓝图登记，但不列出、不能接受', async () => {
+      const { f, batch } = await newcomerProposal(true, db => db.prepare("UPDATE blueprints SET purpose='作者改过' WHERE chapter_number=2").run())
+      expect(batch.items.map(item => item.fields)).toEqual([{ name: '雾灯人', role: 'supporting' }])
+      expect(f.db.prepare('SELECT purpose FROM blueprints WHERE chapter_number=2').pluck().get()).toBe('作者改过')
+      expect(f.owner.characterProposals.listPendingFinalized()).toEqual([])
+      expect(() => f.owner.approveCharacterProposal({ proposalBatchId: batch.proposalBatchId, expectedRevision: batch.revision, operationId: 'stale-before-stage',
+        selections: [{ selectionKey: '2:0', action: 'create' }] })).toThrow('CHARACTER_PROPOSAL_SOURCE_CHANGED')
     })
 
     it('列出后作者改了那章蓝图，再打开检查直接报来源已变，不给一份接受不了的提案', async () => {
