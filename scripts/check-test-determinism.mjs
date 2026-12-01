@@ -76,7 +76,12 @@ function wallClockHits(sf) {
     && (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) !== 0
   const escaped = new Set()
   const isAccessOf = (access, target) => (ts.isPropertyAccessExpression(access) || ts.isElementAccessExpression(access)) && access.expression === target
-  const readsField = n => isAccessOf(n.parent, n) && !isWriteTarget(n.parent) && !isAccessOf(n.parent.parent, n.parent)
+  const mayBeAssigned = access => {
+    const parent = access.parent
+    return ts.isArrayLiteralExpression(parent) || ts.isSpreadElement(parent) || ts.isSpreadAssignment(parent) || ts.isParenthesizedExpression(parent)
+      || ((ts.isPropertyAssignment(parent) || ts.isForOfStatement(parent) || ts.isForInStatement(parent)) && parent.initializer === access)
+  }
+  const readsField = n => isAccessOf(n.parent, n) && !isWriteTarget(n.parent) && !mayBeAssigned(n.parent) && !isAccessOf(n.parent.parent, n.parent)
     && !(ts.isCallExpression(n.parent.parent) && n.parent.parent.expression === n.parent)
   const plainName = p => (ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) ? p.name.text : null
   const plainObject = object => ts.isObjectLiteralExpression(object) && object.properties.every(p => plainName(p) !== null)
@@ -223,6 +228,7 @@ function watchKind(call, bindings, resolve) {
   while (ts.isPropertyAccessExpression(root)) root = root.expression
   const declaration = ts.isIdentifier(root) ? resolve(root) : null
   if (declaration && !/^(?:node:)?fs(?:\/promises)?$/u.test(requiredModule(declaration) ?? '')) return null
+  if (declaration && ts.isIdentifier(callee) && ts.isBindingElement(declaration) && (declaration.propertyName ?? declaration.name).getText() !== 'watch') return null
   if (ts.isIdentifier(callee)) return bindings.callbackWatch.has(callee.text) ? 'callback' : bindings.promiseWatch.has(callee.text) ? 'promise' : null
   if (!ts.isPropertyAccessExpression(callee) || callee.name.text !== 'watch') return null
   const owner = callee.expression.getText()

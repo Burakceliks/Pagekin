@@ -248,10 +248,37 @@ test('对象有展开、计算键、重复键或经字段链写入时不按字�
   assert.deepEqual(rulesOf(source), [2, 5, 7].map(line => `${line}:wall-clock-limit`))
 })
 
+test('字段出现在可能是解构赋值目标的位置时不按字段豁免', () => {
+  const source = [
+    'const arr = { elapsed: Date.now() - start, rows: 0 };',
+    '[arr.rows] = [Date.now() - start];',
+    'expect(arr.rows).toBeLessThan(1000)',
+    'const obj = { elapsed: Date.now() - start, rows: 0 };',
+    '({ value: obj.rows } = { value: Date.now() - start });',
+    'expect(obj.rows).toBeLessThan(1000)',
+    'const paren = { elapsed: Date.now() - start, rows: 0 };',
+    '(paren.rows) = Date.now() - start;',
+    'expect(paren.rows).toBeLessThan(1000)',
+    'const loop = { elapsed: Date.now() - start, rows: 0 };',
+    'for (loop.rows of [Date.now() - start]) {}',
+    'expect(loop.rows).toBeLessThan(1000)',
+  ].join('\n')
+  assert.deepEqual(rulesOf(source), [3, 6, 9, 12].map(line => `${line}:wall-clock-limit`))
+})
+
 test('别的模块解构出的同名 watch 不算 fs', () => {
   const source = [
     "const { watch } = require('node:fs')",
     "function helper() { const { watch } = require('./fake-watcher'); watch(dir, (id, name) => seen.add(name)) }",
+    'watch(dir, (event, name) => seen.add(name))',
+  ].join('\n')
+  assert.deepEqual(rulesOf(source, 'a.test.cjs'), ['3:fs-watch-filename'])
+})
+
+test('从 fs 解构改名成 watch 的别的函数不算 fs.watch', () => {
+  const source = [
+    "const { watch } = require('node:fs')",
+    "function helper() { const { readFile: watch } = require('node:fs'); watch(file, (error, data) => seen.add(data)) }",
     'watch(dir, (event, name) => seen.add(name))',
   ].join('\n')
   assert.deepEqual(rulesOf(source, 'a.test.cjs'), ['3:fs-watch-filename'])
