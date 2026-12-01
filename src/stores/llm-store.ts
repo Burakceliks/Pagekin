@@ -37,9 +37,10 @@ interface LLMState {
 
 let initializationFlight: Promise<void> | null = null
 
-/** IPC_HANDLER_FAILED 只是笼统的写失败，让给调用点自己的兜底句或通用说明。 */
+/** 不带说明的 IPC_HANDLER_FAILED 只是笼统的写失败，让给调用点自己的兜底句或通用说明；带说明的照常显示。 */
 function settingsFailureText(failure: Failure | undefined, fallback?: AuthorNote): string {
-  return failureText(currentInterfaceLocale(), failure?.code === IPC_HANDLER_FAILED ? undefined : failure, { fallback })
+  const unexplained = failure?.code === IPC_HANDLER_FAILED && !failure.note
+  return failureText(currentInterfaceLocale(), unexplained ? undefined : failure, { fallback })
 }
 
 export const useLLMStore = create<LLMState>()((set, get) => ({
