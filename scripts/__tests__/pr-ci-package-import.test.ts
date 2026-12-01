@@ -16,6 +16,7 @@ function jobEnv(job: string): Record<string, string> {
   if (nextJob !== -1) expect(envLine).toBeLessThan(nextJob)
   const env: Record<string, string> = {}
   for (const line of lines.slice(envLine + 1)) {
+    if (/^ {6}#/u.test(line)) continue
     const entry = /^ {6}([A-Za-z_][A-Za-z0-9_]*): '?([^']*)'?$/u.exec(line)
     if (!entry) break
     env[entry[1]] = entry[2]
