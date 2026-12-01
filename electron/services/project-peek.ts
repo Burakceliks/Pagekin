@@ -322,6 +322,24 @@ function copySharingWrites(source: string, target: string): void {
   } finally { fs.closeSync(input) }
 }
 
+/** 同一时钟刻度内的等长写入不改大小和修改时间，复制期间有没有写入只能比字节（#985）。 */
+function sameBytes(source: string, copy: string): boolean {
+  const left = fs.openSync(source, 'r')
+  try {
+    const right = fs.openSync(copy, 'r')
+    try {
+      const a = Buffer.allocUnsafe(1 << 20)
+      const b = Buffer.allocUnsafe(1 << 20)
+      for (let position = 0; ;) {
+        const read = fs.readSync(left, a, 0, a.length, position)
+        if (read !== fs.readSync(right, b, 0, b.length, position) || !a.subarray(0, read).equals(b.subarray(0, read))) return false
+        if (read === 0) return true
+        position += read
+      }
+    } finally { fs.closeSync(right) }
+  } finally { fs.closeSync(left) }
+}
+
 /** 不升级：概览读的表和列各版本都在，升级留到打开作品时（校验范围见 ADR-0029 决定 1）。 */
 export function readPeekSnapshot(request: PeekSnapshotRequest): ProjectOverview {
   const before = sourceState(request.databasePath)
@@ -341,7 +359,9 @@ export function readPeekSnapshot(request: PeekSnapshotRequest): ProjectOverview 
     for (const file of before) copySharingWrites(request.databasePath + file.suffix, snapshotPath + file.suffix)
     const copied = sourceState(snapshotPath)
     const after = sourceState(request.databasePath)
-    if (!sameFileSizes(before, copied) || JSON.stringify(before) !== JSON.stringify(after)) {
+    // -shm 只是 WAL 的索引，作者那边只读也会改里面的读标记，不比字节。
+    if (!sameFileSizes(before, copied) || JSON.stringify(before) !== JSON.stringify(after)
+      || before.some(file => file.suffix !== '-shm' && !sameBytes(request.databasePath + file.suffix, snapshotPath + file.suffix))) {
       throw new Error('PROJECT_PEEK_SOURCE_CHANGED')
     }
     const opened = database = new Database(snapshotPath, { readonly: true, fileMustExist: true })
