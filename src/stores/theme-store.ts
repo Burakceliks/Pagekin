@@ -71,9 +71,6 @@ export const FONT_OPTIONS: FontOption[] = [
   },
 ]
 
-export const WRITING_FONT_OPTIONS = FONT_OPTIONS
-export type WritingFont = FontId
-
 const ZOOM_STEP = 0.05
 const ZOOM_MIN = 0.7
 const ZOOM_MAX = 1.5

@@ -123,7 +123,6 @@ beforeEach(() => {
   useProjectStore.setState({ currentProject: project('A'), loading: false })
   useCharacterStore.setState({
     characters: [character('旧名')],
-    selectedName: '旧名',
       selectedId: 'id:旧名',
     saving: false,
     identityBusy: false,
@@ -145,7 +144,6 @@ describe('editor discard semantics', () => {
     useProjectStore.setState({ currentProject: project('B') })
     useCharacterStore.setState({
       characters: [character('角色 B')],
-      selectedName: '角色 B',
       selectedId: 'id:角色 B',
       dataProjectKey: project('B').path,
       dataProjectSession: projectSession('B'),
@@ -156,7 +154,6 @@ describe('editor discard semantics', () => {
     useProjectStore.setState({ currentProject: project('A') })
     useCharacterStore.setState({
       characters: [{ ...character('新名'), characterId: 'id:旧名' }],
-      selectedName: '新名',
       selectedId: 'id:旧名',
       dataProjectKey: project('A').path,
       dataProjectSession: projectSession('A'),
@@ -185,7 +182,7 @@ describe('editor discard semantics', () => {
     discardAndCloseEditorTab('character-a', projectSession('A'))
 
     expect(useCharacterStore.getState().characters.map(card => card.name)).toEqual(['旧名'])
-    expect(useCharacterStore.getState().selectedName).toBe('旧名')
+    expect(useCharacterStore.getState().selectedId).toBe('id:旧名')
     expect(useEditorStore.getState().tabs.map(tab => tab.id)).toEqual(['character-b'])
     const ledger = parseProjectEditorDraftLedger<CharacterCard[]>(
       useEditorStore.getState().draftLedgers[CHARACTER_DRAFT_TAB.id],
