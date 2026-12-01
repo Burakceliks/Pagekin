@@ -1005,8 +1005,13 @@ export function prepareImportsForBlueprintClearWithinTransaction(now = Date.now(
   const running = (row: Pick<ImportRunRow, 'status' | 'execution_owner' | 'lease_expires_at'>) => row.status === 'running' && row.execution_owner !== '' && row.lease_expires_at > now
   if (runs.some(running)) throw new Error('BLUEPRINT_CLEAR_IMPORT_RUNNING')
   const discardPrepared = db().prepare("DELETE FROM import_run_receipts WHERE run_id = ? AND stage = 'blueprints' AND state = 'prepared'")
+  const discardPartial = hasEffectLedger()
+    ? db().prepare("DELETE FROM import_effect_ledger WHERE run_id = ? AND stage = 'blueprints' AND state = 'partial' AND evidence_kind = 'receipt'")
+    : undefined
   for (const id of db().prepare('SELECT id FROM import_runs').pluck().all() as string[]) {
-    if (!freeze.isFrozen('import_runs', id)) discardPrepared.run(id)
+    if (freeze.isFrozen('import_runs', id)) continue
+    discardPrepared.run(id)
+    discardPartial?.run(id)
   }
   const rewind = db().prepare(`UPDATE import_runs SET stage = 'blueprints', updated_at = datetime('now') WHERE id = ? AND stage = 'refresh'`)
   const payloads = db().prepare(`SELECT payload_json FROM import_run_receipts
