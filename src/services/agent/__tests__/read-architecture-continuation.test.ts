@@ -45,7 +45,7 @@ async function runHosted() {
   let index = 0
   const ui = { onTextChunk: vi.fn(), onToolCallStart: vi.fn(), onToolCallComplete: vi.fn(), onDone: vi.fn(), onError: vi.fn(),
     onToolCallConfirmRequired: vi.fn(async () => true) }
-  await runAgentLoop('system', [], '读架构', 'frozen-model', vi.fn(async () => host.round(index++)), ui, undefined,
+  await runAgentLoop(async () => host.round(index++), ui,
     { projectSession: session, selectedModelId: 'frozen-model', writingLanguage: 'zh-CN', uiLocale: 'zh-CN', interfaceLocale: shown('zh-CN'), agentGeneration: host })
   expect(ui.onError).not.toHaveBeenCalled()
   doneText = ui.onDone.mock.calls.at(-1)?.[0] ?? ''
@@ -154,43 +154,5 @@ describe('read_architecture 超过工具结果上限时可以续读（#557）', 
     expect(observations.at(-1)).not.toMatch(CONTINUE)
     expect(observations.at(-1)).toMatch(/offset=\d+/u)
     expect(observations.at(-1)).toContain('尚未读到')
-  })
-
-  async function runLegacy() {
-    const observations: string[] = []
-    const generate = vi.fn(async (messages: { role: string; content: string }[]) => {
-      const last = messages.at(-1)!
-      if (last.role === 'user' && last.content.includes('<tool_result')) observations.push(last.content)
-      const next = CONTINUE.exec(observations.at(-1) ?? '')
-      if (generate.mock.calls.length === 1) return toolCall({ file_name: '剧情大纲' })
-      return next ? toolCall({ file_name: '剧情大纲', offset: Number(next[1]) }) : '已读完。'
-    })
-    const ui = { onTextChunk: vi.fn(), onToolCallStart: vi.fn(), onToolCallComplete: vi.fn(), onDone: vi.fn(), onError: vi.fn(),
-      onToolCallConfirmRequired: vi.fn(async () => true) }
-
-    await runAgentLoop('system', [], '读架构', 'model', generate, ui, undefined,
-      { projectSession: session, selectedModelId: 'model', writingLanguage: 'zh-CN', uiLocale: 'zh-CN', interfaceLocale: shown('zh-CN') })
-
-    const segments = observations.map(observation => /<tool_result name="read_architecture">\n([\s\S]*)\n<\/tool_result>/u.exec(observation)![1])
-    return { segments, doneText: ui.onDone.mock.calls.at(-1)?.[0] ?? '' }
-  }
-
-  it('旧版（非宿主）循环也给出同样有效的续读提示', async () => {
-    core.synopsis = longText(7000, '大纲')
-
-    const { segments } = await runLegacy()
-
-    expect(segments).toHaveLength(3)
-    expect(joinSegments(segments)).toBe(`📐 架构文件：剧情大纲\n\n${core.synopsis}`)
-  })
-
-  it('旧版循环在轮次不够读完时同样留一轮回复作者', async () => {
-    core.synopsis = longText(40_000, '超长大纲')
-
-    const legacy = await runLegacy()
-
-    expect(legacy.doneText).toContain('已读完。')
-    expect(legacy.doneText).not.toContain('最大工具调用次数')
-    expect(legacy.segments.at(-1)).toContain('尚未读到')
   })
 })
