@@ -271,18 +271,6 @@ export class RevisionRepository {
         return { ...meta, content: body ?? '', sourceDraft: rowToSourceDraft(row) }
     }
 
-    /** 获取下一个修稿序号 */
-    static getNextIndex(baseDraftId: number): number {
-        const db = getProjectDb()
-        if (!db) return 1
-
-        const row = db.prepare(`
-      SELECT MAX(revision_index) as maxIdx FROM revisions WHERE base_draft_id = ?
-    `).get(baseDraftId) as { maxIdx: number | null }
-
-        return (row.maxIdx ?? 0) + 1
-    }
-
     /**
      * 将人工确认的合并正文、草稿状态和修订关系作为一个 SQLite 提交写入。
      * revisionId 同时是天然的幂等身份：已完成的同一合并只返回读回结果，
@@ -402,26 +390,6 @@ export class RevisionRepository {
                 chapterNumber: target.chapter_number,
                 version: target.version,
                 ...(reviewCycle ? { reviewCycle } : {}),
-            }
-        })()
-    }
-
-    /** 标记为已合并（仅 pending → merged） */
-    static markMerged(id: number, mergedToDraftId: number, db = getProjectDb()): void {
-        if (!db) throw new Error('PROJECT_NOT_OPEN')
-
-        db.transaction(() => {
-            if (hasReviewCycleSchema(db) && db.prepare('SELECT 1 FROM review_cycles WHERE revision_id=?').get(id)) {
-                throw new Error('REVISION_MERGE_REQUIRED')
-            }
-            const result = db.prepare(`
-      UPDATE revisions
-      SET status = 'merged', merged_to_draft_id = ?, updated_at = datetime('now')
-      WHERE id = ? AND status = 'pending' AND ${LIVE_PARENT}
-    `).run(mergedToDraftId, id)
-
-            if (result.changes === 0) {
-                throw new Error('REVISION_NOT_PENDING')
             }
         })()
     }

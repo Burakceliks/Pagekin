@@ -38,7 +38,6 @@ import type {
 import type {
   FinalizedContinuityProjection,
   FinalizedSourceReadResult,
-  SaveFinalizedCharacterStateCandidatesRequest,
   SaveFinalizedContinuityRequest,
 } from './finalized-continuity'
 import type { DraftSourceDependency } from './draft-source-dependency'
@@ -998,10 +997,6 @@ export interface DatabaseChannels {
     args: [request: SaveFinalizedContinuityRequest, expectedProjectPath: string]
     return: { success: boolean; failure?: Failure }
   }
-  'db:continuity-save-character-state-candidates': {
-    args: [request: SaveFinalizedCharacterStateCandidatesRequest, expectedProjectPath: string]
-    return: { success: boolean; failure?: Failure }
-  }
   'db:continuity-list-before': {
     args: [chapterNumber: number, expectedProjectPath: string]
     return: FinalizedContinuityProjection[]
@@ -1100,7 +1095,6 @@ export interface DatabaseChannels {
   'db:revision-list': { args: [baseDraftId: number, expectedProjectPath: string]; return: RevisionMeta[] }
   'db:revision-get-pending': { args: [baseDraftId: number, expectedProjectPath: string]; return: RevisionMeta[] }
   'db:revision-get-full': { args: [id: number, expectedProjectPath: string]; return: RevisionFull | null }
-  'db:revision-next-index': { args: [baseDraftId: number, expectedProjectPath: string]; return: number }
   'db:revision-merge': {
     args: [request: {
       revisionId: number
@@ -1128,7 +1122,6 @@ export interface DatabaseChannels {
       failure?: Failure
     }
   }
-  'db:revision-mark-merged': { args: [id: number, mergedToDraftId: number, expectedProjectPath: string]; return: { success: boolean; failure?: Failure } }
   'db:revision-mark-discarded': { args: [id: number, expectedProjectPath: string]; return: { success: boolean; failure?: Failure } }
 
   'db:review-create': { args: [params: { baseDraftId: number; reviewIndex?: number; content: string; expectedSource?: ExpectedDraftSource; reviewCycleId?: string }, expectedProjectPath: string]; return: { success: boolean; id?: number; reviewIndex?: number; failure?: Failure } }

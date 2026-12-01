@@ -113,14 +113,12 @@ const MUTATING_DATABASE_CHANNELS = new Set([
   'db:finalization-link-knowledge-document',
   'db:revision-create',
   'db:revision-replace-pending',
-  'db:revision-mark-merged',
   'db:revision-merge',
   'db:revision-mark-discarded',
   'db:review-create',
   'db:consistency-exemption-save',
   'db:consistency-exemption-revoke',
   'db:continuity-save-finalized',
-  'db:continuity-save-character-state-candidates',
   'db:post-process-create-run',
   'db:post-process-mark-step-ok',
   'db:post-process-mark-step-failed',
@@ -819,11 +817,6 @@ export function registerDatabaseController() {
     throw new Error('GENERATION_FINALIZATION_ADMISSION_REQUIRED')
   })
 
-  retiredContinuity.handle('db:continuity-save-character-state-candidates', async (_event, _request, expectedProjectPath: string) => {
-    assertRequiredExpectedProjectPath(getCurrentProjectPath(), expectedProjectPath)
-    throw new Error('GENERATION_FINALIZATION_ADMISSION_REQUIRED')
-  })
-
   continuity.handle('db:continuity-list-before', async (_event, chapterNumber: number, expectedProjectPath: string) => {
     assertRequiredExpectedProjectPath(getCurrentProjectPath(), expectedProjectPath)
     return SummaryRepository.listFinalizedContinuityBefore(chapterNumber)
@@ -1095,20 +1088,9 @@ export function registerDatabaseController() {
     return RevisionRepository.getFull(id)
   })
 
-  revisions.handle('db:revision-next-index', async (_event, baseDraftId: number, expectedProjectPath: string) => {
-    assertRequiredExpectedProjectPath(getCurrentProjectPath(), expectedProjectPath)
-    return RevisionRepository.getNextIndex(baseDraftId)
-  })
-
   revisions.handle('db:revision-merge', async (_event, request: Parameters<typeof RevisionRepository.mergeIntoDraft>[0], expectedProjectPath: string) => {
     assertRequiredExpectedProjectPath(getCurrentProjectPath(), expectedProjectPath)
     return { success: true, receipt: RevisionRepository.mergeIntoDraft(request, getProjectDb(), projectAccess.captureCurrentSession()?.projectId) }
-  })
-
-  revisions.handle('db:revision-mark-merged', async (_event, id: number, mergedToDraftId: number, expectedProjectPath: string) => {
-    assertRequiredExpectedProjectPath(getCurrentProjectPath(), expectedProjectPath)
-    RevisionRepository.markMerged(id, mergedToDraftId)
-    return { success: true }
   })
 
   revisions.handle('db:revision-mark-discarded', async (_event, id: number, expectedProjectPath: string) => {
