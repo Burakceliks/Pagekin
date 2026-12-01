@@ -82,7 +82,7 @@ export const PRH1_SCENARIOS = {
     return { notice }
   } },
 
-  // 坏 JSON 在主进程生成准入时先失败；抛出过 IPC 只带码，所以说明指到「提示词模板」，不带文件名（#935）。
+  // 坏 JSON 在主进程生成准入时先失败；码后面带着文件名过 IPC（#998）。
   'prh1-prompt-bad-json-en': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
     const dir = join(context.samplePath, '.ai-novel', 'prompts')
     await mkdir(dir, { recursive: true })
@@ -91,15 +91,36 @@ export const PRH1_SCENARIOS = {
     const shown = context.page
     await flow(shown).getByRole('button', { name: /^4\D/u }).first().click()
     await shown.getByRole('button', { name: 'AI review', exact: true }).click()
-    const reason = shown.getByText(/cannot be read or is malformed/u).first()
+    const reason = shown.getByText(/The prompt file "consistency_check\.json" cannot be read or is malformed/u).first()
     await reason.waitFor({ state: 'visible', timeout: 90_000 })
     await shown.waitForTimeout(400)
     const notice = await reason.innerText()
     const page = await shown.locator('body').innerText()
     await context.shoot('prh1-prompt-bad-json-en')
     assert.match(notice, /Prompt templates/u, '说明指到「提示词模板」')
+    assert.match(notice, /consistency_check\.json/u, '主进程侧的说明也指出是哪个文件')
     assert.doesNotMatch(page, RAW_PARSER, '界面任何地方都不露解析器原文')
     assert.doesNotMatch(page, /GENERATION_PROMPT_INVALID|PROMPT_FILE_UNREADABLE/u, '不露码')
+    return { notice }
+  } },
+
+  // 同一提示词的旧文件名与带语言的文件名都只有 key：主进程放行，渲染端两条都判坏，说明列出两个文件名（#998）。
+  'prh1-prompt-two-files-en': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
+    const dir = join(context.samplePath, '.ai-novel', 'prompts')
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'consistency_check.json'), JSON.stringify({ key: 'consistency_check' }))
+    await writeFile(join(dir, 'consistency_check.zh-CN.json'), JSON.stringify({ key: 'consistency_check', writingLanguage: 'zh-CN' }))
+    await switchToEnglish(context)
+    const shown = context.page
+    await flow(shown).getByRole('button', { name: /^4\D/u }).first().click()
+    await shown.getByRole('button', { name: 'AI review', exact: true }).click()
+    const reason = shown.getByText(/The prompt files .+ cannot be read or are malformed/u).first()
+    await reason.waitFor({ state: 'visible', timeout: 90_000 })
+    await shown.waitForTimeout(400)
+    const notice = await reason.innerText()
+    await context.shoot('prh1-prompt-two-files-en')
+    assert.match(notice, /consistency_check\.json/u, '列出旧文件名')
+    assert.match(notice, /consistency_check\.zh-CN\.json/u, '也列出带语言的文件名')
     return { notice }
   } },
 }

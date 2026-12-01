@@ -716,8 +716,8 @@ describe('generation public IPC with actual project authority and SQLite', () =>
     const rejected = await invoke('generation:begin', request).then(() => undefined, (error: Error) => error)
     const received = new Error(`Error invoking remote method 'generation:begin': ${String(rejected)}`)
     const { failureText, reasonOf } = await import('../../../src/i18n/app-errors')
-    expect(failureText('zh-CN', reasonOf(received))).toBe('提示词文件「first_chapter_draft.json」读不出来或格式不对，这次没有生成。请到设置的「提示词模板」里重新保存或删掉这个提示词。')
-    expect(failureText('en-US', reasonOf(received))).toBe('The prompt file "first_chapter_draft.json" cannot be read or is malformed, so nothing was generated. Resave or delete this prompt in Settings > Prompt templates.')
+    expect(failureText('zh-CN' as never, reasonOf(received))).toBe('提示词文件「first_chapter_draft.json」读不出来或格式不对，这次没有生成。请到设置的「提示词模板」里重新保存或删掉这个提示词。')
+    expect(failureText('en-US' as never, reasonOf(received))).toBe('The prompt file "first_chapter_draft.json" cannot be read or is malformed, so nothing was generated. Resave or delete this prompt in Settings > Prompt templates.')
   })
   it('logs an uncoded failure without request arguments before returning the generic code', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
