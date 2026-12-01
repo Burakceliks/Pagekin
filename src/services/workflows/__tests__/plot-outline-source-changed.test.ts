@@ -127,7 +127,7 @@ async function failedRunFrom(thrown: unknown) {
   const runId = await useWorkflowStore.getState().startWorkflow({
     type: 'architecture_generation', title: '生成故事架构', projectPath: 'C:/projects/失乐园',
     projectSession: { projectId: 'project-A', leaseId: 'lease-A', projectPath: 'C:/projects/失乐园' },
-    steps: [{ name: '情节大纲', description: '情节大纲', executor: async () => { throw thrown } }],
+    steps: [{ name: { key: 'architecture.synopsis' }, description: '情节大纲', executor: async () => { throw thrown } }],
   })
   return useWorkflowStore.getState().history.find(run => run.id === runId)!
 }

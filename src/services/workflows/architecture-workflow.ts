@@ -24,7 +24,6 @@ import type { Locale } from '../../i18n/types'
 import { ipc } from '../ipc-client'
 import { CANONICAL_PROJECT_DIRECTORY } from '../../shared/project-format'
 import { architectureRecoveryHandle } from '../../shared/architecture-recovery-navigation'
-import { ARCH_STEP_NAMES } from '../architecture-step-selection'
 import { pluralEn } from '../../shared/plural-en'
 
 // ==========================================
@@ -147,7 +146,7 @@ export function createArchitectureWorkflow(
 
   const allSteps = [
     {
-      name: text('故事前提', 'Story premise'),
+      name: { key: 'architecture.premise' } as const,
       key: 'premise',
       description: stepDesc('premise', '提炼故事前提与核心卖点', 'Refine the story premise and its core appeal'),
       executor: async (step: unknown, context: WorkflowContext, callbacks: StepCallbacks) => {
@@ -157,7 +156,7 @@ export function createArchitectureWorkflow(
       },
     },
     {
-      name: text(...ARCH_STEP_NAMES.characters),
+      name: { key: 'architecture.characters' } as const,
       key: 'characters',
       description: stepDesc('characters', '构建核心角色关系网与角色弧光', 'Build core character relationships and arcs'),
       executor: async (step: unknown, context: WorkflowContext, callbacks: StepCallbacks) => {
@@ -167,7 +166,7 @@ export function createArchitectureWorkflow(
       },
     },
     {
-      name: text('世界观', 'World building'),
+      name: { key: 'architecture.worldbuilding' } as const,
       key: 'worldbuilding',
       description: resumingWorldBuilding
         ? text('从已保存的未完成候选继续生成世界观', 'Resume worldbuilding from the saved incomplete candidate')
@@ -182,7 +181,7 @@ export function createArchitectureWorkflow(
       },
     },
     {
-      name: text('情节大纲', 'Plot outline'),
+      name: { key: 'architecture.synopsis' } as const,
       key: 'synopsis',
       description: resumingSynopsis
         ? text('从上次中断点继续生成情节大纲', 'Resume the plot outline from the interrupted point')
@@ -202,7 +201,7 @@ export function createArchitectureWorkflow(
 
   const finalSteps = allSteps.filter(s => sel.includes(s.key as never)).flatMap(step => step.key === 'characters'
     ? [step, {
-      name: text('确认采用角色提议', 'Confirm character adoption'), key: 'adopt-characters',
+      name: { key: 'architecture.adopt-characters' } as const, key: 'adopt-characters',
       description: text('按预览采用明确身份，未明确的候选继续保留', 'Adopt clear identities from the preview and keep unresolved candidates'),
       requiresConfirmation: true,
       executor: async (step: unknown, context: WorkflowContext, callbacks: StepCallbacks) => {
@@ -252,7 +251,7 @@ export function createConfigGenerationWorkflow(params: ConfigGenerationWorkflowP
     resourceKeys: [workflowResourceKey('novel-config')],
     steps: [
       {
-        name: text('智能分析并填充配置', 'Analyze and fill the configuration'),
+        name: { key: 'config.fill' },
         description: text(
           `根据创作脑洞生成小说配置（全书规划约 ${params.totalChapters} 章）`,
           `Generate a novel configuration from the idea (about ${params.totalChapters} ${pluralEn(params.totalChapters, 'chapter')} total)`,
@@ -384,7 +383,7 @@ export async function migrateLegacyCharacterRoster(projectPath: string, options:
     projectSession,
     resourceKeys: [workflowResourceKey('character-roster')],
     steps: [{
-      name: text('安全修复旧版角色名单', 'Safely repair the legacy cast'),
+      name: { key: 'cast.repair-legacy' },
       description: text(
         '只将保留的旧图谱原文转换为结构化角色名单；失败时不改动任何角色数据',
         'Convert the preserved legacy text into a structured cast; failures leave all character data unchanged.',
@@ -397,7 +396,7 @@ export async function migrateLegacyCharacterRoster(projectPath: string, options:
         }).execute({ step: _step, context, callbacks })
       },
     }, ...(requiresAdoption ? [{
-      name: text('确认采用角色提议', 'Confirm character proposals'),
+      name: { key: 'cast.confirm-proposals' } as const,
       description: text('仅采用静态字段与明确关系；原始当前状态保留为候选。', 'Adopt static fields and clear relationships only; original current state remains a candidate.'),
       requiresConfirmation: true,
       executor: async (_step: Parameters<WorkflowDefinition['steps'][number]['executor']>[0], context: WorkflowContext, callbacks: StepCallbacks) => {

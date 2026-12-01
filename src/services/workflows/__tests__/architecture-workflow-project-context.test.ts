@@ -119,7 +119,7 @@ describe('architecture workflow project context', () => {
     const context = { runId: 'architecture-run', projectPath: projectSession.projectPath, projectSession,
       writingLanguage: 'zh-CN' as const, uiLocale: 'zh-CN' as const, interfaceLocale: shown('zh-CN'), data: {}, cancelled: false }
     const callbacks = { log: vi.fn(), setProgress: vi.fn(), appendText: vi.fn() }
-    await expect(workflow.steps[0].executor({ id: 'premise', name: '', description: '', status: 'running', logs: [] }, context, callbacks)).rejects.toThrow('captured-first-begin')
+    await expect(workflow.steps[0].executor({ id: 'premise', name: { key: 'chapter.draft' }, description: '', status: 'running', logs: [] }, context, callbacks)).rejects.toThrow('captured-first-begin')
     expect(begins[0].operation).toBe('generate-core-seed')
     expect(JSON.parse(begins[0].authorInputs!.find(input => input.id === 'architecture:planning-intent')!.text)).toEqual({
       version: 'architecture-action-v1', priorSteps: ['premise', 'characters', 'worldbuilding'], synopsisRange: { from: 11, to: 20 },
@@ -161,7 +161,7 @@ describe('architecture workflow project context', () => {
     expect(workflow.resourceKeys).toEqual(['architecture'])
     expect(workflow.readResourceKeys).toEqual(['novel-config'])
     expect(workflow.steps[0]).toMatchObject({
-      name: 'Story premise',
+      name: { key: 'architecture.premise' },
       description: 'Refine the story premise and its core appeal',
     })
     expect(workflow.onComplete?.message).toBe(
@@ -195,7 +195,7 @@ describe('architecture workflow project context', () => {
     expect(workflow).toMatchObject({
       uiLocale: 'en-US',
       title: 'Generate story architecture',
-      steps: [expect.objectContaining({ name: 'Story premise' })],
+      steps: [expect.objectContaining({ name: { key: 'architecture.premise' } })],
     })
   })
 
@@ -235,7 +235,7 @@ describe('architecture workflow project context', () => {
     await expect(workflow.steps[1].executor(
       {
         id: 'characters',
-        name: '角色名单',
+        name: { key: 'architecture.characters' },
         description: '',
         status: 'running',
         logs: [],
@@ -301,7 +301,7 @@ describe('architecture workflow project context', () => {
 
 describe('config generation full journey completion contract', () => {
   const execute = async (workflow: ReturnType<typeof createConfigGenerationWorkflow>) => workflow.steps[0].executor(
-    { id: 'config', name: 'config', description: '', status: 'running', logs: [] },
+    { id: 'config', name: { key: 'chapter.draft' }, description: '', status: 'running', logs: [] },
     {
       runId: 'config-run',
       projectPath: 'C:/projects/A',
@@ -415,7 +415,7 @@ describe('恢复按钮确认的运行身份', () => {
     })
     const context = { runId: '恢复动作', projectPath: 'C:/projects/A', projectSession: workflow.projectSession,
       writingLanguage: 'zh-CN' as const, uiLocale: 'zh-CN' as const, interfaceLocale: shown('zh-CN'), data: {}, cancelled: false }
-    await expect(workflow.steps[0].executor({ id: kind, name: kind, description: '', status: 'running', logs: [] }, context,
+    await expect(workflow.steps[0].executor({ id: kind, name: { key: 'architecture.synopsis' }, description: '', status: 'running', logs: [] }, context,
       { log: vi.fn(), setProgress: vi.fn(), appendText: vi.fn() })).rejects.toThrow('恢复记录已变化')
     expect(journey.invoke.mock.calls.map(([channel]) => channel)).toEqual(['fs:read-json'])
     expect(context.data).not.toHaveProperty('partial')
@@ -431,7 +431,7 @@ describe('恢复按钮确认的运行身份', () => {
     journey.invoke.mockImplementation(async () => ({ success: true, data: {
       world_building_incomplete: true, world_building_generation_handle: expected,
     } }))
-    await expect(workflow.steps[0].executor({ id: '恢复', name: '恢复', description: '', status: 'running', logs: [] },
+    await expect(workflow.steps[0].executor({ id: '恢复', name: { key: 'chapter.draft' }, description: '', status: 'running', logs: [] },
       { runId: '恢复动作', projectPath: 'C:/projects/A', projectSession: workflow.projectSession,
         writingLanguage: 'zh-CN', uiLocale: 'zh-CN', interfaceLocale: shown('zh-CN'), data: {}, cancelled: false },
       { log: vi.fn(), setProgress: vi.fn(), appendText: vi.fn() })).rejects.toThrow('恢复记录已变化')

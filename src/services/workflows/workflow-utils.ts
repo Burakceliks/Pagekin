@@ -14,11 +14,12 @@ import { ipc } from '../ipc-client'
 import { copyLocale, errorLocaleForRun, localize } from '../../i18n/core'
 import { authorError, caughtFailure, displayedErrorMessage, errorCodeOf, failureText, resultFailure } from '../../i18n/app-errors'
 import { authorOwned, note, type Failure } from '../../shared/failure'
-import type { ErrorDisplayLocale } from '../../i18n/types'
+import type { ErrorDisplayLocale, InterfaceLocale } from '../../i18n/types'
 import { currentInterfaceLocale } from '../../stores/locale-store'
 import { isWorkflowCancellation, WorkflowCancelledError } from './workflow-cancellation'
 import { workflowMainProcessError } from './workflow-project-session'
 import { describeFinalizationStepError, finalizationStepErrorCode, POST_PROCESS_INTERRUPTED, POST_PROCESS_STEP_FAILED } from '../../shared/finalization-step-error'
+import { postProcessStepName } from '../../shared/run-step-names'
 
 /** 步骤表里的码按步骤说明；其余（含落库的裸码或带 IPC 包装的原文）交给通用报错说明。 */
 export function finalizationStepErrorMessage(locale: ErrorDisplayLocale, error: unknown): string {
@@ -114,7 +115,8 @@ export interface PostProcessStep {
 
 /** 单步后处理执行结果（持久化到状态文件） */
 export interface PostProcessStepResult {
-  label: string
+  /** 落库时的语言快照，只给 postProcessStepName 作无键旧行的回退，不直接显示。 */
+  storedLabel: string
   critical: boolean
   ok: boolean
   completedAt?: string
@@ -170,7 +172,7 @@ export async function readPostProcessStatus(
 
     for (const s of steps) {
       status.steps[s.stepKey] = {
-        label: s.label,
+        storedLabel: s.label,
         critical: s.critical,
         ok: s.ok,
         completedAt: s.completedAt || undefined,
@@ -197,10 +199,10 @@ export async function isAllCriticalPassed(
 }
 
 /** 提取失败步骤的展示标签列表 */
-export function getFailedStepLabels(status: PostProcessStatus): string[] {
-  return Object.values(status.steps)
-    .filter(s => !s.ok)
-    .map(s => s.label)
+export function getFailedStepLabels(status: PostProcessStatus, locale: InterfaceLocale): string[] {
+  return Object.entries(status.steps)
+    .filter(([, s]) => !s.ok)
+    .map(([key, s]) => postProcessStepName(locale, key, s))
 }
 
 /** 获取章节定稿后处理的 scope 标识 */
@@ -386,7 +388,7 @@ export async function runPostProcessPipeline(
   }
   for (const step of finalSteps) {
     status.steps[step.stepKey] = {
-      label: step.label,
+      storedLabel: step.label,
       critical: step.critical,
       ok: step.ok,
       completedAt: step.completedAt || undefined,
@@ -405,11 +407,12 @@ export async function runPostProcessPipeline(
     `${sourceLabel} 后处理汇总`,
     `${sourceLabel} post-processing summary`,
   ))
-  for (const [, r] of Object.entries(status.steps)) {
+  const stepName = (key: string) => postProcessStepName(uiLocale, key, status.steps[key])
+  for (const [key, r] of Object.entries(status.steps)) {
     const reason = r.ok ? '' : ` — ${finalizationStepErrorMessage(interfaceLocale, r.error)}`
     callbacks.log(text(
-      `  ${r.ok ? '成功' : '失败'}：${r.label}${reason}`,
-      `  ${r.ok ? 'Succeeded' : 'Failed'}: ${r.label}${reason}`,
+      `  ${r.ok ? '成功' : '失败'}：${stepName(key)}${reason}`,
+      `  ${r.ok ? 'Succeeded' : 'Failed'}: ${stepName(key)}${reason}`,
     ))
   }
   callbacks.log(text(
@@ -418,7 +421,7 @@ export async function runPostProcessPipeline(
   ))
 
   if (failedSteps.length > 0) {
-    const failedLabels = failedSteps.map(r => r.label).join(uiLocale === 'en-US' ? ', ' : '、')
+    const failedLabels = Object.keys(status.steps).filter(key => !status.steps[key].ok).map(stepName).join(uiLocale === 'en-US' ? ', ' : '、')
     callbacks.log(text(
       `以下后处理步骤失败：${failedLabels}`,
       `The following post-processing steps failed: ${failedLabels}`,

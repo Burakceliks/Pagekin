@@ -1,6 +1,7 @@
 import { RefreshCw } from 'lucide-react'
 import { finalizationStepErrorMessage, getChapterFinalizeScope } from '../../../services/workflows/workflow-utils'
 import { planFinalizationRetry } from '../../../shared/finalization-step-error'
+import { postProcessStepName } from '../../../shared/run-step-names'
 import type { ErrorDisplayLocale } from '../../../i18n/types'
 import { activeInterfaceLocale, useLocaleStore } from '../../../stores/locale-store'
 import { Button } from '../../ui/Button'
@@ -45,7 +46,7 @@ export default function PostProcessSteps({ chapterNumber, publication, busy, onR
       const presentation = plan.retired.has(key) ? 'retired' as const : shown
       return {
         key,
-        label: step.label,
+        label: postProcessStepName(locale, key, step),
         presentation,
         detail: stepDetail(presentation, step.error, text, locale),
         retry: () => onRetryStep(key),
