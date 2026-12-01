@@ -500,11 +500,13 @@ function assertBlueprintEffectAuthority(
   const authoritativeSync = authoritative.characterSyncOperation
   if (!isRecord(storedSync) || !isRecord(authoritativeSync)) throw new Error()
 
-  const storedOuter: Record<string, unknown> = { ...stored, idempotent: false }
-  const authoritativeOuter: Record<string, unknown> = { ...authoritative, idempotent: false }
-  delete storedOuter.characterSyncOperation
-  delete authoritativeOuter.characterSyncOperation
-  if (!canonicalEqual(storedOuter, authoritativeOuter)) throw new Error()
+  // 快照是提交当时的蓝图。作者之后改或删这些章是正常编辑，收据只和提交账本比。
+  const ledgerBound = (receipt: Record<string, unknown>) => {
+    const bound: Record<string, unknown> = { ...receipt, idempotent: false }
+    for (const key of ['characterSyncOperation', 'snapshot', 'chapterNumbers']) delete bound[key]
+    return bound
+  }
+  if (!canonicalEqual(ledgerBound(stored), ledgerBound(authoritative))) throw new Error()
 
   const syncBinding = (operation: Record<string, unknown>) => ({
     operationId: operation.operationId,
@@ -667,7 +669,10 @@ function completedCheckpointChapters(row: ImportRunRow, stage: 'knowledge' | 'bl
   for (const batchId of completedBatches(row)[stage] ?? []) {
     for (const chapterNumber of checkpointChapterNumbers(row, stage, batchId)) covered.add(chapterNumber)
   }
-  return covered.size
+  if (stage === 'knowledge') return covered.size
+  // 作者删掉蓝图的章要补回，不算已完成。
+  const present = db().prepare('SELECT 1 FROM blueprints WHERE chapter_number = ?').pluck()
+  return [...covered].filter(chapterNumber => present.get(chapterNumber)).length
 }
 
 function persistedProgress(row: ImportRunRow): {
@@ -2438,6 +2443,10 @@ export class ImportRunRepository {
       if (!row) throw new Error('IMPORT_RUN_RECEIPT_NOT_FOUND')
       const validatedReceipt = rowToEffectReceipt(row, run)
       if (row.state === 'committed') {
+        if (row.kind === 'chapter-blueprint-range' && run.stage === 'blueprints') {
+          assertExecution(runId, execution, now)
+          BlueprintRepository.fillMissingChapters((validatedReceipt.payload as BlueprintRangeCommitRequest).blueprints)
+        }
         recordPreparedEffect(run, row)
         return {
           receipt: validatedReceipt,
