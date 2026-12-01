@@ -76,10 +76,16 @@ export function codeOf(failure: Failure): FailureCode | undefined {
 
 const CODE_ONLY = /^(?:Error invoking remote method '[^']+': )?(?:[A-Za-z]*Error: )?([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)$/u
 
+/** 码后面的文件名只认提示词文件的命名，别的后缀不当作文件名。 */
+export const PROMPT_FILE_NAME = /^[a-z0-9_]+(?:\.(?:zh-CN|en-US))?\.json$/u
+const DAMAGED_PROMPT = /^(?:Error invoking remote method '[^']+': )?(?:[A-Za-z]*Error: )?GENERATION_PROMPT_INVALID:(\S+)$/u
+
 export function failureOf(error: unknown): Failure | undefined {
   if (error instanceof AuthorError) return error.failure
   const message = typeof error === 'string' ? error : typeof error === 'object' && error !== null && typeof (error as { message?: unknown }).message === 'string'
     ? (error as { message: string }).message : undefined
+  const file = message === undefined ? undefined : DAMAGED_PROMPT.exec(message.trim())?.[1]
+  if (file && PROMPT_FILE_NAME.test(file)) return { code: 'GENERATION_PROMPT_INVALID', note: catalogKeyNote('error.promptFileDamaged', { file: authorOwned(file) }) }
   const carried = typeof error === 'object' && error !== null
     ? failureCode((error as { code?: unknown }).code) ?? failureCode((error as { errorCode?: unknown }).errorCode)
     : undefined

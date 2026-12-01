@@ -84,6 +84,19 @@ describe('handle() 抛错', () => {
     expect(appErrorMessage(shownLocale('en-US'), split)).toBe('The settings, earlier text, or prose for this request are too large to give to the model, so nothing was generated. Shorten them, then try again.')
     await expect(invoke('demo:suffixed')).rejects.toThrow(/^IPC_HANDLER_FAILED$/u)
   })
+
+  it('改坏的提示词文件名随码过 IPC，作者看到文件名；不像提示词文件名的后缀不放行', async () => {
+    handle('demo:prompt', () => { throw new Error('GENERATION_PROMPT_INVALID:consistency_check.zh-CN.json') })
+    const prompt = await rejectedAfterIpc('demo:prompt', invoke('demo:prompt'))
+    expect(appErrorMessage(shownLocale('en-US'), prompt)).toBe('The prompt file "consistency_check.zh-CN.json" cannot be read or is malformed, so nothing was generated. Resave or delete this prompt in Settings > Prompt templates.')
+
+    for (const suffix of ['../../secret.json', 'C:\\Users\\writer\\a.json', 'prompt.txt', '7']) {
+      handle('demo:bad-suffix', () => { throw new Error(`GENERATION_PROMPT_INVALID:${suffix}`) })
+      await expect(invoke('demo:bad-suffix'), suffix).rejects.toThrow(/^IPC_HANDLER_FAILED$/u)
+    }
+    handle('demo:counted-file', () => { throw new Error('TASK_BUDGET_SCOPE_SPLIT_REQUIRED:draft.json') })
+    await expect(invoke('demo:counted-file')).rejects.toThrow(/^IPC_HANDLER_FAILED$/u)
+  })
 })
 
 describe('handle() 返回的失败结果', () => {
