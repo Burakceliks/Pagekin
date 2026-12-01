@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { closeProjectDatabase, getProjectDb } from '../../database'
+import { verifyM04ImportEffectLedger } from '../../migrations/m04-import-effect-ledger'
 import { openCanonicalProjectFixture as initProjectDatabase } from '../../../test/helpers/canonical-project-fixture'
 import { ProjectCoreRepository } from '../project-core-repository'
 import { ImportRunRepository } from '../import-run-repository'
@@ -550,6 +551,7 @@ describe('import-run durable effect receipt', () => {
     BlueprintRepository.clearAll()
 
     expect(ImportRunRepository.getEffectReceipt('receipt-run', 'blueprints', '1-1-52367a66')).toBeNull()
+    expect(verifyM04ImportEffectLedger(getProjectDb()!)).toBe(true)
     const { execution } = ImportRunRepository.startOrResume('receipt-run', 'renderer-b')
     ImportRunRepository.prepareEffectReceipt(request('After clear'), execution)
     ImportRunRepository.commitEffectReceipt('receipt-run', 'blueprints', '1-1-52367a66', execution)
