@@ -6,7 +6,8 @@
  */
 
 import { ipc } from './ipc-client'
-import { authorErrorOr, failureText, resultFailure } from '../i18n/app-errors'
+import { failureText, resultFailure } from '../i18n/app-errors'
+import { requireIpcSuccess } from './ipc-result'
 import { AuthorError, authorOwned, note, type Failure } from '../shared/failure'
 import { currentInterfaceLocale } from '../stores/locale-store'
 import type {
@@ -128,11 +129,8 @@ export async function selectPlanningMaterials(): Promise<PlanningMaterial[]> {
   if (!grants) return []
   const materials: PlanningMaterial[] = []
   for (const grant of grants) {
-    const result = await ipc.invoke('fs:grant-read-file', grant.grantId)
-    if (!result.success) {
-      throw authorErrorOr(currentInterfaceLocale(), resultFailure(result),
-        note('读不了「{file}」，请重新选择。', 'Could not read “{file}”. Choose it again.', { file: authorOwned(grant.displayName) }))
-    }
+    const result = requireIpcSuccess(await ipc.invoke('fs:grant-read-file', grant.grantId),
+      note('读不了「{file}」，请重新选择。', 'Could not read “{file}”. Choose it again.', { file: authorOwned(grant.displayName) }))
     materials.push({ fileName: grant.displayName, text: result.content })
   }
   return materials

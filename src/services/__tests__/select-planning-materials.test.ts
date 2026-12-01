@@ -24,3 +24,16 @@ it('读不了选中的资料又说不出原因时，按界面语言说出是哪�
   expect(appErrorMessage(shown('zh-CN'), thrown)).toBe('读不了「人物设定.md」，请重新选择。')
   expect(appErrorMessage(shown('en-US'), thrown)).toBe('Could not read “人物设定.md”. Choose it again.')
 })
+
+it('主进程只回笼统的 IPC_HANDLER_FAILED 时，同样说出是哪个文件', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  useLocaleStore.setState({ interfaceLocale: 'zh-CN', locale: 'zh-CN' })
+  invoke.mockImplementation(async (channel: string) => {
+    if (channel === 'dialog:select-knowledge-files') return [{ grantId: 'g1', displayName: '人物设定.md' }]
+    return { success: false, failure: { code: 'IPC_HANDLER_FAILED' } }
+  })
+
+  const thrown = await selectPlanningMaterials().catch((error: unknown) => error)
+
+  expect(appErrorMessage(shown('zh-CN'), thrown)).toBe('读不了「人物设定.md」，请重新选择。')
+})
