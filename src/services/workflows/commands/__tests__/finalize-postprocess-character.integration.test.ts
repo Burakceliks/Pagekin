@@ -24,10 +24,7 @@ import {
   freezeFinalizedCharacterSnapshot,
   SummaryRepository,
 } from '../../../../../electron/repositories/summary-repository'
-import type {
-  SaveFinalizedCharacterStateCandidatesRequest,
-  SaveFinalizedContinuityRequest,
-} from '../../../../shared/finalized-continuity'
+import type { SaveFinalizedContinuityRequest } from '../../../../shared/finalized-continuity'
 import type { CharacterRosterCommitRequest } from '../../../../shared/character-roster'
 import { useWorkflowStore, type StepCallbacks, type WorkflowContext } from '../../../../stores/workflow-store'
 import { useLLMStore } from '../../../../stores/llm-store'
@@ -244,15 +241,6 @@ function installRealRepositoryIpc(): void {
           case 'db:continuity-save-finalized':
             try {
               SummaryRepository.saveFinalizedContinuity(args[0] as SaveFinalizedContinuityRequest)
-              return { success: true }
-            } catch (error) {
-              return { success: false, error: String(error) }
-            }
-          case 'db:continuity-save-character-state-candidates':
-            try {
-              SummaryRepository.saveFinalizedCharacterStateCandidates(
-                args[0] as SaveFinalizedCharacterStateCandidatesRequest,
-              )
               return { success: true }
             } catch (error) {
               return { success: false, error: String(error) }

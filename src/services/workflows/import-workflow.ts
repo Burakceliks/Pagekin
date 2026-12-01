@@ -383,7 +383,7 @@ function productionDependencies(
         import('../../stores/character-store'),
         import('../../stores/draft-store'),
       ])
-      await useCharacterStore.getState().loadCharacters(projectPath, session)
+      await useCharacterStore.getState().load(projectPath, session)
       await useDraftStore.getState().loadAllDrafts(projectPath, session)
     },
     completeBatch: async (runId, stage, checkpoint, execution) => {
