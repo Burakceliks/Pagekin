@@ -264,7 +264,7 @@ describe('draft-store merged revision persistence', () => {
     expect(result.failure).toBeUndefined()
     expect(result).toMatchObject({ success: true, receipt: { reviewCycle: { disposition: 'required' } } })
     expect(startWorkflow).toHaveBeenCalledTimes(1)
-    expect(startWorkflow.mock.calls[0]?.[0]).toMatchObject({ projectPath, steps: [{ name: expect.any(String) }] })
+    expect(startWorkflow.mock.calls[0]?.[0]).toMatchObject({ projectPath, steps: [{ name: { key: 'chapter.review' } }] })
     expect(startWorkflow.mock.calls[0]?.[1]).toBe(false)
   })
 

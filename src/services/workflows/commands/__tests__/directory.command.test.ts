@@ -1718,7 +1718,7 @@ describe('GenerateDirectoryCommand：作者点了取消，批次随后失败（�
     const context = workflowContext()
     await useWorkflowStore.getState().startWorkflow({
       runId: RUN_ID, type: 'directory', title: '生成章节蓝图', projectPath: context.projectPath, projectSession: context.projectSession,
-      steps: [{ name: '章节蓝图', description: '', executor: async (_step, runContext, callbacks) => {
+      steps: [{ name: { key: 'blueprints.generate' }, description: '', executor: async (_step, runContext, callbacks) => {
         runContext.data.architecture = context.data.architecture
         await command.execute({ step: {}, context: runContext, callbacks })
         return undefined

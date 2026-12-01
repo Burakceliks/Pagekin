@@ -254,7 +254,7 @@ function expectedLaunch(changes: { generationModelId: string; userGuidance: stri
       resourceKeys: ['chapter:5'], readResourceKeys: ['novel-config', 'architecture', 'blueprints'], title: '第 5 章 · 写稿',
       backgroundNotice: { stage: 'draft', chapterNumber: 5 } },
     projectSession: SESSION,
-    steps: ['写稿'],
+    steps: [{ key: 'chapter.draft' }],
     onComplete: '第5章草稿已生成',
     stepByStep: false,
     projectFileCalls: [],

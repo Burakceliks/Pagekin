@@ -1,4 +1,5 @@
 import type { OutlineProgress } from '../shared/plot-outline-checkpoint'
+import { runStepCopy } from '../shared/run-step-names'
 
 export type ArchStepKey = 'premise' | 'characters' | 'worldbuilding' | 'synopsis'
 
@@ -29,9 +30,11 @@ export function judgeArchCore(
 
 const ARCH_STEP_ORDER: ArchStepKey[] = ['premise', 'characters', 'worldbuilding', 'synopsis']
 
+const [castZh, castEn] = runStepCopy('architecture.characters')
+
 export const ARCH_STEP_NAMES: Record<ArchStepKey, readonly [string, string]> = {
   premise: ['故事前提', 'Premise'],
-  characters: ['角色名单', 'Cast'],
+  characters: [castZh, castEn],
   worldbuilding: ['世界观', 'World'],
   synopsis: ['情节大纲', 'Outline'],
 }
