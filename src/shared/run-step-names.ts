@@ -42,6 +42,8 @@ const RUN_STEP_NAMES = {
 
 export type RunStepKey = keyof typeof RUN_STEP_NAMES
 
+export const RUN_STEP_KEYS = Object.keys(RUN_STEP_NAMES) as readonly RunStepKey[]
+
 type Placeholders<T extends string> = T extends `${string}{${infer P}}${infer Rest}` ? P | Placeholders<Rest> : never
 
 /** 文案带占位符的键必须给齐同名参数，不带的键不收参数，漏传或写错名在编译期报错。 */
