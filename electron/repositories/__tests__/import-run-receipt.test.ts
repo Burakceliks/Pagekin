@@ -442,6 +442,22 @@ describe('import-run durable effect receipt', () => {
     expect(replayed.receipt).toEqual(ImportRunRepository.getEffectReceipt('receipt-run', 'blueprints', '1-1-52367a66'))
   })
 
+  it('fills back what the batch committed for a kept author blueprint, so its pending character sync still proves', () => {
+    const authored = { ...blueprint, title: 'Author original', purpose: 'The author planned this before importing' }
+    BlueprintRepository.upsert(authored)
+    const execution = prepareCommittedBlueprintReceipt()
+    BlueprintRepository.delete(1)
+
+    ImportRunRepository.commitEffectReceipt('receipt-run', 'blueprints', '1-1-52367a66', execution)
+
+    expect(BlueprintRepository.getAll()).toEqual([authored])
+    const db = getProjectDb()!, project = projectAccess.probeExistingProject(root)
+    if (project.kind !== 'manifest') throw new Error('test project identity missing')
+    expect(() => new CharacterProposalService(db, project.projectId, (source, forWrite) => proveCharacterProposal(db,
+      new GenerationRunRepository(() => db), project.projectId, source, forWrite, () => {}))
+      .stage({ kind: 'directory', operationId: 'blueprint-sync-import-blueprints-receipt-run-1-1' })).not.toThrow()
+  })
+
   it('does not fill a deleted chapter back for a stale execution', () => {
     const execution = prepareCommittedBlueprintReceipt()
     BlueprintRepository.delete(1)

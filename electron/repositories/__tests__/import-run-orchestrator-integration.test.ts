@@ -426,7 +426,7 @@ describe('ImportRunOrchestrator with the real import repository', () => {
     expect(BlueprintRepository.getAll()).toEqual([rewritten, blueprint(2)])
   })
 
-  it('fills back the imported blueprint, not the author original it kept, when the author later deletes that chapter', async () => {
+  it('fills back the blueprint its batch committed, the author original it kept included, when the author later deletes that chapter', async () => {
     const callbacks = { log: vi.fn(), setProgress: vi.fn(), appendText: vi.fn() }
     const authorSavesDuringInference = realDependencies([], { current: true })
     const infer = authorSavesDuringInference.inferBlueprints
@@ -447,7 +447,7 @@ describe('ImportRunOrchestrator with the real import repository', () => {
 
     expect(ImportRunRepository.get('integration-run')).toMatchObject({ stage: 'refresh' })
     expect(modelCalls).toEqual([])
-    expect(BlueprintRepository.getAll()).toEqual([blueprint(1), blueprint(2)])
+    expect(BlueprintRepository.getAll()).toEqual([{ ...blueprint(1), title: 'Author original 1' }, blueprint(2)])
   })
 
   it('converges when the author deletes the same chapter again after a resume that crashed past its fill-back', async () => {
