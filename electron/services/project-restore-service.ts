@@ -133,7 +133,7 @@ function same(left: fs.BigIntStats, right: fs.BigIntStats): boolean {
   return left.dev === right.dev && left.ino === right.ino
 }
 
-// ReFS 上多链接文件的 realpath 报的是最先建的那条链接，不是打开用的路径（#1005）。
+// ReFS 上多链接文件的 realpath 可能报另一条硬链接的路径（#1005：安装标记解析成了父目录里的安装日志）。
 // 对不上时只认一种情形：报出的是同一文件的另一条链接，且这条路径所在的目录没被重定向。
 function physicalPath(entry: string, info: fs.BigIntStats): boolean {
   const real = fs.realpathSync.native(entry)

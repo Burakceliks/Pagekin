@@ -1004,8 +1004,8 @@ describe('副本已建好后收尾失败（#702）', () => {
   })
 })
 
-// ReFS（如 Windows CI 的 D: 盘、开发驱动器）上，多链接文件的 realpath 报的是最先建的那条链接，不是打开用的路径（#1005，CI 实测）。
-// 这里按实测行为替换 realpath：linkSync 新建的链接，在两条链接都在时解析成原文件名。
+// ReFS（部分 Windows CI runner 的 D: 盘、开发驱动器）上，多链接文件的 realpath 可能报另一条链接的路径（#1005，CI 实测）。
+// 这里模拟它：linkSync 新建的链接，在两条链接都在时解析成原来那条。
 function withReFsHardLinkNames(): () => void {
   const realpath = fs.realpathSync.native
   const link = fs.linkSync
