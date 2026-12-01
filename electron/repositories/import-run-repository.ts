@@ -987,10 +987,7 @@ function recordPreparedEffect(row: ImportRunRow, receipt: Pick<ImportRunEffectRe
     expectedState === 'partial' ? 'EFFECT_PREPARED_NOT_COMMITTED' : '')
 }
 
-/**
- * 清空全部蓝图会删掉导入批次指向的蓝图提交账本。还停在蓝图阶段的导入把这些批次退回已准备未提交，
- * 续导入按导入时记下的载荷重新提交。由清空蓝图的事务调用。
- */
+/** 清空蓝图会删掉批次指向的提交账本，停在蓝图阶段的导入要把这些批次退回已准备，续导入才能按原载荷重新提交（#974）。 */
 export function reopenBlueprintImportBatchesWithinTransaction(): void {
   const freeze = readPortableRuntimeFreeze(getCurrentProjectPath())
   const runIds = (db().prepare("SELECT id FROM import_runs WHERE stage = 'blueprints'").pluck().all() as string[])

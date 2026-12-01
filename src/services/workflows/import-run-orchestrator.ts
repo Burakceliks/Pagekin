@@ -533,10 +533,7 @@ export class ImportRunOrchestrator {
     return chapter => !existing.has(chapter.number)
   }
 
-  /**
-   * 续跑时先按原检查点重放已提交和已准备的批次，再对没被它们覆盖的章分批。
-   * 蓝图集合在两次运行之间可能变了，重新分批会和旧检查点重叠。
-   */
+  /** 蓝图集合在两次运行之间可能变了，重新分批会和旧检查点重叠。 */
   private async executeBlueprints(run: ImportRunSnapshot, execution: ImportRunExecutionState, context: ImportRunExecutionContext, callbacks: StepCallbacks) {
     const checkpointed = [...run.completedBatches.blueprints ?? [], ...run.preparedBatches?.blueprints ?? []].flatMap(checkpoint => {
       const range = parseImportRunChapterBatchCheckpointId(checkpoint)
