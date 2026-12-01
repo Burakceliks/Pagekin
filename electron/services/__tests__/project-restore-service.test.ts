@@ -1062,6 +1062,27 @@ describe('硬链接在 ReFS 上解析成另一条链接的名字（#1005）', ()
     expect(fs.existsSync(restoreJournalPath(f.targetRoot))).toBe(false)
   })
 
+  it('装完没收到回执时重放：认出已装好的副本，清掉留下的临时链接', async () => {
+    const f = await exportedFixture()
+    const restore = withReFsHardLinkNames()
+    try {
+      await expect(restorePortableProject({
+        archivePath: f.archive,
+        targetProjectRoot: f.targetRoot,
+        __testHooks: { afterInstallCommitted: target => {
+          const journal = JSON.parse(fs.readFileSync(restoreJournalPath(target), 'utf8')) as { reservationToken: string }
+          const manifest = path.join(target, '.ai-novel', 'project.json')
+          fs.linkSync(manifest, path.join(target, '.ai-novel', `.project.json.portable-restore-${journal.reservationToken}.tmp`))
+          throw new Error('response-lost')
+        } },
+      })).rejects.toThrow('response-lost')
+      await restorePortableProject({ archivePath: f.archive, targetProjectRoot: f.targetRoot })
+    } finally { restore() }
+    expect(fs.existsSync(path.join(f.targetRoot, '.portable-restore-reservation.json'))).toBe(false)
+    expect(fs.existsSync(restoreJournalPath(f.targetRoot))).toBe(false)
+    expect(fs.readdirSync(path.join(f.targetRoot, '.ai-novel')).some(name => name.endsWith('.tmp'))).toBe(false)
+  })
+
   it('安装标记解析到的不是同一个文件：仍按不安全位置拒绝，不装副本', async () => {
     const f = await exportedFixture()
     const realpath = fs.realpathSync.native
@@ -1073,6 +1094,49 @@ describe('硬链接在 ReFS 上解析成另一条链接的名字（#1005）', ()
       await expect(restorePortableProject({ archivePath: f.archive, targetProjectRoot: f.targetRoot }))
         .rejects.toMatchObject({ code: 'PORTABLE_RESTORE_UNSAFE_TARGET' })
     } finally { spy.mockRestore() }
+    expect(fs.existsSync(path.join(f.targetRoot, '.ai-novel', 'project.json'))).toBe(false)
+  })
+})
+
+describe('续做时副本里有文件硬链接到项目外（#1007 审查）', () => {
+  async function crashWithOutsideLink(f: Fixture): Promise<string> {
+    const outside = path.join(f.base, 'outside-freeze.json')
+    let staging = ''
+    await expect(restorePortableProject({
+      archivePath: f.archive,
+      targetProjectRoot: f.targetRoot,
+      __testHooks: {
+        beforeInstall: value => { staging = value },
+        afterTargetReserved: (_journal, target) => {
+          const partialStorage = path.join(target, '.ai-novel')
+          fs.mkdirSync(partialStorage)
+          fs.copyFileSync(path.join(staging, '.ai-novel', 'portable-runtime-freeze.json'), outside)
+          fs.linkSync(outside, path.join(partialStorage, 'portable-runtime-freeze.json'))
+          throw new Error('simulated-crash-with-outside-link')
+        },
+      },
+    })).rejects.toThrow('simulated-crash-with-outside-link')
+    return outside
+  }
+
+  it('拒绝续做，项目外的文件不变', async () => {
+    const f = await exportedFixture()
+    const outside = await crashWithOutsideLink(f)
+    const before = fs.readFileSync(outside)
+    await expect(restorePortableProject({ archivePath: f.archive, targetProjectRoot: f.targetRoot }))
+      .rejects.toMatchObject({ code: 'PORTABLE_RESTORE_UNSAFE_TARGET' })
+    expect(fs.readFileSync(outside)).toEqual(before)
+    expect(fs.existsSync(path.join(f.targetRoot, '.ai-novel', 'project.json'))).toBe(false)
+  })
+
+  it('在 ReFS 上同样拒绝', async () => {
+    const f = await exportedFixture()
+    const restore = withReFsHardLinkNames()
+    try {
+      await crashWithOutsideLink(f)
+      await expect(restorePortableProject({ archivePath: f.archive, targetProjectRoot: f.targetRoot }))
+        .rejects.toMatchObject({ code: 'PORTABLE_RESTORE_UNSAFE_TARGET' })
+    } finally { restore() }
     expect(fs.existsSync(path.join(f.targetRoot, '.ai-novel', 'project.json'))).toBe(false)
   })
 })
