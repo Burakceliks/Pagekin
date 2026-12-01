@@ -3,6 +3,7 @@ import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { installGlobalDataLocator, type GlobalDataRoots } from './app-data-locator'
+import { retryWhileWindowsFileBusy } from '../utils/windows-file-busy-retry'
 import type { StartupBlockedCode } from '../../src/shared/startup-contract'
 
 export const GLOBAL_OBJECTS = ['config.json', 'models.json', 'recent-projects.json', 'mcp_config.json', 'prompts', 'skills', 'skins'] as const
@@ -39,7 +40,7 @@ function durable(file: string, value: unknown): void {
   const temp = `${file}.${randomUUID()}.tmp`
   const fd = fs.openSync(temp, 'wx', 0o600)
   try { fs.writeFileSync(fd, JSON.stringify(value)); fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
-  fs.renameSync(temp, file); syncDirectory(path.dirname(file))
+  retryWhileWindowsFileBusy(() => fs.renameSync(temp, file)); syncDirectory(path.dirname(file))
 }
 function safeRoot(root: string): string {
   const absolute = path.resolve(root)
