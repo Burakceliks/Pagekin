@@ -61,12 +61,8 @@ function wallClockHits(sf) {
   const resolve = declarationResolver()
   const stamps = new Set()
   const elapsed = new Set()
-  const stampFields = new Map()
-  const elapsedFields = new Map()
   const isKey = n => n.parent.name === n && !ts.isShorthandPropertyAssignment(n.parent)
   const refersTo = (n, declarations) => ts.isIdentifier(n) && !isKey(n) && declarations.has(resolve(n))
-  const fieldOf = (n, fields) => ts.isPropertyAccessExpression(n) && ts.isIdentifier(n.expression) && fields.get(resolve(n.expression))?.has(n.name.text)
-  const outsideObjects = (node, predicate) => some(node, predicate, ts.isObjectLiteralExpression)
   const constantNumber = n => ts.isNumericLiteral(n) || (ts.isParenthesizedExpression(n) && constantNumber(n.expression))
     || (ts.isPrefixUnaryExpression(n) && constantNumber(n.operand))
     || (ts.isBinaryExpression(n) && [ts.SyntaxKind.PlusToken, ts.SyntaxKind.MinusToken, ts.SyntaxKind.AsteriskToken, ts.SyntaxKind.SlashToken]
@@ -76,17 +72,27 @@ function wallClockHits(sf) {
     const declaration = ts.isIdentifier(n) ? resolve(n) : undefined
     return !!declaration?.initializer && constantNumber(declaration.initializer) && !stamps.has(declaration) && !elapsed.has(declaration)
   }
-  const timed = node => outsideObjects(node, n => clockCall(n) !== null || refersTo(n, stamps) || fieldOf(n, stampFields))
-  const isElapsed = node => outsideObjects(node, n => clockCall(n) === 'elapsed'
-    || refersTo(n, elapsed) || fieldOf(n, elapsedFields)
-    || (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.MinusToken && (timed(n.left) || timed(n.right))
-      && !isOffset(n.left) && !isOffset(n.right)))
-  const classify = value => isElapsed(value) ? 'elapsed' : outsideObjects(value, n => clockCall(n) !== null) ? 'stamp' : null
-  const mark = (declarations, declaration) => !declarations.has(declaration) && !!declarations.add(declaration)
-  const markField = (fields, declaration, name) => {
-    if (!fields.has(declaration)) fields.set(declaration, new Set())
-    return !fields.get(declaration).has(name) && !!fields.get(declaration).add(name)
+  const checking = new Set()
+  const untimedField = n => {
+    const name = ts.isPropertyAccessExpression(n) ? n.name.text
+      : ts.isElementAccessExpression(n) && ts.isStringLiteralLike(n.argumentExpression) ? n.argumentExpression.text : null
+    if (name === null || !ts.isIdentifier(n.expression)) return false
+    let object = resolve(n.expression)?.initializer
+    while (object && ts.isParenthesizedExpression(object)) object = object.expression
+    const property = object && ts.isObjectLiteralExpression(object) && object.properties.find(p =>
+      (ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) && p.name.text === name)
+    if (!property || checking.has(property)) return false
+    checking.add(property)
+    try {
+      const value = ts.isShorthandPropertyAssignment(property) ? property.name : property.initializer
+      return !timed(value) && !isElapsed(value)
+    } finally { checking.delete(property) }
   }
+  const timed = node => some(node, n => clockCall(n) !== null || refersTo(n, stamps), untimedField)
+  const isElapsed = node => some(node, n => clockCall(n) === 'elapsed'
+    || refersTo(n, elapsed)
+    || (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.MinusToken && (timed(n.left) || timed(n.right))
+      && !isOffset(n.left) && !isOffset(n.right)), untimedField)
 
   const bindings = []
   const collect = node => {
@@ -101,19 +107,8 @@ function wallClockHits(sf) {
   for (let changed = true; changed;) {
     changed = false
     for (const [declaration, value] of bindings) {
-      let object = value
-      while (ts.isParenthesizedExpression(object)) object = object.expression
-      if (!ts.isObjectLiteralExpression(object)) {
-        const kind = classify(value)
-        if (kind && mark(kind === 'elapsed' ? elapsed : stamps, declaration)) changed = true
-        continue
-      }
-      for (const property of object.properties) {
-        const field = ts.isShorthandPropertyAssignment(property) ? property.name
-          : ts.isPropertyAssignment(property) && (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) ? property.initializer : null
-        const kind = field && classify(field)
-        if (kind && markField(kind === 'elapsed' ? elapsedFields : stampFields, declaration, property.name.text)) changed = true
-      }
+      const target = isElapsed(value) ? elapsed : some(value, n => clockCall(n) !== null) ? stamps : null
+      if (target && !target.has(declaration)) { target.add(declaration); changed = true }
     }
   }
 

@@ -214,8 +214,11 @@ test('对象里的耗时字段只让这个字段算耗时，同一对象的其�
     'expect(result.elapsed).toBeLessThan(1000)',
     'const stamp = { at: Date.now(), size: 3 }',
     'expect(stamp.size - count).toBeLessThan(2)',
+    "expect(result['elapsed']).toBeLessThan(1000)",
+    'const copy = result',
+    'expect(copy.elapsed).toBeLessThan(1000)',
   ].join('\n')
-  assert.deepEqual(rulesOf(source), ['3:wall-clock-limit'])
+  assert.deepEqual(rulesOf(source), [3, 6, 8].map(line => `${line}:wall-clock-limit`))
 })
 
 const WALL_CLOCK = 'const s = Date.now()\nexpect(Date.now() - s).toBeLessThan(1000)\n'
