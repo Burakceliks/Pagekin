@@ -242,8 +242,32 @@ describe('ProjectPeekService source-zero-write overview', () => {
     expect(migrateSchema).not.toHaveBeenCalled()
   })
 
+  /** 复制读完源库某个文件的第一块之后、整份复制完成之前，跑一次 action。 */
+  function duringCopyOf(file: string, action: () => void): { restore: () => void } {
+    const open = fs.openSync
+    const read = fs.readSync
+    let target: number | undefined
+    const opens = vi.spyOn(fs, 'openSync').mockImplementation((...args: Parameters<typeof fs.openSync>) => {
+      const fd = open(...args)
+      if (args[0] === file && target === undefined) target = fd
+      return fd
+    })
+    const reads = vi.spyOn(fs, 'readSync').mockImplementation((...args: Parameters<typeof fs.readSync>) => {
+      const count = read(...args)
+      if (args[0] === target) {
+        target = -1
+        action()
+      }
+      return count
+    })
+    return { restore: () => { reads.mockRestore(); opens.mockRestore() } }
+  }
+
   // 等长写入落在同一个时钟刻度里时，文件大小和修改时间都不变（#985）；这里把修改时间钉成同一个整秒值来构造这种情况。
-  it.each(['delete', 'wal'] as const)('复制快照期间源库被等长写过（%s 模式），这次预览作废', journalMode => {
+  it.each([
+    { journalMode: 'delete', written: '' },
+    { journalMode: 'wal', written: '-wal' },
+  ] as const)('复制快照期间源库被等长写过（$journalMode 模式），这次预览作废', ({ journalMode, written }) => {
     const f = fixture({ journalMode })
     const request = { databasePath: f.databasePath, projectId: f.projectId, manifestFingerprint: 'manifest', scratchRoot: f.scratch,
       recognizedSchemas: getDesktopMigrationRegistry().recognizedSchemas }
@@ -261,33 +285,28 @@ describe('ProjectPeekService source-zero-write overview', () => {
     pinTimes()
     const sizes = () => ['', '-wal', '-shm'].map(suffix => fs.existsSync(f.databasePath + suffix) ? fs.statSync(f.databasePath + suffix).size : -1)
     const sizesBefore = sizes()
-    const read = fs.readSync
-    const spy = vi.spyOn(fs, 'readSync').mockImplementationOnce((...args: Parameters<typeof fs.readSync>) => {
-      const count = read(...args)
+    const spies = duringCopyOf(f.databasePath + written, () => {
       rename.run('科幻')
       pinTimes()
-      return count
     })
     try {
       expect(() => readPeekSnapshot(request)).toThrow('PROJECT_PEEK_SOURCE_CHANGED')
-    } finally { spy.mockRestore() }
+    } finally { spies.restore() }
     expect(sizes(), '构造的写入必须是等长的').toEqual(sizesBefore)
+    expect(f.database.prepare('SELECT genre FROM project_core').pluck().get(), '写入确实发生了').toBe('科幻')
     expect(fs.readdirSync(f.scratch)).toEqual([])
   })
 
   it('复制快照期间另一个连接只读不写，预览照常给出', () => {
     const f = fixture({ journalMode: 'wal' })
     addChapter(f.database, 1, { draft: true })
-    const read = fs.readSync
-    const spy = vi.spyOn(fs, 'readSync').mockImplementationOnce((...args: Parameters<typeof fs.readSync>) => {
-      const count = read(...args)
+    const spies = duringCopyOf(`${f.databasePath}-wal`, () => {
       f.database.prepare('SELECT COUNT(*) FROM drafts').pluck().get()
-      return count
     })
     try {
       ready(readPeekSnapshot({ databasePath: f.databasePath, projectId: f.projectId, manifestFingerprint: 'manifest', scratchRoot: f.scratch,
         recognizedSchemas: getDesktopMigrationRegistry().recognizedSchemas }))
-    } finally { spy.mockRestore() }
+    } finally { spies.restore() }
   })
 
   it('reports conservative counts and never marks one chapter as a completed multi-chapter plan', async () => {
