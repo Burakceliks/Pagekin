@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 import { shown } from '../../../i18n/__tests__/shown-locale'
 import type { WorkflowContext } from '../../../stores/workflow-store'
-import { runPostProcessPipeline } from '../workflow-utils'
+import { getFailedStepLabels, runPostProcessPipeline } from '../workflow-utils'
 
 const projectSession = { projectId: 'project-1', leaseId: 'lease-1', projectPath: 'C:/novel' } as const
 
@@ -38,12 +38,22 @@ it('中文运行修复英文界面时落库的后处理：汇总日志里的步�
   const log = vi.fn()
 
   await runPostProcessPipeline('C:/novel', 'chapter_2_finalize', '第 2 章', [
-    { key: 'kb_import', label: '导入知识库', critical: false, executor: async () => ({ ok: true }) },
-    { key: 'character_cards', label: '角色状态更新', critical: false, executor: async () => ({ ok: true }) },
+    { key: 'kb_import', label: '导入知识库', critical: false, executor: async () => {} },
+    { key: 'character_cards', label: '角色状态更新', critical: false, executor: async () => {} },
   ], { log, setProgress: vi.fn(), appendText: vi.fn() }, { retryCount: 0, onlyFailed: true, cancellation: context, projectSession })
 
   const lines = log.mock.calls.map(([line]) => String(line))
   expect(lines).toContain('  成功：导入知识库')
   expect(lines).toContain('  成功：角色状态更新')
   expect(lines.join('\n')).not.toMatch(/Import into knowledge base|Update character state/)
+})
+
+it('失败步骤清单按当前界面语言取名，库里已退役的键显示存下的原文', () => {
+  const status = { scope: 'chapter_2_finalize', sourceLabel: '第 2 章', createdAt: '', updatedAt: '', allCriticalPassed: false, steps: {
+    chapter_notes: { label: '章节剧情要点', critical: false, ok: false, lastAttemptAt: '', attemptCount: 1 },
+    style_analysis: { label: '文风分析', critical: false, ok: false, lastAttemptAt: '', attemptCount: 1 },
+    kb_import: { label: '导入知识库', critical: true, ok: true, lastAttemptAt: '', attemptCount: 1 },
+  } }
+  expect(getFailedStepLabels(status, 'en-US')).toEqual(['Chapter plot notes', '文风分析'])
+  expect(getFailedStepLabels(status, 'ja-JP')).toEqual(['章のプロット要点', '文风分析'])
 })
