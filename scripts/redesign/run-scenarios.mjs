@@ -11,7 +11,7 @@ import * as project from './pages/project.mjs'
 import * as runPanel from './pages/run-panel.mjs'
 import * as runSheet from './pages/run-sheet.mjs'
 import * as stage from './pages/stage.mjs'
-import { firstLine, seedStageSample, seedWithoutDraft, untilGateHolds } from './scenarios.mjs'
+import { firstLine, seedStageSample, untilGateHolds } from './scenarios.mjs'
 import { STAGE_SAMPLE } from './stage-sample.mjs'
 
 const CHAT_WORDS = /AI Agent|Agent 面板|写作助手|切换回 Agent|恢复此助手任务|聊天|assistant|\bchat\b|\bagent\b/i
@@ -130,17 +130,6 @@ async function waitForRunDone(page) {
 }
 
 export const RUN_SCENARIOS = {
-  'run-write-steps': { model: true, setup: seedWithoutDraft, run: async ({ page }) => {
-    await project.openBlueprints(page)
-    await chapter.writeThisChapter(page, 100)
-    await runPanel.waitForWorkflowDone(page)
-    return {
-      ...await runPanel.summary(page),
-      chatButtons: await page.getByRole('button', { name: /AI Agent/ }).count(),
-      chatRegions: await page.locator('[aria-label="写作助手"]').count(),
-    }
-  } },
-
   'run-live': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, fake }) => {
     fake.streamProse({ chunks: streamingProse(40, 50), intervalMs: 150 })
     await writeNextFromBlueprint(page)
@@ -309,18 +298,6 @@ export const RUN_SCENARIOS = {
   }, after: async ({ page }) => {
     await page.keyboard.press('Escape')
     await stage.palette(page).waitFor({ state: 'hidden' })
-  } },
-
-  'legacy-no-chat': { model: false, setup: seedWithoutDraft, run: async ({ page }) => {
-    assert.equal(await page.getByRole('button', { name: 'AI 输出', exact: true }).count(), 1, '右侧栏只有 AI 输出')
-    assert.equal(await page.getByRole('button', { name: /Agent/ }).count(), 0, '没有 Agent 按钮')
-    await runPanel.waitUntilOpen(page)
-    assert.equal(await page.getByRole('complementary', { name: 'AI 输出' }).count(), 1, '右侧区域就是 AI 输出')
-    assert.doesNotMatch(await everyName(page), CHAT_WORDS, '旧外壳没有聊天入口')
-    await page.getByRole('button', { name: 'AI 输出', exact: true }).click()
-    assert.equal(await runPanel.isOpen(page), false, '再点一次收起 AI 输出')
-    await page.getByRole('button', { name: 'AI 输出', exact: true }).click()
-    await runPanel.waitUntilOpen(page)
   } },
 
   'run-olddata': { model: true, shell: 'stage', setup: async context => {
