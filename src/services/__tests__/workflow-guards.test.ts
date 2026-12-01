@@ -272,12 +272,12 @@ describe('写第 3 章前第 2 章没准备好时，提示指向现在能点到�
     if (state === 'post-process-failed') expect(result.message).toContain('「定稿后处理」')
   })
 
-  it('日文界面：失败的后处理步骤按日文步骤名列出', async () => {
+  it('日文界面：提示句是英文，失败的后处理步骤名跟句子同用英文', async () => {
     chapterTwo('post-process-failed')
     useLocaleStore.setState({ locale: 'en-US', interfaceLocale: 'ja-JP' })
     const result = await guardChapterWriting(3, projectPath, projectSession)
 
-    expect(result.message).toContain('• 章のプロット要点')
+    expect(result.message).toContain('• Chapter plot notes')
   })
 
   it('批量运行占着第 2 章、第 2 章关键步骤已记失败：照旧说失败，不说还在整理', async () => {

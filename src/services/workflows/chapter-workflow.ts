@@ -11,7 +11,7 @@ import type { ProjectSessionContext } from '../../shared/ipc-channels'
 import { sameProjectPathKey } from '../../shared/project-session-context'
 import { FINALIZATION_SHARED_WRITE_RESOURCE_KINDS, type WorkflowResourceClaims } from '../../shared/workflow-resource-claims'
 import { normalizeChapterWordsTarget } from './chapter-creation-parameters'
-import { errorLocaleForRun, localize } from '../../i18n/core'
+import { copyLocale, errorLocaleForRun, localize } from '../../i18n/core'
 import { authorError } from '../../i18n/app-errors'
 import { authorOwned, note } from '../../shared/failure'
 import type { Locale } from '../../i18n/types'
@@ -582,7 +582,8 @@ export function createRepairFinalizeWorkflow(
             .filter(([key, result]) => (!stepKeys || stepKeys.includes(key)) && !result.ok)
           if (failedSteps.length > 0) {
             const errorLocale = errorLocaleForRun(uiLocale, currentInterfaceLocale())
-            const labels = authorOwned(failedSteps.map(([key, result]) => postProcessStepName(errorLocale, key, result.label)).join(errorLocale === 'en-US' ? ', ' : '、'))
+            const sentenceLocale = copyLocale(errorLocale)
+            const labels = authorOwned(failedSteps.map(([key, result]) => postProcessStepName(sentenceLocale, key, result)).join(sentenceLocale === 'en-US' ? ', ' : '、'))
             throw authorError(errorLocale, { note: note(
               '后处理修复失败：{labels}。已定稿正文和已成功步骤已保留。',
               'Post-processing repair failed: {labels}. The finalized manuscript and successful steps were preserved.',

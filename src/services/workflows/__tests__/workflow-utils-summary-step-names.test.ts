@@ -50,9 +50,9 @@ it('中文运行修复英文界面时落库的后处理：汇总日志里的步�
 
 it('失败步骤清单按当前界面语言取名，库里已退役的键显示存下的原文', () => {
   const status = { scope: 'chapter_2_finalize', sourceLabel: '第 2 章', createdAt: '', updatedAt: '', allCriticalPassed: false, steps: {
-    chapter_notes: { label: '章节剧情要点', critical: false, ok: false, lastAttemptAt: '', attemptCount: 1 },
-    style_analysis: { label: '文风分析', critical: false, ok: false, lastAttemptAt: '', attemptCount: 1 },
-    kb_import: { label: '导入知识库', critical: true, ok: true, lastAttemptAt: '', attemptCount: 1 },
+    chapter_notes: { storedLabel: '章节剧情要点', critical: false, ok: false, lastAttemptAt: '', attemptCount: 1 },
+    style_analysis: { storedLabel: '文风分析', critical: false, ok: false, lastAttemptAt: '', attemptCount: 1 },
+    kb_import: { storedLabel: '导入知识库', critical: true, ok: true, lastAttemptAt: '', attemptCount: 1 },
   } }
   expect(getFailedStepLabels(status, 'en-US')).toEqual(['Chapter plot notes', '文风分析'])
   expect(getFailedStepLabels(status, 'ja-JP')).toEqual(['章のプロット要点', '文风分析'])

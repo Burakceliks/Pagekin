@@ -46,7 +46,7 @@ export default function PostProcessSteps({ chapterNumber, publication, busy, onR
       const presentation = plan.retired.has(key) ? 'retired' as const : shown
       return {
         key,
-        label: postProcessStepName(locale, key, step.label),
+        label: postProcessStepName(locale, key, step),
         presentation,
         detail: stepDetail(presentation, step.error, text, locale),
         retry: () => onRetryStep(key),

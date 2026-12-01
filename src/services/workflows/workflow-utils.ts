@@ -115,7 +115,8 @@ export interface PostProcessStep {
 
 /** 单步后处理执行结果（持久化到状态文件） */
 export interface PostProcessStepResult {
-  label: string
+  /** 落库时的语言快照，只给 postProcessStepName 作无键旧行的回退，不直接显示。 */
+  storedLabel: string
   critical: boolean
   ok: boolean
   completedAt?: string
@@ -171,7 +172,7 @@ export async function readPostProcessStatus(
 
     for (const s of steps) {
       status.steps[s.stepKey] = {
-        label: s.label,
+        storedLabel: s.label,
         critical: s.critical,
         ok: s.ok,
         completedAt: s.completedAt || undefined,
@@ -201,7 +202,7 @@ export async function isAllCriticalPassed(
 export function getFailedStepLabels(status: PostProcessStatus, locale: InterfaceLocale): string[] {
   return Object.entries(status.steps)
     .filter(([, s]) => !s.ok)
-    .map(([key, s]) => postProcessStepName(locale, key, s.label))
+    .map(([key, s]) => postProcessStepName(locale, key, s))
 }
 
 /** 获取章节定稿后处理的 scope 标识 */
@@ -387,7 +388,7 @@ export async function runPostProcessPipeline(
   }
   for (const step of finalSteps) {
     status.steps[step.stepKey] = {
-      label: step.label,
+      storedLabel: step.label,
       critical: step.critical,
       ok: step.ok,
       completedAt: step.completedAt || undefined,
@@ -406,7 +407,7 @@ export async function runPostProcessPipeline(
     `${sourceLabel} 后处理汇总`,
     `${sourceLabel} post-processing summary`,
   ))
-  const stepName = (key: string) => postProcessStepName(uiLocale, key, status.steps[key].label)
+  const stepName = (key: string) => postProcessStepName(uiLocale, key, status.steps[key])
   for (const [key, r] of Object.entries(status.steps)) {
     const reason = r.ok ? '' : ` — ${finalizationStepErrorMessage(interfaceLocale, r.error)}`
     callbacks.log(text(

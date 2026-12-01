@@ -77,10 +77,10 @@ function postProcessStatus(characterOk = true, notesOk = true): PostProcessStatu
     allCriticalPassed: notesOk,
     steps: {
       chapter_notes: {
-        label: '章节要点', critical: true, ok: notesOk, lastAttemptAt: '', attemptCount: 1,
+        storedLabel: '章节要点', critical: true, ok: notesOk, lastAttemptAt: '', attemptCount: 1,
       },
       character_cards: {
-        label: '角色状态', critical: false, ok: characterOk, lastAttemptAt: '', attemptCount: 1,
+        storedLabel: '角色状态', critical: false, ok: characterOk, lastAttemptAt: '', attemptCount: 1,
         ...(!characterOk ? { error: '角色状态提取失败' } : {}),
       },
     },
@@ -258,7 +258,7 @@ describe('createRepairFinalizeWorkflow', () => {
     const statusOf = (rows: Row[]): PostProcessStatus => ({
       scope: 'chapter_3_finalize', sourceLabel: '第3章定稿', createdAt: '', updatedAt: '', allCriticalPassed: true,
       steps: Object.fromEntries(rows.map(row => [row.stepKey, {
-        label: row.stepKey, critical: false, ok: row.ok, lastAttemptAt: '', attemptCount: 1, ...(row.errorMsg ? { error: row.errorMsg } : {}),
+        storedLabel: row.stepKey, critical: false, ok: row.ok, lastAttemptAt: '', attemptCount: 1, ...(row.errorMsg ? { error: row.errorMsg } : {}),
       }])),
     })
 
@@ -359,15 +359,15 @@ describe('createRepairFinalizeWorkflow', () => {
 
     it('英文界面时落库的步骤在中文运行里修复失败：报错按中文步骤名列出', async () => {
       const englishRow = { stepKey: 'kb_import', ok: false, errorMsg: '向量服务没有响应' }
-      postProcess.execute.mockResolvedValue({ ...statusOf([englishRow]), steps: { kb_import: { label: 'Import into knowledge base', critical: false, ok: false, lastAttemptAt: '', attemptCount: 2, error: '向量服务没有响应' } } })
+      postProcess.execute.mockResolvedValue({ ...statusOf([englishRow]), steps: { kb_import: { storedLabel: 'Import into knowledge base', critical: false, ok: false, lastAttemptAt: '', attemptCount: 2, error: '向量服务没有响应' } } })
       await expect(retryCard([englishRow])).rejects.toThrow('后处理修复失败：导入知识库。')
     })
 
-    it('英文运行在日文界面修复失败：日文步骤名之间用日文顿号连接', async () => {
+    it('英文运行在日文界面修复失败：报错句是英文，步骤名与分隔符跟句子同用英文', async () => {
       useLocaleStore.setState({ locale: 'en-US', interfaceLocale: 'ja-JP' })
       const rows = [{ stepKey: 'kb_import', ok: false, errorMsg: '向量服务没有响应' }, { stepKey: 'chapter_notes', ok: false, errorMsg: '模型长时间没有响应' }]
       postProcess.execute.mockResolvedValue(statusOf(rows))
-      await expect(retryCard(rows)).rejects.toThrow('ナレッジベースに取り込む、章のプロット要点')
+      await expect(retryCard(rows)).rejects.toThrow('Post-processing repair failed: Import into knowledge base, Chapter plot notes.')
     })
 
     it('reruns only once: a second report that the notes no longer count is left for the author to retry', async () => {

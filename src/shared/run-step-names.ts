@@ -60,7 +60,7 @@ export function runStepName(locale: InterfaceLocale, name: RunStepName): string 
   return selectCopy(locale, zhCN, enUS, jaJP, name.params)
 }
 
-/** 旧版本落库、现已不存在的键，显示存下的原文。 */
-export function postProcessStepName(locale: InterfaceLocale, key: string, storedLabel: string): string {
-  return Object.hasOwn(FINALIZE_POST_PROCESS_STEP_NAMES, key) ? selectCopy(locale, ...FINALIZE_POST_PROCESS_STEP_NAMES[key as FinalizePostProcessStepKey]) : storedLabel
+/** 落库后处理步骤的唯一显示入口；旧版本落库、现已不存在的键，显示存下的原文。 */
+export function postProcessStepName(locale: InterfaceLocale, key: string, step: { readonly storedLabel: string }): string {
+  return Object.hasOwn(FINALIZE_POST_PROCESS_STEP_NAMES, key) ? selectCopy(locale, ...FINALIZE_POST_PROCESS_STEP_NAMES[key as FinalizePostProcessStepKey]) : step.storedLabel
 }
