@@ -339,6 +339,40 @@ it('原来能看到的具体说明逐字保留：项目提示词读取被拒时�
   }
 })
 
+it('同时有多个项目提示词读不出或改坏时，说明列出全部文件名，超过三个时写总数', async () => {
+  const { useLocaleStore } = await import('../../stores/locale-store')
+  const { catalogNote, failureText, reasonOf } = await import('../../i18n/app-errors')
+  const original = useLocaleStore.getState()
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const readFailed = { success: false, content: '', failure: { code: 'PROJECT_FILE_READ_FAILED', note: catalogNote('error.projectFileReadFailed') } }
+  const shownFor = async (names: readonly string[], locale: 'zh-CN' | 'en-US' | 'ja-JP') => {
+    const spy = vi.spyOn(ipc, 'invokeWithProjectSession').mockImplementation((async (_session: unknown, channel: string, file: string) => {
+      if (channel === 'fs:check-exists') return true
+      if (channel === 'fs:list-dir') return names.map(name => ({ name, path: `${session.projectPath}/.ai-novel/prompts/${name}`, isDir: false }))
+      if (channel === 'fs:read-file') return names.indexOf(file.split('/').at(-1)!) % 2 === 0 ? readFailed : { success: true, content: '{"key":' }
+      throw new Error(`unexpected ${channel}`)
+    }) as never)
+    try {
+      useLocaleStore.setState({ interfaceLocale: locale, locale: locale === 'zh-CN' ? 'zh-CN' : 'en-US' })
+      const catalog = new PromptCatalog([builtin], persistence({ loadProject: ipcPromptPersistence.loadProject }), () => session)
+      const error = await catalog.loadProject(session, 'zh-CN').then(() => undefined, (rejected: unknown) => rejected)
+      return failureText(locale as never, reasonOf(error))
+    } finally { spy.mockRestore() }
+  }
+  try {
+    const three = ['first_chapter_draft.json', 'consistency_check.json', 'refine_chapter.json']
+    expect(await shownFor(three, 'zh-CN')).toBe('提示词文件「first_chapter_draft.json, consistency_check.json, refine_chapter.json」读不出来或格式不对，这次没有生成。请到设置的「提示词模板」里重新保存或删掉它们。')
+    expect(await shownFor(three, 'en-US')).toBe('The prompt files "first_chapter_draft.json, consistency_check.json, refine_chapter.json" cannot be read or are malformed, so nothing was generated. Resave or delete them in Settings > Prompt templates.')
+    const five = [...three, 'summary.json', 'chapter_blueprint.json']
+    expect(await shownFor(five, 'zh-CN')).toBe('提示词文件「first_chapter_draft.json, consistency_check.json, refine_chapter.json」等 5 个读不出来或格式不对，这次没有生成。请到设置的「提示词模板」里重新保存或删掉它们。')
+    expect(await shownFor(five, 'en-US')).toBe('5 prompt files, including "first_chapter_draft.json, consistency_check.json, refine_chapter.json", cannot be read or are malformed, so nothing was generated. Resave or delete them in Settings > Prompt templates.')
+    expect(await shownFor(five, 'ja-JP')).toBe('プロンプトファイル「first_chapter_draft.json, consistency_check.json, refine_chapter.json」など 5 個を読み込めないか形式が正しくないため、生成しませんでした。設定の「Prompt templates」で保存し直すか、削除してください。')
+  } finally {
+    warn.mockRestore()
+    useLocaleStore.setState(original, true)
+  }
+})
+
 it('项目提示词改坏后，运行失败说明写出文件名和去「提示词模板」的办法，重新保存后可以用', async () => {
   const { useLocaleStore } = await import('../../stores/locale-store')
   const { failureText, reasonOf } = await import('../../i18n/app-errors')
