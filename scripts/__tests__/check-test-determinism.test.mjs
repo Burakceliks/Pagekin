@@ -224,6 +224,20 @@ test('时间戳减去具名常量偏移仍是时间戳，不算耗时', () => {
   assert.deepEqual(rulesOf(source), [6, 9].map(line => `${line}:wall-clock-limit`))
 })
 
+test('时间戳减去内联常量算式仍是时间戳，减去计时值或含变量的算式照报', () => {
+  const source = [
+    'expect(Date.now() - 5 * 60_000).toBeLessThan(record.createdAt)',
+    'expect(Date.now() - (2 * 60 + 30) * 1000).toBeLessThanOrEqual(record.createdAt)',
+    'assert.ok(performance.now() - -1 < deadline)',
+    'const started = Date.now()',
+    'expect(Date.now() - started).toBeLessThan(1000)',
+    'let n = readCount()',
+    'expect(Date.now() - n * 1000).toBeLessThan(1000)',
+    'expect(Date.now() - 5 * 60_000 - started).toBeLessThan(1000)',
+  ].join('\n')
+  assert.deepEqual(rulesOf(source), [5, 7, 8].map(line => `${line}:wall-clock-limit`))
+})
+
 test('对象里的耗时字段只让这个字段算耗时，同一对象的其他字段不算', () => {
   const source = [
     'const result = { elapsed: performance.now() - started, rows: 3 }',
