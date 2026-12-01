@@ -118,3 +118,12 @@ it('等你确认：中文界面建的运行，切到英文界面后「下一步�
   await act(async () => (host.querySelector('.run-confirm-button') as HTMLButtonElement).click())
   await act(async () => { await pending })
 })
+
+it('运行胶囊：标题已含步骤名时中文界面不重复，切到英文界面后补上英文步骤名', async () => {
+  useWorkflowStore.setState({ activeRuns: [{ ...batchRun('running'), title: '第 4 章 · 生成草稿待审' }] })
+  await act(async () => root.render(<RunCapsule />))
+  const capsule = () => host.querySelector('.stage-capsule-label')?.textContent
+  expect(capsule()).toBe('第 4 章 · 生成草稿待审')
+  await showIn('en-US')
+  expect(capsule()).toBe('第 4 章 · 生成草稿待审 · Chapter 4 · Generate review draft')
+})
