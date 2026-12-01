@@ -723,7 +723,7 @@ export class BlueprintRepository {
     static fillMissingChapters(blueprints: readonly BlueprintData[], db = requireProjectDb()): void {
         const exists = db.prepare('SELECT 1 FROM blueprints WHERE chapter_number = ?').pluck()
         for (const blueprint of blueprints) {
-            if (!exists.get(blueprint.chapterNumber)) BlueprintRepository.upsert(withExistingAuthorFields(blueprint, undefined), db)
+            if (!exists.get(blueprint.chapterNumber)) BlueprintRepository.upsert(blueprint, db)
         }
     }
 
