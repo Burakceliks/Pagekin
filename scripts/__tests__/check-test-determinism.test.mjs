@@ -203,8 +203,11 @@ test('时间戳减去具名常量偏移仍是时间戳，不算耗时', () => {
     'expect(Date.now() - OFFSET).toBeLessThanOrEqual(record.createdAt)',
     'const started = Date.now()',
     'expect(Date.now() - started).toBeLessThan(1000)',
+    'let begin = 0',
+    'begin = readClock()',
+    'expect(Date.now() - begin).toBeLessThan(1000)',
   ].join('\n')
-  assert.deepEqual(rulesOf(source), ['6:wall-clock-limit'])
+  assert.deepEqual(rulesOf(source), [6, 9].map(line => `${line}:wall-clock-limit`))
 })
 
 test('对象里的耗时字段只让这个字段算耗时，同一对象的其他字段不算', () => {
@@ -215,10 +218,21 @@ test('对象里的耗时字段只让这个字段算耗时，同一对象的其�
     'const stamp = { at: Date.now(), size: 3 }',
     'expect(stamp.size - count).toBeLessThan(2)',
     "expect(result['elapsed']).toBeLessThan(1000)",
-    'const copy = result',
-    'expect(copy.elapsed).toBeLessThan(1000)',
+    'let later = { elapsed: 0, rows: 0 }',
+    'later = { elapsed: Date.now() - started, rows: rows.length }',
+    'expect(later.elapsed).toBeLessThan(1000)',
   ].join('\n')
-  assert.deepEqual(rulesOf(source), [3, 6, 8].map(line => `${line}:wall-clock-limit`))
+  assert.deepEqual(rulesOf(source), [3, 6, 9].map(line => `${line}:wall-clock-limit`))
+})
+
+test('对象被别名引用后不再按字段豁免，整个对象照 master 规则算', () => {
+  const source = [
+    'const timing = { elapsed: performance.now() - started, rows: rows.length }',
+    'const copy = timing',
+    'expect(copy.elapsed).toBeLessThan(1000)',
+    'expect(timing.rows).toBeLessThan(5)',
+  ].join('\n')
+  assert.deepEqual(rulesOf(source), [3, 4].map(line => `${line}:wall-clock-limit`))
 })
 
 const WALL_CLOCK = 'const s = Date.now()\nexpect(Date.now() - s).toBeLessThan(1000)\n'

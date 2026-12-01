@@ -70,14 +70,21 @@ function wallClockHits(sf) {
   const isOffset = n => {
     if (ts.isNumericLiteral(n)) return true
     const declaration = ts.isIdentifier(n) ? resolve(n) : undefined
-    return !!declaration?.initializer && constantNumber(declaration.initializer) && !stamps.has(declaration) && !elapsed.has(declaration)
+    return isConst(declaration) && constantNumber(declaration.initializer)
   }
+  const isConst = declaration => !!declaration && ts.isVariableDeclaration(declaration) && !!declaration.initializer
+    && (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) !== 0
+  const escaped = new Set()
+  const readsField = n => (ts.isPropertyAccessExpression(n.parent) || ts.isElementAccessExpression(n.parent)) && n.parent.expression === n
+    && !isWriteTarget(n.parent)
   const checking = new Set()
   const untimedField = n => {
     const name = ts.isPropertyAccessExpression(n) ? n.name.text
       : ts.isElementAccessExpression(n) && ts.isStringLiteralLike(n.argumentExpression) ? n.argumentExpression.text : null
     if (name === null || !ts.isIdentifier(n.expression)) return false
-    let object = resolve(n.expression)?.initializer
+    const owner = resolve(n.expression)
+    if (!isConst(owner) || escaped.has(owner)) return false
+    let object = owner.initializer
     while (object && ts.isParenthesizedExpression(object)) object = object.expression
     const property = object && ts.isObjectLiteralExpression(object) && object.properties.find(p =>
       (ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) && p.name.text === name)
@@ -97,6 +104,10 @@ function wallClockHits(sf) {
   const bindings = []
   const collect = node => {
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) bindings.push([node, node.initializer])
+    if (ts.isIdentifier(node) && !isKey(node) && !readsField(node)) {
+      const declaration = resolve(node)
+      if (declaration) escaped.add(declaration)
+    }
     if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(node.left)) {
       const declaration = resolve(node.left)
       if (declaration) bindings.push([declaration, node.right])
@@ -216,6 +227,14 @@ function watchKind(call, bindings, resolve) {
 }
 
 const otherEvent = name => !!name && ts.isStringLiteralLike(name) && name.text !== 'change'
+
+function isWriteTarget(node) {
+  const parent = node.parent
+  if (ts.isBinaryExpression(parent)) return parent.left === node && parent.operatorToken.kind >= ts.SyntaxKind.FirstAssignment
+    && parent.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+  if (ts.isPrefixUnaryExpression(parent) || ts.isPostfixUnaryExpression(parent)) return [ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken].includes(parent.operator)
+  return ts.isDeleteExpression(parent)
+}
 
 const declaresFileName = fn => (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) && fn.parameters.length >= 2
 
