@@ -139,7 +139,6 @@ function physicalPath(entry: string, info: fs.BigIntStats, pairedLink?: string):
   if (normalized(real) === normalized(entry)) return true
   return pairedLink !== undefined && info.nlink === 2n && normalized(real) === normalized(pairedLink)
     && same(fs.lstatSync(real, { bigint: true }), info)
-    && normalized(fs.realpathSync.native(path.dirname(entry))) === normalized(path.dirname(entry))
 }
 
 function exactOwned(owned: OwnedPath): fs.BigIntStats {
@@ -654,7 +653,7 @@ async function installStagedProject(
     const temporaryInfo = fs.lstatSync(temporary, { bigint: true })
     const target = path.join(targetStorage, path.relative(storage, source.path))
     if (!temporaryInfo.isFile() || temporaryInfo.isSymbolicLink()
-      || !physicalPath(temporary, temporaryInfo, target)) fail('PORTABLE_RESTORE_UNSAFE_TARGET')
+      || !physicalPath(temporary, temporaryInfo)) fail('PORTABLE_RESTORE_UNSAFE_TARGET')
     if (fs.existsSync(target)) {
       const targetInfo = fs.lstatSync(target, { bigint: true })
       if (!targetInfo.isFile() || targetInfo.isSymbolicLink() || !same(temporaryInfo, targetInfo)) {
