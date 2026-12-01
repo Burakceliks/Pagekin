@@ -183,6 +183,20 @@ test('CommonJS 解构 require 出的 watch 与 promises 也认作 fs', () => {
   assert.deepEqual(rulesOf(source, 'a.test.cjs'), [3, 4, 5].map(line => `${line}:fs-watch-filename`))
 })
 
+test('同一个名字在不同作用域分别来自 fs 与 fs/promises 时，两类规则都检查', () => {
+  const source = [
+    "import { watch } from 'node:fs/promises'",
+    'async function outer(dir) {',
+    '  for await (const { filename } of watch(dir)) seen.add(filename)',
+    '}',
+    'function inner() {',
+    "  const { watch } = require('node:fs')",
+    '  watch(dir, (event, name) => seen.add(name))',
+    '}',
+  ].join('\n')
+  assert.deepEqual(rulesOf(source), [3, 7].map(line => `${line}:fs-watch-filename`))
+})
+
 test('watcher 上只有 change 监听的第二个参数是文件名，别的事件名的双参监听不报', () => {
   const source = [
     "import fs from 'node:fs'",
