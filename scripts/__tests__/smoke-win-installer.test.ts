@@ -4,6 +4,7 @@ import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve, win32 } from 'node:path'
+import { finished } from 'node:stream/promises'
 import { describe, expect, it } from 'vitest'
 import { closeConnection, getEmbeddingSpaces, search } from '../../electron/vector-store'
 import { assertProjectStoragePathSupported } from '../../electron/services/project-storage-preflight'
@@ -334,7 +335,7 @@ windowsIt('reads the installed asar version and rejects a different package with
     }
     const writePackage = async (version: string) => {
       writeFileSync(join(source, 'package.json'), JSON.stringify({ version }))
-      await createPackage(source, archive)
+      await finished(await createPackage(source, archive))
     }
     await writePackage(previewVersion)
     const accepted = parseLastJsonLine(runProbeLibrary(`
