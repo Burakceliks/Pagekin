@@ -357,6 +357,12 @@ describe('createRepairFinalizeWorkflow', () => {
       expect(postProcess.params.map(params => params.stepKeys)).toEqual([['character_cards', 'remove_replaced_knowledge'], ['chapter_notes', 'character_cards']])
     })
 
+    it('英文界面时落库的步骤在中文运行里修复失败：报错按中文步骤名列出', async () => {
+      const englishRow = { stepKey: 'kb_import', ok: false, errorMsg: '向量服务没有响应' }
+      postProcess.execute.mockResolvedValue({ ...statusOf([englishRow]), steps: { kb_import: { label: 'Import into knowledge base', critical: false, ok: false, lastAttemptAt: '', attemptCount: 2, error: '向量服务没有响应' } } })
+      await expect(retryCard([englishRow])).rejects.toThrow('后处理修复失败：导入知识库。')
+    })
+
     it('reruns only once: a second report that the notes no longer count is left for the author to retry', async () => {
       postProcess.execute.mockResolvedValue(statusOf([
         { stepKey: 'kb_import', ok: true },
