@@ -47,7 +47,7 @@ function importCharacterEntriesFromArtifacts(db: Database.Database, runs: Genera
   } catch { return null }
 }
 
-/** 登记提议只认提交时的蓝图；作者之后改了提出它的那章，这批提议就不能再接受。 */
+/** 只拦列出、检查和接受，不拦登记：作者改过提出它的那章后，提议照样能登记，但不能再接受。 */
 export function assertDirectoryBlueprintsUnchanged(db: Database.Database, operationId: string): void {
   const input = db.prepare(`SELECT c.character_sync_input FROM blueprint_character_sync_operations s
     JOIN blueprint_commit_operations c ON c.operation_id=s.blueprint_commit_operation_id WHERE s.operation_id=?`).pluck().get(operationId) as string | undefined
