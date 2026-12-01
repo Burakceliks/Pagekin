@@ -16,10 +16,6 @@ export async function waitForTreeRefreshed(page, blueprintCount) {
   await tree(page).getByRole('button', { name: '刷新', disabled: false }).waitFor({ state: 'visible' })
 }
 
-export async function openLatestDraft(page) {
-  await tree(page).getByText(/^草稿_v[0-9]+$/).first().click()
-}
-
 export function draftOfChapter(page, chapterNumber) {
   return tree(page).getByTitle(new RegExp(`^第${chapterNumber}章`)).first()
     .locator('xpath=following-sibling::div[1]').getByText(/^草稿_v[0-9]+$/).first()

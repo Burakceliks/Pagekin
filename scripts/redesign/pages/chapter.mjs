@@ -48,13 +48,4 @@ export async function finalize(page, chapterNumber) {
   await page.getByText('已定稿（只读）', { exact: true }).waitFor({ state: 'visible', timeout: 60_000 })
 }
 
-export async function startBatch(page, modelId, targetWords, chapterCount = 1) {
-  await page.getByRole('button', { name: '批量创作' }).click()
-  const dialog = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: '启动批量创作' }) })
-  await dialog.locator('#batch-chapter-count').fill(String(chapterCount))
-  await dialog.locator('#batch-chapter-words-target').fill(String(targetWords))
-  await dialog.locator('#batch-writing-model').selectOption(modelId)
-  await dialog.getByRole('button', { name: '启动批量创作' }).click()
-}
-
 export const lineIndents = editorContent => editorContent.locator('.cm-line').evaluateAll(lines => lines.map(line => [line.textContent, getComputedStyle(line).textIndent]))

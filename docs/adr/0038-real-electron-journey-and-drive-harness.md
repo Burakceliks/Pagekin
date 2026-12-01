@@ -532,19 +532,13 @@
 
 - 审稿侧页与「按 N 项意见修稿」只在审稿写回后才出现，所以审稿动作要等侧页展开。
 
-### redesign/pages/materials.mjs
-
-- 从首页「小说拆解」导入参考小说前，调用方要先桩好系统打开对话框，文件由它给出。
-
 ### redesign/pages/project.mjs
 
-- 同一章的草稿在项目树里按版本倒序排列，第一个就是最新一稿。
 - 草稿箱里章节行的 title 以「第 n 章」开头，该章草稿按版本倒序排在紧随其后的列表里，据此取第 n 章的最新一稿。
 
 ### redesign/pages/run-panel.mjs
 
 - 旧外壳里的运行面板是右侧「AI 输出」，与写作助手共用 .writer-ai-panel。
-- 取消底部任务面板里所有仍在运行的任务并等状态栏胶囊消失，应用退出时就不必强杀。
 
 ### redesign/pages/run-sheet.mjs
 
@@ -554,7 +548,6 @@
 ### redesign/pages/shell.mjs
 
 - 首个可点击控件：书房的「新建作品」。startup-timing 以它出现为可交互时刻。
-- 标题栏当前作品名按钮点开的是系统选文件夹对话框。
 - 从主进程关窗，效果等同点窗口关闭按钮或按 Alt F4，渲染端的关窗守卫会收到请求。
 
 ### redesign/pages/stage.mjs
@@ -721,7 +714,7 @@
 ### redesign/scenarios.mjs
 
 - setup 是单跑该场景时的前置；run 从前置状态走到截图状态；after 在截图后执行。 baseline-all 按 BASELINE_SESSIONS 串联：只跑首个场景的 setup，之后每个场景的 run 接着上一个截图点的状态。
-- 不进 baseline-all 的场景：性能测量，以及 RD-2 导航意图在旧外壳上的回归。run 的返回值写进结果的 measured。 nav- 场景对 trunk 与 head 各跑一次（--app-root 指向 trunk），两边都通过即行为一致。
+- 不进 baseline-all 的场景：性能测量。run 的返回值写进结果的 measured。
 - 计划 RD-5 lane 1：两种外壳、trunk 与 head 各跑一次新建作品，比较作品文件夹里建出的文件。
 - RD-4 起旧外壳右栏默认就是 AI 输出；trunk 默认收着。只在开着时收起，两边从同一状态开始计时。
 - 等到有请求卡在假模型的门上：截图停在运行卡住的那一步，而不是它前后某个随机时刻。
