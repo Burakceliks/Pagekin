@@ -49,6 +49,10 @@ export type RunStepName = { readonly [K in RunStepKey]: [Placeholders<(typeof RU
   ? { readonly key: K; readonly params?: undefined }
   : { readonly key: K; readonly params: Readonly<Record<Placeholders<(typeof RUN_STEP_NAMES)[K][0]>, number>> } }[RunStepKey]
 
+export function runStepCopy(key: RunStepKey): StepCopy {
+  return RUN_STEP_NAMES[key]
+}
+
 export function runStepName(locale: InterfaceLocale, name: RunStepName): string {
   const [zhCN, enUS, jaJP] = RUN_STEP_NAMES[name.key]
   return selectCopy(locale, zhCN, enUS, jaJP, name.params)
