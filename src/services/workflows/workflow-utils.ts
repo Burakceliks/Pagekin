@@ -406,11 +406,12 @@ export async function runPostProcessPipeline(
     `${sourceLabel} 后处理汇总`,
     `${sourceLabel} post-processing summary`,
   ))
-  for (const [, r] of Object.entries(status.steps)) {
+  const stepName = (key: string) => postProcessStepName(uiLocale, key, status.steps[key].label)
+  for (const [key, r] of Object.entries(status.steps)) {
     const reason = r.ok ? '' : ` — ${finalizationStepErrorMessage(interfaceLocale, r.error)}`
     callbacks.log(text(
-      `  ${r.ok ? '成功' : '失败'}：${r.label}${reason}`,
-      `  ${r.ok ? 'Succeeded' : 'Failed'}: ${r.label}${reason}`,
+      `  ${r.ok ? '成功' : '失败'}：${stepName(key)}${reason}`,
+      `  ${r.ok ? 'Succeeded' : 'Failed'}: ${stepName(key)}${reason}`,
     ))
   }
   callbacks.log(text(
@@ -419,7 +420,7 @@ export async function runPostProcessPipeline(
   ))
 
   if (failedSteps.length > 0) {
-    const failedLabels = failedSteps.map(r => r.label).join(uiLocale === 'en-US' ? ', ' : '、')
+    const failedLabels = Object.keys(status.steps).filter(key => !status.steps[key].ok).map(stepName).join(uiLocale === 'en-US' ? ', ' : '、')
     callbacks.log(text(
       `以下后处理步骤失败：${failedLabels}`,
       `The following post-processing steps failed: ${failedLabels}`,
