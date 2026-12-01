@@ -90,7 +90,7 @@ test('用到 fs.watch 回调文件名的写法报出，带 if (name) 判空也�
     'nodeWatch(dir, { recursive: true }, function (event, filename) { seen.add(filename) })',
     'const w = fs.watch(dir)',
     "w.on('change', (event, name) => seen.add(name))",
-    "fs.watch(dir).on('rename', (event, name) => seen.add(name))",
+    "fs.watch(dir).on('change', (event, name) => seen.add(name))",
     'for await (const { filename } of fsp.watch(dir)) seen.add(filename)',
     'for await (const event of watch(dir)) seen.add(event.filename)',
     'for await (const event of fs.promises.watch(dir)) seen.add(event.filename)',
@@ -170,6 +170,52 @@ test('watch 回调声明了第二个参数就报，读不读、带不带下划�
     'watch(dir, (event, name) => seen.add(name))',
   ].join('\n')
   assert.deepEqual(rulesOf(source), [3, 4, 5, 7].map(line => `${line}:fs-watch-filename`))
+})
+
+test('CommonJS 解构 require 出的 watch 与 promises 也认作 fs', () => {
+  const source = [
+    "const { watch } = require('node:fs')",
+    "const { watch: nodeWatch, promises } = require('fs')",
+    'watch(dir, (event, name) => seen.add(name))',
+    'nodeWatch(dir, (event, name) => seen.add(name))',
+    'for await (const event of promises.watch(dir)) seen.add(event.filename)',
+  ].join('\n')
+  assert.deepEqual(rulesOf(source, 'a.test.cjs'), [3, 4, 5].map(line => `${line}:fs-watch-filename`))
+})
+
+test('watcher 上只有 change 监听的第二个参数是文件名，别的事件名的双参监听不报', () => {
+  const source = [
+    "import fs from 'node:fs'",
+    'const w = fs.watch(dir)',
+    "w.on('newListener', (event, listener) => added.push(event))",
+    "w.on('error', (error, extra) => failures.push(error))",
+    "w.once('change', (event, name) => seen.add(name))",
+    'w.on(eventName, (event, name) => seen.add(name))',
+  ].join('\n')
+  assert.deepEqual(rulesOf(source), [5, 6].map(line => `${line}:fs-watch-filename`))
+})
+
+test('时间戳减去具名常量偏移仍是时间戳，不算耗时', () => {
+  const source = [
+    'const OFFSET = 5 * 60_000',
+    'const since = Date.now() - OFFSET',
+    'expect(since).toBeLessThan(deadline)',
+    'expect(Date.now() - OFFSET).toBeLessThanOrEqual(record.createdAt)',
+    'const started = Date.now()',
+    'expect(Date.now() - started).toBeLessThan(1000)',
+  ].join('\n')
+  assert.deepEqual(rulesOf(source), ['6:wall-clock-limit'])
+})
+
+test('对象里的耗时字段只让这个字段算耗时，同一对象的其他字段不算', () => {
+  const source = [
+    'const result = { elapsed: performance.now() - started, rows: rows.length }',
+    'expect(result.rows).toBeLessThan(5)',
+    'expect(result.elapsed).toBeLessThan(1000)',
+    'const stamp = { at: Date.now(), size: 3 }',
+    'expect(stamp.size - count).toBeLessThan(2)',
+  ].join('\n')
+  assert.deepEqual(rulesOf(source), ['3:wall-clock-limit'])
 })
 
 const WALL_CLOCK = 'const s = Date.now()\nexpect(Date.now() - s).toBeLessThan(1000)\n'

@@ -26,9 +26,10 @@ function clockCall(node) {
   return null
 }
 
-function some(node, predicate) {
+function some(node, predicate, skip = () => false) {
+  if (skip(node)) return false
   if (predicate(node)) return true
-  return ts.forEachChild(node, child => (!ts.isTypeNode(child) && some(child, predicate)) || undefined) === true
+  return ts.forEachChild(node, child => (!ts.isTypeNode(child) && some(child, predicate, skip)) || undefined) === true
 }
 
 function scopeDeclarations(scope) {
@@ -60,13 +61,32 @@ function wallClockHits(sf) {
   const resolve = declarationResolver()
   const stamps = new Set()
   const elapsed = new Set()
+  const stampFields = new Map()
+  const elapsedFields = new Map()
   const isKey = n => n.parent.name === n && !ts.isShorthandPropertyAssignment(n.parent)
   const refersTo = (n, declarations) => ts.isIdentifier(n) && !isKey(n) && declarations.has(resolve(n))
-  const timed = node => some(node, n => clockCall(n) !== null || refersTo(n, stamps))
-  const isElapsed = node => some(node, n => clockCall(n) === 'elapsed'
-    || refersTo(n, elapsed)
+  const fieldOf = (n, fields) => ts.isPropertyAccessExpression(n) && ts.isIdentifier(n.expression) && fields.get(resolve(n.expression))?.has(n.name.text)
+  const outsideObjects = (node, predicate) => some(node, predicate, ts.isObjectLiteralExpression)
+  const constantNumber = n => ts.isNumericLiteral(n) || (ts.isParenthesizedExpression(n) && constantNumber(n.expression))
+    || (ts.isPrefixUnaryExpression(n) && constantNumber(n.operand))
+    || (ts.isBinaryExpression(n) && [ts.SyntaxKind.PlusToken, ts.SyntaxKind.MinusToken, ts.SyntaxKind.AsteriskToken, ts.SyntaxKind.SlashToken]
+      .includes(n.operatorToken.kind) && constantNumber(n.left) && constantNumber(n.right))
+  const isOffset = n => {
+    if (ts.isNumericLiteral(n)) return true
+    const declaration = ts.isIdentifier(n) ? resolve(n) : undefined
+    return !!declaration?.initializer && constantNumber(declaration.initializer) && !stamps.has(declaration) && !elapsed.has(declaration)
+  }
+  const timed = node => outsideObjects(node, n => clockCall(n) !== null || refersTo(n, stamps) || fieldOf(n, stampFields))
+  const isElapsed = node => outsideObjects(node, n => clockCall(n) === 'elapsed'
+    || refersTo(n, elapsed) || fieldOf(n, elapsedFields)
     || (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.MinusToken && (timed(n.left) || timed(n.right))
-      && !ts.isNumericLiteral(n.left) && !ts.isNumericLiteral(n.right)))
+      && !isOffset(n.left) && !isOffset(n.right)))
+  const classify = value => isElapsed(value) ? 'elapsed' : outsideObjects(value, n => clockCall(n) !== null) ? 'stamp' : null
+  const mark = (declarations, declaration) => !declarations.has(declaration) && !!declarations.add(declaration)
+  const markField = (fields, declaration, name) => {
+    if (!fields.has(declaration)) fields.set(declaration, new Set())
+    return !fields.get(declaration).has(name) && !!fields.get(declaration).add(name)
+  }
 
   const bindings = []
   const collect = node => {
@@ -81,8 +101,19 @@ function wallClockHits(sf) {
   for (let changed = true; changed;) {
     changed = false
     for (const [declaration, value] of bindings) {
-      const target = isElapsed(value) ? elapsed : some(value, n => clockCall(n) !== null) ? stamps : null
-      if (target && !target.has(declaration)) { target.add(declaration); changed = true }
+      let object = value
+      while (ts.isParenthesizedExpression(object)) object = object.expression
+      if (!ts.isObjectLiteralExpression(object)) {
+        const kind = classify(value)
+        if (kind && mark(kind === 'elapsed' ? elapsed : stamps, declaration)) changed = true
+        continue
+      }
+      for (const property of object.properties) {
+        const field = ts.isShorthandPropertyAssignment(property) ? property.name
+          : ts.isPropertyAssignment(property) && (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) ? property.initializer : null
+        const kind = field && classify(field)
+        if (kind && markField(kind === 'elapsed' ? elapsedFields : stampFields, declaration, property.name.text)) changed = true
+      }
     }
   }
 
@@ -141,33 +172,38 @@ function fsBindings(sf) {
   const promiseModules = new Set()
   const callbackWatch = new Set()
   const promiseWatch = new Set()
-  const bind = (moduleName, clause) => {
+  const bind = (moduleName, whole, named) => {
     const isFs = /^(?:node:)?fs$/u.test(moduleName)
     const isPromises = /^(?:node:)?fs\/promises$/u.test(moduleName)
     if (!isFs && !isPromises) return
-    if (clause.name) (isFs ? fsModules : promiseModules).add(clause.name.text)
-    const named = clause.namedBindings
-    if (named && ts.isNamespaceImport(named)) (isFs ? fsModules : promiseModules).add(named.name.text)
-    if (named && ts.isNamedImports(named)) {
-      for (const element of named.elements) {
-        const imported = (element.propertyName ?? element.name).text
-        if (imported === 'watch') (isFs ? callbackWatch : promiseWatch).add(element.name.text)
-        if (imported === 'promises' && isFs) promiseModules.add(element.name.text)
-      }
+    for (const local of whole) (isFs ? fsModules : promiseModules).add(local.text)
+    for (const element of named) {
+      if (!ts.isIdentifier(element.name) || (element.propertyName && !ts.isIdentifier(element.propertyName))) continue
+      const imported = (element.propertyName ?? element.name).text
+      if (imported === 'watch') (isFs ? callbackWatch : promiseWatch).add(element.name.text)
+      if (imported === 'promises' && isFs) promiseModules.add(element.name.text)
     }
   }
   const visit = node => {
-    if (ts.isImportDeclaration(node) && node.importClause && ts.isStringLiteral(node.moduleSpecifier)) bind(node.moduleSpecifier.text, node.importClause)
-    const required = ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && ts.isCallExpression(node.initializer)
-      && node.initializer.expression.getText() === 'require' ? node.initializer.arguments[0] : undefined
-    if (required && ts.isStringLiteral(required)) bind(required.text, { name: node.name })
+    if (ts.isImportDeclaration(node) && node.importClause && ts.isStringLiteral(node.moduleSpecifier)) {
+      const { name, namedBindings } = node.importClause
+      bind(node.moduleSpecifier.text, [name, namedBindings && ts.isNamespaceImport(namedBindings) && namedBindings.name].filter(Boolean),
+        namedBindings && ts.isNamedImports(namedBindings) ? namedBindings.elements : [])
+    }
+    const required = ts.isVariableDeclaration(node) && isRequire(node) ? node.initializer.arguments[0] : undefined
+    if (required && ts.isStringLiteral(required)) {
+      bind(required.text, ts.isIdentifier(node.name) ? [node.name] : [], ts.isObjectBindingPattern(node.name) ? node.name.elements : [])
+    }
     ts.forEachChild(node, visit)
   }
   visit(sf)
   return { fsModules, promiseModules, callbackWatch, promiseWatch }
 }
 
-const isRequire = declaration => declaration?.initializer && ts.isCallExpression(declaration.initializer) && declaration.initializer.expression.getText() === 'require'
+function isRequire(declaration) {
+  while (declaration && ts.isBindingElement(declaration)) declaration = declaration.parent.parent
+  return !!declaration?.initializer && ts.isCallExpression(declaration.initializer) && declaration.initializer.expression.getText() === 'require'
+}
 
 function watchKind(call, bindings, resolve) {
   if (!ts.isCallExpression(call)) return null
@@ -183,6 +219,8 @@ function watchKind(call, bindings, resolve) {
   if (bindings.promiseModules.has(owner) || [...bindings.fsModules].some(name => owner === `${name}.promises`)) return 'promise'
   return null
 }
+
+const otherEvent = name => !!name && ts.isStringLiteralLike(name) && name.text !== 'change'
 
 const declaresFileName = fn => (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) && fn.parameters.length >= 2
 
@@ -204,7 +242,7 @@ function watchFileNameHits(sf) {
       if (fn) report(node, node.expression.getText(), fn)
     }
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && ['on', 'once', 'addListener'].includes(node.expression.name.text)
-      && kindOf(node.expression.expression) === 'callback') {
+      && kindOf(node.expression.expression) === 'callback' && !otherEvent(node.arguments[0])) {
       const fn = node.arguments.find(declaresFileName)
       if (fn) report(node, `${node.expression.expression.getText()}.${node.expression.name.text}`, fn)
     }
