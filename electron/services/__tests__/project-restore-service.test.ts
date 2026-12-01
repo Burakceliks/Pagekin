@@ -1043,7 +1043,8 @@ describe('硬链接在 ReFS 上解析成另一条链接的名字（#1005）', ()
     const readdir = fs.readdirSync
     const reversed = vi.spyOn(fs, 'readdirSync').mockImplementation(((...args: Parameters<typeof fs.readdirSync>) => {
       const names = readdir(...args)
-      return Array.isArray(names) ? [...names].reverse() : names
+      const key = (entry: unknown) => typeof entry === 'string' ? entry : String((entry as fs.Dirent).name)
+      return Array.isArray(names) ? [...names].sort((x, y) => key(y).localeCompare(key(x), 'en')) : names
     }) as typeof fs.readdirSync)
     try {
       let staging = ''
