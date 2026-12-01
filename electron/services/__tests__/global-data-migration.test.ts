@@ -222,6 +222,33 @@ describe('single global generation cutover using synthetic roots only', () => {
     expect(snapshot(roots.canonicalTarget)).toEqual(before)
     expect(blockedStartupCode({ state: 'blocked', code: 'GLOBAL_MODEL_CREDENTIALS_DIFFER' })).toBe('GLOBAL_MODEL_CREDENTIALS_DIFFER')
   })
+  function holdReplacedJournal(times: number) {
+    const rename = fs.renameSync
+    let held = 0
+    vi.spyOn(fs, 'renameSync').mockImplementation((source, target) => {
+      if (held < times && path.basename(String(target)) === 'journal.json' && fs.existsSync(target)) {
+        held++
+        throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM', syscall: 'rename' })
+      }
+      rename(source, target)
+    })
+    return () => held
+  }
+  it.runIf(process.platform === 'win32')('finishes when another program briefly holds the journal it replaces', () => {
+    const roots = fixture(); populate(roots.legacySource)
+    const held = holdReplacedJournal(2)
+    const result = runGlobalDataMigration(roots)
+    expect(result).toMatchObject({ state: 'ready' })
+    expect(held()).toBe(2)
+    if (result.state !== 'ready') throw new Error('fixture migration failed')
+    expect(fs.readFileSync(path.join(result.dataRoot, 'config.json'))).toEqual(fs.readFileSync(path.join(roots.legacySource, 'config.json')))
+  })
+  it('still blocks with the file-system cause when the replaced journal stays held', () => {
+    const roots = fixture(); populate(roots.legacySource)
+    holdReplacedJournal(Number.POSITIVE_INFINITY)
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    expect(runGlobalDataMigration(roots)).toEqual({ state: 'blocked', code: 'GLOBAL_MIGRATION_IO_FAILED', errno: 'EPERM' })
+  })
   it.each([
     ['ENOSPC', 'GLOBAL_DISK_FULL'],
     ['EACCES', 'GLOBAL_DATA_UNWRITABLE'],
