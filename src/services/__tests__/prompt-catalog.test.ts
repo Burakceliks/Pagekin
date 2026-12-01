@@ -373,6 +373,37 @@ it('同时有多个项目提示词读不出或改坏时，说明列出全部文�
   }
 })
 
+it('解析到项目外的提示词文件与改坏的文件一起列出；会话已换时仍只说会话', async () => {
+  const { useLocaleStore } = await import('../../stores/locale-store')
+  const { catalogNote, failureText, reasonOf } = await import('../../i18n/app-errors')
+  const original = useLocaleStore.getState()
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const names = ['first_chapter_draft.json', 'consistency_check.json']
+  const shownWhenFirstFails = async (failure: unknown) => {
+    const spy = vi.spyOn(ipc, 'invokeWithProjectSession').mockImplementation((async (_session: unknown, channel: string, file: string) => {
+      if (channel === 'fs:check-exists') return true
+      if (channel === 'fs:list-dir') return names.map(name => ({ name, path: `${session.projectPath}/.ai-novel/prompts/${name}`, isDir: false }))
+      if (channel === 'fs:read-file') return file.endsWith(names[0]!) ? { success: false, content: '', failure } : { success: true, content: '{"key":' }
+      throw new Error(`unexpected ${channel}`)
+    }) as never)
+    try {
+      const catalog = new PromptCatalog([builtin], persistence({ loadProject: ipcPromptPersistence.loadProject }), () => session)
+      const error = await catalog.loadProject(session, 'zh-CN').then(() => undefined, (rejected: unknown) => rejected)
+      return failureText('en-US' as never, reasonOf(error))
+    } finally { spy.mockRestore() }
+  }
+  try {
+    useLocaleStore.setState({ interfaceLocale: 'en-US', locale: 'en-US' })
+    expect(await shownWhenFirstFails({ code: 'PROJECT_FILE_OUTSIDE_PROJECT', note: catalogNote('error.projectTargetOutsideProject') }))
+      .toBe('The prompt files "first_chapter_draft.json, consistency_check.json" cannot be read or are malformed, so nothing was generated. Resave or delete them in Settings > Prompt templates.')
+    expect(await shownWhenFirstFails({ code: 'PROJECT_SESSION_STALE', note: catalogNote('error.projectLeaseExpired') }))
+      .toBe('The project lease has expired; the operation was rejected.')
+  } finally {
+    warn.mockRestore()
+    useLocaleStore.setState(original, true)
+  }
+})
+
 it('项目提示词改坏后，运行失败说明写出文件名和去「提示词模板」的办法，重新保存后可以用', async () => {
   const { useLocaleStore } = await import('../../stores/locale-store')
   const { failureText, reasonOf } = await import('../../i18n/app-errors')
