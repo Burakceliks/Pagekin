@@ -212,7 +212,7 @@ test('时间戳减去具名常量偏移仍是时间戳，不算耗时', () => {
 
 test('对象里的耗时字段只让这个字段算耗时，同一对象的其他字段不算', () => {
   const source = [
-    'const result = { elapsed: performance.now() - started, rows: rows.length }',
+    'const result = { elapsed: performance.now() - started, rows: 3 }',
     'expect(result.rows).toBeLessThan(5)',
     'expect(result.elapsed).toBeLessThan(1000)',
     'const stamp = { at: Date.now(), size: 3 }',
@@ -264,6 +264,28 @@ test('字段出现在可能是解构赋值目标的位置时不按字段豁免',
     'expect(loop.rows).toBeLessThan(1000)',
   ].join('\n')
   assert.deepEqual(rulesOf(source), [3, 6, 9, 12].map(line => `${line}:wall-clock-limit`))
+})
+
+test('字段初值不是原始值字面量时不按字段豁免，经别名改写的嵌套对象和数组照 master 规则算', () => {
+  const source = [
+    'const r = { time: performance.now() - s, nested: { ms: 0 } }',
+    'const n = r.nested',
+    'n.ms = performance.now() - s',
+    'expect(n.ms).toBeLessThan(1000)',
+    'const q = { elapsed: Date.now() - s, rows: [] }',
+    'const rows = q.rows',
+    'rows.push(Date.now() - s)',
+    'expect(rows[0]).toBeLessThan(1000)',
+    'const p = { elapsed: Date.now() - s, list: [0] }',
+    'const l = p.list',
+    'l[0] = Date.now() - s',
+    'expect(l[0]).toBeLessThan(1000)',
+    'const c = { elapsed: Date.now() - s, count: rows.length }',
+    'expect(c.count).toBeLessThan(5)',
+    'const k = { elapsed: Date.now() - s, a: 1, b: -2, c: "x", d: true, e: null, f: undefined }',
+    'expect(k.a + k.b).toBeLessThan(5)',
+  ].join('\n')
+  assert.deepEqual(rulesOf(source), [4, 8, 12, 14].map(line => `${line}:wall-clock-limit`))
 })
 
 test('经 TS 类型包装写入字段时不按字段豁免', () => {
