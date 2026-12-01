@@ -1145,3 +1145,21 @@ describe('续做时副本里有文件硬链接到项目外（#1007 审查）', (
     expect(fs.existsSync(path.join(f.targetRoot, '.ai-novel', 'project.json'))).toBe(false)
   })
 })
+
+describe('装完重放时已装副本里的文件硬链接到项目外（#1007 审查）', () => {
+  it('不认这个副本，安装日志也不删', async () => {
+    const f = await exportedFixture()
+    const outside = path.join(f.base, 'outside-project.json')
+    await expect(restorePortableProject({
+      archivePath: f.archive,
+      targetProjectRoot: f.targetRoot,
+      __testHooks: { afterInstallCommitted: target => {
+        fs.linkSync(path.join(target, '.ai-novel', 'project.json'), outside)
+        throw new Error('response-lost')
+      } },
+    })).rejects.toThrow('response-lost')
+    await expect(restorePortableProject({ archivePath: f.archive, targetProjectRoot: f.targetRoot }))
+      .rejects.toMatchObject({ code: 'PORTABLE_RESTORE_UNSAFE_TARGET' })
+    expect(fs.existsSync(restoreJournalPath(f.targetRoot))).toBe(true)
+  })
+})
