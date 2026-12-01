@@ -469,6 +469,27 @@ describe('import-run durable effect receipt', () => {
       .stage({ kind: 'directory', operationId: 'blueprint-sync-import-blueprints-receipt-run-1-1' })).not.toThrow()
   })
 
+  it('re-commits a batch from its imported payload after the author clears all blueprints', () => {
+    const execution = prepareCommittedBlueprintReceipt()
+    BlueprintRepository.clearAll()
+
+    expect(ImportRunRepository.get('receipt-run')).toMatchObject({ preparedBatches: { blueprints: ['1-1-52367a66'] } })
+    const recommitted = ImportRunRepository.commitEffectReceipt('receipt-run', 'blueprints', '1-1-52367a66', execution)
+
+    expect(recommitted.receipt).toMatchObject({ state: 'committed', effectReceipt: { operationId: 'import-blueprints-receipt-run-1-1' } })
+    expect(recommitted.run.completedBatches.blueprints).toEqual(['1-1-52367a66'])
+    expect(BlueprintRepository.getAll()).toEqual([blueprint])
+  })
+
+  it('keeps the batch committed when clearing all blueprints fails', () => {
+    prepareCommittedBlueprintReceipt()
+    getProjectDb()!.exec("CREATE TRIGGER reject_clear BEFORE DELETE ON blueprints BEGIN SELECT RAISE(ABORT,'CLEAR_DISK_FAILURE'); END")
+
+    expect(() => BlueprintRepository.clearAll()).toThrow('CLEAR_DISK_FAILURE')
+    expect(ImportRunRepository.getEffectReceipt('receipt-run', 'blueprints', '1-1-52367a66')).toMatchObject({ state: 'committed' })
+    expect(ImportRunRepository.get('receipt-run')!.completedBatches.blueprints).toEqual(['1-1-52367a66'])
+  })
+
   it('does not fill a deleted chapter back for a stale execution', () => {
     const execution = prepareCommittedBlueprintReceipt()
     BlueprintRepository.delete(1)

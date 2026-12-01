@@ -168,6 +168,29 @@ it('ADR-0030 独立分析文风的运行绑定读不出：它的点击证明不�
 it('ADR-0030 前一阶段的 open_key 读不出、绑定读得出：下一阶段仍认它为前驱，沿用原根和模型',async()=>{
  await globalEffect('inference',(db,runId)=>db.prepare("UPDATE generation_runs SET open_key='{坏' WHERE run_id=?").run(runId))
 })
+it.each([
+  ['被截断，没有可用输出', 'length', undefined],
+  ['有可用输出但效果还没提交', 'stop', 'GENERATION_IMPORT_PREVIOUS_EFFECT_REQUIRED'],
+] as const)('#974 后面批次的反推%s时，前面重新缺蓝图的章开新批次', async (_label, finishReason, code) => {
+  const f = fixture(async (_request, options) => { options.onVisible({ kind: 'delta', text: '{"blueprints":[]}' }); return { finishReason, usage: null } })
+  f.db.prepare("UPDATE import_runs SET status='cancelled' WHERE id='导入任务'").run()
+  const chapters = ['第一章 海港\r\n林岚到港。', '第二章 北堤\r\n林岚上堤。', '第三章 灯塔\r\n林岚点灯。'].map((text, index) => ({
+    number: index + 1, title: `第${index + 1}章`, content: text, contentSize: Buffer.byteLength(text), contentFingerprint: createHash('sha256').update(text).digest('hex') }))
+  ImportRunRepository.prepare({ runId: '清空后续导', purpose: 'reference', sourceFingerprint: 'c'.repeat(64), locale: 'zh-CN',
+    sourceDisplay: [{ displayName: '参考小说.txt', mediaType: 'text/plain', size: 64 }], chapters })
+  f.db.prepare("UPDATE import_runs SET stage='blueprints' WHERE id='清空后续导'").run()
+  const execution = ImportRunRepository.startOrResume('清空后续导', '合成执行器').execution
+  const numbered = f.db.prepare("SELECT chapter_number AS number, content_fingerprint AS contentFingerprint FROM import_run_chapters WHERE run_id='清空后续导' ORDER BY chapter_number").all() as { number: number; contentFingerprint: string }[]
+  const blueprintSlot = (chapter: { number: number; contentFingerprint: string }) => ({ runId: '清空后续导', stage: 'blueprints' as const, batchId: createImportRunChapterBatchCheckpointId([chapter]) })
+  const begin = (slot: ReturnType<typeof blueprintSlot>) => f.owner.begin({ ...f.selection, operation: 'import-blueprints', uiActionNonce: `导入批次:${slot.batchId}`,
+    promptKeys: ['infer_single_chapter_blueprint'], importSlot: slot, importExecution: { owner: execution.owner, epoch: execution.epoch } })
+  const later = begin(blueprintSlot(numbered[2]!))
+  await f.owner.executeImportGeneration({ execution, handle: later.handle, ordinal: 0, task: { ...task, purpose: 'import-chapter-blueprints' } })
+
+  const earlier = () => begin(blueprintSlot(numbered[0]!))
+  if (code) expect(earlier).toThrow(code)
+  else expect(earlier().handle.rootActionId).toBe(later.handle.rootActionId)
+})
 it('同slot不同nonce加入同run，并冻结实际manifest正文',()=>{
  const f=fixture(),first=f.owner.begin(f.selection),second=f.owner.begin({...f.selection,uiActionNonce:'另一次点击'})
  expect(second.handle).toEqual(first.handle)
