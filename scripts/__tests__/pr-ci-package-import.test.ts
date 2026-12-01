@@ -28,15 +28,19 @@ describe('PR CI Windows job dependency install', () => {
   it('makes pnpm copy package files instead of hard-linking them to the store', () => {
     const inherited = Object.fromEntries(Object.entries(process.env)
       .filter(([name]) => !/^(?:npm|pnpm)_config_/iu.test(name)))
-    const result = spawnSync('pnpm', ['config', 'get', 'package-import-method'], {
-      cwd: resolve(import.meta.dirname, '../..'),
-      encoding: 'utf8',
-      env: { ...inherited, ...jobEnv('desktop-tests') },
-      shell: process.platform === 'win32',
-      timeout: 55_000,
-    })
-    expect(result.error).toBeUndefined()
-    expect(result.status, result.stderr).toBe(0)
-    expect(result.stdout.trim()).toBe('copy')
+    const importMethod = (env: NodeJS.ProcessEnv) => {
+      const result = spawnSync('pnpm config get package-import-method', {
+        cwd: resolve(import.meta.dirname, '../..'),
+        encoding: 'utf8',
+        env,
+        shell: true,
+        timeout: 25_000,
+      })
+      expect(result.error).toBeUndefined()
+      expect(result.status, result.stderr).toBe(0)
+      return result.stdout.trim()
+    }
+    expect(importMethod(inherited), 'pnpm already copies without the job env').not.toBe('copy')
+    expect(importMethod({ ...inherited, ...jobEnv('desktop-tests') })).toBe('copy')
   }, 60_000)
 })
