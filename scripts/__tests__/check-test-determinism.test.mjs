@@ -266,6 +266,21 @@ test('字段出现在可能是解构赋值目标的位置时不按字段豁免',
   assert.deepEqual(rulesOf(source), [3, 6, 9, 12].map(line => `${line}:wall-clock-limit`))
 })
 
+test('经 TS 类型包装写入字段时不按字段豁免', () => {
+  const source = [
+    'const bang = { elapsed: Date.now() - start, rows: 0 };',
+    'bang.rows! = Date.now() - start;',
+    'expect(bang.rows).toBeLessThan(1000)',
+    'const cast = { elapsed: Date.now() - start, rows: 0 };',
+    '(cast.rows as number) = Date.now() - start;',
+    'expect(cast.rows).toBeLessThan(1000)',
+    'const bump = { elapsed: Date.now() - start, rows: 0 };',
+    'bump.rows++;',
+    'expect(bump.rows).toBeLessThan(1000)',
+  ].join('\n')
+  assert.deepEqual(rulesOf(source), [3, 6, 9].map(line => `${line}:wall-clock-limit`))
+})
+
 test('别的模块解构出的同名 watch 不算 fs', () => {
   const source = [
     "const { watch } = require('node:fs')",

@@ -76,13 +76,14 @@ function wallClockHits(sf) {
     && (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) !== 0
   const escaped = new Set()
   const isAccessOf = (access, target) => (ts.isPropertyAccessExpression(access) || ts.isElementAccessExpression(access)) && access.expression === target
-  const mayBeAssigned = access => {
+  const isAssignment = kind => kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment
+  const inReadPosition = access => {
     const parent = access.parent
-    return ts.isArrayLiteralExpression(parent) || ts.isSpreadElement(parent) || ts.isSpreadAssignment(parent) || ts.isParenthesizedExpression(parent)
-      || ((ts.isPropertyAssignment(parent) || ts.isForOfStatement(parent) || ts.isForInStatement(parent)) && parent.initializer === access)
+    return (ts.isCallExpression(parent) && parent.arguments.includes(access))
+      || (ts.isBinaryExpression(parent) && !isAssignment(parent.operatorToken.kind))
+      || (ts.isVariableDeclaration(parent) && parent.initializer === access)
   }
-  const readsField = n => isAccessOf(n.parent, n) && !isWriteTarget(n.parent) && !mayBeAssigned(n.parent) && !isAccessOf(n.parent.parent, n.parent)
-    && !(ts.isCallExpression(n.parent.parent) && n.parent.parent.expression === n.parent)
+  const readsField = n => isAccessOf(n.parent, n) && inReadPosition(n.parent)
   const plainName = p => (ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) ? p.name.text : null
   const plainObject = object => ts.isObjectLiteralExpression(object) && object.properties.every(p => plainName(p) !== null)
     && new Set(object.properties.map(plainName)).size === object.properties.length
@@ -239,13 +240,6 @@ function watchKind(call, bindings, resolve) {
 
 const otherEvent = name => !!name && ts.isStringLiteralLike(name) && name.text !== 'change'
 
-function isWriteTarget(node) {
-  const parent = node.parent
-  if (ts.isBinaryExpression(parent)) return parent.left === node && parent.operatorToken.kind >= ts.SyntaxKind.FirstAssignment
-    && parent.operatorToken.kind <= ts.SyntaxKind.LastAssignment
-  if (ts.isPrefixUnaryExpression(parent) || ts.isPostfixUnaryExpression(parent)) return [ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken].includes(parent.operator)
-  return ts.isDeleteExpression(parent)
-}
 
 const declaresFileName = fn => (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) && fn.parameters.length >= 2
 
