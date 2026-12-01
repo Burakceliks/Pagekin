@@ -544,6 +544,7 @@ async function installedReceipt(
   const projectManifestPath = path.join(storage, PROJECT_MANIFEST_NAME)
   if (!fs.existsSync(projectManifestPath)) return null
   physicalDirectory(storage)
+  try { listPhysicalTree(storage) } catch { return null }
   let targetProjectId: string
   let installedAuthority: PortableTransferAuthority
   try {
