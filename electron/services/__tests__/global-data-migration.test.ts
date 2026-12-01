@@ -224,13 +224,13 @@ describe('single global generation cutover using synthetic roots only', () => {
   })
   type RenameMatch = (source: string, target: string) => boolean
   const replacedJournal: RenameMatch = (_source, target) => path.basename(target) === 'journal.json' && fs.existsSync(target)
-  function holdRename(times: number, matches: RenameMatch) {
+  function holdRename(times: number, matches: RenameMatch, code = 'EPERM') {
     const rename = fs.renameSync
     let held = 0
     vi.spyOn(fs, 'renameSync').mockImplementation((source, target) => {
       if (held < times && matches(String(source), String(target))) {
         held++
-        throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM', syscall: 'rename' })
+        throw Object.assign(new Error(`${code}: fixture rename failure`), { code, syscall: 'rename' })
       }
       rename(source, target)
     })
@@ -248,6 +248,17 @@ describe('single global generation cutover using synthetic roots only', () => {
     expect(held()).toBe(2)
     if (result.state !== 'ready') throw new Error('fixture migration failed')
     expect(fs.readFileSync(path.join(result.dataRoot, 'config.json'))).toEqual(fs.readFileSync(path.join(roots.legacySource, 'config.json')))
+  })
+  it.runIf(process.platform === 'win32')('finishes recovering a pending journal that another program briefly holds', () => {
+    const roots = fixture(); populate(roots.legacySource)
+    const interrupted = holdRename(1, (_source, target) => path.basename(target) === 'journal.json', 'EIO')
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    expect(runGlobalDataMigration(roots)).toMatchObject({ state: 'blocked', code: 'GLOBAL_MIGRATION_IO_FAILED' })
+    expect(interrupted()).toBe(1)
+    vi.mocked(fs.renameSync).mockRestore()
+    const held = holdRename(2, (source, target) => path.basename(target) === 'journal.json' && source.endsWith('.tmp') && !fs.existsSync(target))
+    expect(runGlobalDataMigration(roots)).toMatchObject({ state: 'ready' })
+    expect(held()).toBe(2)
   })
   it('still blocks with the file-system cause when the replaced journal stays held', () => {
     const roots = fixture(); populate(roots.legacySource)
