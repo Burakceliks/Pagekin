@@ -359,7 +359,7 @@ export function readPeekSnapshot(request: PeekSnapshotRequest): ProjectOverview 
     for (const file of before) copySharingWrites(request.databasePath + file.suffix, snapshotPath + file.suffix)
     const copied = sourceState(snapshotPath)
     const after = sourceState(request.databasePath)
-    // -shm 只是 WAL 的索引，作者那边只读也会改里面的读标记，不比字节。
+    // -shm 只是 WAL 的索引，只读连接也会改写其中的读标记，所以不比字节。
     if (!sameFileSizes(before, copied) || JSON.stringify(before) !== JSON.stringify(after)
       || before.some(file => file.suffix !== '-shm' && !sameBytes(request.databasePath + file.suffix, snapshotPath + file.suffix))) {
       throw new Error('PROJECT_PEEK_SOURCE_CHANGED')

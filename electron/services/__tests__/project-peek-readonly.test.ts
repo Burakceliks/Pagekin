@@ -242,8 +242,7 @@ describe('ProjectPeekService source-zero-write overview', () => {
     expect(migrateSchema).not.toHaveBeenCalled()
   })
 
-  /** 复制读完源库某个文件的第一块之后、整份复制完成之前，跑一次 action。 */
-  function duringCopyOf(file: string, action: () => void): { restore: () => void } {
+  function afterFirstReadOf(file: string, action: () => void): { restore: () => void } {
     const open = fs.openSync
     const read = fs.readSync
     let target: number | undefined
@@ -285,7 +284,7 @@ describe('ProjectPeekService source-zero-write overview', () => {
     pinTimes()
     const sizes = () => ['', '-wal', '-shm'].map(suffix => fs.existsSync(f.databasePath + suffix) ? fs.statSync(f.databasePath + suffix).size : -1)
     const sizesBefore = sizes()
-    const spies = duringCopyOf(f.databasePath + written, () => {
+    const spies = afterFirstReadOf(f.databasePath + written, () => {
       rename.run('科幻')
       pinTimes()
     })
@@ -300,7 +299,7 @@ describe('ProjectPeekService source-zero-write overview', () => {
   it('复制快照期间另一个连接只读不写，预览照常给出', () => {
     const f = fixture({ journalMode: 'wal' })
     addChapter(f.database, 1, { draft: true })
-    const spies = duringCopyOf(`${f.databasePath}-wal`, () => {
+    const spies = afterFirstReadOf(`${f.databasePath}-wal`, () => {
       f.database.prepare('SELECT COUNT(*) FROM drafts').pluck().get()
     })
     try {
