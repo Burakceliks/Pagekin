@@ -42,10 +42,12 @@ const RUN_STEP_NAMES = {
 
 export type RunStepKey = keyof typeof RUN_STEP_NAMES
 
-export interface RunStepName {
-  readonly key: RunStepKey
-  readonly params?: Readonly<Record<string, number>>
-}
+type Placeholders<T extends string> = T extends `${string}{${infer P}}${infer Rest}` ? P | Placeholders<Rest> : never
+
+/** 文案带占位符的键必须给齐同名参数，不带的键不收参数，漏传或写错名在编译期报错。 */
+export type RunStepName = { readonly [K in RunStepKey]: [Placeholders<(typeof RUN_STEP_NAMES)[K][0]>] extends [never]
+  ? { readonly key: K; readonly params?: undefined }
+  : { readonly key: K; readonly params: Readonly<Record<Placeholders<(typeof RUN_STEP_NAMES)[K][0]>, number>> } }[RunStepKey]
 
 export function runStepName(locale: InterfaceLocale, name: RunStepName): string {
   const [zhCN, enUS, jaJP] = RUN_STEP_NAMES[name.key]
