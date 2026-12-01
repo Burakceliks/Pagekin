@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { catalogNote, displayedErrorMessage, failureText } from '../app-errors'
+import { catalogNote, displayedErrorMessage, failureText, importFailureRecord, wireFailure } from '../app-errors'
 import { SUPPORTED_LOCALES } from '../types'
 import { shown } from './shown-locale'
 
@@ -17,5 +17,12 @@ describe('作者看到的报错不露码、不用内部用词', () => {
     expect(shownText('zh-CN')).toBe('没能合并修订稿：草稿只读，或找不到对应的草稿和修订稿。')
     expect(shownText('en-US')).toBe('Could not merge the revision: the draft is read-only, or its draft or revision could not be found.')
     expect(shownText('ja-JP')).toBe('改稿を統合できませんでした。草稿が読み取り専用か、対応する草稿と改稿が見つかりません。')
+  })
+
+  it('旧版存下的「没能{action}」记录升级后读出来，不露没替换的占位符', () => {
+    const stored = wireFailure(importFailureRecord({ code: 'IMPORT_RUN_FAILED', note: { key: 'error.actionFailed', params: { action: '保存故事架构' } } }))
+    for (const locale of SUPPORTED_LOCALES) {
+      expect(failureText(shown(locale), stored)).not.toMatch(/[{}]/u)
+    }
   })
 })

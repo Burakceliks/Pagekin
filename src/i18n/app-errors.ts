@@ -856,10 +856,15 @@ export function wireNote(key: MessageKey, params?: NoteParams): WireNote {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
+/** 旧版本存下的说明可能用的是改名前的参数（如「没能{action}」）：缺参数的读不成，免得把占位符原样给作者看。 */
+const fillsTemplates = (key: string, params: Record<string, unknown>) => Object.values(messages)
+  .every(catalog => [...(catalog[key as MessageKey] ?? '').matchAll(/\{(\w+)\}/gu)].every(([, name]) => Object.hasOwn(params, name!)))
+
 function wireNoteOf(value: unknown): WireNote | undefined {
   if (!isRecord(value) || typeof value.key !== 'string' || !Object.hasOwn(messages['en-US'], value.key)) return undefined
   const { params } = value
   if (params !== undefined && !(isRecord(params) && Object.values(params).every(v => typeof v === 'string' || Number.isFinite(v)))) return undefined
+  if (!fillsTemplates(value.key, isRecord(params) ? params : {})) return undefined
   if (Object.keys(value).every(field => field === 'key' || field === 'params')) return value as unknown as WireNote
   return { key: value.key as WireNoteKey, ...(params ? { params: params as WireNote['params'] } : {}) }
 }
