@@ -608,6 +608,8 @@ export function errorCodeOf(error: unknown): string | undefined {
 /** 已登记错误码的可读文案；未登记时返回 undefined，由调用方保留原有说明。 */
 export function knownAppErrorMessage(locale: ErrorDisplayLocale, error: unknown): string | undefined {
   if (error instanceof AuthorError) return authoredText(locale, error.failure)
+  const noted = failureOf(error)
+  if (noted?.note) return authoredText(locale, noted)
   const code = readCode(error)
   return code ? translate(locale, ERROR_KEYS[code]) : undefined
 }
