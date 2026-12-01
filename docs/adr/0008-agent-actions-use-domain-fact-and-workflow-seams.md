@@ -25,11 +25,8 @@ AI 写作助手的普通文件写入只产生助手文件产物，不得以同�
 
 - `MAX_TOOL_ROUNDS`：ReAct 循环最大次数（防止死循环）
 - `ConfigImpactBlueprintProposal`：字段来历：这是从一次性的小说配置影响预览里选出的单个蓝图差异，接口名只说是蓝图提案（原文：One optional blueprint diff selected from a transient novel-config impact preview.）
-- `LLMGenerateFn`：LLM 生成函数签名（由 agent-store 提供实际实现）
-- `observationParts`：依次执行每个 tool_call。配置影响预览中明确选择的蓝图差异会在 配置写入成功后插入此轮，并继续走同一条确认与工具执行路径。
 - 现行规则：等待确认的卡片已代表这次调用，开始执行后的完成更新同一张卡而不再追加第二张（原文：The waiting confirmation card already represents this call. Its completion below updates that same card instead of appending a second one when execution begins.）
 - 现行规则：不需要确认的 Tool 也要有一张可见的生命周期卡片（原文：Non-confirming tools still need one visible lifecycle card.）
-- `observation`：将所有 tool 结果作为 user role 的 observation 注入 加上明确提示，防止 LLM 误以为这是用户新发言
 - 现行规则：已派发的写入同样只等有限的前台时间，但报告为结果未知而不是已取消或可重试（原文：A dispatched write gets the same finite foreground wait, but is reported as unknown rather than cancelled/retryable.）
 
 ### `src/services/agent/context-builder.ts`

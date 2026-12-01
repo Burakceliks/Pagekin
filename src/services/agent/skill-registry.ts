@@ -61,10 +61,6 @@ class SkillRegistryImpl {
     this.skills.set(skill.skillId, skill)
   }
 
-  get(name: string): LoadedSkill | undefined {
-    return this.listAll().find(skill => skill.metadata.name === name)
-  }
-
   getById(skillId: string): LoadedSkill | undefined {
     return this.skills.get(skillId)
   }
