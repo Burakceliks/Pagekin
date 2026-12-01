@@ -113,7 +113,7 @@ afterEach(() => {
     waitingForConfirm: false, waitingAfterStepIndex: -1,
   })
   vi.unstubAllGlobals()
-  useLocaleStore.setState({ locale: originalLocale })
+  useLocaleStore.setState({ locale: originalLocale, interfaceLocale: originalLocale })
   useProjectStore.setState({ currentProject: null })
 })
 
@@ -361,6 +361,13 @@ describe('createRepairFinalizeWorkflow', () => {
       const englishRow = { stepKey: 'kb_import', ok: false, errorMsg: '向量服务没有响应' }
       postProcess.execute.mockResolvedValue({ ...statusOf([englishRow]), steps: { kb_import: { label: 'Import into knowledge base', critical: false, ok: false, lastAttemptAt: '', attemptCount: 2, error: '向量服务没有响应' } } })
       await expect(retryCard([englishRow])).rejects.toThrow('后处理修复失败：导入知识库。')
+    })
+
+    it('英文运行在日文界面修复失败：日文步骤名之间用日文顿号连接', async () => {
+      useLocaleStore.setState({ locale: 'en-US', interfaceLocale: 'ja-JP' })
+      const rows = [{ stepKey: 'kb_import', ok: false, errorMsg: '向量服务没有响应' }, { stepKey: 'chapter_notes', ok: false, errorMsg: '模型长时间没有响应' }]
+      postProcess.execute.mockResolvedValue(statusOf(rows))
+      await expect(retryCard(rows)).rejects.toThrow('ナレッジベースに取り込む、章のプロット要点')
     })
 
     it('reruns only once: a second report that the notes no longer count is left for the author to retry', async () => {
