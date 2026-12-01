@@ -538,6 +538,25 @@ describe('import-run durable effect receipt', () => {
     expect(ImportRunRepository.get('receipt-run')!.completedBatches.blueprints).toEqual(['1-1-52367a66'])
   })
 
+  it('drops a batch prepared but not committed when clearing all blueprints, so resuming infers that batch again', () => {
+    const request = (title: string) => ({ runId: 'receipt-run', stage: 'blueprints' as const, batchId: '1-1-52367a66', effectKey: 'blueprints:1-1-52367a66',
+      kind: 'chapter-blueprint-range' as const,
+      payload: { mode: 'replace-range', operationId: 'import-blueprints-receipt-run-1-1', startChapter: 1, endChapter: 1, blueprints: [{ ...blueprint, title }] } })
+    const started = ImportRunRepository.startOrResume('receipt-run', 'renderer-a')
+    getProjectDb()!.prepare(`UPDATE import_runs SET stage = 'blueprints',
+      completed_batches_json = '{"knowledge":["1-1"],"global":["done"],"style":["done"]}' WHERE id = 'receipt-run'`).run()
+    ImportRunRepository.prepareEffectReceipt(request('Before clear'), started.execution)
+    getProjectDb()!.prepare("UPDATE import_runs SET lease_expires_at = 0 WHERE id = 'receipt-run'").run()
+    BlueprintRepository.clearAll()
+
+    expect(ImportRunRepository.getEffectReceipt('receipt-run', 'blueprints', '1-1-52367a66')).toBeNull()
+    const { execution } = ImportRunRepository.startOrResume('receipt-run', 'renderer-b')
+    ImportRunRepository.prepareEffectReceipt(request('After clear'), execution)
+    ImportRunRepository.commitEffectReceipt('receipt-run', 'blueprints', '1-1-52367a66', execution)
+
+    expect(BlueprintRepository.getAll()).toEqual([{ ...blueprint, title: 'After clear' }])
+  })
+
   it('does not fill a deleted chapter back for a stale execution', () => {
     const execution = prepareCommittedBlueprintReceipt()
     BlueprintRepository.delete(1)

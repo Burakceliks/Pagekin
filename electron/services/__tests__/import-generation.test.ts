@@ -69,6 +69,7 @@ function fixture(dispatch?: GenerationRunServiceDependencies['dispatch']) {
 
 import { createHash } from 'node:crypto'
 import { ImportRunRepository } from '../../repositories/import-run-repository'
+import { BlueprintRepository } from '../../repositories/blueprint-repository'
 import { createImportRunChapterBatchCheckpointId } from '../../../src/shared/import-run'
 const task={purpose:'import-global-facts',output:'structured-data' as const,messages:[{role:'user' as const,content:'归纳参考小说事实'}]}
 
@@ -168,67 +169,83 @@ it('ADR-0030 独立分析文风的运行绑定读不出：它的点击证明不�
 it('ADR-0030 前一阶段的 open_key 读不出、绑定读得出：下一阶段仍认它为前驱，沿用原根和模型',async()=>{
  await globalEffect('inference',(db,runId)=>db.prepare("UPDATE generation_runs SET open_key='{坏' WHERE run_id=?").run(runId))
 })
-it.each([
-  ['被截断，没有可用输出', 'length'],
-  ['有可用输出但效果还没提交', 'stop'],
-] as const)('#974 后面批次的反推%s时，前面重新缺蓝图的章开新批次，它没提交前仍挡住更后面的章', async (_label, finishReason) => {
-  const f = fixture(async (_request, options) => { options.onVisible({ kind: 'delta', text: '{"blueprints":[]}' }); return { finishReason, usage: null } })
+type ClearCase = { finishReason?: 'stop' | 'length'; prepared?: boolean; cancelled?: boolean }
+async function blueprintImportWithOldBatch(state: ClearCase) {
+  const f = fixture(async (_request, options) => { options.onVisible({ kind: 'delta', text: '{"blueprints":[]}' }); return { finishReason: state.finishReason ?? 'stop', usage: null } })
   f.db.prepare("UPDATE import_runs SET status='cancelled' WHERE id='导入任务'").run()
+  const runId = '清空后续导'
   const chapters = ['第一章 海港\r\n林岚到港。', '第二章 北堤\r\n林岚上堤。', '第三章 灯塔\r\n林岚点灯。'].map((text, index) => ({
     number: index + 1, title: `第${index + 1}章`, content: text, contentSize: Buffer.byteLength(text), contentFingerprint: createHash('sha256').update(text).digest('hex') }))
-  ImportRunRepository.prepare({ runId: '清空后续导', purpose: 'reference', sourceFingerprint: 'c'.repeat(64), locale: 'zh-CN',
+  ImportRunRepository.prepare({ runId, purpose: 'reference', sourceFingerprint: 'c'.repeat(64), locale: 'zh-CN',
     sourceDisplay: [{ displayName: '参考小说.txt', mediaType: 'text/plain', size: 64 }], chapters })
-  f.db.prepare("UPDATE import_runs SET stage='blueprints' WHERE id='清空后续导'").run()
-  const execution = ImportRunRepository.startOrResume('清空后续导', '合成执行器').execution
-  const numbered = f.db.prepare("SELECT chapter_number AS number, content_fingerprint AS contentFingerprint FROM import_run_chapters WHERE run_id='清空后续导' ORDER BY chapter_number").all() as { number: number; contentFingerprint: string }[]
-  const blueprintSlot = (chapter: { number: number; contentFingerprint: string }) => ({ runId: '清空后续导', stage: 'blueprints' as const, batchId: createImportRunChapterBatchCheckpointId([chapter]) })
-  const begin = (slot: ReturnType<typeof blueprintSlot>) => f.owner.begin({ ...f.selection, operation: 'import-blueprints', uiActionNonce: `导入批次:${slot.batchId}`,
-    promptKeys: ['infer_single_chapter_blueprint'], importSlot: slot, importExecution: { owner: execution.owner, epoch: execution.epoch } })
-  const later = begin(blueprintSlot(numbered[2]!))
-  await f.owner.executeImportGeneration({ execution, handle: later.handle, ordinal: 0, task: { ...task, purpose: 'import-chapter-blueprints' } })
+  f.db.prepare("UPDATE import_runs SET stage='blueprints' WHERE id=?").run(runId)
+  let execution = ImportRunRepository.startOrResume(runId, '合成执行器').execution
+  const numbered = f.db.prepare('SELECT chapter_number AS number, content_fingerprint AS contentFingerprint FROM import_run_chapters WHERE run_id=? ORDER BY chapter_number').all(runId) as { number: number; contentFingerprint: string }[]
+  const slotOf = (batch: typeof numbered) => ({ runId, stage: 'blueprints' as const, batchId: createImportRunChapterBatchCheckpointId(batch) })
+  const begin = (batch: typeof numbered) => f.owner.begin({ ...f.selection, operation: 'import-blueprints', uiActionNonce: `导入批次:${slotOf(batch).batchId}`,
+    promptKeys: ['infer_single_chapter_blueprint'], importSlot: slotOf(batch), importExecution: { owner: execution.owner, epoch: execution.epoch } })
+  const execute = (handle: ReturnType<typeof begin>['handle']) => f.owner.executeImportGeneration({ execution, handle, ordinal: 0, task: { ...task, purpose: 'import-chapter-blueprints' } })
+  const prepare = (batch: typeof numbered, handle: ReturnType<typeof begin>['handle']) => ImportRunRepository.prepareEffectReceipt({ runId, stage: 'blueprints', batchId: slotOf(batch).batchId,
+    effectKey: `blueprints:${slotOf(batch).batchId}`, kind: 'chapter-blueprint-range',
+    payload: { mode: 'replace-range', operationId: `import-blueprints-${runId}-${batch[0]!.number}-${batch.at(-1)!.number}`, startChapter: batch[0]!.number, endChapter: batch.at(-1)!.number,
+      blueprints: batch.map(chapter => ({ chapter_number: chapter.number, title: `第${chapter.number}章` })), generationRunHandle: handle } },
+  execution, Date.now(), f.owner.assertImportGenerationSources)
+  const clearAll = () => {
+    f.db.prepare('UPDATE import_runs SET lease_expires_at=0 WHERE id=?').run(runId)
+    try { BlueprintRepository.clearAll() } finally { execution = ImportRunRepository.startOrResume(runId, '续导入执行器').execution }
+  }
+  const oldBatch = numbered.slice(1)
+  const old = begin(oldBatch)
+  if (state.finishReason) await execute(old.handle)
+  if (state.prepared) prepare(oldBatch, old.handle)
+  if (state.cancelled) f.owner.cancel(old.handle)
+  return { f, runId, numbered, slotOf, begin, execute, prepare, clearAll, oldBatch, old }
+}
+const clearStates: [string, ClearCase][] = [
+  ['还没发请求', {}],
+  ['被截断，没有可用输出', { finishReason: 'length' }],
+  ['有可用输出未提交', { finishReason: 'stop' }],
+  ['已准备收据未提交', { finishReason: 'stop', prepared: true }],
+  ['根已取消', { finishReason: 'stop', cancelled: true }],
+]
+it.each(clearStates)('#974 清空全部蓝图后，没提交的旧批次（%s）永远不能再提交', async (_label, state) => {
+  const { f, runId, slotOf, prepare, clearAll, oldBatch, old } = await blueprintImportWithOldBatch(state)
 
-  expect(() => begin(blueprintSlot(numbered[0]!))).not.toThrow()
-  expect(() => begin(blueprintSlot(numbered[1]!))).toThrow('GENERATION_IMPORT_PREVIOUS_EFFECT_REQUIRED')
-})
-it('#974 清空后重新分批和旧批次重叠：旧批次有可用输出也不再挡住新批次', async () => {
-  const f = fixture(async (_request, options) => { options.onVisible({ kind: 'delta', text: '{"blueprints":[]}' }); return { finishReason: 'stop', usage: null } })
-  f.db.prepare("UPDATE import_runs SET status='cancelled' WHERE id='导入任务'").run()
-  const chapters = ['第一章 海港\r\n林岚到港。', '第二章 北堤\r\n林岚上堤。', '第三章 灯塔\r\n林岚点灯。'].map((text, index) => ({
-    number: index + 1, title: `第${index + 1}章`, content: text, contentSize: Buffer.byteLength(text), contentFingerprint: createHash('sha256').update(text).digest('hex') }))
-  ImportRunRepository.prepare({ runId: '重叠分批', purpose: 'reference', sourceFingerprint: 'd'.repeat(64), locale: 'zh-CN',
-    sourceDisplay: [{ displayName: '参考小说.txt', mediaType: 'text/plain', size: 64 }], chapters })
-  f.db.prepare("UPDATE import_runs SET stage='blueprints' WHERE id='重叠分批'").run()
-  const execution = ImportRunRepository.startOrResume('重叠分批', '合成执行器').execution
-  const numbered = f.db.prepare("SELECT chapter_number AS number, content_fingerprint AS contentFingerprint FROM import_run_chapters WHERE run_id='重叠分批' ORDER BY chapter_number").all() as { number: number; contentFingerprint: string }[]
-  const begin = (batch: typeof numbered) => f.owner.begin({ ...f.selection, operation: 'import-blueprints', uiActionNonce: `导入批次:${batch[0]!.number}`,
-    promptKeys: ['infer_single_chapter_blueprint'], importSlot: { runId: '重叠分批', stage: 'blueprints', batchId: createImportRunChapterBatchCheckpointId(batch) },
-    importExecution: { owner: execution.owner, epoch: execution.epoch } })
-  const old = begin(numbered.slice(1))
-  await f.owner.executeImportGeneration({ execution, handle: old.handle, ordinal: 0, task: { ...task, purpose: 'import-chapter-blueprints' } })
+  clearAll()
 
-  expect(() => begin(numbered.slice(0, 2))).not.toThrow()
+  expect(ImportRunRepository.getEffectReceipt(runId, 'blueprints', slotOf(oldBatch).batchId)).toBeNull()
+  expect(() => prepare(oldBatch, old.handle)).toThrow('GENERATION_IMPORT_EFFECT_SOURCE_CHANGED')
+  expect(f.owner.readImportGeneration(slotOf(oldBatch))).toBeNull()
 })
-it('#974 旧批次的章已由重新分批后的批次提交：它排在前面也不再挡住后面的批次', async () => {
-  const f = fixture(async (_request, options) => { options.onVisible({ kind: 'delta', text: '{"blueprints":[]}' }); return { finishReason: 'stop', usage: null } })
-  f.db.prepare("UPDATE import_runs SET status='cancelled' WHERE id='导入任务'").run()
-  const chapters = ['第一章 海港\r\n林岚到港。', '第二章 北堤\r\n林岚上堤。', '第三章 灯塔\r\n林岚点灯。'].map((text, index) => ({
-    number: index + 1, title: `第${index + 1}章`, content: text, contentSize: Buffer.byteLength(text), contentFingerprint: createHash('sha256').update(text).digest('hex') }))
-  ImportRunRepository.prepare({ runId: '覆盖分批', purpose: 'reference', sourceFingerprint: 'e'.repeat(64), locale: 'zh-CN',
-    sourceDisplay: [{ displayName: '参考小说.txt', mediaType: 'text/plain', size: 64 }], chapters })
-  f.db.prepare("UPDATE import_runs SET stage='blueprints' WHERE id='覆盖分批'").run()
-  const execution = ImportRunRepository.startOrResume('覆盖分批', '合成执行器').execution
-  const numbered = f.db.prepare("SELECT chapter_number AS number, content_fingerprint AS contentFingerprint FROM import_run_chapters WHERE run_id='覆盖分批' ORDER BY chapter_number").all() as { number: number; contentFingerprint: string }[]
-  const begin = (batch: typeof numbered) => f.owner.begin({ ...f.selection, operation: 'import-blueprints', uiActionNonce: `导入批次:${batch[0]!.number}`,
-    promptKeys: ['infer_single_chapter_blueprint'], importSlot: { runId: '覆盖分批', stage: 'blueprints', batchId: createImportRunChapterBatchCheckpointId(batch) },
-    importExecution: { owner: execution.owner, epoch: execution.epoch } })
-  const old = begin(numbered.slice(0, 1))
-  await f.owner.executeImportGeneration({ execution, handle: old.handle, ordinal: 0, task: { ...task, purpose: 'import-chapter-blueprints' } })
+it.each(clearStates)('#974 清空全部蓝图后，没提交的旧批次（%s）同一批次重新开一次运行', async (_label, state) => {
+  const { begin, clearAll, oldBatch, old } = await blueprintImportWithOldBatch(state)
+
+  clearAll()
+
+  expect(begin(oldBatch).handle.runId).not.toBe(old.handle.runId)
+})
+it.each(clearStates)('#974 清空全部蓝图后，没提交的旧批次（%s）不挡重新分批的新批次，新批次没提交前仍挡住后面的章', async (_label, state) => {
+  const { numbered, begin, execute, clearAll } = await blueprintImportWithOldBatch(state)
+
+  clearAll()
+  const regrouped = begin(numbered.slice(0, 2))
+  await execute(regrouped.handle)
 
   expect(() => begin(numbered.slice(2))).toThrow('GENERATION_IMPORT_PREVIOUS_EFFECT_REQUIRED')
-  f.db.prepare("INSERT INTO import_effect_ledger(run_id,stage,batch_id,effect_namespace,effect_key,state,evidence_kind,diagnostic_code) VALUES('覆盖分批','blueprints',?,'import:reference:覆盖分批',?,'complete','receipt','')")
-    .run(createImportRunChapterBatchCheckpointId(numbered.slice(0, 2)), `blueprints:${createImportRunChapterBatchCheckpointId(numbered.slice(0, 2))}`)
+})
+it('#974 不清空时，没提交的旧批次照样挡住别的批次', async () => {
+  const { numbered, begin } = await blueprintImportWithOldBatch({ finishReason: 'stop' })
 
-  expect(() => begin(numbered.slice(2))).not.toThrow()
+  expect(() => begin(numbered.slice(0, 2))).toThrow('GENERATION_IMPORT_PREVIOUS_EFFECT_REQUIRED')
+  expect(() => begin(numbered.slice(0, 1))).toThrow('GENERATION_IMPORT_PREVIOUS_EFFECT_REQUIRED')
+})
+it('#974 清空全部蓝图失败时，没提交的旧批次和它的收据原样保留', async () => {
+  const { f, runId, numbered, slotOf, begin, clearAll, oldBatch } = await blueprintImportWithOldBatch({ finishReason: 'stop', prepared: true })
+  f.db.exec("CREATE TRIGGER reject_clear BEFORE DELETE ON blueprints BEGIN SELECT RAISE(ABORT,'CLEAR_DISK_FAILURE'); END")
+
+  expect(clearAll).toThrow('CLEAR_DISK_FAILURE')
+  expect(ImportRunRepository.getEffectReceipt(runId, 'blueprints', slotOf(oldBatch).batchId)).toMatchObject({ state: 'prepared' })
+  expect(() => begin(numbered.slice(0, 1))).toThrow('GENERATION_IMPORT_PREVIOUS_EFFECT_REQUIRED')
 })
 it('同slot不同nonce加入同run，并冻结实际manifest正文',()=>{
  const f=fixture(),first=f.owner.begin(f.selection),second=f.owner.begin({...f.selection,uiActionNonce:'另一次点击'})
