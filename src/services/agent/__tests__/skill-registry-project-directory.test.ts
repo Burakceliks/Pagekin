@@ -89,4 +89,13 @@ describe('project skill directory loading', () => {
       'fs:list-dir',
     ])
   })
+
+  it('keeps builtin skills available when project skill check fails', async () => {
+    const err = new Error('PROJECT_FILE_READ_FAILED')
+    mocks.invokeWithProjectSession.mockRejectedValueOnce(err)
+
+    const { skillRegistry } = await import('../skill-registry')
+    await expect(skillRegistry.loadAll()).rejects.toBe(err)
+    expect(skillRegistry.size).toBeGreaterThan(0)
+  })
 })

@@ -200,6 +200,11 @@ class SkillRegistryImpl {
       console.log(`[Skills] 加载了 ${userCount} 个用户 Skill`)
     }
 
+    // Publish builtin and user skills before probing project skills so a project-dir failure
+    // never leaves the Skill Library empty.
+    this.skills = staged
+    this.registerToToolRegistry()
+
     if (
       ipc.isElectron
       && projectSession
