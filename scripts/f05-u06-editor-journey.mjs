@@ -56,7 +56,9 @@ const expectedExe = historicalClassicMode ? null : option('exe-sha256')
 const expectedAsar = historicalClassicMode ? null : option('asar-sha256')
 const PROSE_EDITOR = '.stage-ch-prose .cm-content[contenteditable="true"]'
 const scriptPath = fileURLToPath(import.meta.url)
+const probePath = fileURLToPath(new URL('./f05-u06-editor-probe.mjs', import.meta.url))
 const fileHash = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+const driverHash = () => createHash('sha256').update(fs.readFileSync(scriptPath)).update('\0').update(fs.readFileSync(probePath)).digest('hex')
 const git = (...args) => execFileSync('git', args, { cwd: repository, encoding: 'utf8' }).trim()
 const Database = createRequire(import.meta.url)('better-sqlite3')
 const runId = randomUUID()
@@ -361,7 +363,7 @@ async function performanceMain() {
       assert.equal(previous.artifact.executableSha256, expectedExe)
       assert.equal(previous.artifact.asarSha256, expectedAsar)
       assert.equal(previous.testedSha, testedSha)
-      assert.equal(previous.driver.sha256, fileHash(scriptPath), 'driver changed since invalid sample')
+      assert.equal(previous.driver.sha256, driverHash(), 'driver changed since invalid sample')
     }
     const launched = await launch()
     app = launched.app
@@ -435,7 +437,7 @@ async function performanceMain() {
       assert.equal(fontLoaded, true, 'default writing font LXGW WenKai not loaded')
       if (previous) assert.equal(font, previous.environment.font)
       if (!measurementConditions) {
-        measurementConditions = { protocolId:protocol.protocolId, testedSha, driverSha256:fileHash(scriptPath),
+        measurementConditions = { protocolId:protocol.protocolId, testedSha, driverSha256:driverHash(),
           executableSha256:expectedExe, asarSha256:expectedAsar, window:environment.window, display:environment.display, font, fontLoaded }
         if (previous) {
           const sameConditions = JSON.stringify(previous.measurementConditions) === JSON.stringify(measurementConditions)
@@ -544,7 +546,7 @@ async function performanceMain() {
       packageProvenance, shell: 'stage', executionHead: git('rev-parse', 'HEAD'),
       measurement: 'trusted beforeinput handler to first rAF with visible .cm-line text to next rAF; DOM check, not painted pixels',
       artifact: { executablePath, executableSha256: fileHash(executablePath), asarPath, asarSha256: fileHash(asarPath) },
-      driver: { path: scriptPath, sha256: fileHash(scriptPath) }, profile: { ...profile, scratch },
+      driver: { path: scriptPath, sha256: driverHash() }, profile: { ...profile, scratch },
       fixtures, environment, phaseSamples, cpuProfiles, failure, exit } : {
       outcome: failure ? (invalidReason ? 'INVALID' : 'FAIL') : environment.checker?.ok ? 'PASS' : 'FAIL',
       qualification: 'F05_U06_EDITOR_INTERACTION_V2_RESPONSIVENESS',
@@ -555,7 +557,7 @@ async function performanceMain() {
       sourceDirty: git('status', '--porcelain').split('\n').filter(Boolean),
       measurementConditions, invalidReason,
       artifact: { executablePath, executableSha256: fileHash(executablePath), asarPath, asarSha256: fileHash(asarPath) },
-      driver: { path: scriptPath, sha256: fileHash(scriptPath) }, profile: { ...profile, scratch },
+      driver: { path: scriptPath, sha256: driverHash() }, profile: { ...profile, scratch },
       measurement: 'trusted user input at renderer capture to full document and caret or selection plus visible DOM state after the second rAF; conservative readiness proxy, not painted pixels',
       fixtures, environment, samples, sampleAttempts, activeSample:currentSample, steps, unverifiedActions: ['U06.A03'], failure, exit }
     const receiptPath = path.join(receiptDir, phaseDiagnostic ? 'phase-diagnostic-receipt.json' : 'receipt.json')
@@ -633,7 +635,7 @@ async function historicalClassicMain() {
     assert.match(asarSha256, /^[0-9a-f]{64}$/)
     assert.equal(fileHash(historicalExe), executableSha256, 'historical executable hash mismatch')
     assert.equal(fileHash(historicalAsar), asarSha256, 'historical asar hash mismatch')
-    assert.equal(fileHash(scriptPath), driverSha256, 'U06 driver hash mismatch')
+    assert.equal(driverHash(), driverSha256, 'U06 driver hash mismatch')
     environment.protocolSha256 = fileHash(protocolPath)
     environment.host = { computerName: process.env.COMPUTERNAME ?? null, platform: process.platform,
       arch: process.arch, node: process.version }
@@ -775,7 +777,7 @@ async function historicalClassicMain() {
     assertSourceClean()
     assert.equal(fileHash(historicalExe), executableSha256, 'historical executable changed during measurement')
     assert.equal(fileHash(historicalAsar), asarSha256, 'historical asar changed during measurement')
-    assert.equal(fileHash(scriptPath), driverSha256, 'U06 driver changed during measurement')
+    assert.equal(driverHash(), driverSha256, 'U06 driver changed during measurement')
     environment.measuredUntil = new Date().toISOString()
   } catch (error) {
     failure = { step: currentStep, name: error?.name, message: error?.message }
@@ -790,7 +792,7 @@ async function historicalClassicMain() {
       artifact: { executablePath: historicalExe, executableSha256: fs.existsSync(historicalExe) ? fileHash(historicalExe) : null,
         expectedExecutableSha256: executableSha256, asarPath: historicalAsar,
         asarSha256: fs.existsSync(historicalAsar) ? fileHash(historicalAsar) : null, expectedAsarSha256: asarSha256 },
-      driver: { path: scriptPath, sha256: fileHash(scriptPath), expectedSha256: driverSha256 },
+      driver: { path: scriptPath, sha256: driverHash(), expectedSha256: driverSha256 },
       protocol: { id: protocol.id, sha256: fileHash(protocolPath) }, profile: { ...profile, scratch }, fixtures, environment,
       pairedSelectionSamples, failure, exit } : selectionDiagnostic ? { outcome: failure ? 'FAIL' : 'DIAGNOSTIC_ONLY', qualification: 'DIAGNOSTIC_ONLY',
       checker: 'NOT_RUN', sampleUse: 'NOT_ELIGIBLE_FOR_EDITOR_GATE',
@@ -800,7 +802,7 @@ async function historicalClassicMain() {
       artifact: { executablePath: historicalExe, executableSha256: fs.existsSync(historicalExe) ? fileHash(historicalExe) : null,
         expectedExecutableSha256: executableSha256, asarPath: historicalAsar,
         asarSha256: fs.existsSync(historicalAsar) ? fileHash(historicalAsar) : null, expectedAsarSha256: asarSha256 },
-      driver: { path: scriptPath, sha256: fileHash(scriptPath), expectedSha256: driverSha256 },
+      driver: { path: scriptPath, sha256: driverHash(), expectedSha256: driverSha256 },
       protocol: { id: protocol.id, sha256: fileHash(protocolPath) }, profile: { ...profile, scratch }, fixtures, environment,
       selectionSamples, failure, exit } : phaseDiagnostic ? { outcome: failure ? 'FAIL' : 'DIAGNOSTIC_ONLY', qualification: 'DIAGNOSTIC_ONLY',
       checker: 'NOT_RUN', sampleUse: 'NOT_ELIGIBLE_FOR_EDITOR_GATE',
@@ -810,7 +812,7 @@ async function historicalClassicMain() {
       artifact: { executablePath: historicalExe, executableSha256: fs.existsSync(historicalExe) ? fileHash(historicalExe) : null,
         expectedExecutableSha256: executableSha256, asarPath: historicalAsar,
         asarSha256: fs.existsSync(historicalAsar) ? fileHash(historicalAsar) : null, expectedAsarSha256: asarSha256 },
-      driver: { path: scriptPath, sha256: fileHash(scriptPath), expectedSha256: driverSha256 },
+      driver: { path: scriptPath, sha256: driverHash(), expectedSha256: driverSha256 },
       protocol: { id: protocol.id, sha256: fileHash(protocolPath) }, profile: { ...profile, scratch }, fixtures, environment,
       phaseSamples, cpuProfiles, failure, exit } : { outcome: failure ? 'FAIL' : 'PARTIAL', qualification: 'HISTORICAL_CLASSIC_BASELINE_CANDIDATE_ONLY',
       relativeGate: 'NOT_EVALUATED', source: { root: sourceRoot, testedSha: sourceSha,
@@ -818,7 +820,7 @@ async function historicalClassicMain() {
       candidateExecutionHead: git('rev-parse', 'HEAD'), artifact: { executablePath: historicalExe,
         executableSha256: fs.existsSync(historicalExe) ? fileHash(historicalExe) : null, expectedExecutableSha256: executableSha256,
         asarPath: historicalAsar, asarSha256: fs.existsSync(historicalAsar) ? fileHash(historicalAsar) : null,
-        expectedAsarSha256: asarSha256 }, driver: { path: scriptPath, sha256: fileHash(scriptPath), expectedSha256: driverSha256 },
+        expectedAsarSha256: asarSha256 }, driver: { path: scriptPath, sha256: driverHash(), expectedSha256: driverSha256 },
       protocol: { id: protocol.id, sha256: fileHash(protocolPath) }, profile: { ...profile, scratch }, fixtures, environment,
       samples, failure, exit }
     const receiptPath = path.join(receiptDir, pairedSelectionDiagnostic ? 'paired-selection-diagnostic-receipt.json' : selectionDiagnostic ? 'selection-diagnostic-receipt.json' : phaseDiagnostic ? 'phase-diagnostic-receipt.json' : 'receipt.json')
@@ -919,7 +921,7 @@ async function imeMain() {
       testedSha, packageProvenance, shell: 'stage', executionHead: git('rev-parse', 'HEAD'), changedPaths: git('diff', '--name-only', `${testedSha}..HEAD`).split('\n').filter(Boolean),
       sourceDirty: git('status', '--porcelain').split('\n').filter(Boolean),
       artifact: { executablePath, executableSha256: fileHash(executablePath), asarPath, asarSha256: fileHash(asarPath) },
-      driver: { path: scriptPath, sha256: fileHash(scriptPath) }, profile: { ...profile, scratch }, projectPath, draftId,
+      driver: { path: scriptPath, sha256: driverHash() }, profile: { ...profile, scratch }, projectPath, draftId,
       inputMethod: '@oai/sky target-window OS key presses for IME, selection, undo, redo and save; Playwright only fixture, navigation and readback',
       events, steps, unverifiedActions: [...(steps.some(step => step.actionId === 'U06.A03' && step.stepId === 'os-ime-save') ? [] : ['U06.A03']), 'U06.A08', 'U06.A09'], failure, exit }
     fs.writeFileSync(path.join(receiptDir, 'receipt.json'), JSON.stringify(receipt, null, 2))
@@ -1066,7 +1068,7 @@ async function main() {
       testedSha, packageProvenance, shell: 'stage', executionHead: git('rev-parse', 'HEAD'), changedPaths: git('diff', '--name-only', `${testedSha}..HEAD`).split('\n').filter(Boolean),
       sourceDirty: git('status', '--porcelain').split('\n').filter(Boolean),
       artifact: { executablePath, executableSha256: fileHash(executablePath), asarPath, asarSha256: fileHash(asarPath) },
-      driver: { path: scriptPath, sha256: fileHash(scriptPath) }, profile: { ...profile, scratch }, projectPath, draftId,
+      driver: { path: scriptPath, sha256: driverHash() }, profile: { ...profile, scratch }, projectPath, draftId,
       steps, unverifiedActions: ['U06.A03', 'U06.A08', 'U06.A09'], failure, exit }
     fs.writeFileSync(path.join(receiptDir, 'receipt.json'), JSON.stringify(receipt, null, 2))
     process.stdout.write(`${path.join(receiptDir, 'receipt.json')}\n`)
