@@ -14,7 +14,7 @@ import { BOOK, buildByReviewCycle, chapterMarker, installLedger, installReplies,
 import { reviewReviseMerge, writeChapter } from './real-scenarios.mjs'
 
 const NEEDS_UPGRADABLE = { env: { PERF702_FIXTURE: `指向库版本 10 的 112 章夹具目录（里面有 projects/${BOOK}）。当前构建造出的是新库版本，要在库版本 10 的旧构建上用 --app-root 跑 perf702-112，加 PERF702_SAVE 存档，取 <SAVE>/112；定稿章数不是 112 时同时设 PERF702_FINALIZED` } }
-const NEEDS_SEALABLE = { env: { PERF702_FIXTURE: `指向库版本 10、审修证明是 v1 的夹具目录（里面有 projects/${BOOK}）。批量造的书没有审修运行，要用审修循环造：在库版本 10 的旧构建上用 --app-root 跑 perf702-review-cycle，加 PERF702_SAVE 存档；再把 PERF702_FINALIZED 设成它的定稿章数` } }
+const NEEDS_SEALABLE = { env: { PERF702_FIXTURE: `指向库版本 10、审修证明是 v1 的夹具目录（里面有 projects/${BOOK}）。批量造的书没有审修运行，要用审修循环造：在库版本 10 的旧构建上用 --app-root 跑 perf702-review-cycle，加 PERF702_SAVE 存档`, PERF702_FINALIZED: '夹具的定稿章数（perf702-review-cycle 默认造 112 章）。场景接着审第 PERF702_FINALIZED+1、+2 章' } }
 
 const fixtureBook = () => path.join(process.env.PERF702_FIXTURE ?? assert.fail('PERF702_FIXTURE 未设置'), 'projects', BOOK)
 
@@ -167,7 +167,7 @@ export const BS702_SCENARIOS = {
     await reuseBuilt(context)
     await context.restart()
   }, run: async context => {
-    const { page } = context, source = path.join(context.roots.projects, BOOK), old = Number(process.env.PERF702_FINALIZED ?? 10)
+    const { page } = context, source = path.join(context.roots.projects, BOOK), old = Number(process.env.PERF702_FINALIZED)
     await stage.spine(page).or(stage.cover(page, BOOK)).first().waitFor({ state: 'visible', timeout: 60_000 })
     if (!await stage.spine(page).isVisible()) await stage.openFromLibrary(page, BOOK)
     await installLedger(context.app, page)
