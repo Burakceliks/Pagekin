@@ -995,11 +995,7 @@ function forgetRefreshCheckpoint(runId: string): void {
   db().prepare('UPDATE import_runs SET completed_batches_json = ? WHERE id = ?').run(JSON.stringify(completed), runId)
 }
 
-/**
- * 清空蓝图前调用。没导完的导入靠已提交批次的收据补回蓝图，所以返回要保留的记录；
- * 停在刷新阶段的退回蓝图阶段，补回才会发生（#974）。
- * 有导入正在运行时抛 BLUEPRINT_CLEAR_IMPORT_RUNNING，不清空。
- */
+/** 清空蓝图前调用，返回要保留的蓝图提交记录；有导入正在运行时抛 BLUEPRINT_CLEAR_IMPORT_RUNNING。 */
 export function prepareImportsForBlueprintClearWithinTransaction(now = Date.now()): string[] {
   const freeze = readPortableRuntimeFreeze(getCurrentProjectPath())
   const runs = (db().prepare(`SELECT id, purpose, stage, status, execution_owner, lease_expires_at FROM import_runs
@@ -1008,6 +1004,10 @@ export function prepareImportsForBlueprintClearWithinTransaction(now = Date.now(
     .filter(run => run.stage === 'blueprints' || importStagesFor({ purpose: run.purpose, authorInference: readAuthorInference(run.id) }).includes('blueprints'))
   const running = (row: Pick<ImportRunRow, 'status' | 'execution_owner' | 'lease_expires_at'>) => row.status === 'running' && row.execution_owner !== '' && row.lease_expires_at > now
   if (runs.some(running)) throw new Error('BLUEPRINT_CLEAR_IMPORT_RUNNING')
+  const discardPrepared = db().prepare("DELETE FROM import_run_receipts WHERE run_id = ? AND stage = 'blueprints' AND state = 'prepared'")
+  for (const id of db().prepare('SELECT id FROM import_runs').pluck().all() as string[]) {
+    if (!freeze.isFrozen('import_runs', id)) discardPrepared.run(id)
+  }
   const rewind = db().prepare(`UPDATE import_runs SET stage = 'blueprints', updated_at = datetime('now') WHERE id = ? AND stage = 'refresh'`)
   const payloads = db().prepare(`SELECT payload_json FROM import_run_receipts
     WHERE run_id = ? AND stage = 'blueprints' AND state = 'committed'`).pluck()
@@ -1020,6 +1020,11 @@ export function prepareImportsForBlueprintClearWithinTransaction(now = Date.now(
     }
   }
   return kept
+}
+
+export function importBlueprintBatchCommitted(slot: { runId: string; batchId: string }): boolean {
+  return !!db().prepare(`SELECT 1 FROM import_run_receipts
+    WHERE run_id = ? AND stage = 'blueprints' AND batch_id = ? AND state = 'committed'`).get(slot.runId, slot.batchId)
 }
 
 function chapterRowsForRange(

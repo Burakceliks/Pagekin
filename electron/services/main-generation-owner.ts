@@ -1669,7 +1669,7 @@ export function createMainGenerationOwner(deps: MainGenerationOwnerDependencies)
       }
       if (!slot || !isDeepStrictEqual(imports.context(run).slot, slot)) throw new Error('GENERATION_IMPORT_EFFECT_SLOT_CHANGED')
       const current = deps.rebuildBinding(run.binding, currentModelReceipt(run.binding))
-      if (repository.budget(run.rootActionId).root.status === 'cancelled' || !compareGenerationSourceBindings(run.binding, current)
+      if (repository.importRetired(run.runId) || repository.budget(run.rootActionId).root.status === 'cancelled' || !compareGenerationSourceBindings(run.binding, current)
         || !imports.hasAttempts(run) || imports.rejected(run))
         throw new Error('GENERATION_IMPORT_EFFECT_SOURCE_CHANGED')
     },

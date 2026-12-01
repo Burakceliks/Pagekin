@@ -5,7 +5,7 @@ import type { ImportGenerationContext, ImportGenerationSlot } from '../../src/sh
 import { GenerationRunRepository, type DurableGenerationRun, type GenerationBudgetReceipt } from '../repositories/generation-run-repository'
 import { clickOfRootKey, runIndexOf, type GenerationClick } from '../repositories/generation-run-index'
 import { ImportRunRepository } from '../repositories/import-run-repository'
-import { parseImportRunChapterBatchCheckpointId, type ImportRunExecutionAuthority } from '../../src/shared/import-run'
+import type { ImportRunExecutionAuthority } from '../../src/shared/import-run'
 import { captureImportGenerationContext, importGenerationSlotKey, importSlotClick, IMPORT_STAGE_OPERATION } from './import-generation-source'
 import { rootBudgetExhausted } from '../../src/shared/generation-contract'
 import { IMPORT_CARD_RECOVERY_PURPOSE } from '../../src/services/workflows/commands/import-inference-contract'
@@ -23,20 +23,6 @@ function anotherImport(root: GenerationClick | undefined, importRunId: string): 
   const stage = root && SINGLE_BATCH_STAGE[root.operation]
   return !!stage && root.uiActionNonce.startsWith('import:')
     && root.uiActionNonce.slice('import:'.length).split(':')[0] !== importGenerationSlotKey({ runId: importRunId, stage, batchId: 'done' })
-}
-
-const chapterRange = (slot: ImportGenerationSlot) => parseImportRunChapterBatchCheckpointId(slot.batchId)!
-const overlaps = (left: ImportGenerationSlot, right: ImportGenerationSlot) => {
-  const a = chapterRange(left), b = chapterRange(right)
-  return a.startChapter <= b.endChapter && b.startChapter <= a.endChapter
-}
-
-/** 蓝图清空后会重新分批，这类旧批次不会再提交，不必等它的收据（#974）。 */
-function regroupedBlueprintBatch(prior: ImportGenerationSlot, slot: ImportGenerationSlot): boolean {
-  if (prior.stage !== 'blueprints' || slot.stage !== 'blueprints') return false
-  if (chapterRange(prior).endChapter >= chapterRange(slot).startChapter) return true
-  return (ImportRunRepository.get(slot.runId)?.completedBatches.blueprints ?? [])
-    .some(batchId => batchId !== prior.batchId && overlaps(prior, { ...slot, batchId }))
 }
 
 /** Existing import checkpoints own effects; this class only joins their generation runs. */
@@ -101,6 +87,7 @@ export class ImportGeneration {
     return this.runs.attemptCount(run.runId) > 0
   }
   retryable(run: DurableGenerationRun): boolean {
+    if (this.runs.importRetired(run.runId)) return true
     const slot = this.context(run).slot
     if (ImportRunRepository.getEffectReceipt(slot.runId, slot.stage, slot.batchId)) return false
     const budget = this.runs.budget(run.rootActionId)
@@ -164,9 +151,9 @@ export class ImportGeneration {
       .filter(run => (run.binding.sourceManifest?.importSlot as { runId?: unknown } | undefined)?.runId === slot.runId)
     for (const run of records) {
       const prior = this.context(run).slot
-      if (importGenerationSlotKey(prior) === key) continue
+      if (importGenerationSlotKey(prior) === key || this.runs.importRetired(run.runId)) continue
       const receipt = ImportRunRepository.getEffectReceipt(prior.runId, prior.stage, prior.batchId)
-      if (receipt?.state !== 'committed' && !regroupedBlueprintBatch(prior, slot)) throw new Error('GENERATION_IMPORT_PREVIOUS_EFFECT_REQUIRED')
+      if (receipt?.state !== 'committed') throw new Error('GENERATION_IMPORT_PREVIOUS_EFFECT_REQUIRED')
     }
     const latest = records.at(-1)
     if (selection.parentRootActionId && selection.parentRootActionId !== latest?.rootActionId) throw new Error('GENERATION_IMPORT_ROOT_CHANGED')
