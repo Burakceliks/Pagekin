@@ -41,7 +41,7 @@ import { readPortableRuntimeFreeze } from '../services/portable-runtime-freeze'
 import { runIndexOf } from './generation-run-index'
 import { importSlotClick } from '../services/import-generation-source'
 import type { ImportGenerationSlot } from '../../src/shared/import-generation'
-import { BlueprintRepository, type BlueprintRangeCommitRequest } from './blueprint-repository'
+import { BlueprintRepository, type BlueprintRangeCommitReceipt, type BlueprintRangeCommitRequest } from './blueprint-repository'
 import { ImportGlobalFactsRepository } from './import-global-facts-repository'
 import type { ImportGlobalFactsRequest } from '../../src/shared/import-global-facts'
 import { planImportFill } from '../../src/shared/import-fill-empty'
@@ -2445,7 +2445,7 @@ export class ImportRunRepository {
       if (row.state === 'committed') {
         if (row.kind === 'chapter-blueprint-range' && run.stage === 'blueprints') {
           assertExecution(runId, execution, now)
-          BlueprintRepository.fillMissingChapters((validatedReceipt.payload as BlueprintRangeCommitRequest).blueprints)
+          BlueprintRepository.fillMissingChapters((validatedReceipt.effectReceipt as BlueprintRangeCommitReceipt).characterSyncInput)
         }
         recordPreparedEffect(run, row)
         return {

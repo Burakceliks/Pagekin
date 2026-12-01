@@ -24,7 +24,8 @@ const latestRun = db => db.prepare('SELECT id, stage, status, last_error, update
 
 async function untilRunStatus(roots, statuses, after) {
   for (const deadline = Date.now() + 3 * 60_000; ; await new Promise(resolve => setTimeout(resolve, 500))) {
-    const run = fs.existsSync(dbFile(roots)) ? withBook(roots, latestRun) : undefined
+    let run
+    try { run = withBook(roots, latestRun) } catch { run = undefined }
     if (run && statuses.includes(run.status) && run.updated_at !== after?.updated_at) return run
     assert.ok(Date.now() < deadline, `3 分钟内导入没有到 ${statuses.join('/')}：${JSON.stringify(run)}`)
   }

@@ -719,7 +719,7 @@ export class BlueprintRepository {
         return tx.immediate()
     }
 
-    /** 只补当前没有蓝图的章，已有的章不动。 */
+    /** 只补当前没有蓝图的章，已有的章不动。补的是提交时记下的那份，角色同步的证据才对得上。 */
     static fillMissingChapters(blueprints: readonly BlueprintData[], db = requireProjectDb()): void {
         const exists = db.prepare('SELECT 1 FROM blueprints WHERE chapter_number = ?').pluck()
         for (const blueprint of blueprints) {
