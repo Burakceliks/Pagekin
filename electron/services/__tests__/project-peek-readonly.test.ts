@@ -242,20 +242,52 @@ describe('ProjectPeekService source-zero-write overview', () => {
     expect(migrateSchema).not.toHaveBeenCalled()
   })
 
-  it('复制快照期间源库被写过，这次预览作废', () => {
-    const f = fixture()
+  // 等长写入落在同一个时钟刻度里时，文件大小和修改时间都不变（#985）；这里把修改时间钉成同一个整秒值来构造这种情况。
+  it.each(['delete', 'wal'] as const)('复制快照期间源库被等长写过（%s 模式），这次预览作废', journalMode => {
+    const f = fixture({ journalMode })
     const request = { databasePath: f.databasePath, projectId: f.projectId, manifestFingerprint: 'manifest', scratchRoot: f.scratch,
       recognizedSchemas: getDesktopMigrationRegistry().recognizedSchemas }
+    const rename = f.database.prepare('UPDATE project_core SET genre=?')
+    if (journalMode === 'wal') {
+      rename.run('奇幻')
+      f.database.pragma('wal_checkpoint(RESTART)')
+    }
+    const pinnedTime = new Date('2026-11-01T00:00:00.000Z')
+    const pinTimes = () => {
+      for (const suffix of ['', '-wal', '-shm']) {
+        if (fs.existsSync(f.databasePath + suffix)) fs.utimesSync(f.databasePath + suffix, pinnedTime, pinnedTime)
+      }
+    }
+    pinTimes()
+    const sizes = () => ['', '-wal', '-shm'].map(suffix => fs.existsSync(f.databasePath + suffix) ? fs.statSync(f.databasePath + suffix).size : -1)
+    const sizesBefore = sizes()
     const read = fs.readSync
     const spy = vi.spyOn(fs, 'readSync').mockImplementationOnce((...args: Parameters<typeof fs.readSync>) => {
       const count = read(...args)
-      f.database.prepare("UPDATE project_core SET genre='科幻'").run()
+      rename.run('科幻')
+      pinTimes()
       return count
     })
     try {
       expect(() => readPeekSnapshot(request)).toThrow('PROJECT_PEEK_SOURCE_CHANGED')
     } finally { spy.mockRestore() }
+    expect(sizes(), '构造的写入必须是等长的').toEqual(sizesBefore)
     expect(fs.readdirSync(f.scratch)).toEqual([])
+  })
+
+  it('复制快照期间另一个连接只读不写，预览照常给出', () => {
+    const f = fixture({ journalMode: 'wal' })
+    addChapter(f.database, 1, { draft: true })
+    const read = fs.readSync
+    const spy = vi.spyOn(fs, 'readSync').mockImplementationOnce((...args: Parameters<typeof fs.readSync>) => {
+      const count = read(...args)
+      f.database.prepare('SELECT COUNT(*) FROM drafts').pluck().get()
+      return count
+    })
+    try {
+      ready(readPeekSnapshot({ databasePath: f.databasePath, projectId: f.projectId, manifestFingerprint: 'manifest', scratchRoot: f.scratch,
+        recognizedSchemas: getDesktopMigrationRegistry().recognizedSchemas }))
+    } finally { spy.mockRestore() }
   })
 
   it('reports conservative counts and never marks one chapter as a completed multi-chapter plan', async () => {
