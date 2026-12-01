@@ -298,14 +298,19 @@ describe('ProjectPeekService source-zero-write overview', () => {
 
   it('复制快照期间另一个连接只读不写，预览照常给出', () => {
     const f = fixture({ journalMode: 'wal' })
+    const reader = new Database(f.databasePath, { readonly: true, fileMustExist: true })
+    handles.push(reader)
+    reader.prepare('SELECT COUNT(*) FROM drafts').pluck().get()
     addChapter(f.database, 1, { draft: true })
-    const spies = afterFirstReadOf(`${f.databasePath}-wal`, () => {
-      f.database.prepare('SELECT COUNT(*) FROM drafts').pluck().get()
+    let drafts: unknown
+    const spies = afterFirstReadOf(`${f.databasePath}-shm`, () => {
+      drafts = reader.prepare('SELECT COUNT(*) FROM drafts').pluck().get()
     })
     try {
       ready(readPeekSnapshot({ databasePath: f.databasePath, projectId: f.projectId, manifestFingerprint: 'manifest', scratchRoot: f.scratch,
         recognizedSchemas: getDesktopMigrationRegistry().recognizedSchemas }))
     } finally { spies.restore() }
+    expect(drafts, '另一个连接在复制期间确实读过').toBe(1)
   })
 
   it('reports conservative counts and never marks one chapter as a completed multi-chapter plan', async () => {
