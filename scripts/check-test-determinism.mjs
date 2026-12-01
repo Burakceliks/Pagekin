@@ -87,7 +87,9 @@ function wallClockHits(sf) {
   const plainName = p => (ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) ? p.name.text : null
   const plainObject = object => ts.isObjectLiteralExpression(object) && object.properties.every(p => plainName(p) !== null)
     && new Set(object.properties.map(plainName)).size === object.properties.length
-  const checking = new Set()
+  const primitiveLiteral = n => constantNumber(n) || ts.isStringLiteralLike(n)
+    || [ts.SyntaxKind.TrueKeyword, ts.SyntaxKind.FalseKeyword, ts.SyntaxKind.NullKeyword].includes(n.kind)
+    || (ts.isIdentifier(n) && n.text === 'undefined' && !resolve(n))
   const untimedField = n => {
     const name = ts.isPropertyAccessExpression(n) ? n.name.text
       : ts.isElementAccessExpression(n) && ts.isStringLiteralLike(n.argumentExpression) ? n.argumentExpression.text : null
@@ -97,12 +99,7 @@ function wallClockHits(sf) {
     let object = owner.initializer
     while (object && ts.isParenthesizedExpression(object)) object = object.expression
     const property = object && plainObject(object) && object.properties.find(p => plainName(p) === name)
-    if (!property || checking.has(property)) return false
-    checking.add(property)
-    try {
-      const value = ts.isShorthandPropertyAssignment(property) ? property.name : property.initializer
-      return !timed(value) && !isElapsed(value)
-    } finally { checking.delete(property) }
+    return !!property && ts.isPropertyAssignment(property) && primitiveLiteral(property.initializer)
   }
   const timed = node => some(node, n => clockCall(n) !== null || refersTo(n, stamps), untimedField)
   const isElapsed = node => some(node, n => clockCall(n) === 'elapsed'
