@@ -18,7 +18,7 @@
   本地优先：作品存在你自己的电脑上。软件不带模型：接你自己的 API Key（DeepSeek、OpenAI、Gemini、智谱等），或用 Ollama 跑本地模型。
 </p>
 
-书童 Pagekin 由 EthanYoQ 维护，以 GPL-3.0 协议开源。[官方主页](https://www.orz.md/ai-novel-writer/)提供产品介绍、使用指南和正式下载入口。
+书童 Pagekin 由 EthanYoQ 维护，以 GPL-3.0 协议开源。产品介绍、使用指南和正式下载入口可见[中文官网](https://www.orz.md/ai-novel-writer/)或 [English product page](https://www.orz.md/en/ai-novel-writer/)。
 
 <p align="center">
   <a href="https://github.com/EthanYoQ/Pagekin/releases/latest"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Windows%20%7C%20macOS-2b4c8c?style=for-the-badge" alt="下载 Windows 与 macOS 安装包" /></a><br />
