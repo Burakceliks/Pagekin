@@ -1034,9 +1034,14 @@ describe('硬链接在 ReFS 上解析成另一条链接的名字（#1005）', ()
     expect(fs.existsSync(restoreJournalPath(f.targetRoot))).toBe(false)
   })
 
-  it('装到一半中断后续做，放文件的临时链接还在也能接着装完', async () => {
+  it('装到一半中断后续做，先清点到目标文件、后清点到临时链接也能接着装完', async () => {
     const f = await exportedFixture()
     const restore = withReFsHardLinkNames()
+    const readdir = fs.readdirSync
+    const reversed = vi.spyOn(fs, 'readdirSync').mockImplementation(((...args: Parameters<typeof fs.readdirSync>) => {
+      const names = readdir(...args)
+      return Array.isArray(names) ? [...names].reverse() : names
+    }) as typeof fs.readdirSync)
     try {
       let staging = ''
       await expect(restorePortableProject({
@@ -1056,7 +1061,7 @@ describe('硬链接在 ReFS 上解析成另一条链接的名字（#1005）', ()
         },
       })).rejects.toThrow('simulated-crash-with-partial-reservation')
       await restorePortableProject({ archivePath: f.archive, targetProjectRoot: f.targetRoot })
-    } finally { restore() }
+    } finally { reversed.mockRestore(); restore() }
     expect(fs.existsSync(path.join(f.targetRoot, '.ai-novel', 'project.json'))).toBe(true)
     expect(fs.existsSync(path.join(f.targetRoot, '.portable-restore-reservation.json'))).toBe(false)
     expect(fs.existsSync(restoreJournalPath(f.targetRoot))).toBe(false)
