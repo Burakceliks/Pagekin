@@ -47,8 +47,7 @@ export const ERR914_SCENARIOS = {
     await blueprint.open(page)
     await blueprint.generateRange(page, 13, 16)
     await runSheet.waitUntilOpen(page)
-    await runSheet.sheet(page).locator('.run-step[data-status="failed"], .run-step[data-status="completed"]').last()
-      .waitFor({ state: 'visible', timeout: 90_000 })
+    await runSheet.sheet(page).locator('.run-step[data-status="failed"]').first().waitFor({ state: 'visible', timeout: 90_000 })
     const zh = await lastRunSteps(page)
     await shoot('err914-zh')
 
