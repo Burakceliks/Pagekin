@@ -1005,26 +1005,29 @@ describe('副本已建好后收尾失败（#702）', () => {
 })
 
 // ReFS（部分 Windows CI runner 的 D: 盘、开发驱动器）上，多链接文件的 realpath 可能报另一条链接的路径（#1005，CI 实测）。
-function withReFsHardLinkNames(): () => void {
+function withReFsHardLinkNames(reports: 'existing' | 'created' = 'existing', moved = new Map<string, string>()): () => void {
   const realpath = fs.realpathSync.native
   const link = fs.linkSync
-  const firstLink = new Map<string, string>()
+  const otherLink = new Map<string, string>()
   const linkSpy = vi.spyOn(fs, 'linkSync').mockImplementation(((existing: fs.PathLike, created: fs.PathLike) => {
     link(existing, created)
-    firstLink.set(path.resolve(String(created)), path.resolve(String(existing)))
+    const [from, to] = reports === 'existing' ? [created, existing] : [existing, created]
+    otherLink.set(path.resolve(String(from)), path.resolve(String(to)))
   }) as typeof fs.linkSync)
   const realpathSpy = vi.spyOn(fs.realpathSync, 'native').mockImplementation(((file: fs.PathLike, options?: unknown) => {
-    const first = firstLink.get(path.resolve(String(file)))
-    if (first && fs.existsSync(first) && fs.lstatSync(String(file)).nlink > 1) return realpath(first)
+    const movedTo = moved.get(path.resolve(String(file)))
+    if (movedTo) return movedTo
+    const other = otherLink.get(path.resolve(String(file)))
+    if (other && fs.existsSync(other) && fs.lstatSync(String(file)).nlink > 1) return realpath(other)
     return realpath(file, options as fs.EncodingOption)
   }) as typeof fs.realpathSync.native)
   return () => { linkSpy.mockRestore(); realpathSpy.mockRestore() }
 }
 
 describe('硬链接在 ReFS 上解析成另一条链接的名字（#1005）', () => {
-  it('照常恢复，装完不留安装标记和安装日志', async () => {
+  it.each(['existing', 'created'] as const)('照常恢复，装完不留安装标记和安装日志（realpath 报 %s 那条链接）', async reports => {
     const f = await exportedFixture()
-    const restore = withReFsHardLinkNames()
+    const restore = withReFsHardLinkNames(reports)
     try {
       const receipt = await restorePortableProject({ archivePath: f.archive, targetProjectRoot: f.targetRoot })
       expect(receipt.targetProjectRoot).toBe(f.targetRoot)
@@ -1034,9 +1037,9 @@ describe('硬链接在 ReFS 上解析成另一条链接的名字（#1005）', ()
     expect(fs.existsSync(restoreJournalPath(f.targetRoot))).toBe(false)
   })
 
-  it('装到一半中断后续做，先清点到目标文件、后清点到临时链接也能接着装完', async () => {
+  it.each(['existing', 'created'] as const)('装到一半中断后续做，先清点到目标文件、后清点到临时链接也能接着装完（realpath 报 %s 那条链接）', async reports => {
     const f = await exportedFixture()
-    const restore = withReFsHardLinkNames()
+    const restore = withReFsHardLinkNames(reports)
     const readdir = fs.readdirSync
     const reversed = vi.spyOn(fs, 'readdirSync').mockImplementation(((...args: Parameters<typeof fs.readdirSync>) => {
       const names = readdir(...args)
@@ -1086,6 +1089,23 @@ describe('硬链接在 ReFS 上解析成另一条链接的名字（#1005）', ()
     expect(fs.existsSync(path.join(f.targetRoot, '.portable-restore-reservation.json'))).toBe(false)
     expect(fs.existsSync(restoreJournalPath(f.targetRoot))).toBe(false)
     expect(fs.readdirSync(path.join(f.targetRoot, '.ai-novel')).some(name => name.endsWith('.tmp'))).toBe(false)
+  })
+
+  it('配对链接所在目录解析到别处：续做时按不安全位置拒绝', async () => {
+    const f = await exportedFixture()
+    const moved = new Map<string, string>()
+    const restore = withReFsHardLinkNames('existing', moved)
+    try {
+      await expect(restorePortableProject({
+        archivePath: f.archive,
+        targetProjectRoot: f.targetRoot,
+        __testHooks: { afterTargetReserved: () => { throw new Error('simulated-crash') } },
+      })).rejects.toThrow('simulated-crash')
+      moved.set(path.resolve(path.dirname(f.targetRoot)), `${f.base}-elsewhere`)
+      await expect(restorePortableProject({ archivePath: f.archive, targetProjectRoot: f.targetRoot }))
+        .rejects.toMatchObject({ code: 'PORTABLE_RESTORE_UNSAFE_TARGET' })
+    } finally { restore() }
+    expect(fs.existsSync(restoreJournalPath(f.targetRoot))).toBe(true)
   })
 
   it('安装标记解析到的不是同一个文件：仍按不安全位置拒绝，不装副本', async () => {
