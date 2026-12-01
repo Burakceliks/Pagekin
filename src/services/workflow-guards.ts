@@ -215,7 +215,7 @@ export async function guardChapterWriting(
           ),
         }
       }
-      const failedLabels = getFailedStepLabels(prevStatus, shown())
+      const failedLabels = getFailedStepLabels(prevStatus, uiLocale ?? currentInterfaceLocale())
       return {
         ok: false,
         message: localize(

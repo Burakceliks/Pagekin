@@ -47,7 +47,7 @@ export default function RunCapsule() {
 
   const [run] = runs
   const step = run.steps[run.currentStepIndex]
-  const stepInTitle = step && run.title.includes(runStepName(run.uiLocale, step.name))
+  const stepInTitle = step && run.title.includes(runStepName(interfaceLocale, step.name))
   const percent = Math.round(runProgress(run) * 100)
   return (
     <button type="button" className="stage-capsule" data-tone={waiting ? 'warn' : undefined} aria-expanded={sheetOpen} onClick={() => toggle(run.id)}>
