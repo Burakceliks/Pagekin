@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve, win32 } from 'node:path'
+import { basename, dirname, join, resolve, win32 } from 'node:path'
 import { finished } from 'node:stream/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { describe, expect, it, onTestFinished } from 'vitest'
@@ -279,23 +279,31 @@ public static class LegacyDelete {
 [LegacyDelete]::Run(${quotePowerShell(path)})`], { encoding: 'utf8' })
 }
 
-// ReFS 卷没有 POSIX 删除：探针刚执行过的 electron.exe 要过几秒才能删掉，期间 unlink 报 EBUSY 或 EPERM，或名字挂起让 rmdir 报 ENOTEMPTY（#1010）。
+// ReFS 卷没有 POSIX 删除：探针刚执行过的 electron.exe 要过几秒才能删掉，期间删除报错，或名字挂起让 rmdir 报 ENOTEMPTY（#1010）。
+// Node 26 的 rmSync 只报根目录，所以按 electron.exe 是否还在目录里判断，不看错误里的路径。
 async function removeFixtureTree(root: string, executable: string): Promise<void> {
   const deadline = Date.now() + 30_000
+  let retriedWithoutExecutable = false
   for (;;) {
     try {
       rmSync(root, { recursive: true, force: true })
       return
     } catch (error) {
-      const { code, path } = error as NodeJS.ErrnoException
-      const executableStillReferenced = path === executable
-        ? code === 'EBUSY' || code === 'EPERM'
-        : path === dirname(executable) && code === 'ENOTEMPTY'
-      if (!executableStillReferenced || Date.now() > deadline) {
+      const executableListed = isListed(executable)
+      if ((!executableListed && retriedWithoutExecutable) || Date.now() > deadline) {
         throw new Error(`Fixture cleanup failed: ${(error as Error).message}; residue: ${listResidue(root)}`, { cause: error })
       }
-      await sleep(100)
+      retriedWithoutExecutable = !executableListed
+      if (executableListed) await sleep(100)
     }
+  }
+}
+
+function isListed(path: string): boolean {
+  try {
+    return readdirSync(dirname(path)).includes(basename(path))
+  } catch {
+    return false
   }
 }
 
