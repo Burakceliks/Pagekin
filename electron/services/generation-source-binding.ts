@@ -100,8 +100,11 @@ export interface GenerationSourceBindingResult {
     }[];
 }
 function fail(code: string): never { throw new Error(code); }
+export class GenerationPromptInvalidError extends Error {
+    constructor(readonly file: string) { super('GENERATION_PROMPT_INVALID'); }
+}
 function parsedPrompt(bytes: Buffer): { key?: unknown; writingLanguage?: unknown } | null {
-    try { return JSON.parse(bytes.toString('utf8')); } catch { return fail('GENERATION_PROMPT_INVALID'); }
+    try { return JSON.parse(bytes.toString('utf8')); } catch { return null; }
 }
 const hash = (text: string | Buffer) => createHash('sha256').update(text).digest('hex');
 function stable(value: unknown): string {
@@ -523,7 +526,7 @@ export function buildGenerationSourceBinding(deps: GenerationSourceBindingDepend
                 if (!selected && bytes && bytes.toString('utf8').trim()) {
                     const parsed = parsedPrompt(bytes);
                     if (!parsed || parsed.key !== key || (parsed.writingLanguage ?? 'zh-CN') !== facts.language)
-                        fail('GENERATION_PROMPT_INVALID');
+                        throw new GenerationPromptInvalidError(path.posix.basename(relative));
                     selected = bytes;
                     scope = candidateScope + ':' + relative;
                 }

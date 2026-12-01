@@ -2,7 +2,7 @@ import { copyLocale, localize, messages, translate, type MessageKey } from './co
 import type { ErrorDisplayLocale, InterfaceLocale, Locale } from './types'
 import type { DamagedReviewCycle } from '../shared/damaged-review-cycle'
 import {
-  AuthorError, AuthorNote, authorOwned, catalogKeyNote, codeOf, failureCode, failureOf, note,
+  AuthorError, AuthorNote, authorOwned, catalogKeyNote, codeOf, failureCode, failureOf, note, PROMPT_FILE_NAME,
   type Failure, type FailureCode, type NoteParams, type WireFailure, type WireNote, type WireNoteKey,
 } from '../shared/failure'
 
@@ -554,17 +554,22 @@ function isKnownCode(code: unknown): code is KnownErrorCode {
  * 主进程只返回错误码；Electron 会在前面加上调用通道，`String(error)` 还会加 "Error: "。
  * 带名字的错误类（ProjectSessionStaleError）加的是自己的类名。
  */
-const WRAPPED_CODE = /^(?:Error invoking remote method '[^']+': )?(?:[A-Za-z]*Error: )?([A-Z][A-Z0-9_]*)(?::(\d+))?$/u
+const WRAPPED_CODE = /^(?:Error invoking remote method '[^']+': )?(?:[A-Za-z]*Error: )?([A-Z][A-Z0-9_]*)(?::(\S+))?$/u
 
 /** 码后面可以跟「:数字」的码。渲染端按这个数字拆批，所以数字要和码一起过 IPC。 */
 const COUNTED_CODES: ReadonlySet<string> = new Set(['TASK_BUDGET_SCOPE_SPLIT_REQUIRED'])
 
-/** counted 为 false 时，「码:数字」形式的 message 不算码；只有 readCode 与 registeredErrorMessage 认数字后缀。 */
-function wrappedCode(error: unknown, counted: boolean): { code: string; count?: string } | undefined {
+function suffixAllowed(code: string, suffix: string, counted: boolean): boolean {
+  if (code === 'GENERATION_PROMPT_INVALID') return PROMPT_FILE_NAME.test(suffix)
+  return counted && COUNTED_CODES.has(code) && /^\d+$/u.test(suffix)
+}
+
+/** counted 为 false 时，「码:数字」形式的 message 不算码；只有 readCode 与 registeredErrorMessage 认数字后缀。提示词文件名后缀总认。 */
+function wrappedCode(error: unknown, counted: boolean): { code: string; suffix?: string } | undefined {
   const message = typeof error === 'string' ? error : error instanceof Error ? error.message : undefined
   const match = message === undefined ? null : WRAPPED_CODE.exec(message.trim())
-  if (!match || match[2] !== undefined && !(counted && COUNTED_CODES.has(match[1]!))) return undefined
-  return { code: match[1]!, count: match[2] }
+  if (!match || match[2] !== undefined && !suffixAllowed(match[1]!, match[2], counted)) return undefined
+  return { code: match[1]!, suffix: match[2] }
 }
 
 /** 整条 message 就是码（可带 IPC 前缀）时取 message 里的码，再取对象上的 code 或 errorCode。 */
@@ -584,12 +589,12 @@ const IMPORT_RUN_FAILED = 'IMPORT_RUN_FAILED' satisfies KnownErrorCode
 
 export const registeredErrorCode: (error: unknown) => string | undefined = readCode
 
-/** 可以过 IPC 的报错 message：已登记的码，连同它带的数字；没登记时 undefined。 */
+/** 可以过 IPC 的报错 message：已登记的码，连同它带的数字或提示词文件名；没登记时 undefined。 */
 export function registeredErrorMessage(error: unknown): string | undefined {
   const code = readCode(error)
   if (!code) return undefined
   const wrapped = wrappedCode(error, true)
-  return wrapped?.code === code && wrapped.count !== undefined ? `${code}:${wrapped.count}` : code
+  return wrapped?.code === code && wrapped.suffix !== undefined ? `${code}:${wrapped.suffix}` : code
 }
 
 /** 稳定错误码的形状：至少含一个下划线，ENOENT 这类平台码不算。 */
@@ -603,6 +608,8 @@ export function errorCodeOf(error: unknown): string | undefined {
 /** 已登记错误码的可读文案；未登记时返回 undefined，由调用方保留原有说明。 */
 export function knownAppErrorMessage(locale: ErrorDisplayLocale, error: unknown): string | undefined {
   if (error instanceof AuthorError) return authoredText(locale, error.failure)
+  const noted = failureOf(error)
+  if (noted?.note) return authoredText(locale, noted)
   const code = readCode(error)
   return code ? translate(locale, ERROR_KEYS[code]) : undefined
 }

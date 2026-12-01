@@ -4,23 +4,30 @@ import { sameProjectSessionContext } from '../shared/project-session-context'
 import { ipc } from './ipc-client'
 import { requireIpcSuccess } from './ipc-result'
 import { currentInterfaceLocale } from '../stores/locale-store'
-import { catalogNote, caughtFailure, failureText, authorError, IPC_HANDLER_FAILED, isRegisteredErrorCode } from '../i18n/app-errors'
+import { catalogNote, caughtFailure, failureText, authorError, IPC_HANDLER_FAILED, isRegisteredErrorCode, resultFailure } from '../i18n/app-errors'
 import { AuthorError, authorOwned, codeOf, failureCode, note, type Failure } from '../shared/failure'
 import type { PromptTemplate } from './prompt-templates'
 import { resolveWritingLanguage, type WritingLanguage } from '../shared/writing-language'
 
 const PROMPT_FILE_UNREADABLE = 'PROMPT_FILE_UNREADABLE'
+const SHOWN_FILES = 3
+const damagedFilesNote = (names: readonly string[]) => {
+  const files = authorOwned(names.slice(0, SHOWN_FILES).join(', '))
+  if (names.length === 1) return catalogNote('error.promptFileDamaged', { file: files })
+  return names.length > SHOWN_FILES ? catalogNote('error.promptFilesDamagedMore', { files, count: names.length }) : catalogNote('error.promptFilesDamaged', { files })
+}
 const diagnosticsFailure = (diagnostics: readonly PromptLoadDiagnostic[]): Failure => {
   const rejected = diagnostics.find(item => item.failure)?.failure
   if (rejected) return rejected
-  const file = authorOwned(diagnostics.map(item => item.path.split(/[\\/]/u).at(-1)!).join(', '))
-  return { code: failureCode(diagnostics[0]!.error) ?? PROMPT_FILE_UNREADABLE, note: catalogNote('error.promptFileDamaged', { file }) }
+  const names = diagnostics.map(item => item.path.split(/[\\/]/u).at(-1)!)
+  return { code: failureCode(diagnostics[0]!.error) ?? PROMPT_FILE_UNREADABLE, note: damagedFilesNote(names) }
 }
-/** 读取层说得出原因（带说明或登记过的码，如会话已换、租约过期）才留它；说不出的读失败与内容损坏一样，按文件说明。 */
-const diagnosticOf = (error: unknown): Pick<PromptLoadDiagnostic, 'error' | 'failure'> => {
-  const failure = caughtFailure(error)
+/** 单个文件读不出的码，与内容损坏一样列进文件名。 */
+const FILE_READ_CODES: ReadonlySet<string> = new Set([IPC_HANDLER_FAILED, 'PROJECT_FILE_READ_FAILED', 'PROJECT_FILE_NOT_FOUND', 'PROJECT_FILE_OUTSIDE_PROJECT'])
+/** 只有对所有文件都成立的读取层原因（会话已换、租约过期）才留它的说明。 */
+const diagnosticOf = (failure: Failure | undefined): Pick<PromptLoadDiagnostic, 'error' | 'failure'> => {
   const code = failure && codeOf(failure)
-  return { error: code ?? PROMPT_FILE_UNREADABLE, ...(failure && code !== IPC_HANDLER_FAILED && (failure.note || isRegisteredErrorCode(code)) ? { failure } : {}) }
+  return { error: code ?? PROMPT_FILE_UNREADABLE, ...(failure && !(code && FILE_READ_CODES.has(code)) && (failure.note || isRegisteredErrorCode(code)) ? { failure } : {}) }
 }
 
 const sessionChangedError = () => authorError(currentInterfaceLocale(), { note: note('项目会话已变化，已拒绝读取项目提示词', 'The book session changed, so project prompts were not read.') })
@@ -375,6 +382,14 @@ export const ipcPromptPersistence: PromptPersistence = {
     const prompts: PromptTemplate[] = []
     const diagnostics: PromptLoadDiagnostic[] = []
     for (const file of files.filter((entry) => !entry.isDir && entry.name.endsWith('.json'))) {
+      const damaged = (failure: Failure | undefined) => diagnostics.push({
+        key: promptKeyFromFilename(file.name),
+        ...(promptLanguageFromFilename(file.name)
+          ? { writingLanguage: promptLanguageFromFilename(file.name) }
+          : {}),
+        path: file.path,
+        ...diagnosticOf(failure),
+      })
       try {
         const result = await ipc.invokeWithProjectSession(
           projectSession,
@@ -382,7 +397,10 @@ export const ipcPromptPersistence: PromptPersistence = {
           file.path,
           projectSession.projectPath,
         )
-        requireIpcSuccess(result, catalogNote('error.promptFileDamaged', { file: authorOwned(file.name) }))
+        if (!result.success) {
+          damaged(resultFailure(result))
+          continue
+        }
         if (!result.content.trim()) continue
         const parsed = JSON.parse(result.content) as PromptTemplate
         if (!validTemplate(parsed)) throw new Error('PROMPT_TEMPLATE_INVALID')
@@ -393,14 +411,7 @@ export const ipcPromptPersistence: PromptPersistence = {
         if (expectedFilename !== filenameKey) throw new Error('PROMPT_FILENAME_MISMATCH')
         prompts.push(parsed)
       } catch (error) {
-        diagnostics.push({
-          key: promptKeyFromFilename(file.name),
-          ...(promptLanguageFromFilename(file.name)
-            ? { writingLanguage: promptLanguageFromFilename(file.name) }
-            : {}),
-          path: file.path,
-          ...diagnosticOf(error),
-        })
+        damaged(caughtFailure(error))
       }
     }
     return { templates: prompts, diagnostics }

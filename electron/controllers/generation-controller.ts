@@ -23,7 +23,7 @@ import { projectAccess, ProjectSessionStaleError } from '../services/project-acc
 import { ModelExecutionLeaseRegistry } from '../services/model-execution-lease'
 import { createMainGenerationOwner } from '../services/main-generation-owner'
 import { readMainGenerationPolicy, TaskBudgetPreflightError } from '../services/main-generation-plan'
-import { buildGenerationSourceBinding, rebuildGenerationSourceBinding } from '../services/generation-source-binding'
+import { buildGenerationSourceBinding, GenerationPromptInvalidError, rebuildGenerationSourceBinding } from '../services/generation-source-binding'
 import { LegacyVectorMigrationBlockedError } from '../services/knowledge-base-migration-error'
 import { errorStackFrames } from '../services/error-stack-frames'
 import { readPortableCurrentAuthority } from '../services/portable-current-authority'
@@ -93,6 +93,7 @@ const DIAGNOSTIC_MESSAGE_LIMIT = 200
  */
 export function generationIpcErrorCode(channel: string, error: unknown): string {
   if (error instanceof TaskBudgetPreflightError) return error.message
+  if (error instanceof GenerationPromptInvalidError) return `${error.message}:${error.file}`
   if (error instanceof KnowledgeBaseUnavailableError || error instanceof LegacyVectorMigrationBlockedError) return error.code
   if (error instanceof PlotTreeSourceError || error instanceof PlotTreeSourceLimitError || error instanceof PlotTreeInputLimitError) return error.code
   if (error instanceof ProjectSessionStaleError) {

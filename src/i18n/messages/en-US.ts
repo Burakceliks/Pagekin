@@ -330,6 +330,8 @@ export const enUS = {
   'error.mergeProjectSwitched': 'The book changed, so the revision was not merged.',
   'error.mergeTargetUnresolved': 'Could not merge the revision: the draft is read-only, or its draft or revision could not be found.',
   'error.promptFileDamaged': 'The prompt file "{file}" cannot be read or is malformed, so nothing was generated. Resave or delete this prompt in Settings > Prompt templates.',
+  'error.promptFilesDamaged': 'The prompt files "{files}" cannot be read or are malformed, so nothing was generated. Resave or delete them in Settings > Prompt templates.',
+  'error.promptFilesDamagedMore': '{count} prompt files, including "{files}", cannot be read or are malformed, so nothing was generated. Resave or delete them in Settings > Prompt templates.',
   'error.revisionSourceMismatch': 'This draft no longer matches the text the revision was generated from, so it was not merged. Generate the revision again.',
   'error.recoveryCandidateAlreadyHandled': 'This recovered draft was already handled (used or discarded). Refresh to see the current state.',
   'error.recoveryCandidateSourceChanged': "This chapter's blueprint or draft changed after the recovered draft was made, so it cannot be used. Generate the chapter again.",
