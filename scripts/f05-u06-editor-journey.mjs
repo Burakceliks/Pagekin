@@ -514,6 +514,9 @@ async function performanceMain() {
         fixtures[units].bodySha256, 'post-measurement save changed the fixed fixture')
       await stage.showLibrary(page)
     }
+    if (measurementConditions) {
+      assert.equal(driverHash(), measurementConditions.driverSha256, 'driver changed during measurement')
+    }
     if (!phaseDiagnostic) {
       const sameConditions = !!previous && JSON.stringify(previous.measurementConditions) === JSON.stringify(measurementConditions)
       const receiptForCheck = { protocolId: protocol.protocolId,
@@ -546,7 +549,7 @@ async function performanceMain() {
       packageProvenance, shell: 'stage', executionHead: git('rev-parse', 'HEAD'),
       measurement: 'trusted beforeinput handler to first rAF with visible .cm-line text to next rAF; DOM check, not painted pixels',
       artifact: { executablePath, executableSha256: fileHash(executablePath), asarPath, asarSha256: fileHash(asarPath) },
-      driver: { path: scriptPath, sha256: driverHash() }, profile: { ...profile, scratch },
+      driver: { path: scriptPath, sha256: measurementConditions?.driverSha256 ?? driverHash() }, profile: { ...profile, scratch },
       fixtures, environment, phaseSamples, cpuProfiles, failure, exit } : {
       outcome: failure ? (invalidReason ? 'INVALID' : 'FAIL') : environment.checker?.ok ? 'PASS' : 'FAIL',
       qualification: 'F05_U06_EDITOR_INTERACTION_V2_RESPONSIVENESS',
@@ -557,7 +560,7 @@ async function performanceMain() {
       sourceDirty: git('status', '--porcelain').split('\n').filter(Boolean),
       measurementConditions, invalidReason,
       artifact: { executablePath, executableSha256: fileHash(executablePath), asarPath, asarSha256: fileHash(asarPath) },
-      driver: { path: scriptPath, sha256: driverHash() }, profile: { ...profile, scratch },
+      driver: { path: scriptPath, sha256: measurementConditions?.driverSha256 ?? driverHash() }, profile: { ...profile, scratch },
       measurement: 'trusted user input at renderer capture to full document and caret or selection plus visible DOM state after the second rAF; conservative readiness proxy, not painted pixels',
       fixtures, environment, samples, sampleAttempts, activeSample:currentSample, steps, unverifiedActions: ['U06.A03'], failure, exit }
     const receiptPath = path.join(receiptDir, phaseDiagnostic ? 'phase-diagnostic-receipt.json' : 'receipt.json')
