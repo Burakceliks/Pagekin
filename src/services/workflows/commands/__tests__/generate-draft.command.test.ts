@@ -5028,7 +5028,7 @@ ${headingPrefix}第3章：潮门
         useWorkflowStore.setState({ activeRuns: [], history: [], globalLogs: [], waitingRuns: {}, currentRun: null, waitingForConfirm: false, waitingAfterStepIndex: -1 })
         const runId = await useWorkflowStore.getState().startWorkflow({
           type: 'chapter_creation', title: '第 1 章', projectPath, projectSession: f.context.projectSession,
-          steps: [{ name: '写稿', description: '写稿', executor: async () => { throw thrown } }],
+          steps: [{ name: { key: 'chapter.draft' }, description: '写稿', executor: async () => { throw thrown } }],
         })
         const run = useWorkflowStore.getState().history.find(item => item.id === runId)!
         const step = run.steps[0]!

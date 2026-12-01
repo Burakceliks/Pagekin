@@ -2,6 +2,14 @@ import { vi } from 'vitest'
 import type { AgentAuthorBlueprintProposal, AgentGenerationInput, AgentGenerationRecovery, AgentToolAction, AgentToolActionRef, AgentToolClaim } from '../../../shared/agent-generation'
 import type { ProjectSessionContext } from '../../../shared/ipc-channels'
 import { parseAgentResponseProtocol } from '../../../shared/agent-response-protocol'
+import type { Locale } from '../../../i18n/types'
+import { shown } from '../../../i18n/__tests__/shown-locale'
+import { AgentGenerationClient } from '../agent-generation-client'
+import { runAgentLoop, type AgentEngineCallbacks } from '../agent-engine'
+import { toolRegistry } from '../tool-registry'
+
+const HOSTED_CHANNELS = new Set(['agent-generation:begin', 'agent-generation:read', 'agent-generation:resume', 'agent-generation:round',
+  'agent-generation:claim-tool', 'agent-generation:commit-domain-tool', 'agent-generation:register-workflow', 'agent-generation:finish-tool', 'generation:cancel'])
 
 export class AgentHostFixture {
   recovery!: AgentGenerationRecovery
@@ -13,8 +21,10 @@ export class AgentHostFixture {
   writingLanguage: 'zh-CN' | 'en-US' = 'zh-CN'
   claimOverride?: (action: AgentToolAction) => AgentToolClaim
   response: (index: number) => Promise<string | { status: 'unknown' | 'incomplete'; text?: string }> = async () => '完成。'
+  passthrough?: (channel: string, ...args: unknown[]) => Promise<unknown>
   readonly invoke = vi.fn(async (channel: string, ...args: unknown[]): Promise<unknown> => {
     const request = args[0] as Record<string, unknown>
+    if (this.passthrough && !HOSTED_CHANNELS.has(channel)) return this.passthrough(channel, ...args)
     if (channel === 'skills:list-user') return []
     if (channel === 'fs:check-exists') return false
     if (channel === 'agent-generation:begin') {
@@ -59,6 +69,12 @@ export class AgentHostFixture {
         changes: structuredClone(action.arguments.changes), chapterNumber: action.arguments.chapter_number,
         beforeHash: 'synthetic-before', afterHash: 'synthetic-after', current: true }
     }
+    if (channel === 'agent-generation:register-workflow') {
+      const action = this.action(request.ref as AgentToolActionRef)
+      if (action.status !== 'running' || action.name !== 'start_workflow') throw new Error('Synthetic workflow action not claimed')
+      return { registrationId: `registration-${action.ref.toolCallId}`, workflow: action.arguments.workflow, chapterNumber: action.arguments.chapter_number,
+        parentHandle: action.ref.handle, modelId: this.recovery.modelId, state: 'registered', childHandles: [] }
+    }
     if (channel === 'agent-generation:finish-tool') {
       if (this.finishFailures-- > 0) throw new Error('synthetic storage failure')
       const action = this.action(request.ref as AgentToolActionRef)
@@ -101,4 +117,37 @@ export class AgentHostFixture {
     vi.stubGlobal('window', { aiNovelAPI: { invoke: this.invoke, on: vi.fn(), once: vi.fn(), send: vi.fn() } })
     return this
   }
+}
+
+export interface HostedAgentTurnOptions {
+  readonly session?: ProjectSessionContext
+  readonly modelId?: string
+  readonly writingLanguage?: 'zh-CN' | 'en-US'
+  readonly uiLocale?: Locale
+  readonly signal?: AbortSignal
+  readonly passthrough?: AgentHostFixture['passthrough']
+}
+
+export async function startHostedAgentTurn(responses: readonly (string | Error)[], callbacks: AgentEngineCallbacks, options: HostedAgentTurnOptions = {}) {
+  const session = options.session ?? { projectId: 'hosted-turn-project', leaseId: 'hosted-turn-lease', projectPath: 'C:/synthetic/hosted-turn' }
+  const uiLocale = options.uiLocale ?? 'zh-CN'
+  const fixture = new AgentHostFixture(session)
+  fixture.writingLanguage = options.writingLanguage ?? 'zh-CN'
+  fixture.passthrough = options.passthrough
+  const response = vi.fn(async (index: number) => {
+    const next = responses[index] ?? ''
+    if (next instanceof Error) throw next
+    return next
+  })
+  fixture.response = response
+  fixture.install()
+  const host = new AgentGenerationClient(session)
+  await host.begin({ uiActionNonce: 'hosted-turn', modelId: options.modelId ?? 'model', input: { mode: 'planning', uiLocale,
+    historyMessages: [], userMessage: 'hosted turn', tools: toolRegistry.listAll().map(tool => ({ name: tool.name, description: tool.description,
+      inputSchema: { ...structuredClone(tool.inputSchema) }, source: tool.source, requiresConfirmation: tool.requiresConfirmation, isReadOnly: tool.isReadOnly })) } })
+  let index = 0
+  const run = runAgentLoop(() => host.round(index++), callbacks, { projectSession: session, selectedModelId: host.recovery.modelId,
+    writingLanguage: fixture.writingLanguage, uiLocale, interfaceLocale: shown(uiLocale), agentGeneration: host }, options.signal)
+  const observation = (toolIndex = 0) => fixture.recovery.rounds[0].actions[toolIndex]?.observation
+  return { run, fixture, response, observation }
 }

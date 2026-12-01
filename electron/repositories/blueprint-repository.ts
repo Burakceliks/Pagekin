@@ -254,18 +254,49 @@ function assertExactRange(request: BlueprintRangeCommitRequest): void {
     }
 }
 
+function readRange(db: NonNullable<ReturnType<typeof getProjectDb>>, startChapter: number, endChapter: number): BlueprintData[] {
+    return (db.prepare(`
+      SELECT * FROM blueprints
+      WHERE chapter_number BETWEEN ? AND ?
+      ORDER BY chapter_number ASC
+    `).all(startChapter, endChapter) as BlueprintRow[]).map(rowToData)
+}
+
 function readExactRange(
     db: NonNullable<ReturnType<typeof getProjectDb>>,
     request: Pick<BlueprintRangeCommitRequest, 'mode' | 'operationId' | 'startChapter' | 'endChapter'>,
 ): BlueprintData[] {
-    const rows = db.prepare(`
-      SELECT * FROM blueprints
-      WHERE chapter_number BETWEEN ? AND ?
-      ORDER BY chapter_number ASC
-    `).all(request.startChapter, request.endChapter) as BlueprintRow[]
-    const snapshot = rows.map(rowToData)
+    const snapshot = readRange(db, request.startChapter, request.endChapter)
     assertExactRange({ ...request, blueprints: snapshot })
     return snapshot
+}
+
+/** 提交之后作者可以改、可以删这些章的蓝图，所以快照取当前还在的行，不要求范围完整。 */
+function committedOperationReceipt(
+    db: NonNullable<ReturnType<typeof getProjectDb>>,
+    operation: BlueprintCommitOperationRow,
+    idempotent: boolean,
+): BlueprintRangeCommitReceipt {
+    const characterSyncInput = readCharacterSyncInput(operation)
+    const snapshot = snapshotWithCharacterSyncFacts(
+        readRange(db, operation.start_chapter, operation.end_chapter),
+        characterSyncInput,
+    )
+    const characterSyncOperation = readCharacterSyncOperation(db, characterSyncOperationId(operation.operation_id))
+    if (!characterSyncOperation) throw new Error('BLUEPRINT_CHARACTER_SYNC_OPERATION_MISSING')
+    assertAuthoritativeCharacterSyncCompletion(db, characterSyncOperation)
+    return {
+        mode: operation.mode,
+        operationId: operation.operation_id,
+        payloadHash: operation.payload_hash,
+        idempotent,
+        startChapter: operation.start_chapter,
+        endChapter: operation.end_chapter,
+        chapterNumbers: snapshot.map(blueprint => blueprint.chapterNumber),
+        snapshot,
+        characterSyncInput,
+        characterSyncOperation,
+    }
 }
 
 function readCharacterSyncInput(row: BlueprintCommitOperationRow): BlueprintData[] {
@@ -573,33 +604,7 @@ export class BlueprintRepository {
           FROM blueprint_commit_operations
           WHERE operation_id = ?
         `).get(operationId) as BlueprintCommitOperationRow | undefined
-        if (!operation) return null
-        const characterSyncInput = readCharacterSyncInput(operation)
-        const persisted = readExactRange(db, {
-            mode: operation.mode,
-            operationId: operation.operation_id,
-            startChapter: operation.start_chapter,
-            endChapter: operation.end_chapter,
-        })
-        const snapshot = snapshotWithCharacterSyncFacts(persisted, characterSyncInput)
-        const characterSyncOperation = readCharacterSyncOperation(
-            db,
-            characterSyncOperationId(operation.operation_id),
-        )
-        if (!characterSyncOperation) throw new Error('BLUEPRINT_CHARACTER_SYNC_OPERATION_MISSING')
-        assertAuthoritativeCharacterSyncCompletion(db, characterSyncOperation)
-        return {
-            mode: operation.mode,
-            operationId: operation.operation_id,
-            payloadHash: operation.payload_hash,
-            idempotent: false,
-            startChapter: operation.start_chapter,
-            endChapter: operation.end_chapter,
-            chapterNumbers: snapshot.map(blueprint => blueprint.chapterNumber),
-            snapshot,
-            characterSyncInput,
-            characterSyncOperation,
-        }
+        return operation ? committedOperationReceipt(db, operation, false) : null
     }
 
     /**
@@ -625,32 +630,7 @@ export class BlueprintRepository {
                 if (existingOperation.payload_hash !== payloadHash) {
                     throw new Error('BLUEPRINT_OPERATION_CONFLICT')
                 }
-                const characterSyncInput = readCharacterSyncInput(existingOperation)
-                const persisted = readExactRange(db, {
-                    mode: existingOperation.mode,
-                    operationId: existingOperation.operation_id,
-                    startChapter: existingOperation.start_chapter,
-                    endChapter: existingOperation.end_chapter,
-                })
-                const snapshot = snapshotWithCharacterSyncFacts(persisted, characterSyncInput)
-                const characterSyncOperation = readCharacterSyncOperation(
-                    db,
-                    characterSyncOperationId(existingOperation.operation_id),
-                )
-                if (!characterSyncOperation) throw new Error('BLUEPRINT_CHARACTER_SYNC_OPERATION_MISSING')
-                assertAuthoritativeCharacterSyncCompletion(db, characterSyncOperation)
-                return {
-                    mode: existingOperation.mode,
-                    operationId: existingOperation.operation_id,
-                    payloadHash,
-                    idempotent: true,
-                    startChapter: existingOperation.start_chapter,
-                    endChapter: existingOperation.end_chapter,
-                    chapterNumbers: snapshot.map(blueprint => blueprint.chapterNumber),
-                    snapshot,
-                    characterSyncInput,
-                    characterSyncOperation,
-                }
+                return committedOperationReceipt(db, existingOperation, true)
             }
 
             // An acknowledged operation is read-only on replay. New effects must
@@ -737,6 +717,14 @@ export class BlueprintRepository {
             }
         })
         return tx.immediate()
+    }
+
+    /** 只补当前没有蓝图的章，已有的章不动。补的是提交时记下的那份，角色同步的证据才对得上。 */
+    static fillMissingChapters(blueprints: readonly BlueprintData[], db = requireProjectDb()): void {
+        const exists = db.prepare('SELECT 1 FROM blueprints WHERE chapter_number = ?').pluck()
+        for (const blueprint of blueprints) {
+            if (!exists.get(blueprint.chapterNumber)) BlueprintRepository.upsert(blueprint, db)
+        }
     }
 
     /** Lists durable post-commit work that can be resumed after an app restart. */

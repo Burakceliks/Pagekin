@@ -98,7 +98,7 @@ async function reviewFailureReason(code: ReceiptCode, diagnostics: GenerationTra
   const thrown = await command.execute({ step: {}, context, callbacks } as never).then(() => new Error('审稿意外成功'), (error: unknown) => error)
   const runId = await useWorkflowStore.getState().startWorkflow({
     type: 'chapter_creation', title: '第 1 章', projectPath, projectSession: session,
-    steps: [{ name: '审稿', description: '审稿', executor: async () => { throw thrown } }],
+    steps: [{ name: { key: 'chapter.review' }, description: '审稿', executor: async () => { throw thrown } }],
   })
   const run = useWorkflowStore.getState().history.find(item => item.id === runId)!
   const reviewed: WorkflowRun = { ...run, uiLocale: locale, steps: run.steps.map(step => ({ ...step, generationActivity: { operation: 'review-chapter', diagnostics } })) }

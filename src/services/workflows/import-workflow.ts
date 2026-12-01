@@ -383,7 +383,7 @@ function productionDependencies(
         import('../../stores/character-store'),
         import('../../stores/draft-store'),
       ])
-      await useCharacterStore.getState().loadCharacters(projectPath, session)
+      await useCharacterStore.getState().load(projectPath, session)
       await useDraftStore.getState().loadAllDrafts(projectPath, session)
     },
     completeBatch: async (runId, stage, checkpoint, execution) => {
@@ -423,12 +423,11 @@ function productionDependencies(
 function importStep(
   run: ImportRunSnapshot,
   executionOwner: string,
-  stage: Exclude<ImportRunStage, 'completed'>,
-  name: [string, string],
+  stage: Exclude<ImportRunStage, 'parsing' | 'prepared' | 'completed'>,
   description: [string, string],
 ) {
   return {
-    name: textForLocale(run.locale, ...name),
+    name: { key: `import.${stage}` } as const,
     description: textForLocale(run.locale, ...description),
     executor: async (_step: WorkflowStep, context: WorkflowContext, callbacks: StepCallbacks) => {
       await new ImportRunOrchestrator(productionDependencies(context, callbacks))
@@ -469,13 +468,10 @@ export function createImportWorkflow(params: ImportWorkflowParams): WorkflowDefi
   }
   const fillEmptyInferenceSteps = [
     importStep(params.run, params.executionOwner, 'global',
-      ['反推设定、架构与角色', 'Infer settings, architecture, and characters'],
       ['只补空白的设定与架构，已有内容不动；不同的反推结果留作建议，角色以提议保存', 'Fill only empty settings and architecture; differing results become suggestions and characters become proposals.']),
     importStep(params.run, params.executionOwner, 'style',
-      ['反推文风', 'Infer writing style'],
       ['文风为空才写入，已有文风留作建议', 'Write the style only when it is empty; otherwise keep it as a suggestion.']),
     importStep(params.run, params.executionOwner, 'blueprints',
-      ['为没有蓝图的章反推蓝图', 'Infer blueprints for chapters without one'],
       ['已有蓝图的章不调用模型、不改动', 'Chapters that already have a blueprint are left untouched.']),
   ]
   if (params.run.purpose === 'author-manuscript') {
@@ -505,17 +501,13 @@ export function createImportWorkflow(params: ImportWorkflowParams): WorkflowDefi
       ...durableCancelHooks,
       steps: [
         importStep(params.run, params.executionOwner, 'author-commit',
-          ['提交权威定稿快照', 'Commit authoritative finalized snapshots'],
           ['以单个 SQLite 事务提交不可变定稿与发布 outbox', 'Atomically commit immutable finalized snapshots and publication outbox records.']),
         importStep(params.run, params.executionOwner, 'author-publish',
-          ['发布实体正文', 'Publish manuscript files'],
           ['按持久检查点发布正文文件；失败后可安全重试', 'Publish manuscript files with durable checkpoints and safe retries.']),
         importStep(params.run, params.executionOwner, 'author-postprocess',
-          ['更新连续性事实', 'Update continuity facts'],
           ['从权威定稿更新章节事实与角色状态，不导入参照语料', 'Update chapter facts and character state from authoritative text without importing reference prose.']),
         ...inferenceSteps,
         importStep(params.run, params.executionOwner, 'refresh',
-          ['刷新项目状态', 'Refresh project state'],
           ['刷新正文树、角色卡与定稿状态', 'Refresh the manuscript tree, character cards, and finalized status.']),
       ],
       onComplete: {
@@ -548,11 +540,9 @@ export function createImportWorkflow(params: ImportWorkflowParams): WorkflowDefi
     ...durableCancelHooks,
     steps: [
       importStep(params.run, params.executionOwner, 'knowledge',
-        ['导入参照文本与构建知识库', 'Import reference text and build the knowledge base'],
         [`按有界批次导入 ${count} 章参照文本，不写入草稿或正文`, `Import ${chapterCountEn} of reference text in bounded batches without creating drafts or manuscript text`]),
       ...fillEmptyInferenceSteps,
       importStep(params.run, params.executionOwner, 'refresh',
-        ['刷新项目状态', 'Refresh project state'],
         ['刷新项目树、角色卡与蓝图', 'Refresh the project tree, character cards, and blueprints.']),
     ],
     onComplete: {

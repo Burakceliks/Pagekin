@@ -4,6 +4,7 @@ import { coarseRuntimePlatform, formatSafeCallDiagnostic, type SafeDiagnosticWor
 import { diagnosticWorkflowForCall, type LLMCallRecord, type LLMStats } from '../../services/stats-service'
 import type { ProjectSessionContext } from '../../shared/ipc-channels'
 import { projectSessionContextFromProject, sameProjectSessionContext } from '../../shared/project-session-context'
+import { useLocaleStore } from '../../stores/locale-store'
 import { useProjectStore } from '../../stores/project-store'
 import { useWorkflowStore } from '../../stores/workflow-store'
 import { LLMDataRequestGate } from '../panels/llm-data-request-gate'
@@ -24,6 +25,7 @@ export function useModelCalls(): ModelCalls {
   const [gate] = useState(() => new LLMDataRequestGate())
   const activeRuns = useWorkflowStore(s => s.activeRuns)
   const history = useWorkflowStore(s => s.history)
+  const locale = useLocaleStore(s => s.locale)
   const runs = useMemo(() => [...activeRuns, ...history], [activeRuns, history])
   const [data, setData] = useState<{ session: ProjectSessionContext; stats: LLMStats; history: LLMCallRecord[] } | null>(null)
 
@@ -58,7 +60,7 @@ export function useModelCalls(): ModelCalls {
   return {
     stats: visible?.stats ?? null,
     history: visible?.history ?? [],
-    workflowFor: call => session ? diagnosticWorkflowForCall(call, runs, session.projectPath) : undefined,
+    workflowFor: call => session ? diagnosticWorkflowForCall(call, runs, session.projectPath, locale) : undefined,
   }
 }
 

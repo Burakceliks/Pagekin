@@ -45,7 +45,7 @@ afterEach(async () => {
 
 async function failedCard(thrown: unknown) {
   await useWorkflowStore.getState().startWorkflow({ type: 'chapter_creation', title: '第 3 章 · 写稿', projectPath: session.projectPath, projectSession: session, steps: [
-    { name: '写稿', description: '', executor: async () => { throw thrown } },
+    { name: { key: 'chapter.draft' }, description: '', executor: async () => { throw thrown } },
   ] })
   await act(async () => root.render(<Card />))
   const row = host.querySelector<HTMLButtonElement>('button.run-step-row')

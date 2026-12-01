@@ -296,7 +296,7 @@ describe('runPostProcessPipeline stopOnFailure', () => {
     ], callbacks, { retryCount: 0, cancellation: englishContext(), projectSession })
 
     const logs = vi.mocked(callbacks.log).mock.calls.flat().join('\n')
-    expect(logs).toContain('Failed: Chapter notes — The model did not return a complete result')
+    expect(logs).toContain('Failed: Chapter plot notes — The model did not return a complete result')
     expect(logs).not.toMatch(/FINALIZATION_/u)
   })
 })

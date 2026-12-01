@@ -42,7 +42,7 @@ function execute(workflow: WorkflowDefinition) {
   const context: WorkflowContext = { runId: 'workflow-fixture', projectSession: session, projectPath: session.projectPath,
     data: {}, cancelled: false, generationModelId: 'synthetic-model', writingLanguage: 'zh-CN', uiLocale: 'zh-CN', interfaceLocale: shown('zh-CN') }
   const callbacks: StepCallbacks = { log: vi.fn(), appendText: vi.fn(), replaceText: vi.fn(), setProgress: vi.fn() }
-  const step: WorkflowStep = { id: 'recover', name: '继续正文', description: '', status: 'running', logs: [] }
+  const step: WorkflowStep = { id: 'recover', name: { key: 'chapter.continue-selected-draft' }, description: '', status: 'running', logs: [] }
   return { context, result: workflow.steps[0].executor(step, context, callbacks) }
 }
 

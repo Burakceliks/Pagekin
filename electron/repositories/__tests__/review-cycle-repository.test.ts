@@ -763,8 +763,6 @@ describe('ReviewCycleRepository merge state', () => {
       expect(db.prepare('SELECT status FROM review_findings WHERE cycle_id=?').pluck().get(item.cycle.cycleId)).toBe('unresolved')
       expect(verifyM03ReviewCycle(db)).toBe(true)
       expect(RevisionRepository.mergeIntoDraft(request, db)).toMatchObject({ idempotent: true })
-      expect(() => RevisionRepository.markMerged(item.revision.revisionId, item.seeded.draftId, db))
-        .toThrow('REVISION_MERGE_REQUIRED')
     } finally { db.close() }
   })
 

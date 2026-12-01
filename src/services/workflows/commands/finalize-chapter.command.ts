@@ -15,7 +15,7 @@ import { useProjectStore } from '../../../stores/project-store'
 import { resolvePromptTemplate } from '../../prompt-templates'
 import { PostProcessPromptBuilder } from '../../prompts/prompt-builder'
 import { ipc } from '../../ipc-client'
-import { requireIpcSuccess } from '../../ipc-result'
+import { type ActionName, requireIpcSuccess } from '../../ipc-result'
 import { commitFinalizationSnapshot, finalizationFailure } from '../../finalization-client'
 import { finalizationContentRevision, type FinalizationSnapshot } from '../../finalization-snapshot'
 import {
@@ -45,7 +45,8 @@ import {
   workflowMainProcessError,
 } from '../workflow-project-session'
 import { writingLanguageText } from '../../../shared/writing-language'
-import { errorLocaleForRun, localize } from '../../../i18n/core'
+import { copyLocale, errorLocaleForRun, localize } from '../../../i18n/core'
+import { postProcessStepName } from '../../../shared/run-step-names'
 import { authorError } from '../../../i18n/app-errors'
 import { authorOwned, note } from '../../../shared/failure'
 import { currentInterfaceLocale } from '../../../stores/locale-store'
@@ -53,11 +54,16 @@ import type { Locale } from '../../../i18n/types'
 import type { FinalizedCharacterGenerationReceipt } from '../../../shared/finalized-character-generation'
 import {
   finalizationStepErrorCode,
-  REPLACED_FINAL_CLEANUP_STEP_LABELS,
+  FINALIZE_POST_PROCESS_STEP_NAMES,
   type FinalizePostProcessStepKey,
   type ReplacedFinalCleanupStepKey,
 } from '../../../shared/finalization-step-error'
 import { pluralEn } from '../../../shared/plural-en'
+
+const REPLACED_FINAL_CLEANUP_ACTIONS: Readonly<Record<ReplacedFinalCleanupStepKey, ActionName>> = {
+  remove_replaced_knowledge: ['删除旧版本的知识库文档', 'remove the replaced version from the knowledge base', '差し替え前の版のナレッジベース文書の削除'],
+  remove_replaced_manuscripts: ['删除旧版本的正文文件', "delete the replaced version's manuscript file", '差し替え前の版の本文ファイルの削除'],
+}
 
 export interface FinalizeChapterParams {
   draftPath: string
@@ -118,12 +124,13 @@ export function buildFinalizePostProcessSteps(
 ): PostProcessStep[] {
   const steps: (PostProcessStep & { key: FinalizePostProcessStepKey })[] = []
   const text = (zhCNText: string, enUSText: string) => localize(uiLocale, zhCNText, enUSText)
+  const stepLabel = (key: FinalizePostProcessStepKey) => localize(uiLocale, ...FINALIZE_POST_PROCESS_STEP_NAMES[key])
   let generatedChapterNotes: string | undefined
 
   // ─── 步骤 1: 导入知识库 ───────────────────────────────────────────
   steps.push({
     key: 'kb_import',
-    label: text('导入知识库', 'Import into knowledge base'),
+    label: stepLabel('kb_import'),
     critical: true,
     executor: async (callbacks, context) => {
       if (!context) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('定稿后处理缺少冻结工作流上下文', 'Post-finalization processing is missing the frozen workflow context.') })
@@ -146,7 +153,7 @@ export function buildFinalizePostProcessSteps(
       ) as { success: boolean; error?: string; chunkCount?: number; docId?: string }
       const code = result.error ? finalizationStepErrorCode(result.error) : undefined
       if (code) throw new Error(code)
-      requireIpcSuccess(result, text('导入知识库', 'Import into knowledge base'))
+      requireIpcSuccess(result, ['导入知识库', 'import into the knowledge base', 'ナレッジベースへの取り込み'])
       if (finalizedDraftId !== undefined) {
         if (!result.docId) throw authorError(context.interfaceLocale, { note: note('知识库导入成功但缺少文档身份收据', 'The knowledge-base import succeeded but returned no document identity receipt.') })
         const linked = await ipc.invokeWithProjectSession(
@@ -156,10 +163,7 @@ export function buildFinalizePostProcessSteps(
           result.docId,
           _project.path,
         )
-        requireIpcSuccess(linked, text(
-          '把已导入的知识库文档关联到定稿章节',
-          'Link the imported knowledge-base document to the finalized chapter',
-        ))
+        requireIpcSuccess(linked, ['把已导入的知识库文档关联到定稿章节', 'link the imported knowledge-base document to the finalized chapter', '取り込んだナレッジベース文書と確定章の関連付け'])
       }
       callbacks.log(workflowUiText(
         context,
@@ -172,7 +176,7 @@ export function buildFinalizePostProcessSteps(
   // ─── 步骤 2: 本章剧情要点提取 ─────────────────────────────────────
   steps.push({
       key: 'chapter_notes',
-      label: text('章节剧情要点', 'Chapter plot notes'),
+      label: stepLabel('chapter_notes'),
       critical: true,
       executor: async (callbacks, context) => {
         if (!context) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('定稿后处理缺少冻结工作流上下文', 'Post-finalization processing is missing the frozen workflow context.') })
@@ -228,10 +232,7 @@ export function buildFinalizePostProcessSteps(
             },
             _project.path,
           )
-          requireIpcSuccess(continuityResult, text(
-            '保存定稿连续性事实',
-            'Save finalized continuity facts',
-          ))
+          requireIpcSuccess(continuityResult, ['保存定稿连续性事实', 'save the finalized continuity facts', '確定稿の連続性情報の保存'])
           callbacks.log(workflowUiText(
             context,
             `已投影连续性事实：${facts.length} 条`,
@@ -248,7 +249,7 @@ export function buildFinalizePostProcessSteps(
           cleanNotes,
           _project.path,
         )
-        requireIpcSuccess(result, text('写入章节剧情要点', 'Write chapter plot notes'))
+        requireIpcSuccess(result, ['写入章节剧情要点', 'write the chapter plot notes', '章のあらすじ要点の書き込み'])
         callbacks.log(
           result.updated === false
             ? workflowUiText(
@@ -268,7 +269,7 @@ export function buildFinalizePostProcessSteps(
   // Model IDs refer only to the identity snapshot frozen by the original finalization.
   steps.push({
     key: 'character_cards',
-    label: text('角色状态更新', 'Update character state'),
+    label: stepLabel('character_cards'),
     critical: false,
     executor: async (callbacks, context) => {
       if (!context || context.cancelled) throw new Error('GENERATION_WORKFLOW_CANCELLED')
@@ -306,7 +307,7 @@ export function buildFinalizePostProcessSteps(
       key: ReplacedFinalCleanupStepKey,
       done: [zhCNText: string, enUSText: string],
     ): PostProcessStep & { key: FinalizePostProcessStepKey } => {
-      const label = text(...REPLACED_FINAL_CLEANUP_STEP_LABELS[key])
+      const label = stepLabel(key)
       return {
         key,
         label,
@@ -322,7 +323,7 @@ export function buildFinalizePostProcessSteps(
           )
           const code = !result.success && result.stepError ? finalizationStepErrorCode(result.stepError) : undefined
           if (code) throw new Error(code)
-          requireIpcSuccess(result, label)
+          requireIpcSuccess(result, REPLACED_FINAL_CLEANUP_ACTIONS[key])
           callbacks.log(workflowUiText(context, ...done))
         },
       }
@@ -590,11 +591,12 @@ export class FinalizeChapterCommand extends BaseWorkflowCommand<PostProcessStatu
     this.assertNotCancelled(context)
 
     if (this.params.stopOnPostProcessFailure) {
-      const failedLabels = Object.values(postProcessStatus.steps)
-        .filter((step) => !step.ok)
-        .map((step) => step.label)
+      const sentenceLocale = copyLocale(context.interfaceLocale)
+      const failedLabels = Object.entries(postProcessStatus.steps)
+        .filter(([, step]) => !step.ok)
+        .map(([key, step]) => postProcessStepName(sentenceLocale, key, step))
       if (failedLabels.length > 0) {
-        const labels = authorOwned(failedLabels.join(context.uiLocale === 'en-US' ? ', ' : '、'))
+        const labels = authorOwned(failedLabels.join(sentenceLocale === 'en-US' ? ', ' : '、'))
         throw authorError(context.interfaceLocale, { note: note('后处理失败，批量创作已停止：{labels}', 'Post-processing failed, so batch creation was stopped: {labels}', { labels }) })
       }
     }

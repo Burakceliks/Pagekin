@@ -133,7 +133,7 @@ describe('Agent registered IPC, actual SQLite and intercepted provider boundary'
       agentWorkflowRegistrationId: registration.registrationId, writingLanguage: 'zh-CN', uiLocale: 'en-US', interfaceLocale: shown('en-US'), data: {}, cancelled: false }
     const callbacks = { log: vi.fn(), setProgress: vi.fn(), appendText: vi.fn() }
     for (const step of definition.steps) {
-      try { await step.executor({ id: step.name, name: step.name, description: step.description, status: 'running', logs: [] }, context, callbacks) }
+      try { await step.executor({ id: step.description, name: step.name, description: step.description, status: 'running', logs: [] }, context, callbacks) }
       catch { expect(children).toHaveLength(1); break }
     }
     expect(children).toHaveLength(1)

@@ -130,7 +130,7 @@ const failedDraft = (error: string, result = ''): WorkflowRun => {
   return { id: '运行', title: '第 9 章 · 写稿', type: 'chapter_creation', status: 'failed',
     uiLocale: 'zh-CN', writingLanguage: 'zh-CN', projectPath: 'C:/projects/旧港', projectSession: null, chapterWordsTarget: 4000,
     currentStepIndex: 0, createdAt: '2026-10-25T00:00:00.000Z', ...(failure ? { failure } : {}),
-    steps: [{ id: 'draft', name: '写稿', description: '', status: 'failed', logs: [], ...(failure ? { failure } : {}), result }] }
+    steps: [{ id: 'draft', name: { key: 'chapter.draft' }, description: '', status: 'failed', logs: [], ...(failure ? { failure } : {}), result }] }
 }
 
 describe('讨论区 #77：服务商上下文超长', () => {
