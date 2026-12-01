@@ -8,6 +8,7 @@ import * as stage from './pages/stage.mjs'
 import { seedStageSample } from './scenarios.mjs'
 
 const settle = page => page.waitForTimeout(400)
+const DEFAULT_MODEL_ACTION = { 'zh-CN': '保存默认模型', 'en-US': 'save the default model', 'ja-JP': '既定モデルの保存' }
 const SECOND_MODEL = { ...FAKE_MODEL, id: 'f949-second', name: '备用夹具模型' }
 
 const settingsButton = /^(设置|Settings)$/u
@@ -51,7 +52,9 @@ async function defaultModelFails({ app, page, shoot }, locale, expected) {
   await shoot(`f949-default-model-failed-${locale}`)
   assert.equal(observed.lang, locale)
   assert.ok(observed.alert.includes(expected), `提示写出动作名：${observed.alert}`)
-  assert.doesNotMatch(observed.alert, /\p{Script=Han}/u.test(expected) ? /save the default model/u : /保存默认模型/u, '动作名不混用别的语言')
+  for (const [other, name] of Object.entries(DEFAULT_MODEL_ACTION)) {
+    if (other !== locale) assert.ok(!observed.alert.includes(name), `动作名不混用别的语言：${observed.alert}`)
+  }
   return observed
 }
 
