@@ -255,6 +255,28 @@ function runProbeLibrary(script: string): string {
   )
 }
 
+// 部分 Windows runner 的卷不支持 POSIX 删除，unlink 退回传统删除：还有句柄开着时文件名留在目录里（#996）。这里固定走传统删除，本机也能复现。
+function deleteWithLegacySemantics(path: string): void {
+  execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', `
+Add-Type -TypeDefinition @'
+using System; using System.ComponentModel; using System.Runtime.InteropServices; using Microsoft.Win32.SafeHandles;
+public static class LegacyDelete {
+  [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+  static extern SafeFileHandle CreateFileW(string path, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+  [DllImport("kernel32.dll", SetLastError = true)]
+  static extern bool SetFileInformationByHandle(SafeFileHandle handle, int infoClass, ref byte deleteFile, int size);
+  public static void Run(string path) {
+    using (var handle = CreateFileW(path, 0x10000, 7, IntPtr.Zero, 3, 0, IntPtr.Zero)) {
+      if (handle.IsInvalid) throw new Win32Exception();
+      byte deleteFile = 1;
+      if (!SetFileInformationByHandle(handle, 4, ref deleteFile, 1)) throw new Win32Exception();
+    }
+  }
+}
+'@
+[LegacyDelete]::Run(${quotePowerShell(path)})`], { encoding: 'utf8' })
+}
+
 function runInstallerLibrary(script: string): string {
   return execFileSync(
     'powershell.exe',
@@ -339,7 +361,8 @@ catch { [pscustomobject]@{ error = $_.Exception.Message; environmentRestored = $
       expect(rejected.error).toContain(expectedError)
       expect(rejected.environmentRestored).toBe(true)
     }
-    rmSync(archive)
+    deleteWithLegacySemantics(archive)
+    expect(readdirSync(join(installed, 'resources'))).not.toContain('app.asar')
     const failedRead = parseLastJsonLine(runProbeLibrary(`
 $env:ELECTRON_RUN_AS_NODE = 'before-probe'
 try { Get-AiNovelInstalledVersion -ExePath ${quotePowerShell(executable)} -ExpectedVersion ${quotePowerShell(previewVersion)}; throw 'unexpected success' }
