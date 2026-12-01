@@ -696,8 +696,10 @@ describe('旧 ui/Dialog 在新外壳下', () => {
     expect(dialog.getBoundingClientRect().width).toBe(480)
     expect(getComputedStyle(dialog.querySelector('p')!).color).toBe(LIGHT.accent)
     const foot = dialog.querySelector<HTMLElement>('.pi-dialog-foot')!
-    const footContentRight = foot.getBoundingClientRect().right - parseFloat(getComputedStyle(foot).paddingRight)
-    expect(foot.querySelector('button')!.getBoundingClientRect().right).toBeCloseTo(footContentRight, 0)
+    const footRect = foot.getBoundingClientRect()
+    const buttonRect = foot.querySelector('button')!.getBoundingClientRect()
+    expect(buttonRect.right).toBeCloseTo(footRect.right - parseFloat(getComputedStyle(foot).paddingRight), 0)
+    expect(buttonRect.left).toBeGreaterThan(footRect.left + parseFloat(getComputedStyle(foot).paddingLeft) + 1)
     expect(dialog.querySelector('.pi-dialog-close')!.className).toContain('pi-btn--icon')
   })
 })
