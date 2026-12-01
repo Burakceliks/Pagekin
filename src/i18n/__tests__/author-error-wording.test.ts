@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { catalogNote, displayedErrorMessage, failureText, importFailureRecord, wireFailure } from '../app-errors'
 import { SUPPORTED_LOCALES } from '../types'
+import { note } from '../../shared/failure'
 import { shown } from './shown-locale'
 
 describe('作者看到的报错不露码、不用内部用词', () => {
@@ -24,5 +25,11 @@ describe('作者看到的报错不露码、不用内部用词', () => {
     for (const locale of SUPPORTED_LOCALES) {
       expect(failureText(shown(locale), stored)).not.toMatch(/[{}]/u)
     }
+  })
+
+  it('中文说明后面接原因时不出现「。：」', () => {
+    const failure = { note: note('情节大纲没能保存。', 'The plot outline could not be saved.'), because: { note: note('磁盘已满。', 'The disk is full.') } }
+    expect(failureText(shown('zh-CN'), failure)).toBe('情节大纲没能保存：磁盘已满。')
+    expect(failureText(shown('en-US'), failure)).toBe('The plot outline could not be saved. The disk is full.')
   })
 })
