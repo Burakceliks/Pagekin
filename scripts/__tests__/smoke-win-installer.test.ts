@@ -256,7 +256,7 @@ function runProbeLibrary(script: string): string {
   )
 }
 
-// 部分 Windows runner 的卷不支持 POSIX 删除，unlink 退回传统删除：还有句柄开着时文件名留在目录里（#996）。这里固定走传统删除，本机也能复现。
+// 部分 Windows runner 的卷不支持 POSIX 删除，unlink 会退回传统删除：句柄未关闭时文件名仍留在目录里（#996）。
 function deleteWithLegacySemantics(path: string): void {
   execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', `
 Add-Type -TypeDefinition @'
