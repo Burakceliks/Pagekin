@@ -671,8 +671,8 @@ function completedCheckpointChapters(row: ImportRunRow, stage: 'knowledge' | 'bl
   }
   if (stage === 'knowledge') return covered.size
   // 作者删掉蓝图的章要补回，不算已完成。
-  const present = db().prepare('SELECT 1 FROM blueprints WHERE chapter_number = ?').pluck()
-  return [...covered].filter(chapterNumber => present.get(chapterNumber)).length
+  const present = new Set(db().prepare('SELECT chapter_number FROM blueprints').pluck().all() as number[])
+  return [...covered].filter(chapterNumber => present.has(chapterNumber)).length
 }
 
 function persistedProgress(row: ImportRunRow): {

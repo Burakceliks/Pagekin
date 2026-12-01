@@ -426,6 +426,25 @@ describe('ImportRunOrchestrator with the real import repository', () => {
     expect(BlueprintRepository.getAll()).toEqual([rewritten, blueprint(2)])
   })
 
+  it('completes the pending character sync of a batch whose deleted chapter was filled back', async () => {
+    const callbacks = { log: vi.fn(), setProgress: vi.fn(), appendText: vi.fn() }
+    await expect(new ImportRunOrchestrator(realDependencies([], { current: true })).executeStage(
+      'integration-run', 'blueprints', 'renderer-before-crash', { cancelled: false }, callbacks,
+    )).rejects.toThrow('injected crash after durable blueprint commit')
+    BlueprintRepository.delete(2)
+    const syncing = realDependencies([], { current: false })
+    syncing.replayCommittedEffect = async receipt => completeBlueprintCharacterSync(receipt.effectReceipt as BlueprintRangeCommitReceipt)
+
+    await new ImportRunOrchestrator(syncing).executeStage(
+      'integration-run', 'blueprints', 'renderer-after-delete', { cancelled: false }, callbacks,
+    )
+
+    const checkpoint = ImportRunRepository.get('integration-run')!.completedBatches.blueprints![0]!
+    const receipt = ImportRunRepository.getEffectReceipt('integration-run', 'blueprints', checkpoint)!.effectReceipt as BlueprintRangeCommitReceipt
+    expect(BlueprintRepository.getCharacterSyncOperation(receipt.characterSyncOperation.operationId)).toMatchObject({ status: 'completed' })
+    expect(BlueprintRepository.getAll()).toEqual([blueprint(1), blueprint(2)])
+  })
+
   it('fills back the blueprint its batch committed, the author original it kept included, when the author later deletes that chapter', async () => {
     const callbacks = { log: vi.fn(), setProgress: vi.fn(), appendText: vi.fn() }
     const authorSavesDuringInference = realDependencies([], { current: true })
