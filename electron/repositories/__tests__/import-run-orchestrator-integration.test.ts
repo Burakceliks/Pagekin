@@ -10,6 +10,7 @@ import {
   BlueprintRepository,
   type BlueprintData,
   type BlueprintRangeCommitReceipt,
+  type BlueprintRangeCommitRequest,
 } from '../blueprint-repository'
 import { CharacterProposalService } from '../../services/character-proposal-service'
 import { proveCharacterProposal } from '../../services/generation-character-proposal-proof'
@@ -78,12 +79,15 @@ interface RecoveryTrace {
   failSecondBlueprintBatchOnce: boolean
 }
 
-function completeBlueprintCharacterSync(receipt: BlueprintRangeCommitReceipt): void {
+function characterProposals(): CharacterProposalService {
   const db = getProjectDb()!, project = projectAccess.probeExistingProject(root)
   if (project.kind !== 'manifest') throw new Error('test project identity missing')
-  new CharacterProposalService(db, project.projectId, (source, forWrite) => proveCharacterProposal(db,
+  return new CharacterProposalService(db, project.projectId, (source, forWrite) => proveCharacterProposal(db,
     new GenerationRunRepository(() => db), project.projectId, source, forWrite, () => {}))
-    .stage({ kind: 'directory', operationId: receipt.characterSyncOperation.operationId })
+}
+
+function completeBlueprintCharacterSync(receipt: BlueprintRangeCommitReceipt): void {
+  characterProposals().stage({ kind: 'directory', operationId: receipt.characterSyncOperation.operationId })
   BlueprintRepository.completeCharacterSyncOperation(
     receipt.characterSyncOperation.operationId,
   )
@@ -443,6 +447,35 @@ describe('ImportRunOrchestrator with the real import repository', () => {
     const receipt = ImportRunRepository.getEffectReceipt('integration-run', 'blueprints', checkpoint)!.effectReceipt as BlueprintRangeCommitReceipt
     expect(BlueprintRepository.getCharacterSyncOperation(receipt.characterSyncOperation.operationId)).toMatchObject({ status: 'completed' })
     expect(BlueprintRepository.getAll()).toEqual([blueprint(1), blueprint(2)])
+  })
+
+  it.each(['before', 'after'] as const)('completes the pending character sync from the committed blueprints when the author rewrote one %s it was staged', async staged => {
+    const callbacks = { log: vi.fn(), setProgress: vi.fn(), appendText: vi.fn() }
+    const committed = { ...blueprint(1), characters: ['雾灯人'], newCharacterCandidates: [{ name: '雾灯人', role: 'supporting' as const }] }
+    const proposing = realDependencies([], { current: true })
+    const infer = proposing.inferBlueprints
+    proposing.inferBlueprints = async (chapters, checkpoint, run, commit) => infer(chapters, checkpoint, run,
+      request => commit({ ...(request as BlueprintRangeCommitRequest), blueprints: (request as BlueprintRangeCommitRequest).blueprints.map(item => item.chapterNumber === 1 ? committed : item) }))
+    await expect(new ImportRunOrchestrator(proposing).executeStage(
+      'integration-run', 'blueprints', 'renderer-before-crash', { cancelled: false }, callbacks,
+    )).rejects.toThrow('injected crash after durable blueprint commit')
+    const [{ operationId }] = BlueprintRepository.listPendingCharacterSyncOperations()
+    if (staged === 'after') characterProposals().stage({ kind: 'directory', operationId })
+    const rewritten = { ...blueprint(1), purpose: 'The author rewrote this purpose.', userGuidance: 'Slow down here.', notes: 'Keep the fog.' }
+    BlueprintRepository.upsert(rewritten)
+    const syncing = realDependencies([], { current: false })
+    syncing.replayCommittedEffect = async receipt => completeBlueprintCharacterSync(receipt.effectReceipt as BlueprintRangeCommitReceipt)
+
+    await new ImportRunOrchestrator(syncing).executeStage(
+      'integration-run', 'blueprints', 'renderer-after-rewrite', { cancelled: false }, callbacks,
+    )
+
+    expect(ImportRunRepository.get('integration-run')).toMatchObject({ stage: 'refresh' })
+    expect(BlueprintRepository.getCharacterSyncOperation(operationId)).toMatchObject({ status: 'completed' })
+    expect(BlueprintRepository.getAll()).toEqual([rewritten, blueprint(2)])
+    const batch = characterProposals().stage({ kind: 'directory', operationId })
+    expect(batch.items.map(item => item.fields)).toEqual([{ name: '雾灯人', role: 'supporting' }])
+    expect(() => characterProposals().readPendingFinalized(batch.proposalBatchId)).toThrow('CHARACTER_PROPOSAL_SOURCE_CHANGED')
   })
 
   it('fills back the blueprint its batch committed, the author original it kept included, when the author later deletes that chapter', async () => {

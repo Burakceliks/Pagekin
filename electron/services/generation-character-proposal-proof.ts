@@ -47,6 +47,18 @@ function importCharacterEntriesFromArtifacts(db: Database.Database, runs: Genera
   } catch { return null }
 }
 
+/** 只拦列出、检查和接受，不拦登记：作者改过提出它的那章后，提议照样能登记，但不能再接受。 */
+export function assertDirectoryBlueprintsUnchanged(db: Database.Database, operationId: string): void {
+  const input = db.prepare(`SELECT c.character_sync_input FROM blueprint_character_sync_operations s
+    JOIN blueprint_commit_operations c ON c.operation_id=s.blueprint_commit_operation_id WHERE s.operation_id=?`).pluck().get(operationId) as string | undefined
+  if (input === undefined) throw new Error('CHARACTER_PROPOSAL_SOURCE_MISSING')
+  for (const blueprint of JSON.parse(input) as BlueprintData[]) {
+    const current = db.prepare('SELECT title,role,purpose,key_events,characters,suspense_hook,user_guidance FROM blueprints WHERE chapter_number=?').get(blueprint.chapterNumber) as Record<string, string> | undefined
+    if (!current || JSON.stringify([current.title, current.role, current.purpose, current.key_events, JSON.parse(current.characters), current.suspense_hook, current.user_guidance])
+      !== JSON.stringify([blueprint.title, blueprint.role, blueprint.purpose, blueprint.keyEvents, blueprint.characters, blueprint.suspenseHook, blueprint.userGuidance])) throw new Error('CHARACTER_PROPOSAL_SOURCE_CHANGED')
+  }
+}
+
 export function proveCharacterProposal(db: Database.Database, runs: GenerationRunRepository, projectId: string,
   source: CharacterProposalSource, forWrite: boolean, assertSources: (handle: MainGenerationRunHandle, committedBlueprintChapters?: number[]) => void,
   architectureDerivationVersion: ArchitectureDerivationVersion = 2): CharacterProposalProof {
@@ -118,11 +130,6 @@ export function proveCharacterProposal(db: Database.Database, runs: GenerationRu
     if (operation.blueprint_commit_payload_hash !== operation.payload_hash || operation.sync_input !== operation.character_sync_input) throw new Error('CHARACTER_PROPOSAL_SOURCE_INVALID')
     const blueprints = JSON.parse(operation.character_sync_input) as BlueprintData[]
     if (!Array.isArray(blueprints)) throw new Error('CHARACTER_PROPOSAL_SOURCE_INVALID')
-    if (forWrite) for (const blueprint of blueprints) {
-      const current = db.prepare('SELECT title,role,purpose,key_events,characters,suspense_hook,user_guidance FROM blueprints WHERE chapter_number=?').get(blueprint.chapterNumber) as Record<string, string> | undefined
-      if (!current || JSON.stringify([current.title, current.role, current.purpose, current.key_events, JSON.parse(current.characters), current.suspense_hook, current.user_guidance])
-        !== JSON.stringify([blueprint.title, blueprint.role, blueprint.purpose, blueprint.keyEvents, blueprint.characters, blueprint.suspenseHook, blueprint.userGuidance])) throw new Error('CHARACTER_PROPOSAL_SOURCE_CHANGED')
-    }
     const items: Omit<CharacterProposalItem, 'resolution'>[] = blueprints.flatMap(blueprint => (blueprint.newCharacterCandidates ?? []).map((candidate, index) => {
       if (!candidate || !candidate.name?.trim() || !['protagonist', 'antagonist', 'supporting', 'minor'].includes(candidate.role)
         || !blueprint.characters.includes(candidate.name)) throw new Error('CHARACTER_PROPOSAL_SOURCE_INVALID')

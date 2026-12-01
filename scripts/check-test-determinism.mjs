@@ -68,7 +68,7 @@ function wallClockHits(sf) {
     || (ts.isBinaryExpression(n) && [ts.SyntaxKind.PlusToken, ts.SyntaxKind.MinusToken, ts.SyntaxKind.AsteriskToken, ts.SyntaxKind.SlashToken]
       .includes(n.operatorToken.kind) && constantNumber(n.left) && constantNumber(n.right))
   const isOffset = n => {
-    if (ts.isNumericLiteral(n)) return true
+    if (constantNumber(n)) return true
     const declaration = ts.isIdentifier(n) ? resolve(n) : undefined
     return isConst(declaration) && constantNumber(declaration.initializer)
   }
