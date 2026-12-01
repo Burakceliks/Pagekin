@@ -1003,3 +1003,77 @@ describe('副本已建好后收尾失败（#702）', () => {
     expect(fs.existsSync(journal)).toBe(true)
   })
 })
+
+// ReFS（如 Windows CI 的 D: 盘、开发驱动器）上，多链接文件的 realpath 报的是最先建的那条链接，不是打开用的路径（#1005，CI 实测）。
+// 这里按实测行为替换 realpath：linkSync 新建的链接，在两条链接都在时解析成原文件名。
+function withReFsHardLinkNames(): () => void {
+  const realpath = fs.realpathSync.native
+  const link = fs.linkSync
+  const firstLink = new Map<string, string>()
+  const linkSpy = vi.spyOn(fs, 'linkSync').mockImplementation(((existing: fs.PathLike, created: fs.PathLike) => {
+    link(existing, created)
+    firstLink.set(path.resolve(String(created)), path.resolve(String(existing)))
+  }) as typeof fs.linkSync)
+  const realpathSpy = vi.spyOn(fs.realpathSync, 'native').mockImplementation(((file: fs.PathLike, options?: unknown) => {
+    const first = firstLink.get(path.resolve(String(file)))
+    if (first && fs.existsSync(first) && fs.lstatSync(String(file)).nlink > 1) return realpath(first)
+    return realpath(file, options as fs.EncodingOption)
+  }) as typeof fs.realpathSync.native)
+  return () => { linkSpy.mockRestore(); realpathSpy.mockRestore() }
+}
+
+describe('硬链接在 ReFS 上解析成另一条链接的名字（#1005）', () => {
+  it('照常恢复，装完不留安装标记和安装日志', async () => {
+    const f = await exportedFixture()
+    const restore = withReFsHardLinkNames()
+    try {
+      const receipt = await restorePortableProject({ archivePath: f.archive, targetProjectRoot: f.targetRoot })
+      expect(receipt.targetProjectRoot).toBe(f.targetRoot)
+    } finally { restore() }
+    expect(fs.existsSync(path.join(f.targetRoot, '.ai-novel', 'project.json'))).toBe(true)
+    expect(fs.existsSync(path.join(f.targetRoot, '.portable-restore-reservation.json'))).toBe(false)
+    expect(fs.existsSync(restoreJournalPath(f.targetRoot))).toBe(false)
+  })
+
+  it('装到一半中断后续做，放文件的临时链接还在也能接着装完', async () => {
+    const f = await exportedFixture()
+    const restore = withReFsHardLinkNames()
+    try {
+      let staging = ''
+      await expect(restorePortableProject({
+        archivePath: f.archive,
+        targetProjectRoot: f.targetRoot,
+        __testHooks: {
+          beforeInstall: value => { staging = value },
+          afterTargetReserved: (journal, target) => {
+            const partialStorage = path.join(target, '.ai-novel')
+            fs.mkdirSync(partialStorage)
+            const token = (JSON.parse(fs.readFileSync(journal, 'utf8')) as { reservationToken: string }).reservationToken
+            const temporary = path.join(partialStorage, `.portable-runtime-freeze.json.portable-restore-${token}.tmp`)
+            fs.copyFileSync(path.join(staging, '.ai-novel', 'portable-runtime-freeze.json'), temporary)
+            fs.linkSync(temporary, path.join(partialStorage, 'portable-runtime-freeze.json'))
+            throw new Error('simulated-crash-with-partial-reservation')
+          },
+        },
+      })).rejects.toThrow('simulated-crash-with-partial-reservation')
+      await restorePortableProject({ archivePath: f.archive, targetProjectRoot: f.targetRoot })
+    } finally { restore() }
+    expect(fs.existsSync(path.join(f.targetRoot, '.ai-novel', 'project.json'))).toBe(true)
+    expect(fs.existsSync(path.join(f.targetRoot, '.portable-restore-reservation.json'))).toBe(false)
+    expect(fs.existsSync(restoreJournalPath(f.targetRoot))).toBe(false)
+  })
+
+  it('安装标记解析到的不是同一个文件：仍按不安全位置拒绝，不装副本', async () => {
+    const f = await exportedFixture()
+    const realpath = fs.realpathSync.native
+    const marker = path.resolve(f.targetRoot, '.portable-restore-reservation.json')
+    const spy = vi.spyOn(fs.realpathSync, 'native').mockImplementation(((file: fs.PathLike, options?: unknown) =>
+      path.resolve(String(file)) === marker ? realpath(f.archive) : realpath(file, options as fs.EncodingOption)
+    ) as typeof fs.realpathSync.native)
+    try {
+      await expect(restorePortableProject({ archivePath: f.archive, targetProjectRoot: f.targetRoot }))
+        .rejects.toMatchObject({ code: 'PORTABLE_RESTORE_UNSAFE_TARGET' })
+    } finally { spy.mockRestore() }
+    expect(fs.existsSync(path.join(f.targetRoot, '.ai-novel', 'project.json'))).toBe(false)
+  })
+})
