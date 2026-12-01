@@ -5,7 +5,7 @@ import type { ImportGenerationContext, ImportGenerationSlot } from '../../src/sh
 import { GenerationRunRepository, type DurableGenerationRun, type GenerationBudgetReceipt } from '../repositories/generation-run-repository'
 import { clickOfRootKey, runIndexOf, type GenerationClick } from '../repositories/generation-run-index'
 import { ImportRunRepository } from '../repositories/import-run-repository'
-import type { ImportRunExecutionAuthority } from '../../src/shared/import-run'
+import { parseImportRunChapterBatchCheckpointId, type ImportRunExecutionAuthority } from '../../src/shared/import-run'
 import { captureImportGenerationContext, importGenerationSlotKey, importSlotClick, IMPORT_STAGE_OPERATION } from './import-generation-source'
 import { rootBudgetExhausted } from '../../src/shared/generation-contract'
 import { IMPORT_CARD_RECOVERY_PURPOSE } from '../../src/services/workflows/commands/import-inference-contract'
@@ -23,6 +23,12 @@ function anotherImport(root: GenerationClick | undefined, importRunId: string): 
   const stage = root && SINGLE_BATCH_STAGE[root.operation]
   return !!stage && root.uiActionNonce.startsWith('import:')
     && root.uiActionNonce.slice('import:'.length).split(':')[0] !== importGenerationSlotKey({ runId: importRunId, stage, batchId: 'done' })
+}
+
+/** 蓝图清空后前面的章会重新分批，排在已跑过的后面批次之前；后面的批次不是前一个效果（#974）。 */
+function laterBlueprintBatch(prior: ImportGenerationSlot, slot: ImportGenerationSlot): boolean {
+  if (prior.stage !== 'blueprints' || slot.stage !== 'blueprints') return false
+  return parseImportRunChapterBatchCheckpointId(prior.batchId)!.startChapter > parseImportRunChapterBatchCheckpointId(slot.batchId)!.endChapter
 }
 
 /** Existing import checkpoints own effects; this class only joins their generation runs. */
@@ -152,8 +158,7 @@ export class ImportGeneration {
       const prior = this.context(run).slot
       if (importGenerationSlotKey(prior) === key) continue
       const receipt = ImportRunRepository.getEffectReceipt(prior.runId, prior.stage, prior.batchId)
-      // 清空蓝图后，前面的章会重新分批并排在被拒收的批次之前（#974）
-      if (receipt?.state !== 'committed' && !this.retryable(run)) throw new Error('GENERATION_IMPORT_PREVIOUS_EFFECT_REQUIRED')
+      if (receipt?.state !== 'committed' && !laterBlueprintBatch(prior, slot)) throw new Error('GENERATION_IMPORT_PREVIOUS_EFFECT_REQUIRED')
     }
     const latest = records.at(-1)
     if (selection.parentRootActionId && selection.parentRootActionId !== latest?.rootActionId) throw new Error('GENERATION_IMPORT_ROOT_CHANGED')

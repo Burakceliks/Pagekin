@@ -731,7 +731,6 @@ function persistedProgress(row: ImportRunRow): {
 function rowToSnapshot(row: ImportRunRow): ImportRunSnapshot {
   const progress = persistedProgress(row)
   const lastFailure = storedFailure(row.last_error)
-  const prepared = preparedBatches(row.id)
   return {
     id: row.id,
     purpose: row.purpose,
@@ -748,7 +747,6 @@ function rowToSnapshot(row: ImportRunRow): ImportRunSnapshot {
     stage: row.stage,
     status: row.status,
     completedBatches: completedBatches(row),
-    ...(Object.keys(prepared).length > 0 ? { preparedBatches: prepared } : {}),
     ...(lastFailure ? { lastFailure } : {}),
     resumable: row.resumable === 1,
     cancelRequested: row.cancel_requested === 1,
@@ -987,29 +985,29 @@ function recordPreparedEffect(row: ImportRunRow, receipt: Pick<ImportRunEffectRe
     expectedState === 'partial' ? 'EFFECT_PREPARED_NOT_COMMITTED' : '')
 }
 
-/** 清空蓝图会删掉批次指向的提交账本，停在蓝图阶段的导入要把这些批次退回已准备，续导入才能按原载荷重新提交（#974）。 */
-export function reopenBlueprintImportBatchesWithinTransaction(): void {
+/**
+ * 清空蓝图前调用。没导完的导入，已提交批次的收据指向蓝图提交记录，续导入靠它们补回蓝图，
+ * 所以返回要保留的记录；停在刷新阶段的退回蓝图阶段，补回才会发生（#974）。
+ */
+export function prepareImportsForBlueprintClearWithinTransaction(now = Date.now()): string[] {
   const freeze = readPortableRuntimeFreeze(getCurrentProjectPath())
-  const runIds = (db().prepare("SELECT id FROM import_runs WHERE stage = 'blueprints'").pluck().all() as string[])
-    .filter(runId => !freeze.isFrozen('import_runs', runId))
-  const reopenReceipts = db().prepare(`UPDATE import_run_receipts
-    SET state = 'prepared', effect_receipt_json = NULL, updated_at = datetime('now')
-    WHERE run_id = ? AND stage = 'blueprints' AND state = 'committed'`)
-  const reopenLedger = hasEffectLedger() && db().prepare(`UPDATE import_effect_ledger
-    SET state = 'partial', diagnostic_code = 'EFFECT_PREPARED_NOT_COMMITTED', updated_at = datetime('now')
-    WHERE run_id = ? AND stage = 'blueprints' AND evidence_kind = 'receipt' AND state = 'complete'`)
-  for (const runId of runIds) {
-    reopenReceipts.run(runId)
-    if (reopenLedger) reopenLedger.run(runId)
+  const runs = (db().prepare(`SELECT id, purpose, stage, status, lease_expires_at FROM import_runs
+    WHERE stage IN ('blueprints', 'refresh') AND status <> 'completed'`).all() as Array<Pick<ImportRunRow, 'id' | 'purpose' | 'stage' | 'status' | 'lease_expires_at'>>)
+    .filter(run => !freeze.isFrozen('import_runs', run.id))
+    .filter(run => run.stage === 'blueprints' || importStagesFor({ purpose: run.purpose, authorInference: readAuthorInference(run.id) }).includes('blueprints'))
+  const rewind = db().prepare(`UPDATE import_runs SET stage = 'blueprints', updated_at = datetime('now')
+    WHERE id = ? AND stage = 'refresh' AND (status <> 'running' OR lease_expires_at <= ?)`)
+  const payloads = db().prepare(`SELECT payload_json FROM import_run_receipts
+    WHERE run_id = ? AND stage = 'blueprints' AND state = 'committed'`).pluck()
+  const kept: string[] = []
+  for (const run of runs) {
+    if (run.stage === 'refresh' && rewind.run(run.id, now).changes === 0) continue
+    for (const payload of payloads.all(run.id) as string[]) {
+      const operationId = parseJson<{ operationId?: unknown }>(payload, {}).operationId
+      if (typeof operationId === 'string') kept.push(operationId)
+    }
   }
-}
-
-function preparedBatches(runId: string): Partial<Record<ImportRunStage, string[]>> {
-  const prepared: Partial<Record<ImportRunStage, string[]>> = {}
-  const rows = db().prepare(`SELECT stage, batch_id FROM import_run_receipts
-    WHERE run_id = ? AND state = 'prepared' ORDER BY rowid`).all(runId) as Array<{ stage: ImportRunStage; batch_id: string }>
-  for (const row of rows) prepared[row.stage] = [...(prepared[row.stage] ?? []), row.batch_id]
-  return prepared
+  return kept
 }
 
 function chapterRowsForRange(

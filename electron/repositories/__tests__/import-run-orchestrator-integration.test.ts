@@ -421,14 +421,33 @@ describe('ImportRunOrchestrator with the real import repository', () => {
     )).rejects.toThrow('injected crash after durable blueprint commit')
     clearAll()
     expect(BlueprintRepository.getAll()).toEqual([])
-    expect(ImportRunRepository.get('integration-run')).toMatchObject({ progressCompleted: 0, progressTotal: 2 })
+    const resumedModelCalls: number[][] = []
 
-    await new ImportRunOrchestrator(realDependencies([], { current: false })).executeStage(
+    await new ImportRunOrchestrator(realDependencies(resumedModelCalls, { current: false })).executeStage(
       'integration-run', 'blueprints', 'renderer-after-clear', { cancelled: false }, callbacks,
     )
 
     expect(ImportRunRepository.get('integration-run')).toMatchObject({ stage: 'refresh', status: 'running' })
     expect(BlueprintRepository.getAll()).toEqual([blueprint(1), blueprint(2)])
+    expect(resumedModelCalls).toEqual([])
+  })
+
+  it('goes back to the blueprint stage and fills every chapter back when the import stopped at refresh before the author cleared all blueprints', async () => {
+    const callbacks = { log: vi.fn(), setProgress: vi.fn(), appendText: vi.fn() }
+    const modelCalls: number[][] = []
+    const orchestrator = new ImportRunOrchestrator(realDependencies(modelCalls, { current: false }))
+    await orchestrator.executeStage('integration-run', 'blueprints', 'renderer-first', { cancelled: false }, callbacks)
+    await expect(orchestrator.executeStage('integration-run', 'refresh', 'renderer-first', { cancelled: false }, callbacks))
+      .rejects.toThrow('unexpected refresh stage')
+    expect(ImportRunRepository.get('integration-run')).toMatchObject({ stage: 'refresh', status: 'failed' })
+    BlueprintRepository.clearAll()
+
+    expect(ImportRunRepository.get('integration-run')).toMatchObject({ stage: 'blueprints' })
+    await orchestrator.executeStage('integration-run', 'blueprints', 'renderer-after-clear', { cancelled: false }, callbacks)
+
+    expect(ImportRunRepository.get('integration-run')).toMatchObject({ stage: 'refresh', status: 'running' })
+    expect(BlueprintRepository.getAll()).toEqual([blueprint(1), blueprint(2)])
+    expect(modelCalls).toEqual([[1, 2]])
   })
 
   it('re-imports the chapter an earlier pass skipped for an author blueprint once clear-all removed that blueprint', async () => {

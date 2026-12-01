@@ -169,9 +169,9 @@ it('ADR-0030 前一阶段的 open_key 读不出、绑定读得出：下一阶段
  await globalEffect('inference',(db,runId)=>db.prepare("UPDATE generation_runs SET open_key='{坏' WHERE run_id=?").run(runId))
 })
 it.each([
-  ['被截断，没有可用输出', 'length', undefined],
-  ['有可用输出但效果还没提交', 'stop', 'GENERATION_IMPORT_PREVIOUS_EFFECT_REQUIRED'],
-] as const)('#974 后面批次的反推%s时，前面重新缺蓝图的章开新批次', async (_label, finishReason, code) => {
+  ['被截断，没有可用输出', 'length'],
+  ['有可用输出但效果还没提交', 'stop'],
+] as const)('#974 后面批次的反推%s时，前面重新缺蓝图的章开新批次，它没提交前仍挡住更后面的章', async (_label, finishReason) => {
   const f = fixture(async (_request, options) => { options.onVisible({ kind: 'delta', text: '{"blueprints":[]}' }); return { finishReason, usage: null } })
   f.db.prepare("UPDATE import_runs SET status='cancelled' WHERE id='导入任务'").run()
   const chapters = ['第一章 海港\r\n林岚到港。', '第二章 北堤\r\n林岚上堤。', '第三章 灯塔\r\n林岚点灯。'].map((text, index) => ({
@@ -187,9 +187,8 @@ it.each([
   const later = begin(blueprintSlot(numbered[2]!))
   await f.owner.executeImportGeneration({ execution, handle: later.handle, ordinal: 0, task: { ...task, purpose: 'import-chapter-blueprints' } })
 
-  const earlier = () => begin(blueprintSlot(numbered[0]!))
-  if (code) expect(earlier).toThrow(code)
-  else expect(earlier().handle.rootActionId).toBe(later.handle.rootActionId)
+  expect(() => begin(blueprintSlot(numbered[0]!))).not.toThrow()
+  expect(() => begin(blueprintSlot(numbered[1]!))).toThrow('GENERATION_IMPORT_PREVIOUS_EFFECT_REQUIRED')
 })
 it('同slot不同nonce加入同run，并冻结实际manifest正文',()=>{
  const f=fixture(),first=f.owner.begin(f.selection),second=f.owner.begin({...f.selection,uiActionNonce:'另一次点击'})

@@ -12,7 +12,7 @@ import { ensureBaselineBlueprintTables } from '../migrations/baseline-blueprint-
 import { findCharacterProposalEvidence } from '../services/character-proposal-service'
 import { proveCharacterProposal } from '../services/generation-character-proposal-proof'
 import { GenerationRunRepository } from './generation-run-repository'
-import { reopenBlueprintImportBatchesWithinTransaction } from './import-run-repository'
+import { prepareImportsForBlueprintClearWithinTransaction } from './import-run-repository'
 import type { BlueprintNewCharacterCandidate } from '../../src/shared/blueprint-semantic-contract'
 
 /** 蓝图行类型（DB 蛇形命名） */
@@ -194,11 +194,12 @@ export function clearBlueprintFactsWithinTransaction(
         const freeze = readPortableRuntimeFreeze(getCurrentProjectPath())
         new GenerationRunRepository(() => db, Date.now, (table, recordId) => freeze.isFrozen(table, recordId)).retireBlueprintRecoveryWithinTransaction()
     }
-    if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='import_runs'").get()) {
-        reopenBlueprintImportBatchesWithinTransaction()
-    }
-    db.prepare('DELETE FROM blueprint_character_sync_operations').run()
-    db.prepare('DELETE FROM blueprint_commit_operations').run()
+    const kept = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='import_runs'").get()
+        ? prepareImportsForBlueprintClearWithinTransaction()
+        : []
+    const notKept = `NOT IN (SELECT value FROM json_each(?))`
+    db.prepare(`DELETE FROM blueprint_character_sync_operations WHERE blueprint_commit_operation_id ${notKept}`).run(JSON.stringify(kept))
+    db.prepare(`DELETE FROM blueprint_commit_operations WHERE operation_id ${notKept}`).run(JSON.stringify(kept))
     db.prepare('DELETE FROM blueprints').run()
 }
 

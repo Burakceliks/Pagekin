@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { closeProjectDatabase, getProjectDb } from '../../database'
 import { openCanonicalProjectFixture as initProjectDatabase } from '../../../test/helpers/canonical-project-fixture'
@@ -469,16 +469,27 @@ describe('import-run durable effect receipt', () => {
       .stage({ kind: 'directory', operationId: 'blueprint-sync-import-blueprints-receipt-run-1-1' })).not.toThrow()
   })
 
-  it('re-commits a batch from its imported payload after the author clears all blueprints', () => {
+  it('keeps a committed batch and its ledger through clear-all, so replaying it fills the blueprints back without a new commit', () => {
     const execution = prepareCommittedBlueprintReceipt()
     BlueprintRepository.clearAll()
 
-    expect(ImportRunRepository.get('receipt-run')).toMatchObject({ preparedBatches: { blueprints: ['1-1-52367a66'] } })
-    const recommitted = ImportRunRepository.commitEffectReceipt('receipt-run', 'blueprints', '1-1-52367a66', execution)
+    expect(BlueprintRepository.getAll()).toEqual([])
+    expect(ImportRunRepository.getEffectReceipt('receipt-run', 'blueprints', '1-1-52367a66')).toMatchObject({ state: 'committed' })
+    const sourcesChecked = vi.fn()
+    const replayed = ImportRunRepository.commitEffectReceipt('receipt-run', 'blueprints', '1-1-52367a66', execution, Date.now(), sourcesChecked)
 
-    expect(recommitted.receipt).toMatchObject({ state: 'committed', effectReceipt: { operationId: 'import-blueprints-receipt-run-1-1' } })
-    expect(recommitted.run.completedBatches.blueprints).toEqual(['1-1-52367a66'])
+    expect(replayed.receipt).toMatchObject({ state: 'committed', effectReceipt: { operationId: 'import-blueprints-receipt-run-1-1' } })
+    expect(sourcesChecked).not.toHaveBeenCalled()
     expect(BlueprintRepository.getAll()).toEqual([blueprint])
+  })
+
+  it('still clears the ledger of an import that already finished', () => {
+    prepareCommittedBlueprintReceipt()
+    getProjectDb()!.prepare("UPDATE import_runs SET stage = 'completed', status = 'completed' WHERE id = 'receipt-run'").run()
+    BlueprintRepository.clearAll()
+
+    expect(BlueprintRepository.getCommittedRangeOperation('import-blueprints-receipt-run-1-1')).toBeNull()
+    expect(BlueprintRepository.listPendingCharacterSyncOperations()).toEqual([])
   })
 
   it('keeps the batch committed when clearing all blueprints fails', () => {

@@ -95,8 +95,8 @@ describe('project clear repositories', () => {
 
     BlueprintRepository.clearAll()
 
-    expect(db.prepare).toHaveBeenCalledWith('DELETE FROM blueprint_character_sync_operations')
-    expect(db.prepare).toHaveBeenCalledWith('DELETE FROM blueprint_commit_operations')
+    expect(db.prepare).toHaveBeenCalledWith('DELETE FROM blueprint_character_sync_operations WHERE blueprint_commit_operation_id NOT IN (SELECT value FROM json_each(?))')
+    expect(db.prepare).toHaveBeenCalledWith('DELETE FROM blueprint_commit_operations WHERE operation_id NOT IN (SELECT value FROM json_each(?))')
     expect(db.prepare).toHaveBeenCalledWith('DELETE FROM blueprints')
     expect(db.run).toHaveBeenCalledTimes(3)
   })
@@ -153,8 +153,8 @@ describe('project clear repositories', () => {
     expect(db.transaction).toHaveBeenCalledOnce()
     const statements = db.prepare.mock.calls.map(([sql]) => sql)
     expect(statements).toEqual(expect.arrayContaining([
-      'DELETE FROM blueprint_character_sync_operations',
-      'DELETE FROM blueprint_commit_operations',
+      'DELETE FROM blueprint_character_sync_operations WHERE blueprint_commit_operation_id NOT IN (SELECT value FROM json_each(?))',
+      'DELETE FROM blueprint_commit_operations WHERE operation_id NOT IN (SELECT value FROM json_each(?))',
       'DELETE FROM blueprints',
       expect.stringContaining('UPDATE project_core') as unknown as string,
     ]))
