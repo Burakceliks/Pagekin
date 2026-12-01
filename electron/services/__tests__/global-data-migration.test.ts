@@ -222,11 +222,13 @@ describe('single global generation cutover using synthetic roots only', () => {
     expect(snapshot(roots.canonicalTarget)).toEqual(before)
     expect(blockedStartupCode({ state: 'blocked', code: 'GLOBAL_MODEL_CREDENTIALS_DIFFER' })).toBe('GLOBAL_MODEL_CREDENTIALS_DIFFER')
   })
-  function holdReplacedJournal(times: number) {
+  type RenameMatch = (source: string, target: string) => boolean
+  const replacedJournal: RenameMatch = (_source, target) => path.basename(target) === 'journal.json' && fs.existsSync(target)
+  function holdRename(times: number, matches: RenameMatch) {
     const rename = fs.renameSync
     let held = 0
     vi.spyOn(fs, 'renameSync').mockImplementation((source, target) => {
-      if (held < times && path.basename(String(target)) === 'journal.json' && fs.existsSync(target)) {
+      if (held < times && matches(String(source), String(target))) {
         held++
         throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM', syscall: 'rename' })
       }
@@ -234,9 +236,13 @@ describe('single global generation cutover using synthetic roots only', () => {
     })
     return () => held
   }
-  it.runIf(process.platform === 'win32')('finishes when another program briefly holds the journal it replaces', () => {
+  it.runIf(process.platform === 'win32').each([
+    ['the journal it replaces', replacedJournal],
+    ['a file it stages', ((_source, target) => path.basename(target) === 'config.json') as RenameMatch],
+    ['the staging folder it installs', ((source: string) => source.endsWith('.staging')) as RenameMatch],
+  ])('finishes when another program briefly holds %s', (_name, matches) => {
     const roots = fixture(); populate(roots.legacySource)
-    const held = holdReplacedJournal(2)
+    const held = holdRename(2, matches)
     const result = runGlobalDataMigration(roots)
     expect(result).toMatchObject({ state: 'ready' })
     expect(held()).toBe(2)
@@ -245,7 +251,7 @@ describe('single global generation cutover using synthetic roots only', () => {
   })
   it('still blocks with the file-system cause when the replaced journal stays held', () => {
     const roots = fixture(); populate(roots.legacySource)
-    holdReplacedJournal(Number.POSITIVE_INFINITY)
+    holdRename(Number.POSITIVE_INFINITY, replacedJournal)
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     expect(runGlobalDataMigration(roots)).toEqual({ state: 'blocked', code: 'GLOBAL_MIGRATION_IO_FAILED', errno: 'EPERM' })
   })
