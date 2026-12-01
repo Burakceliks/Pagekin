@@ -731,6 +731,7 @@ function persistedProgress(row: ImportRunRow): {
 function rowToSnapshot(row: ImportRunRow): ImportRunSnapshot {
   const progress = persistedProgress(row)
   const lastFailure = storedFailure(row.last_error)
+  const prepared = preparedBatches(row.id)
   return {
     id: row.id,
     purpose: row.purpose,
@@ -747,6 +748,7 @@ function rowToSnapshot(row: ImportRunRow): ImportRunSnapshot {
     stage: row.stage,
     status: row.status,
     completedBatches: completedBatches(row),
+    ...(Object.keys(prepared).length > 0 ? { preparedBatches: prepared } : {}),
     ...(lastFailure ? { lastFailure } : {}),
     resumable: row.resumable === 1,
     cancelRequested: row.cancel_requested === 1,
@@ -983,6 +985,34 @@ function recordPreparedEffect(row: ImportRunRow, receipt: Pick<ImportRunEffectRe
   ) VALUES(?,?,?,?,?,?,'receipt',?)`).run(row.id, receipt.stage, receipt.batch_id,
     receipt.effect_namespace, receipt.effect_key, expectedState,
     expectedState === 'partial' ? 'EFFECT_PREPARED_NOT_COMMITTED' : '')
+}
+
+/**
+ * 清空全部蓝图会删掉导入批次指向的蓝图提交账本。还停在蓝图阶段的导入把这些批次退回已准备未提交，
+ * 续导入按导入时记下的载荷重新提交。由清空蓝图的事务调用。
+ */
+export function reopenBlueprintImportBatchesWithinTransaction(): void {
+  const freeze = readPortableRuntimeFreeze(getCurrentProjectPath())
+  const runIds = (db().prepare("SELECT id FROM import_runs WHERE stage = 'blueprints'").pluck().all() as string[])
+    .filter(runId => !freeze.isFrozen('import_runs', runId))
+  const reopenReceipts = db().prepare(`UPDATE import_run_receipts
+    SET state = 'prepared', effect_receipt_json = NULL, updated_at = datetime('now')
+    WHERE run_id = ? AND stage = 'blueprints' AND state = 'committed'`)
+  const reopenLedger = hasEffectLedger() && db().prepare(`UPDATE import_effect_ledger
+    SET state = 'partial', diagnostic_code = 'EFFECT_PREPARED_NOT_COMMITTED', updated_at = datetime('now')
+    WHERE run_id = ? AND stage = 'blueprints' AND evidence_kind = 'receipt' AND state = 'complete'`)
+  for (const runId of runIds) {
+    reopenReceipts.run(runId)
+    if (reopenLedger) reopenLedger.run(runId)
+  }
+}
+
+function preparedBatches(runId: string): Partial<Record<ImportRunStage, string[]>> {
+  const prepared: Partial<Record<ImportRunStage, string[]>> = {}
+  const rows = db().prepare(`SELECT stage, batch_id FROM import_run_receipts
+    WHERE run_id = ? AND state = 'prepared' ORDER BY rowid`).all(runId) as Array<{ stage: ImportRunStage; batch_id: string }>
+  for (const row of rows) prepared[row.stage] = [...(prepared[row.stage] ?? []), row.batch_id]
+  return prepared
 }
 
 function chapterRowsForRange(

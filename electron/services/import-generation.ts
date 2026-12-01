@@ -152,7 +152,8 @@ export class ImportGeneration {
       const prior = this.context(run).slot
       if (importGenerationSlotKey(prior) === key) continue
       const receipt = ImportRunRepository.getEffectReceipt(prior.runId, prior.stage, prior.batchId)
-      if (receipt?.state !== 'committed') throw new Error('GENERATION_IMPORT_PREVIOUS_EFFECT_REQUIRED')
+      // 被拒收的批次没有待提交的效果，轮到它时按重试重开。蓝图被删或清空后，前面的章会先于它重新分批。
+      if (receipt?.state !== 'committed' && !this.retryable(run)) throw new Error('GENERATION_IMPORT_PREVIOUS_EFFECT_REQUIRED')
     }
     const latest = records.at(-1)
     if (selection.parentRootActionId && selection.parentRootActionId !== latest?.rootActionId) throw new Error('GENERATION_IMPORT_ROOT_CHANGED')

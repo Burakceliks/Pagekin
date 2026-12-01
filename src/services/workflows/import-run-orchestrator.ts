@@ -534,16 +534,16 @@ export class ImportRunOrchestrator {
   }
 
   /**
-   * 续跑时先按原检查点重放已提交的批次，再对没被它们覆盖的章分批。
+   * 续跑时先按原检查点重放已提交和已准备的批次，再对没被它们覆盖的章分批。
    * 蓝图集合在两次运行之间可能变了，重新分批会和旧检查点重叠。
    */
   private async executeBlueprints(run: ImportRunSnapshot, execution: ImportRunExecutionState, context: ImportRunExecutionContext, callbacks: StepCallbacks) {
-    const committed = (run.completedBatches.blueprints ?? []).flatMap(checkpoint => {
+    const checkpointed = [...run.completedBatches.blueprints ?? [], ...run.preparedBatches?.blueprints ?? []].flatMap(checkpoint => {
       const range = parseImportRunChapterBatchCheckpointId(checkpoint)
       return range ? [{ checkpoint, range }] : []
     })
     let visited = 0
-    for (const { checkpoint, range } of committed) {
+    for (const { checkpoint, range } of checkpointed) {
       const replayed = await this.replayCheckpointedEffect(run, execution, 'blueprints', checkpoint)
       run = replayed.run
       execution.current = replayed.execution
@@ -552,12 +552,12 @@ export class ImportRunOrchestrator {
       stopIfCancelled(context, run.locale)
     }
     const needsBlueprint = await this.blueprintChapterFilter()
-    const uncommitted = (chapter: ImportRunChapterSnapshot) => !committed
+    const uncovered = (chapter: ImportRunChapterSnapshot) => !checkpointed
       .some(({ range }) => range.startChapter <= chapter.number && chapter.number <= range.endChapter)
     let after = 0
     let page = await this.dependencies.listChapters(run.id, after, IMPORT_CHAPTER_PAGE_SIZE)
     while (page.length > 0) {
-      for (const batch of splitContiguousBatches(page.filter(chapter => uncommitted(chapter) && needsBlueprint(chapter)), IMPORT_BLUEPRINT_BATCH_SIZE)) {
+      for (const batch of splitContiguousBatches(page.filter(chapter => uncovered(chapter) && needsBlueprint(chapter)), IMPORT_BLUEPRINT_BATCH_SIZE)) {
         const checkpoint = createImportRunChapterBatchCheckpointId(batch)
         stopIfCancelled(context, run.locale)
         const result = await this.executeDurableEffect(
