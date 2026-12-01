@@ -1,11 +1,12 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve, win32 } from 'node:path'
 import { finished } from 'node:stream/promises'
-import { describe, expect, it } from 'vitest'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { describe, expect, it, onTestFinished } from 'vitest'
 import { closeConnection, getEmbeddingSpaces, search } from '../../electron/vector-store'
 import { assertProjectStoragePathSupported } from '../../electron/services/project-storage-preflight'
 
@@ -278,6 +279,34 @@ public static class LegacyDelete {
 [LegacyDelete]::Run(${quotePowerShell(path)})`], { encoding: 'utf8' })
 }
 
+// ReFS 卷没有 POSIX 删除：刚执行过的 electron.exe 删除后文件名会挂起数秒才离开目录（#1010）。只等这类挂起的名字。
+async function removeFixtureTree(root: string): Promise<void> {
+  const deadline = Date.now() + 30_000
+  for (;;) {
+    try {
+      rmSync(root, { recursive: true, force: true })
+      return
+    } catch (error) {
+      const residue = readdirSync(root, { recursive: true, withFileTypes: true })
+        .filter((entry) => !entry.isDirectory())
+        .map((entry) => join(entry.parentPath, entry.name))
+      if (!residue.some(isDeletePending) || Date.now() > deadline) {
+        throw new Error(`Fixture cleanup failed: ${(error as Error).message}; residue: ${residue.join(', ')}`, { cause: error })
+      }
+      await sleep(100)
+    }
+  }
+}
+
+function isDeletePending(path: string): boolean {
+  try {
+    closeSync(openSync(path, 'r'))
+    return false
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+
 function runInstallerLibrary(script: string): string {
   return execFileSync(
     'powershell.exe',
@@ -318,6 +347,7 @@ windowsIt('reads the installed asar version and rejects a different package with
   const cacheRoot = resolve('.runtime/.cache')
   mkdirSync(cacheRoot, { recursive: true })
   const fixtureRoot = mkdtempSync(join(cacheRoot, 'installed-version-'))
+  onTestFinished(() => removeFixtureTree(fixtureRoot))
   const installed = join(fixtureRoot, 'installed')
   const source = join(fixtureRoot, 'package')
   const archive = join(installed, 'resources', 'app.asar')
@@ -327,53 +357,49 @@ windowsIt('reads the installed asar version and rejects a different package with
   const electronVersion = JSON.parse(readFileSync(resolve('node_modules/electron/package.json'), 'utf8')).version
   const previewVersion = `${electronVersion}-Preview`
   const executable = join(installed, 'electron.exe')
-  try {
-    mkdirSync(join(installed, 'resources'), { recursive: true })
-    mkdirSync(source)
-    for (const entry of readdirSync(resolve('node_modules/electron/dist'), { withFileTypes: true })) {
-      if (entry.isFile()) linkSync(resolve('node_modules/electron/dist', entry.name), join(installed, entry.name))
-    }
-    const writePackage = async (version: string) => {
-      writeFileSync(join(source, 'package.json'), JSON.stringify({ version }))
-      await finished(await createPackage(source, archive))
-    }
-    await writePackage(previewVersion)
-    const accepted = parseLastJsonLine(runProbeLibrary(`
+  mkdirSync(join(installed, 'resources'), { recursive: true })
+  mkdirSync(source)
+  for (const entry of readdirSync(resolve('node_modules/electron/dist'), { withFileTypes: true })) {
+    if (entry.isFile()) linkSync(resolve('node_modules/electron/dist', entry.name), join(installed, entry.name))
+  }
+  const writePackage = async (version: string) => {
+    writeFileSync(join(source, 'package.json'), JSON.stringify({ version }))
+    await finished(await createPackage(source, archive))
+  }
+  await writePackage(previewVersion)
+  const accepted = parseLastJsonLine(runProbeLibrary(`
 $env:ELECTRON_RUN_AS_NODE = 'before-probe'
 $version = Get-AiNovelInstalledVersion -ExePath ${quotePowerShell(executable)} -ExpectedVersion ${quotePowerShell(previewVersion)}
 [pscustomobject]@{ packageVersion = $version.packageVersion; productVersion = $version.productVersion; environmentRestored = $env:ELECTRON_RUN_AS_NODE -eq 'before-probe' } | ConvertTo-Json -Compress
 `))
-    expect(accepted).toMatchObject({ packageVersion: previewVersion, environmentRestored: true })
-    expect([electronVersion, `${electronVersion}.0`]).toContain(accepted.productVersion)
+  expect(accepted).toMatchObject({ packageVersion: previewVersion, environmentRestored: true })
+  expect([electronVersion, `${electronVersion}.0`]).toContain(accepted.productVersion)
 
-    for (const [version, expectedError] of [
-      [electronVersion, 'Installed package version mismatch'],
-      [`${electronVersion}-preview`, 'Installed package version mismatch'],
-      [`${electronVersion}-01`, 'valid semantic version'],
-      ['0.0.1-Preview', 'Installed product version mismatch'],
-    ]) {
-      await writePackage(version)
-      const expected = version === '0.0.1-Preview' ? version : previewVersion
-      const rejected = parseLastJsonLine(runProbeLibrary(`
+  for (const [version, expectedError] of [
+    [electronVersion, 'Installed package version mismatch'],
+    [`${electronVersion}-preview`, 'Installed package version mismatch'],
+    [`${electronVersion}-01`, 'valid semantic version'],
+    ['0.0.1-Preview', 'Installed product version mismatch'],
+  ]) {
+    await writePackage(version)
+    const expected = version === '0.0.1-Preview' ? version : previewVersion
+    const rejected = parseLastJsonLine(runProbeLibrary(`
 $env:ELECTRON_RUN_AS_NODE = 'before-probe'
 try { Get-AiNovelInstalledVersion -ExePath ${quotePowerShell(executable)} -ExpectedVersion ${quotePowerShell(expected)}; throw 'unexpected success' }
 catch { [pscustomobject]@{ error = $_.Exception.Message; environmentRestored = $env:ELECTRON_RUN_AS_NODE -eq 'before-probe' } | ConvertTo-Json -Compress }
 `))
-      expect(rejected.error).toContain(expectedError)
-      expect(rejected.environmentRestored).toBe(true)
-    }
-    deleteWithLegacySemantics(archive)
-    expect(readdirSync(join(installed, 'resources'))).not.toContain('app.asar')
-    const failedRead = parseLastJsonLine(runProbeLibrary(`
+    expect(rejected.error).toContain(expectedError)
+    expect(rejected.environmentRestored).toBe(true)
+  }
+  deleteWithLegacySemantics(archive)
+  expect(readdirSync(join(installed, 'resources'))).not.toContain('app.asar')
+  const failedRead = parseLastJsonLine(runProbeLibrary(`
 $env:ELECTRON_RUN_AS_NODE = 'before-probe'
 try { Get-AiNovelInstalledVersion -ExePath ${quotePowerShell(executable)} -ExpectedVersion ${quotePowerShell(previewVersion)}; throw 'unexpected success' }
 catch { [pscustomobject]@{ error = $_.Exception.Message; environmentRestored = $env:ELECTRON_RUN_AS_NODE -eq 'before-probe' } | ConvertTo-Json -Compress }
 `))
-    expect(failedRead.error).toContain('Installed package version reader failed')
-    expect(failedRead.environmentRestored).toBe(true)
-  } finally {
-    rmSync(fixtureRoot, { recursive: true, force: true, maxRetries: 3, retryDelay: 300 })
-  }
+  expect(failedRead.error).toContain('Installed package version reader failed')
+  expect(failedRead.environmentRestored).toBe(true)
 })
 
 function runWinFormsGracefulCloseProbe(rejectClose: boolean, timeoutSeconds: number): Record<string, unknown> {
