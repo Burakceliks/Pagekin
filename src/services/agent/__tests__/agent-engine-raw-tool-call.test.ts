@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { cleanAgentVisibleText, parseToolCalls, runAgentLoop } from '../agent-engine'
+import { cleanAgentVisibleText, parseToolCalls } from '../agent-engine'
 import { toolRegistry } from '../tool-registry'
-import { requireAgentProject } from '../tools/project-context'
-import { shown } from '../../../i18n/__tests__/shown-locale'
+import { startHostedAgentTurn } from './agent-generation.fixture'
 
 const RAW_START_WORKFLOW = 'start_workflow\n{"workflow":"generate_draft","chapter_number":1}'
 
@@ -32,6 +31,7 @@ function callbacks(confirmed: boolean) {
 }
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   toolRegistry.unregister('start_workflow')
   toolRegistry.unregister('status_probe')
   toolRegistry.unregister('read_blueprint')
@@ -46,11 +46,11 @@ describe('Agent raw tool-call compatibility', () => {
     sink.onToolCallStart.mockImplementation(toolCall => {
       startStatuses.push(toolCall.status)
     })
-    const generate = vi.fn()
-      .mockResolvedValueOnce(RAW_START_WORKFLOW)
-      .mockResolvedValueOnce('已开始生成第一章。')
-
-    await runAgentLoop('system', [], '生成第一章', 'model', generate, sink)
+    const { run } = await startHostedAgentTurn([
+      RAW_START_WORKFLOW,
+      '已开始生成第一章。',
+    ], sink)
+    await run
 
     expect(sink.onToolCallConfirmRequired).toHaveBeenCalledOnce()
     expect(sink.onToolCallStart).toHaveBeenCalledOnce()
@@ -83,11 +83,11 @@ describe('Agent raw tool-call compatibility', () => {
     sink.onToolCallComplete.mockImplementation(toolCall => {
       completionStatuses.push(toolCall.status)
     })
-    const generate = vi.fn()
-      .mockResolvedValueOnce(RAW_START_WORKFLOW)
-      .mockResolvedValueOnce('好的，未启动第一章。')
-
-    await runAgentLoop('system', [], '生成第一章', 'model', generate, sink)
+    const { run } = await startHostedAgentTurn([
+      RAW_START_WORKFLOW,
+      '好的，未启动第一章。',
+    ], sink)
+    await run
 
     expect(sink.onToolCallConfirmRequired).toHaveBeenCalledOnce()
     expect(sink.onToolCallStart).toHaveBeenCalledOnce()
@@ -102,12 +102,12 @@ describe('Agent raw tool-call compatibility', () => {
   it('keeps prose with trailing JSON inert even when it names a registered write tool', async () => {
     const execute = registerStartWorkflow()
     const sink = callbacks(true)
-    const generate = vi.fn()
-      .mockResolvedValueOnce('好的，我来启动。\n\n{"name":"start_workflow","arguments":{"workflow":"generate_draft","chapter_number":1}}')
+    const { run, response } = await startHostedAgentTurn([
+      '好的，我来启动。\n\n{"name":"start_workflow","arguments":{"workflow":"generate_draft","chapter_number":1}}',
+    ], sink)
+    await run
 
-    await runAgentLoop('system', [], '生成第一章', 'model', generate, sink)
-
-    expect(generate).toHaveBeenCalledOnce()
+    expect(response).toHaveBeenCalledOnce()
     expect(sink.onToolCallConfirmRequired).not.toHaveBeenCalled()
     expect(execute).not.toHaveBeenCalled()
     expect(sink.onTextChunk).toHaveBeenCalledWith(
@@ -131,11 +131,11 @@ describe('Agent raw tool-call compatibility', () => {
     sink.onToolCallStart.mockImplementation(toolCall => {
       startStatuses.push(toolCall.status)
     })
-    const generate = vi.fn()
-      .mockResolvedValueOnce('status_probe\n{}')
-      .mockResolvedValueOnce('状态已读取。')
-
-    await runAgentLoop('system', [], '读取状态', 'model', generate, sink)
+    const { run } = await startHostedAgentTurn([
+      'status_probe\n{}',
+      '状态已读取。',
+    ], sink)
+    await run
 
     expect(sink.onToolCallConfirmRequired).not.toHaveBeenCalled()
     expect(sink.onToolCallStart).toHaveBeenCalledOnce()
@@ -156,20 +156,20 @@ describe('Agent raw tool-call compatibility', () => {
       execute,
     })
     const sink = callbacks(true)
-    const generate = vi.fn()
-      .mockResolvedValueOnce(`I'll inspect the completed chapters first.
+    const { run, response } = await startHostedAgentTurn([
+      `I'll inspect the completed chapters first.
 <tool_call>
 <name>list_chapters</name>
 <arguments>
 {}
 </arguments>
-</tool_call>`)
-      .mockResolvedValueOnce('All four chapters are finalized.')
-
-    await runAgentLoop('system', [], 'Inspect all four chapters', 'model', generate, sink)
+</tool_call>`,
+      'All four chapters are finalized.',
+    ], sink)
+    await run
 
     expect(execute).toHaveBeenCalledOnce()
-    expect(generate).toHaveBeenCalledTimes(2)
+    expect(response).toHaveBeenCalledTimes(2)
     expect(sink.onDone).toHaveBeenCalledWith(
       "I'll inspect the completed chapters first.All four chapters are finalized.",
       [expect.objectContaining({ toolName: 'list_chapters', status: 'completed' })],
@@ -189,18 +189,18 @@ describe('Agent raw tool-call compatibility', () => {
       execute,
     })
     const sink = callbacks(true)
-    const generate = vi.fn()
-      .mockResolvedValueOnce(`I'll read each chapter blueprint first.
+    const { run, response } = await startHostedAgentTurn([
+      `I'll read each chapter blueprint first.
 <tool_call>
 <read_blueprint>
 </read_blueprint>
-</tool_call>`)
-      .mockResolvedValueOnce('All four chapter blueprints were inspected.')
-
-    await runAgentLoop('system', [], 'Inspect all four chapters', 'model', generate, sink)
+</tool_call>`,
+      'All four chapter blueprints were inspected.',
+    ], sink)
+    await run
 
     expect(execute).toHaveBeenCalledWith({}, expect.any(Object))
-    expect(generate).toHaveBeenCalledTimes(2)
+    expect(response).toHaveBeenCalledTimes(2)
     expect(sink.onDone).toHaveBeenCalledWith(
       "I'll read each chapter blueprint first.All four chapter blueprints were inspected.",
       [expect.objectContaining({ toolName: 'read_blueprint', arguments: {}, status: 'completed' })],
@@ -234,42 +234,19 @@ describe('Agent raw tool-call compatibility', () => {
       inputSchema: { type: 'object', properties: {} },
       requiresConfirmation: false,
       isReadOnly: true,
-      execute: async (_args, context) => {
-        requireAgentProject(context)
-        return { success: true, content: 'unreachable' }
-      },
+      execute: async () => { throw new Error('No frozen project session') },
     })
     const sink = callbacks(true)
-    const generate = vi.fn()
-      .mockResolvedValueOnce('status_probe\n{}')
-      .mockResolvedValueOnce('The project is not open.')
 
-    await runAgentLoop(
-      'system',
-      [],
-      'Read the project status',
-      'model',
-      generate,
-      sink,
-      undefined,
-      {
-        projectSession: null,
-        selectedModelId: 'model',
-        writingLanguage: 'en-US',
-        uiLocale: 'zh-CN', interfaceLocale: shown('zh-CN'),
-      },
-    )
+    const { run, observation } = await startHostedAgentTurn(['status_probe\n{}', 'The project is not open.'], sink,
+      { writingLanguage: 'en-US', uiLocale: 'zh-CN' })
+    await run
 
     expect(sink.onToolCallComplete).toHaveBeenCalledWith(expect.objectContaining({
       status: 'failed',
       error: '工具执行失败，请重试。',
     }))
-    const secondRequest = generate.mock.calls[1]?.[0] as Array<{ role: string; content: string }>
-    const observation = secondRequest.at(-1)?.content ?? ''
-    expect(observation).toContain('[The following are tool results. Continue answering the user based on them.]')
-    expect(observation).toContain('Tool execution failed.')
-    expect(observation).not.toContain('No frozen project session')
-    expect(observation).not.toMatch(/[\u3400-\u9fff]/u)
+    expect(observation()).toBe('Tool execution failed.')
   })
 
   it('does not expose a failed tool result while keeping its observation in the writing language', async () => {
@@ -287,55 +264,24 @@ describe('Agent raw tool-call compatibility', () => {
       }),
     })
     const sink = callbacks(true)
-    const generate = vi.fn()
-      .mockResolvedValueOnce('status_probe\n{}')
-      .mockResolvedValueOnce('已了解。')
 
-    await runAgentLoop(
-      'system',
-      [],
-      '读取状态',
-      'model',
-      generate,
-      sink,
-      undefined,
-      {
-        projectSession: null,
-        selectedModelId: 'model',
-        writingLanguage: 'zh-CN',
-        uiLocale: 'en-US', interfaceLocale: shown('en-US'),
-      },
-    )
+    const { run, observation } = await startHostedAgentTurn(['status_probe\n{}', '已了解。'], sink,
+      { writingLanguage: 'zh-CN', uiLocale: 'en-US' })
+    await run
 
     expect(sink.onToolCallComplete).toHaveBeenCalledWith(expect.objectContaining({
       status: 'failed',
       error: 'Tool execution failed. Please try again.',
     }))
-    const secondRequest = generate.mock.calls[1]?.[0] as Array<{ role: string; content: string }>
-    const observation = secondRequest.at(-1)?.content ?? ''
-    expect(observation).toContain('工具执行失败。')
-    expect(observation).not.toContain('provider-secret-result-error')
+    expect(observation()).toBe('工具执行失败。')
     expect(JSON.stringify(sink.onToolCallComplete.mock.calls)).not.toContain('provider-secret-result-error')
   })
 
   it('reports provider failures with frozen safe UI copy', async () => {
     const sink = callbacks(true)
 
-    await runAgentLoop(
-      'system',
-      [],
-      '读取状态',
-      'model',
-      vi.fn(async () => { throw new Error('provider-secret-throw') }),
-      sink,
-      undefined,
-      {
-        projectSession: null,
-        selectedModelId: 'model',
-        writingLanguage: 'zh-CN',
-        uiLocale: 'en-US', interfaceLocale: shown('en-US'),
-      },
-    )
+    const { run } = await startHostedAgentTurn([new Error('provider-secret-throw')], sink, { writingLanguage: 'zh-CN', uiLocale: 'en-US' })
+    await run
 
     expect(sink.onError).toHaveBeenCalledWith('The AI request failed. Please try again.')
     expect(JSON.stringify(sink.onError.mock.calls)).not.toContain('provider-secret-throw')
@@ -346,55 +292,26 @@ describe('Agent raw tool-call compatibility', () => {
     const controller = new AbortController()
     controller.abort()
 
-    await runAgentLoop(
-      'system',
-      [],
-      '停止',
-      'model',
-      vi.fn(),
-      sink,
-      controller.signal,
-      {
-        projectSession: null,
-        selectedModelId: 'model',
-        writingLanguage: 'zh-CN',
-        uiLocale: 'en-US', interfaceLocale: shown('en-US'),
-      },
-    )
+    const { run } = await startHostedAgentTurn([], sink, { writingLanguage: 'zh-CN', uiLocale: 'en-US', signal: controller.signal })
+    await run
 
     expect(sink.onDone).toHaveBeenCalledWith('\n\n_(Generation stopped)_', [], [])
   })
 
   it('keeps English UI errors separate from Chinese model observations', async () => {
     const sink = callbacks(true)
-    const generate = vi.fn()
-      .mockResolvedValueOnce('<tool_call>{"name":"missing_probe","arguments":{}}</tool_call>')
-      .mockResolvedValueOnce('已了解。')
 
-    await runAgentLoop(
-      'system',
-      [],
-      '读取状态',
-      'model',
-      generate,
-      sink,
-      undefined,
-      {
-        projectSession: null,
-        selectedModelId: 'model',
-        writingLanguage: 'zh-CN',
-        uiLocale: 'en-US', interfaceLocale: shown('en-US'),
-      },
-    )
+    const { run, observation } = await startHostedAgentTurn([
+      '<tool_call>{"name":"missing_probe","arguments":{}}</tool_call>',
+      '已了解。',
+    ], sink, { writingLanguage: 'zh-CN', uiLocale: 'en-US' })
+    await run
 
     expect(sink.onToolCallComplete).toHaveBeenCalledWith(expect.objectContaining({
       status: 'failed',
       error: 'Unknown tool: missing_probe',
     }))
-    const secondRequest = generate.mock.calls[1]?.[0] as Array<{ role: string; content: string }>
-    const observation = secondRequest.at(-1)?.content ?? ''
-    expect(observation).toContain('[以下是工具执行结果，请根据结果继续回答用户的问题]')
-    expect(observation).not.toContain('The following are tool results')
+    expect(observation()).toBe('未知工具：missing_probe')
   })
 
   it('executes a SiliconFlow DSML tool call without exposing the protocol as prose', async () => {
@@ -409,11 +326,11 @@ describe('Agent raw tool-call compatibility', () => {
       execute,
     })
     const sink = callbacks(true)
-    const generate = vi.fn()
-      .mockResolvedValueOnce('<｜DSML｜tool_call>\n{"name":"status_probe","arguments":{}}\n</｜DSML｜tool_call>')
-      .mockResolvedValueOnce('蓝图已读取。')
-
-    await runAgentLoop('system', [], '读取蓝图', 'model', generate, sink)
+    const { run } = await startHostedAgentTurn([
+      '<｜DSML｜tool_call>\n{"name":"status_probe","arguments":{}}\n</｜DSML｜tool_call>',
+      '蓝图已读取。',
+    ], sink)
+    await run
 
     expect(execute).toHaveBeenCalledOnce()
     expect(sink.onTextChunk).toHaveBeenCalledTimes(1)
@@ -437,11 +354,11 @@ describe('Agent raw tool-call compatibility', () => {
       execute,
     })
     const sink = callbacks(true)
-    const generate = vi.fn()
-      .mockResolvedValueOnce('{"name": "read_blueprint", "arguments": {"chapter_number": 2}}')
-      .mockResolvedValueOnce('第 2 章蓝图显示作者指导为空。')
-
-    await runAgentLoop('system', [], '读取第2章蓝图', 'model', generate, sink)
+    const { run } = await startHostedAgentTurn([
+      '{"name": "read_blueprint", "arguments": {"chapter_number": 2}}',
+      '第 2 章蓝图显示作者指导为空。',
+    ], sink)
+    await run
 
     expect(execute).toHaveBeenCalledOnce()
     expect(execute).toHaveBeenCalledWith({ chapter_number: 2 }, expect.any(Object))
