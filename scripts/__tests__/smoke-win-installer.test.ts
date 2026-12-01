@@ -1,9 +1,9 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { closeSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join, resolve, win32 } from 'node:path'
+import { dirname, join, resolve, win32 } from 'node:path'
 import { finished } from 'node:stream/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { describe, expect, it, onTestFinished } from 'vitest'
@@ -279,31 +279,31 @@ public static class LegacyDelete {
 [LegacyDelete]::Run(${quotePowerShell(path)})`], { encoding: 'utf8' })
 }
 
-// ReFS 卷没有 POSIX 删除：刚执行过的 electron.exe 删除后文件名会挂起数秒才离开目录（#1010）。只等这类挂起的名字。
-async function removeFixtureTree(root: string): Promise<void> {
+// ReFS 卷没有 POSIX 删除：探针刚执行过的 electron.exe 要过几秒才能删掉，期间 unlink 报 EBUSY 或 EPERM，或名字挂起让 rmdir 报 ENOTEMPTY（#1010）。
+async function removeFixtureTree(root: string, executable: string): Promise<void> {
   const deadline = Date.now() + 30_000
   for (;;) {
     try {
       rmSync(root, { recursive: true, force: true })
       return
     } catch (error) {
-      const residue = readdirSync(root, { recursive: true, withFileTypes: true })
-        .filter((entry) => !entry.isDirectory())
-        .map((entry) => join(entry.parentPath, entry.name))
-      if (!residue.some(isDeletePending) || Date.now() > deadline) {
-        throw new Error(`Fixture cleanup failed: ${(error as Error).message}; residue: ${residue.join(', ')}`, { cause: error })
+      const { code, path } = error as NodeJS.ErrnoException
+      const executableStillReferenced = path === executable
+        ? code === 'EBUSY' || code === 'EPERM'
+        : path === dirname(executable) && code === 'ENOTEMPTY'
+      if (!executableStillReferenced || Date.now() > deadline) {
+        throw new Error(`Fixture cleanup failed: ${(error as Error).message}; residue: ${listResidue(root)}`, { cause: error })
       }
       await sleep(100)
     }
   }
 }
 
-function isDeletePending(path: string): boolean {
+function listResidue(root: string): string {
   try {
-    closeSync(openSync(path, 'r'))
-    return false
+    return readdirSync(root, { recursive: true }).join(', ')
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM'
+    return `unreadable (${(error as NodeJS.ErrnoException).code})`
   }
 }
 
@@ -347,7 +347,7 @@ windowsIt('reads the installed asar version and rejects a different package with
   const cacheRoot = resolve('.runtime/.cache')
   mkdirSync(cacheRoot, { recursive: true })
   const fixtureRoot = mkdtempSync(join(cacheRoot, 'installed-version-'))
-  onTestFinished(() => removeFixtureTree(fixtureRoot))
+  onTestFinished(() => removeFixtureTree(fixtureRoot, join(fixtureRoot, 'installed', 'electron.exe')))
   const installed = join(fixtureRoot, 'installed')
   const source = join(fixtureRoot, 'package')
   const archive = join(installed, 'resources', 'app.asar')
