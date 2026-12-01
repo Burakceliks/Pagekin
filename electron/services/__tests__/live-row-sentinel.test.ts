@@ -120,8 +120,9 @@ describe('被删行对读取路径不可见（哨兵串）', () => {
       RevisionRepository.listByDraft(2), RevisionRepository.getPending(2), RevisionRepository.getFull(21)])
     expect(reads).not.toContain(SENTINEL)
     expect(reads).toBe('[[],null,null,[],[],null]')
-    expect(() => RevisionRepository.markMerged(21, 2)).toThrow('REVISION_NOT_PENDING')
     expect(() => RevisionRepository.markDiscarded(21)).toThrow('REVISION_NOT_PENDING')
+    expect(() => RevisionRepository.mergeIntoDraft({ revisionId: 21, targetDraftId: 2, expectedDraftContent: DELETED_BODY,
+      mergedContent: '合并正文', wordCount: 4 })).toThrow('DRAFT_NOT_FOUND')
     expect(getProjectDb()!.prepare('SELECT status FROM revisions WHERE id=21').pluck().get()).toBe('pending')
   })
 })

@@ -264,7 +264,7 @@ describe('character store project context', () => {
     )
     expect(useCharacterStore.getState()).toMatchObject({
       characters: [],
-      selectedName: null,
+      selectedId: null,
       rosterRevision: 2,
     })
   })
@@ -357,7 +357,7 @@ describe('character store project context', () => {
     expect(useCharacterStore.getState()).toMatchObject({
       characters: [character('B 角色')],
       dataProjectKey: PROJECT_B,
-      selectedName: 'B 角色',
+      selectedId: 'id:B 角色',
     })
   })
 
@@ -416,7 +416,7 @@ describe('读名单期间选中角色', () => {
     release([character('甲'), character('乙')])
     await reload
 
-    expect(useCharacterStore.getState()).toMatchObject({ selectedId: 'id:乙', selectedName: '乙' })
+    expect(useCharacterStore.getState()).toMatchObject({ selectedId: 'id:乙' })
   })
 
   it('连读两次名单、先发的那次后回来：名单是后一次读到的', async () => {
@@ -438,6 +438,6 @@ describe('读名单期间选中角色', () => {
     invoke.mockResolvedValueOnce([character('甲'), character('乙')])
     await useCharacterStore.getState().load(PROJECT_A)
 
-    expect(useCharacterStore.getState()).toMatchObject({ selectedId: 'id:甲', selectedName: '甲', lastError: null })
+    expect(useCharacterStore.getState()).toMatchObject({ selectedId: 'id:甲', lastError: null })
   })
 })
