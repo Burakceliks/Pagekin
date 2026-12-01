@@ -442,6 +442,17 @@ describe('import-run durable effect receipt', () => {
     expect(replayed.receipt).toEqual(ImportRunRepository.getEffectReceipt('receipt-run', 'blueprints', '1-1-52367a66'))
   })
 
+  it('fills back a kept author blueprint exactly as committed, an emptied note timestamp included', () => {
+    const authored = { ...blueprint, title: 'Author original', notes: '', notesUpdatedAt: '2026-11-30 09:00:00' }
+    BlueprintRepository.upsert(authored)
+    const execution = prepareCommittedBlueprintReceipt()
+    BlueprintRepository.delete(1)
+
+    ImportRunRepository.commitEffectReceipt('receipt-run', 'blueprints', '1-1-52367a66', execution)
+
+    expect(BlueprintRepository.getAll()).toEqual([authored])
+  })
+
   it('fills back what the batch committed for a kept author blueprint, so its pending character sync still proves', () => {
     const authored = { ...blueprint, title: 'Author original', purpose: 'The author planned this before importing' }
     BlueprintRepository.upsert(authored)
