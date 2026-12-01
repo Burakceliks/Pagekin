@@ -4,16 +4,6 @@ const PANEL = '.writer-ai-panel'
 
 const panel = page => page.locator(PANEL)
 
-export async function open(page) {
-  const header = panel(page).getByText('AI 输出', { exact: true })
-  if (!await header.isVisible()) await page.getByRole('button', { name: 'AI 输出', exact: true }).click()
-  await header.waitFor({ state: 'visible' })
-}
-
-export async function waitForPersistedRun(page, label) {
-  await panel(page).getByRole('region', { name: '持久正文候选' }).getByText(label, { exact: true }).waitFor({ state: 'visible' })
-}
-
 export async function waitForWorkflowDone(page) {
   await panel(page).getByText('整个工作流已全部完成', { exact: true }).waitFor({ state: 'visible', timeout: 90_000 })
   await waitForCompletionToast(page)
@@ -45,46 +35,8 @@ export async function msFromClickToOpen(page, buttonName, trigger, deadlineMs = 
   return page.evaluate(() => window.__driveOpenLatency)
 }
 
-export async function summary(page) {
-  return {
-    steps: await panel(page).locator('.truncate.flex-1').allInnerTexts(),
-    output: (await panel(page).locator('.assistant-content').last().innerText()).trim(),
-  }
-}
-
 export const isOpen = page => panel(page).getByText('AI 输出', { exact: true }).isVisible()
-
-export async function waitUntilOpen(page) {
-  await panel(page).getByText('AI 输出', { exact: true }).waitFor({ state: 'visible' })
-}
 
 export async function waitUntilClosed(page) {
   await panel(page).getByText('AI 输出', { exact: true }).waitFor({ state: 'hidden' })
-}
-
-export async function openFromCompletionToast(page) {
-  await page.getByRole('button', { name: '打开查看', exact: true }).first().click()
-}
-
-const CAPSULE = '.ai-task-capsule'
-
-export async function openFromStatusCapsule(page) {
-  await page.locator(CAPSULE).first().click()
-}
-
-export async function cancelActiveRuns(page) {
-  const CANCEL = '#writer-bottom button[title="取消任务"]'
-  for (let remaining = await page.locator(CANCEL).count(); remaining > 0; remaining = await page.locator(CANCEL).count()) {
-    await page.locator(CANCEL).first().click()
-    await page.waitForFunction(([selector, before]) => document.querySelectorAll(selector).length < before, [CANCEL, remaining])
-  }
-  await waitForStatusCapsuleGone(page)
-}
-
-export async function waitForStatusCapsuleGone(page) {
-  await page.locator(CAPSULE).first().waitFor({ state: 'detached', timeout: 30_000 })
-}
-
-export async function waitForStatusCapsule(page) {
-  await page.locator(CAPSULE).first().waitFor({ state: 'visible' })
 }

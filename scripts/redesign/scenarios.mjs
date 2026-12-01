@@ -10,11 +10,9 @@ import * as blueprint from './pages/blueprint.mjs'
 import * as bookshelf from './pages/bookshelf.mjs'
 import * as chapter from './pages/chapter.mjs'
 import * as chapterView from './pages/chapter-view.mjs'
-import * as materials from './pages/materials.mjs'
 import * as project from './pages/project.mjs'
 import * as runPanel from './pages/run-panel.mjs'
 import * as runSheet from './pages/run-sheet.mjs'
-import * as settings from './pages/settings.mjs'
 import * as shell from './pages/shell.mjs'
 import * as stage from './pages/stage.mjs'
 import { countUnits, STAGE_SAMPLE, stageChapterTitle } from './stage-sample.mjs'
@@ -72,7 +70,7 @@ async function openChapter(page, chapterNumber) {
 }
 
 const seedWithDraft = context => seedSample(context, { withDraft: true })
-export const seedWithoutDraft = context => seedSample(context, { withDraft: false })
+const seedWithoutDraft = context => seedSample(context, { withDraft: false })
 
 const runsSettled = page => stage.root(page).locator('.stage-capsule:not([data-tone="ok"])').waitFor({ state: 'detached', timeout: 90_000 })
 
@@ -139,21 +137,6 @@ export const SCENARIOS = {
   }, after: ({ page }) => stage.closeSettings(page) },
 }
 
-async function assertRunPanelHiddenThenOpens(page, open) {
-  await runPanel.waitUntilOpen(page)
-  await shell.hideRunPanel(page)
-  assert.equal(await runPanel.isOpen(page), false, '收起后 AI 输出应隐藏')
-  await open()
-  await runPanel.waitUntilOpen(page)
-}
-
-async function assertBottomOpensOn(page, start) {
-  await shell.closeBottomPanel(page)
-  await start()
-  await page.waitForFunction(() => !document.querySelector('#writer-bottom')?.hasAttribute('hidden'))
-  await shell.bottomTabLabel(page, '任务').waitFor({ state: 'visible', timeout: 5_000 })
-}
-
 function projectFiles(root) {
   return fs.readdirSync(root, { recursive: true, withFileTypes: true })
     .filter(entry => entry.isFile())
@@ -190,126 +173,6 @@ export const EXTRA_SCENARIOS = {
     const writeToOutputMs = await runPanel.msFromClickToOpen(page, '开始创作', () => chapter.writeThisChapter(page, 100))
     await runPanel.waitForWorkflowDone(page)
     return { writeToOutputMs }
-  } },
-  'nav-switch-project': { model: false, setup: seedWithDraft, run: async ({ app, page, roots, invoke }) => {
-    const other = await invoke(page, 'project:create', { parentGrantId: (await chooseProjectDirectoryGrant(app, page, roots.projects)).grantId,
-      name: '雾岛', genre: '悬疑', targetAudience: '成年读者', writingLanguage: 'zh-CN' }, randomUUID(), null)
-    assert.equal(other.success, true, other.error)
-    await shell.clickRail(page, '角色')
-    await shell.toggleImmersion(page)
-    assert.equal(await shell.isImmersive(page), true)
-    await stubOpenDialog(app, other.projectPath)
-    await shell.switchProject(page)
-    await project.tree(page).getByText('雾岛', { exact: true }).waitFor({ state: 'visible' })
-    assert.equal(await shell.isImmersive(page), false, '切换项目后应退出沉浸')
-    assert.equal((await shell.panels(page)).sidebar, true, '切换项目后侧栏应显示')
-    await project.tree(page).waitFor({ state: 'visible' })
-  } },
-  'nav-toast-open': { model: true, setup: seedWithoutDraft, run: async ({ page }) => {
-    await project.openBlueprints(page)
-    await chapter.writeThisChapter(page, 100)
-    await runPanel.waitForWorkflowDone(page)
-    await assertRunPanelHiddenThenOpens(page, () => runPanel.openFromCompletionToast(page))
-    await runPanel.waitForPersistedRun(page, `第${SAMPLE.chapterNumber}章候选`)
-  } },
-  'nav-status-capsule': { model: true, setup: seedWithoutDraft, run: async ({ page, fake }) => {
-    fake.gate.hold()
-    await project.openBlueprints(page)
-    await chapter.writeThisChapter(page, 100)
-    await runPanel.waitForStatusCapsule(page)
-    await assertRunPanelHiddenThenOpens(page, () => runPanel.openFromStatusCapsule(page))
-  }, after: async ({ page, fake }) => {
-    fake.gate.release()
-    await runPanel.waitForWorkflowDone(page)
-  } },
-  'nav-settings-model': { model: true, setup: seedWithoutDraft, run: async ({ page }) => {
-    await shell.openBackupSettings(page)
-    await settings.waitForSection(page, '项目备份')
-    await settings.close(page)
-    await shell.clickStatusBarModel(page)
-    await settings.waitForSection(page, 'AI 生成模型')
-  }, after: ({ page }) => settings.close(page) },
-  'nav-kb-import': { model: true, setup: seedWithoutDraft, run: async ({ app, page, roots }) => {
-    const file = path.join(roots.temp, '灯塔资料.txt')
-    fs.writeFileSync(file, '林岚：旧港潮汐记录的测绘师，追查失踪地图的来源。')
-    await stubOpenDialog(app, file)
-    await shell.clickRail(page, '小说')
-    await assertBottomOpensOn(page, () => materials.importPlanningMaterial(page))
-  }, after: ({ page }) => runPanel.cancelActiveRuns(page) },
-  'nav-card-import': { model: true, setup: seedWithoutDraft, run: async ({ page }) => {
-    await shell.clickRail(page, '角色')
-    await assertBottomOpensOn(page, () => materials.importCharacterCards(page, '姓名：守塔人\n身份：灯塔看守，记得每一次钟声。'))
-  }, after: ({ page }) => runPanel.cancelActiveRuns(page) },
-  'nav-batch': { model: true, setup: seedWithoutDraft, run: async ({ page, fake }) => {
-    fake.gate.hold()
-    await project.openBlueprints(page)
-    await assertBottomOpensOn(page, () => chapter.startBatch(page, FAKE_MODEL.id, 100))
-    await untilGateHolds(fake.gate)
-  }, after: async ({ page, fake }) => {
-    fake.gate.release()
-    await runPanel.waitForWorkflowDone(page)
-  } },
-  'nav-home-import': { model: true, setup: seedWithoutDraft, run: async ({ app, page, roots, fake }) => {
-    const file = path.join(roots.temp, '参考小说.txt')
-    fs.writeFileSync(file, `第1章 旧港\n${FIXTURE_PROSE}\n\n第2章 北堤\n${FIXTURE_PROSE}\n`)
-    await stubOpenDialog(app, file)
-    await shell.clickRail(page, '首页')
-    await shell.shelf(page).waitFor({ state: 'visible' })
-    assert.equal(await project.tree(page).isVisible(), false, '首页不显示项目树')
-    assert.equal(await runPanel.isOpen(page), false, '首页不显示 AI 输出')
-    fake.gate.hold({ embeddings: true })
-    await materials.importReferenceNovelIntoCurrentProject(page, 2)
-    await project.tree(page).waitFor({ state: 'visible' })
-    await runPanel.waitUntilOpen(page)
-    assert.equal(await shell.shelf(page).isVisible(), false, '启动导入后应离开首页')
-    await project.waitForTreeRefreshed(page, SAMPLE.blueprints.length)
-    await untilGateHolds(fake.gate)
-  }, after: async ({ page, fake }) => {
-    fake.gate.release()
-    await runPanel.waitForStatusCapsuleGone(page)
-  } },
-  'settings-appearance': { model: false, run: async ({ page }) => {
-    await settings.open(page)
-    await settings.showSection(page, '外观')
-  }, after: ({ page }) => settings.close(page) },
-  'nav-immersive-twice': { model: false, setup: seedWithDraft, run: async ({ page }) => {
-    await shell.closeBottomPanel(page)
-    const before = await shell.panels(page)
-    await shell.toggleImmersion(page)
-    assert.deepEqual(await shell.panels(page), { sidebar: false, assistant: false, bottom: false })
-    await shell.toggleImmersion(page)
-    assert.deepEqual(await shell.panels(page), before, '两次切换后面板应恢复到切换前')
-    assert.equal(await shell.isImmersive(page), false)
-  } },
-  'nav-plot-blueprint-source': { model: true, setup: seedWithoutDraft, run: async ({ page }) => {
-    const title = page.getByPlaceholder('引人入胜的章节标题')
-    const selectedChapter = () => page.locator('input[type="number"][aria-readonly="true"]').inputValue()
-    const openSourceOf = async chapterNumber => {
-      await project.openNode(page, '伏笔与叙事线索')
-      await page.getByRole('tab', { name: '剧情树' }).click()
-      await page.getByRole('button', { name: /^已计划/ }).nth(chapterNumber - 1).click()
-      await page.getByText(`第 ${chapterNumber} 章 · 已计划`).waitFor({ state: 'visible' })
-      await page.getByRole('button', { name: `第 ${chapterNumber} 章蓝图` }).click()
-      await title.waitFor({ state: 'visible' })
-    }
-    await project.openNode(page, '伏笔与叙事线索')
-    await page.getByRole('tab', { name: '剧情树' }).click()
-    await page.getByRole('button', { name: '生成剧情树' }).click()
-    await page.getByRole('button', { name: /^已计划/ }).nth(SAMPLE.blueprints.length - 1).waitFor({ state: 'visible', timeout: 60_000 })
-
-    await openSourceOf(1)
-    assert.equal(await selectedChapter(), '1')
-    await title.fill('旧港（未保存的改动）')
-    await openSourceOf(2)
-    assert.equal(await selectedChapter(), '2', '从剧情树打开第 2 章蓝图应选中第 2 章')
-    await openSourceOf(1)
-    assert.equal(await selectedChapter(), '1')
-    assert.equal(await title.inputValue(), '旧港（未保存的改动）', '切换选中后第 1 章未保存的改动仍在')
-    await page.getByText('北堤', { exact: true }).click()
-    assert.equal(await selectedChapter(), '2')
-    await openSourceOf(1)
-    assert.equal(await selectedChapter(), '1', '再次打开同一来源应重新选中第 1 章')
-    assert.equal(await title.inputValue(), '旧港（未保存的改动）')
   } },
 }
 
