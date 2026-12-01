@@ -75,8 +75,12 @@ function wallClockHits(sf) {
   const isConst = declaration => !!declaration && ts.isVariableDeclaration(declaration) && !!declaration.initializer
     && (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) !== 0
   const escaped = new Set()
-  const readsField = n => (ts.isPropertyAccessExpression(n.parent) || ts.isElementAccessExpression(n.parent)) && n.parent.expression === n
-    && !isWriteTarget(n.parent)
+  const isAccessOf = (access, target) => (ts.isPropertyAccessExpression(access) || ts.isElementAccessExpression(access)) && access.expression === target
+  const readsField = n => isAccessOf(n.parent, n) && !isWriteTarget(n.parent) && !isAccessOf(n.parent.parent, n.parent)
+    && !(ts.isCallExpression(n.parent.parent) && n.parent.parent.expression === n.parent)
+  const plainName = p => (ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) ? p.name.text : null
+  const plainObject = object => ts.isObjectLiteralExpression(object) && object.properties.every(p => plainName(p) !== null)
+    && new Set(object.properties.map(plainName)).size === object.properties.length
   const checking = new Set()
   const untimedField = n => {
     const name = ts.isPropertyAccessExpression(n) ? n.name.text
@@ -86,8 +90,7 @@ function wallClockHits(sf) {
     if (!isConst(owner) || escaped.has(owner)) return false
     let object = owner.initializer
     while (object && ts.isParenthesizedExpression(object)) object = object.expression
-    const property = object && ts.isObjectLiteralExpression(object) && object.properties.find(p =>
-      (ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) && p.name.text === name)
+    const property = object && plainObject(object) && object.properties.find(p => plainName(p) === name)
     if (!property || checking.has(property)) return false
     checking.add(property)
     try {
@@ -196,9 +199,9 @@ function fsBindings(sf) {
       bind(node.moduleSpecifier.text, [name, namedBindings && ts.isNamespaceImport(namedBindings) && namedBindings.name].filter(Boolean),
         namedBindings && ts.isNamedImports(namedBindings) ? namedBindings.elements : [])
     }
-    const required = ts.isVariableDeclaration(node) && isRequire(node) ? node.initializer.arguments[0] : undefined
-    if (required && ts.isStringLiteral(required)) {
-      bind(required.text, ts.isIdentifier(node.name) ? [node.name] : [], ts.isObjectBindingPattern(node.name) ? node.name.elements : [])
+    const required = ts.isVariableDeclaration(node) ? requiredModule(node) : null
+    if (required !== null) {
+      bind(required, ts.isIdentifier(node.name) ? [node.name] : [], ts.isObjectBindingPattern(node.name) ? node.name.elements : [])
     }
     ts.forEachChild(node, visit)
   }
@@ -206,9 +209,11 @@ function fsBindings(sf) {
   return { fsModules, promiseModules, callbackWatch, promiseWatch }
 }
 
-function isRequire(declaration) {
+function requiredModule(declaration) {
   while (declaration && ts.isBindingElement(declaration)) declaration = declaration.parent.parent
-  return !!declaration?.initializer && ts.isCallExpression(declaration.initializer) && declaration.initializer.expression.getText() === 'require'
+  const call = declaration?.initializer
+  return call && ts.isCallExpression(call) && call.expression.getText() === 'require' && call.arguments[0] && ts.isStringLiteral(call.arguments[0])
+    ? call.arguments[0].text : null
 }
 
 function watchKind(call, bindings, resolve) {
@@ -217,7 +222,7 @@ function watchKind(call, bindings, resolve) {
   let root = callee
   while (ts.isPropertyAccessExpression(root)) root = root.expression
   const declaration = ts.isIdentifier(root) ? resolve(root) : null
-  if (declaration && !isRequire(declaration)) return null
+  if (declaration && !/^(?:node:)?fs(?:\/promises)?$/u.test(requiredModule(declaration) ?? '')) return null
   if (ts.isIdentifier(callee)) return bindings.callbackWatch.has(callee.text) ? 'callback' : bindings.promiseWatch.has(callee.text) ? 'promise' : null
   if (!ts.isPropertyAccessExpression(callee) || callee.name.text !== 'watch') return null
   const owner = callee.expression.getText()

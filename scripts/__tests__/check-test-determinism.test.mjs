@@ -235,6 +235,28 @@ test('对象被别名引用后不再按字段豁免，整个对象照 master 规
   assert.deepEqual(rulesOf(source), [3, 4].map(line => `${line}:wall-clock-limit`))
 })
 
+test('对象有展开、计算键、重复键或经字段链写入时不按字段豁免', () => {
+  const source = [
+    'const spread = { elapsed: 0, ...{ elapsed: performance.now() - started } }',
+    'expect(spread.elapsed).toBeLessThan(1000)',
+    'const nested = { time: performance.now() - started, inner: { ms: 0 } }',
+    'nested.inner.ms = performance.now() - started',
+    'expect(nested.inner.ms).toBeLessThan(1000)',
+    'const twice = { elapsed: 0, elapsed: performance.now() - started }',
+    'expect(twice.elapsed).toBeLessThan(1000)',
+  ].join('\n')
+  assert.deepEqual(rulesOf(source), [2, 5, 7].map(line => `${line}:wall-clock-limit`))
+})
+
+test('别的模块解构出的同名 watch 不算 fs', () => {
+  const source = [
+    "const { watch } = require('node:fs')",
+    "function helper() { const { watch } = require('./fake-watcher'); watch(dir, (id, name) => seen.add(name)) }",
+    'watch(dir, (event, name) => seen.add(name))',
+  ].join('\n')
+  assert.deepEqual(rulesOf(source, 'a.test.cjs'), ['3:fs-watch-filename'])
+})
+
 const WALL_CLOCK = 'const s = Date.now()\nexpect(Date.now() - s).toBeLessThan(1000)\n'
 const HIT = 'expect(Date.now() - s).toBeLessThan(1000)'
 
