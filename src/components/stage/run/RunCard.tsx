@@ -4,6 +4,7 @@ import { failureText } from '../../../i18n/app-errors'
 import { formatPromptBudgetFailure, PROMPT_BUDGET_FAILURE_CODE } from '../../../services/generation/prompt-budget-failure'
 import { copyLocale, errorLocaleForRun } from '../../../i18n/core'
 import { pluralEn } from '../../../shared/plural-en'
+import { runStepName } from '../../../shared/run-step-names'
 import { useLLMStore } from '../../../stores/llm-store'
 import { activeInterfaceLocale, useLocaleStore } from '../../../stores/locale-store'
 import { useProjectStore } from '../../../stores/project-store'
@@ -117,6 +118,7 @@ export function RunDetails({ run, primary = true }: { run: WorkflowRun; primary?
 
 function RunConfirmation({ confirmation, primary, text }: { confirmation: WorkflowConfirmation; primary: boolean; text: Text }) {
   const { proposal, blocked, ready, nextStepName } = confirmation
+  const interfaceLocale = useLocaleStore(activeInterfaceLocale)
   return (
     <section className="run-confirm" aria-label={text('需要你确认', 'Needs your confirmation')}>
       {proposal && (
@@ -129,7 +131,7 @@ function RunConfirmation({ confirmation, primary, text }: { confirmation: Workfl
         </>
       )}
       {blocked && <p className="run-note" role="status">{blocked}</p>}
-      <p className="run-confirm-next">{text('下一步：', 'Next: ')}{nextStepName}</p>
+      <p className="run-confirm-next">{text('下一步：', 'Next: ')}{runStepName(interfaceLocale, nextStepName)}</p>
       <Button variant={primary ? 'primary' : 'secondary'} className="run-confirm-button" disabled={!ready} onClick={confirmation.confirm}>
         {confirmation.confirmLabel}
       </Button>
@@ -194,7 +196,8 @@ function RunStep({ step, runStatus, runLocale, live, reasoning, open, onToggle, 
   text: Text
 }) {
   const output = useMemo(() => splitThinking(step.result), [step.result])
-  const locale = errorLocaleForRun(runLocale, useLocaleStore(activeInterfaceLocale))
+  const interfaceLocale = useLocaleStore(activeInterfaceLocale)
+  const locale = errorLocaleForRun(runLocale, interfaceLocale)
   const thinking = reasoning || output.thinking
   const failed = step.failureCode === PROMPT_BUDGET_FAILURE_CODE && step.promptBudgetReport
     ? formatPromptBudgetFailure(step.promptBudgetReport, copyLocale(locale))
@@ -205,7 +208,7 @@ function RunStep({ step, runStatus, runLocale, live, reasoning, open, onToggle, 
   const row = (
     <>
       <StepIcon step={step} />
-      <span className="run-step-name">{step.name}</span>
+      <span className="run-step-name">{runStepName(interfaceLocale, step.name)}</span>
       <span className="run-step-meta">{stepMeta(step, text)}</span>
       {hasDetail && <ChevronRight className="run-step-chevron" size={14} aria-hidden />}
     </>

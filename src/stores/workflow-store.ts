@@ -41,6 +41,7 @@ import { freezeWritingSkillsSnapshot } from '../services/agent/writing-skill-bin
 import { stageNotice, type BackgroundNotice } from '../services/workflows/stage-notice'
 import { ipc } from '../services/ipc-client'
 import type { WritingSkillStage } from '../shared/writing-skills'
+import { runStepName, type RunStepName } from '../shared/run-step-names'
 
 export type StepStatus = 'pending' | 'running' | 'completed' | 'failed' | 'skipped' | 'cancelled'
 
@@ -58,7 +59,7 @@ export type WorkflowFailureCode = BoundedCompletionFailureCode | PromptBudgetFai
 
 export interface WorkflowStep {
   id: string
-  name: string
+  name: RunStepName
   description: string
   status: StepStatus
   progress?: number
@@ -173,7 +174,7 @@ export interface WorkflowDefinition {
   readResourceKeys?: readonly string[]
   uiLocale?: Locale
   steps: Array<{
-    name: string
+    name: RunStepName
     description: string
     executor: StepExecutor
     requiresConfirmation?: boolean
@@ -612,8 +613,8 @@ export const useWorkflowStore = create<WorkflowState>()((set, get) => ({
         })
         get().addLog('info', uiText(
           context.uiLocale,
-          `[暂停] [${definition.title}] 等待确认第 ${i + 1} 步：${definition.steps[i].name}`,
-          `[Paused] [${definition.title}] Waiting for confirmation before step ${i + 1}: ${definition.steps[i].name}`,
+          `[暂停] [${definition.title}] 等待确认第 ${i + 1} 步：${runStepName(context.uiLocale, definition.steps[i].name)}`,
+          `[Paused] [${definition.title}] Waiting for confirmation before step ${i + 1}: ${runStepName(context.uiLocale, definition.steps[i].name)}`,
         ), context.uiLocale)
         await confirmed
         if (!isCancellationPending(context)) updateRunById(set, run.id, { status: 'running' })
@@ -645,13 +646,14 @@ export const useWorkflowStore = create<WorkflowState>()((set, get) => ({
       }
 
       const stepDef = definition.steps[i]
+      const stepName = runStepName(context.uiLocale, stepDef.name)
 
       updateStepById(set, run.id, i, { status: 'running', startedAt: new Date().toISOString(), activityText: undefined })
       updateRunById(set, run.id, { currentStepIndex: i })
       get().addLog('info', uiText(
         context.uiLocale,
-        `[执行] [${definition.title}] 步骤: ${stepDef.name}`,
-        `[Running] [${definition.title}] Step: ${stepDef.name}`,
+        `[执行] [${definition.title}] 步骤: ${stepName}`,
+        `[Running] [${definition.title}] Step: ${stepName}`,
       ), context.uiLocale)
 
       let promptBudgetAttemptCount = 0
@@ -717,8 +719,8 @@ export const useWorkflowStore = create<WorkflowState>()((set, get) => ({
         })
         get().addLog('info', uiText(
           context.uiLocale,
-          `[完成] [${definition.title}] 步骤: ${stepDef.name}`,
-          `[Completed] [${definition.title}] Step: ${stepDef.name}`,
+          `[完成] [${definition.title}] 步骤: ${stepName}`,
+          `[Completed] [${definition.title}] Step: ${stepName}`,
         ), context.uiLocale)
 
       } catch (error) {
@@ -728,8 +730,8 @@ export const useWorkflowStore = create<WorkflowState>()((set, get) => ({
           const cancelReason = displayedErrorMessage(context.interfaceLocale, error)
           get().addLog('warn', uiText(
             context.uiLocale,
-            `[取消] [${definition.title}] 步骤: ${stepDef.name} — ${cancelReason}`,
-            `[Cancelled] [${definition.title}] Step: ${stepDef.name} — ${cancelReason}`,
+            `[取消] [${definition.title}] 步骤: ${stepName} — ${cancelReason}`,
+            `[Cancelled] [${definition.title}] Step: ${stepName} — ${cancelReason}`,
           ), context.uiLocale)
           break
         }
@@ -755,8 +757,8 @@ export const useWorkflowStore = create<WorkflowState>()((set, get) => ({
           : displayedErrorMessage(context.interfaceLocale, error)
         get().addLog('error', uiText(
           context.uiLocale,
-          `[失败] [${definition.title}] 步骤: ${stepDef.name} — ${failedReason}`,
-          `[Failed] [${definition.title}] Step: ${stepDef.name} — ${failedReason}`,
+          `[失败] [${definition.title}] 步骤: ${stepName} — ${failedReason}`,
+          `[Failed] [${definition.title}] Step: ${stepName} — ${failedReason}`,
         ), context.uiLocale)
         break
       }

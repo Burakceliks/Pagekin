@@ -426,7 +426,7 @@ ${'宗门封锁前夜，林舟发现了旧铁锤里的秘密，并沿着灵脉�
     const thrown = await makeCommand().execute({ step: {}, context, callbacks }).catch((error: unknown) => error)
     const runId = await useWorkflowStore.getState().startWorkflow({
       type: 'architecture_generation', title: '生成故事架构', projectPath: projectAPath, projectSession: context.projectSession,
-      steps: [{ name: '情节大纲', description: '情节大纲', executor: async () => { throw thrown } }],
+      steps: [{ name: { key: 'architecture.synopsis' }, description: '情节大纲', executor: async () => { throw thrown } }],
     })
     const run = useWorkflowStore.getState().history.find(item => item.id === runId)!
     const shownFailure = runFailure(run, shown('zh-CN'))
@@ -446,7 +446,7 @@ ${'宗门封锁前夜，林舟发现了旧铁锤里的秘密，并沿着灵脉�
     expect((thrown as PlotOutlineResumeAvailableError).code).toBe('PROVIDER_REQUEST_FAILED')
     const runId = await useWorkflowStore.getState().startWorkflow({
       type: 'architecture_generation', title: '生成故事架构', projectPath: projectAPath, projectSession: context.projectSession, uiLocale: locale,
-      steps: [{ name: '情节大纲', description: '情节大纲', executor: async () => { throw thrown } }],
+      steps: [{ name: { key: 'architecture.synopsis' }, description: '情节大纲', executor: async () => { throw thrown } }],
     })
     const run = useWorkflowStore.getState().history.find(item => item.id === runId)!
     const shownFailure = runFailure(run, shown(locale))

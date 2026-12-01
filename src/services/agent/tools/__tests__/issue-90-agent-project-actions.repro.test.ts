@@ -300,7 +300,7 @@ describe('Issue #90 AI assistant project actions', () => {
       id: receipt.runId,
       uiLocale: 'en-US',
       title: 'Chapter 1 · Draft',
-      steps: [expect.objectContaining({ name: 'Draft chapter' })],
+      steps: [expect.objectContaining({ name: { key: 'chapter.draft' } })],
     }))
   })
 

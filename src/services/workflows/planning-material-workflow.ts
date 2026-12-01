@@ -40,7 +40,7 @@ export function createPlanningMaterialWorkflow(
     uiLocale,
     steps: [
       {
-        name: text('写入项目知识库', 'Add to project knowledge'),
+        name: { key: 'planning.add-to-knowledge' },
         description: text('保留作者原始资料，供后续写作检索', 'Preserve the source material for later writing retrieval'),
         executor: async (_step, context, callbacks) => {
           for (const [index, material] of materials.entries()) {
@@ -97,7 +97,7 @@ export function createPlanningMaterialCharacterExtractionWorkflow(
     resourceKeys: [workflowResourceKey('character-roster')],
     steps: [
       {
-        name: text('生成待确认角色卡', 'Generate character-card candidates'),
+        name: { key: 'planning.generate-character-candidates' },
         description: text('只生成资料中的明确事实，确认前不写入角色名单', 'Generate only explicit facts without changing the roster before confirmation'),
         executor: async (step, context, callbacks) => {
           const { ExtractPlanningMaterialCharactersCommand } = await import('./commands/planning-material.command')
@@ -105,7 +105,7 @@ export function createPlanningMaterialCharacterExtractionWorkflow(
         },
       },
       {
-        name: text('确认并导入角色卡', 'Confirm and import character cards'),
+        name: { key: 'planning.confirm-character-cards' },
         description: text('确认采用明确候选，身份不明的提议继续保留', 'Confirm clear candidates and keep unresolved proposals'),
         requiresConfirmation: true,
         executor: async (step, context, callbacks) => {

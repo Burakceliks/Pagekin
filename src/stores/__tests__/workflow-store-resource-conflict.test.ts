@@ -30,7 +30,7 @@ function definition(
     projectSession,
     resourceKeys,
     ...(readResourceKeys.length > 0 ? { readResourceKeys } : {}),
-    steps: [{ name: title, description: title, executor: execute }],
+    steps: [{ name: { key: 'chapter.draft' }, description: title, executor: execute }],
   }
 }
 
