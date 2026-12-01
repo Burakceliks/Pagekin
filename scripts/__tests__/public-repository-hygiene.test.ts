@@ -1,4 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const prohibitedPaths = [
@@ -37,7 +39,18 @@ describe('public repository hygiene', () => {
   })
 
   it('redirects tsconfig.node tsbuildinfo out of the repository root', () => {
+    const expectedTsBuildInfo = './node_modules/.tmp/tsconfig.node.tsbuildinfo'
     const nodeTsconfig = JSON.parse(readFileSync('tsconfig.node.json', 'utf8'))
-    expect(nodeTsconfig.compilerOptions?.tsBuildInfoFile).toBe('./node_modules/.tmp/tsconfig.node.tsbuildinfo')
+    expect(nodeTsconfig.compilerOptions?.tsBuildInfoFile).toBe(expectedTsBuildInfo)
+
+    rmSync(expectedTsBuildInfo, { force: true })
+    execFileSync(
+      process.execPath,
+      [resolve('node_modules/typescript/bin/tsc'), '-p', 'tsconfig.node.json', '--noEmit'],
+      { stdio: 'pipe' },
+    )
+
+    expect(existsSync('tsconfig.node.tsbuildinfo')).toBe(false)
+    expect(existsSync(expectedTsBuildInfo)).toBe(true)
   })
 })
