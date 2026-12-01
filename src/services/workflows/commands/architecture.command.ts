@@ -2094,7 +2094,7 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
       if (complete) partial.synopsis_result = body
       else delete partial.synopsis_result
       context.data.partial = partial
-      await savePartialData(expectedProjectPath, partial, session, ['保存情节大纲进度', 'save the plot-outline progress', '情節大綱の進捗の保存'])
+      await savePartialData(expectedProjectPath, partial, session, ['保存情节大纲进度', 'save the plot-outline progress', 'プロットのアウトラインの進捗の保存'])
     }
     const stopped = (cursor: Extract<PlotOutlineProgress['cursor'], { kind: 'stopped' }>) => {
       if (cursor.reason === 'source-invalid') return authorError(context.interfaceLocale, { note: writtenNote(plotOutlineSourceInvalidText(sourceExpected.synopsis, workflowUiLocale(context))) })
@@ -2153,7 +2153,7 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
     const synopsis = renderPlotOutlineRange(outline.composition?.text ?? '', outline.range, sourceExpected)
     try {
       const committed = await ipc.invokeWithProjectSession(session, 'db:project-core-synopsis-commit', { synopsis, expected: sourceExpected, generationRunHandle: handle }, expectedProjectPath)
-      requireIpcSuccess(committed, ['保存完整情节大纲', 'save the complete plot outline', '情節大綱全体の保存'])
+      requireIpcSuccess(committed, ['保存完整情节大纲', 'save the complete plot outline', 'プロットのアウトライン全体の保存'])
     } catch (error) {
       // 最后一章生成完、正式保存前来源变了：主进程在保存这一步只报通用码，不分模型还是其他来源。
       const code = failureCode(errorCodeOf(error))
