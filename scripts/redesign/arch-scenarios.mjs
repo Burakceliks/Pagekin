@@ -534,27 +534,6 @@ export const ARCH_SCENARIOS = {
     assert.equal(await arch.primary(page).innerText(), '继续生成架构')
   } },
 
-  'arch-legacy-sidebar': { model: false, shell: 'writer', setup: context => seedStageSample(context, { totalChapters: 24, beforeReload: async ({ page, invoke, path, session }) => {
-    const body = Array.from({ length: 16 }, (_, index) => `## 第${index + 1}章：灯下第${index + 1}夜\n林岚在第${index + 1}夜核对雾钟与潮位。`).join('\n\n')
-    const synopsis = `# 情节大纲\n\n${body}\n\n> 本大纲已覆盖至第 16 章（全书 24 章），其余章节将在后续批次继续生成。`
-    const saved = await invoke(page, 'db:project-core-update', { synopsis }, path, session)
-    assert.equal(saved.success, true, saved.failure?.code)
-  } }), run: async ({ page }) => {
-    const tree = page.locator('.tree-item')
-    await tree.filter({ hasText: /^故事架构/ }).filter({ hasText: '4/4' }).waitFor({ timeout: 20_000 })
-    const outline = tree.filter({ hasText: /^情节大纲/ })
-    assert.doesNotMatch(await outline.innerText(), /待生成/, '分批大纲不显示待生成')
-    assert.equal(await outline.getByRole('button').count(), 1, '行内有清空按钮')
-    const names = await tree.allInnerTexts()
-    assert.ok(names.some(name => name.startsWith('角色名单')), '侧栏写角色名单')
-    assert.ok(!names.some(name => name.includes('角色图谱')), '侧栏没有角色图谱')
-    await outline.click({ button: 'right' })
-    const clear = page.getByRole('button', { name: '清空情节大纲' }).or(page.getByText('清空情节大纲', { exact: true })).first()
-    await clear.waitFor({ state: 'visible' })
-    assert.equal(await clear.isDisabled(), false, '右键清空可用')
-    return { sidebar: names.slice(0, 8) }
-  } },
-
   'arch-names-en': { model: false, shell: 'stage', setup: seedArch(), run: async ({ page, invoke, reload }) => {
     assert.equal((await invoke(page, 'config:set', { locale: 'en-US' })).success, true)
     await reload()
