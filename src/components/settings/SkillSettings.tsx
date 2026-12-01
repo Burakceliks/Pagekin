@@ -195,8 +195,11 @@ export default function SkillSettings() {
   useUnsavedSettings(sourceUrl.trim() !== '' || candidate !== null)
 
   const reload = async (session: ProjectSessionContext | null = projectSession) => {
-    await skillRegistry.loadAll()
-    setSkills(skillRegistry.listAll())
+    try {
+      await skillRegistry.loadAll()
+    } finally {
+      setSkills(skillRegistry.listAll())
+    }
     if (session) {
       const loaded = await loadWritingSkillBindings(session)
       setBindings(loaded.bindings)
@@ -217,7 +220,10 @@ export default function SkillSettings() {
           if (!disposed) setBindings(loaded.bindings)
         } else setBindings({})
       } catch (cause) {
-        if (!disposed) setError(displayedErrorMessage(currentInterfaceLocale(), cause))
+        if (!disposed) {
+          setSkills(skillRegistry.listAll())
+          setError(displayedErrorMessage(currentInterfaceLocale(), cause))
+        }
       }
     })()
     return () => { disposed = true }

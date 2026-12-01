@@ -90,12 +90,14 @@ describe('project skill directory loading', () => {
     ])
   })
 
-  it('keeps builtin skills available when project skill check fails', async () => {
+  it('keeps builtin skills available from a cold start when project skill check fails', async () => {
     const err = new Error('PROJECT_FILE_READ_FAILED')
     mocks.invokeWithProjectSession.mockRejectedValueOnce(err)
 
+    vi.resetModules()
     const { skillRegistry } = await import('../skill-registry')
+    expect(skillRegistry.size).toBe(0)
     await expect(skillRegistry.loadAll()).rejects.toBe(err)
-    expect(skillRegistry.size).toBeGreaterThan(0)
+    expect(skillRegistry.listAll().some(skill => skill.id === 'builtin:natural-prose-refinement')).toBe(true)
   })
 })
