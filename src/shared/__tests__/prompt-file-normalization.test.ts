@@ -16,6 +16,10 @@ it('keeps an existing localized file, including a damaged one', () => {
   expect(planPromptNormalization([legacy, { ...localized, content: '{' }])).toEqual([[backup]])
 })
 
+it('treats a blank localized file as absent', () => {
+  expect(planPromptNormalization([legacy, { ...localized, content: '  ' }])).toEqual([[write, backup]])
+})
+
 it('adds the filename language in place', () => {
   expect(planPromptNormalization([{ ...legacy, name: 'draft.en-US.json' }])).toEqual([
     [{ kind: 'write', name: 'draft.en-US.json', value: { ...template, writingLanguage: 'en-US' } }],

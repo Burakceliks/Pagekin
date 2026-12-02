@@ -3,7 +3,7 @@ type Step =
   | { kind: 'backup'; name: string }
 
 export function planPromptNormalization(files: readonly { name: string; content: string }[]): Step[][] {
-  const names = new Set(files.map(file => file.name))
+  const names = new Set(files.filter(file => file.content.trim()).map(file => file.name))
   const groups: Step[][] = []
   for (const { name, content } of files) {
     if (!name.endsWith('.json') || !content.trim()) continue
