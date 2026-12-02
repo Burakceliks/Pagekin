@@ -173,7 +173,7 @@ function CandidateCard({ candidate, busy, onInstall }: {
             </p>
           )}
         </div>
-        <Button onClick={onInstall} disabled={busy || !inspection.compatible}>
+        <Button variant="primary" size="sm" onClick={onInstall} disabled={busy || !inspection.compatible}>
           <Download size={13} aria-hidden />
           {text('确认安装', 'Confirm install')}
         </Button>
@@ -352,11 +352,11 @@ export default function SkillSettings() {
               </p>
             </div>
             <div className="flex gap-2">
-              <Button variant="outline" size="sm" onClick={() => pickLocal('folder')} disabled={busy}>
+              <Button variant="secondary" size="sm" onClick={() => pickLocal('folder')} disabled={busy}>
                 <FolderOpen size={13} aria-hidden />
                 {text('选择文件夹', 'Choose folder')}
               </Button>
-              <Button variant="outline" size="sm" onClick={() => pickLocal('file')} disabled={busy}>
+              <Button variant="secondary" size="sm" onClick={() => pickLocal('file')} disabled={busy}>
                 <FileText size={13} aria-hidden />
                 {text('选择文件', 'Choose file')}
               </Button>
@@ -377,7 +377,7 @@ export default function SkillSettings() {
                   className="w-full"
                 />
               </div>
-              <Button variant="outline" size="sm" onClick={inspectSource} disabled={busy || !sourceUrl.trim()}>
+              <Button variant="secondary" size="sm" onClick={inspectSource} disabled={busy || !sourceUrl.trim()}>
                 <RefreshCw size={13} aria-hidden className={busy ? 'animate-spin' : ''} />
                 {text('只读检查', 'Inspect')}
               </Button>
@@ -459,7 +459,7 @@ export default function SkillSettings() {
                 </div>
               </div>
               {skill.source === 'user' && (
-                <Button variant="ghost" size="icon" onClick={() => uninstall(skill)} disabled={busy} aria-label={text(`卸载 ${skillLabel(skill)}`, `Uninstall ${skillLabel(skill)}`)}>
+                <Button variant="icon" size="sm" onClick={() => uninstall(skill)} disabled={busy} aria-label={text(`卸载 ${skillLabel(skill)}`, `Uninstall ${skillLabel(skill)}`)}>
                   <Trash2 size={14} />
                 </Button>
               )}

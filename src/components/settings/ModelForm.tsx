@@ -551,7 +551,7 @@ export function ModelForm({
                 <p className="text-[0.7rem] text-[var(--color-text-muted)]">
                   {text('这些值随当前模型保存，连接测试和生成会读取已保存配置。', 'These values are saved with this model and used by connection tests and generation.')}
                 </p>
-                <Button type="button" size="sm" variant="outline" onClick={resetAdvancedSettings}>
+                <Button type="button" size="sm" variant="secondary" onClick={resetAdvancedSettings}>
                   <RotateCcw size={12} />
                   {text('恢复默认值', 'Restore defaults')}
                 </Button>
@@ -615,7 +615,7 @@ export function ModelForm({
                 {text('按当前向量模型保存。降低批量数可减少本地显存占用；不会影响生成模型。', 'Saved with this embedding model. Lower batches reduce local VRAM use and do not affect generation models.')}
               </p>
             </div>
-            <Button type="button" size="sm" variant="outline" onClick={() => up('embeddingOptions', LOW_VRAM_EMBEDDING_OPTIONS)}>
+            <Button type="button" size="sm" variant="secondary" onClick={() => up('embeddingOptions', LOW_VRAM_EMBEDDING_OPTIONS)}>
               {text('应用低显存推荐', 'Use low-VRAM preset')}
             </Button>
           </div>
@@ -646,7 +646,8 @@ export function ModelForm({
       )}
       <div className="flex items-center gap-2 pt-1">
         <Button
-          variant="outline"
+          variant="secondary"
+          size="sm"
           onClick={handleTest}
           disabled={testing || missingForSave.length > 0}
         >
@@ -654,6 +655,8 @@ export function ModelForm({
           {testing ? text('测试中...', 'Testing...') : text('测试连接', 'Test connection')}
         </Button>
         <Button
+          variant="primary"
+          size="sm"
           className="flex-1"
           onClick={onSave}
           disabled={saving || missingForSave.length > 0}
@@ -662,7 +665,7 @@ export function ModelForm({
           <Save size={13} />
           {saving ? text('保存中...', 'Saving...') : text('保存配置', 'Save configuration')}
         </Button>
-        <Button variant="ghost" onClick={onCancel}>{text('取消', 'Cancel')}</Button>
+        <Button variant="text" size="sm" onClick={onCancel}>{text('取消', 'Cancel')}</Button>
       </div>
       {testResult && (
         <div className={`text-xs p-2 rounded ${testResult.success ? 'bg-green-500/10 text-[var(--color-success-text)] border border-green-500/20' : 'bg-red-500/10 text-[var(--color-error-text)] border border-red-500/20'} break-all`}>
