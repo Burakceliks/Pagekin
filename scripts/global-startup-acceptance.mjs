@@ -8,8 +8,6 @@ import { STAGE_SHELL } from './redesign/pages/stage.mjs'
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const appearanceKey = 'ai-novel-writer-appearance-v3'
-const previousAppearanceKey = 'ai-novel-writer-appearance'
-const themeKey = 'ai-novel-writer-theme'
 const shellKey = 'ai-novel-writer-ui-version'
 const root = path.join(repositoryRoot, '.runtime', '.cache', 'global-startup-acceptance', randomUUID())
 const digest = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex')
@@ -75,7 +73,6 @@ if (process.argv.includes('--help')) {
     const sourceBefore = inventory(roots.legacy)
     let session = await launch(roots)
     let generation
-    const oldTheme = JSON.stringify({ state: { theme: 'dark', zoom: 1.1, writingFont: 'system', uiFont: 'system', fontDefaultsVersion: 0 }, version: 0 })
     try {
       const state = await ready(session.page)
       assert.equal(state.state, 'ready'); generation = state.globalGeneration
@@ -86,11 +83,11 @@ if (process.argv.includes('--help')) {
         storageKey: appearanceKey, profileRevision: 1, globalGeneration: 'stale',
       }), { appearanceKey })
       assert.equal(staleAck, false)
-      await session.page.evaluate(({ appearanceKey, previousAppearanceKey, themeKey, shellKey, oldTheme }) => {
-        localStorage.removeItem(appearanceKey); localStorage.removeItem(previousAppearanceKey)
-        localStorage.setItem(themeKey, oldTheme); localStorage.setItem(shellKey, 'v1')
+      await session.page.evaluate(({ appearanceKey, shellKey }) => {
+        localStorage.removeItem(appearanceKey)
+        localStorage.setItem(shellKey, 'v1')
         localStorage.setItem('startup-unrelated-selection', 'synthetic-selected-model')
-      }, { appearanceKey, previousAppearanceKey, themeKey, shellKey, oldTheme })
+      }, { appearanceKey, shellKey })
     } finally { await session.app.close() }
     assert.deepEqual(inventory(roots.legacy), sourceBefore)
     fs.writeFileSync(path.join(roots.legacy, 'config.json'), '{later source change')
@@ -99,13 +96,13 @@ if (process.argv.includes('--help')) {
     try {
       const state = await ready(session.page)
       assert.equal(state.globalGeneration, generation)
-      const stored = await session.page.evaluate(({ appearanceKey, themeKey, shellKey }) => ({
-        canonical: JSON.parse(localStorage.getItem(appearanceKey)), theme: localStorage.getItem(themeKey),
+      const stored = await session.page.evaluate(({ appearanceKey, shellKey }) => ({
+        canonical: JSON.parse(localStorage.getItem(appearanceKey)),
         shell: localStorage.getItem(shellKey), unrelated: localStorage.getItem('startup-unrelated-selection'),
-      }), { appearanceKey, themeKey, shellKey })
-      assert.equal(stored.canonical.schemaVersion, 3); assert.equal('shellPreference' in stored.canonical, false); assert.equal(stored.canonical.colorTheme, 'dark')
-      assert.equal(stored.canonical.zoom, 1.1); assert.equal(stored.canonical.uiFont, 'system'); assert.equal(stored.canonical.writingFont, 'system')
-      assert.equal(stored.theme, oldTheme); assert.equal(stored.shell, 'v1'); assert.equal(stored.unrelated, 'synthetic-selected-model')
+      }), { appearanceKey, shellKey })
+      assert.equal(stored.canonical.schemaVersion, 3); assert.equal('shellPreference' in stored.canonical, false); assert.equal(stored.canonical.colorTheme, 'light')
+      assert.equal(stored.canonical.zoom, 1); assert.equal(stored.canonical.uiFont, 'noto-sans-sc'); assert.equal(stored.canonical.writingFont, 'lxgw-wenkai')
+      assert.equal(stored.shell, 'v1'); assert.equal(stored.unrelated, 'synthetic-selected-model')
     } finally { await session.app.close() }
     assert.deepEqual(inventory(roots.legacy), changedSource)
     results.push({ name: 'legacy-and-restart', outcome: 'PASS', sameGlobalGeneration: true, originalRendererStoragePreserved: true, sourceNeverReimported: true })
