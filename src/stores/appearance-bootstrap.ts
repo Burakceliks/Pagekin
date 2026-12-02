@@ -1,8 +1,8 @@
 import { create } from 'zustand'
 import { useLocaleStore } from './locale-store'
 import {
-  APPEARANCE_STORAGE_KEY, INITIAL_APPEARANCE, LEGACY_THEME_STORAGE_KEY, PREVIOUS_APPEARANCE_STORAGE_KEY,
-  AppearanceProfileError, migrateLegacyAppearance, migratePreviousAppearance, parseAppearanceProfile, serializeAppearanceProfile,
+  APPEARANCE_STORAGE_KEY, INITIAL_APPEARANCE,
+  AppearanceProfileError, parseAppearanceProfile, serializeAppearanceProfile,
   type AppearancePatch, type CanonicalAppearanceProfile, type ColorTheme,
 } from '../shared/appearance-profile'
 import { mayHydrateAppearance } from '../shared/project-storage'
@@ -26,12 +26,10 @@ export interface AppearanceBootstrapState {
   resetAppearance(): boolean
 }
 
-function readOrMigrate(storage: Pick<Storage, 'getItem'>, systemTheme: () => ColorTheme): { profile: CanonicalAppearanceProfile; stored: string | null } {
+function readOrDefault(storage: Pick<Storage, 'getItem'>): { profile: CanonicalAppearanceProfile; stored: string | null } {
   const stored = storage.getItem(APPEARANCE_STORAGE_KEY)
   if (stored !== null) return { profile: parseAppearanceProfile(stored), stored }
-  const previous = storage.getItem(PREVIOUS_APPEARANCE_STORAGE_KEY)
-  if (previous !== null) return { profile: migratePreviousAppearance(previous), stored: null }
-  return { profile: migrateLegacyAppearance(storage.getItem(LEGACY_THEME_STORAGE_KEY), systemTheme()), stored: null }
+  return { profile: { ...INITIAL_APPEARANCE }, stored: null }
 }
 
 export function createAppearanceStore() {
@@ -60,8 +58,7 @@ export function createAppearanceStore() {
             mainRevisionFloor = Math.max(mainRevisionFloor, ready.appearanceRevisionFloor ?? 0)
             if (!mayHydrateAppearance(ready)) throw new AppearanceProfileError('MAIN_NOT_READY')
             storage = (dependencies.storage ?? (() => window.localStorage))()
-            const { profile, stored } = readOrMigrate(storage,
-              dependencies.systemTheme ?? systemColorTheme)
+            const { profile, stored } = readOrDefault(storage)
             const serialized = stored ?? serializeAppearanceProfile(profile)
             if (stored === null) storage.setItem(APPEARANCE_STORAGE_KEY, serialized)
             if (storage.getItem(APPEARANCE_STORAGE_KEY) !== serialized) throw new AppearanceProfileError('APPEARANCE_READBACK_FAILED')
