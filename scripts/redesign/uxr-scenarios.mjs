@@ -83,7 +83,7 @@ const LONG_BLUEPRINT = {
 
 const MANY = 112
 
-const seedLongBlueprints = context => seedStageSample(context, { landOnChapter3: false, totalChapters: MANY, blueprintCount: MANY, beforeReload: async ({ page, invoke, path, session }) => {
+const seedLongBlueprints = context => seedStageSample(context, { landOnChapter3: false, totalChapters: MANY, beforeReload: async ({ page, invoke, path, session }) => {
   const more = Array.from({ length: MANY - STAGE_SAMPLE.titles.length }, (_, index) => {
     const chapterNumber = STAGE_SAMPLE.titles.length + index + 1
     return { chapterNumber, title: `远航之${chapterNumber}`, role: '发展', purpose: LONG_BLUEPRINT.purpose, keyEvents: LONG_BLUEPRINT.keyEvents,

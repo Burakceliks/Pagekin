@@ -8,10 +8,7 @@ import { ignoreFailure } from '../lib/ignore-failure.mjs'
 import { FAKE_MODEL, FIXTURE_CONFIG, FIXTURE_PROSE } from './fake-model.mjs'
 import * as blueprint from './pages/blueprint.mjs'
 import * as bookshelf from './pages/bookshelf.mjs'
-import * as chapter from './pages/chapter.mjs'
 import * as chapterView from './pages/chapter-view.mjs'
-import * as project from './pages/project.mjs'
-import * as runPanel from './pages/run-panel.mjs'
 import * as runSheet from './pages/run-sheet.mjs'
 import * as shell from './pages/shell.mjs'
 import * as stage from './pages/stage.mjs'
@@ -164,16 +161,6 @@ export const EXTRA_SCENARIOS = {
     const manifest = JSON.parse(fs.readFileSync(path.join(created, '.ai-novel', 'project.json'), 'utf8'))
     return { files: projectFiles(created), manifest: stableShape(manifest) }
   } },
-  'write-latency': { model: true, setup: seedWithoutDraft, run: async ({ page }) => {
-    await project.openBlueprints(page)
-    if (await runPanel.isOpen(page)) {
-      await shell.hideRunPanel(page)
-      await runPanel.waitUntilClosed(page)
-    }
-    const writeToOutputMs = await runPanel.msFromClickToOpen(page, '开始创作', () => chapter.writeThisChapter(page, 100))
-    await runPanel.waitForWorkflowDone(page)
-    return { writeToOutputMs }
-  } },
 }
 
 export const firstLine = text => text.split('\n')[0].slice(0, 16)
@@ -207,7 +194,7 @@ export async function afterIpc(app, page, channel, action) {
 }
 
 export async function seedStageSample(context,
-  { totalChapters = STAGE_SAMPLE.totalChapters, beforeReload, landOnChapter3 = true, open = true, blueprintCount = STAGE_SAMPLE.titles.length } = {}) {
+  { totalChapters = STAGE_SAMPLE.totalChapters, beforeReload, landOnChapter3 = true, open = true } = {}) {
   const { app, page, roots, invoke, reload } = context
   const created = await invoke(page, 'project:create', { parentGrantId: (await chooseProjectDirectoryGrant(app, page, roots.projects)).grantId,
     name: STAGE_SAMPLE.name, genre: '悬疑', targetAudience: '成年读者', writingLanguage: 'zh-CN' }, randomUUID(), null)
@@ -250,16 +237,8 @@ export async function seedStageSample(context,
   await beforeReload?.({ page, invoke, path, session })
   await reload()
   if (!open) return
-  if (await stage.root(page).count() > 0) {
-    await stage.openFromLibrary(page, STAGE_SAMPLE.name)
-    if (landOnChapter3) await moveToChapter3(page)
-    return
-  }
-  await bookshelf.openProject(page, STAGE_SAMPLE.name)
-  await project.waitForTreeRefreshed(page, blueprintCount)
-  if (!landOnChapter3) return
-  await project.draftOfChapter(page, 3).click()
-  await chapter.editor(page).getByText(firstLine(STAGE_SAMPLE.drafts[3].text)).waitFor({ state: 'visible' })
+  await stage.openFromLibrary(page, STAGE_SAMPLE.name)
+  if (landOnChapter3) await moveToChapter3(page)
 }
 
 async function moveToChapter3(page) {
@@ -1177,10 +1156,7 @@ export const STAGE_SCENARIOS = {
   } },
   'chapter-switch': { model: false, setup: seedStageSample, run: async ({ page }) => {
     const target = firstLine(STAGE_SAMPLE.drafts[4].text)
-    if (await stage.root(page).count() > 0) {
-      return { chapterSwitchMs: await msFromClickToProse(page, stage.chapterButton(page, 4), '.stage-content .cm-content', target) }
-    }
-    return { chapterSwitchMs: await msFromClickToProse(page, project.draftOfChapter(page, 4), chapter.EDITOR, target) }
+    return { chapterSwitchMs: await msFromClickToProse(page, stage.chapterButton(page, 4), '.stage-content .cm-content', target) }
   } },
 }
 

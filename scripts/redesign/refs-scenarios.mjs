@@ -5,7 +5,6 @@ import path from 'node:path'
 import * as chapterView from './pages/chapter-view.mjs'
 import * as refs from './pages/refs.mjs'
 import * as runSheet from './pages/run-sheet.mjs'
-import * as shell from './pages/shell.mjs'
 import * as stage from './pages/stage.mjs'
 import { chromeContrastFailures, msFromClickToProse, seedStageSample } from './scenarios.mjs'
 import { countUnits, STAGE_SAMPLE } from './stage-sample.mjs'
@@ -120,17 +119,12 @@ async function seedHundred(context) {
   await seedHundredChapters(context)
   const { page, fake } = context
   fake.replyPlotTree()
-  if (await stage.root(page).count() > 0) {
-    await refs.open(page, 'plot')
-    await refs.buildPlotTree(page)
-  } else {
-    await shell.clickRail(page, '剧情')
-    await page.getByRole('button', { name: '生成剧情树' }).click()
-  }
+  await refs.open(page, 'plot')
+  await refs.buildPlotTree(page)
   await page.getByRole('button', { name: '刷新剧情树' }).waitFor({ state: 'visible', timeout: 60_000 })
 }
 
-const seedHundredChapters = context => seedStageSample(context, { totalChapters: 100, blueprintCount: 100, landOnChapter3: false, beforeReload: async ({ page, invoke, path: projectPath, session }) => {
+const seedHundredChapters = context => seedStageSample(context, { totalChapters: 100, landOnChapter3: false, beforeReload: async ({ page, invoke, path: projectPath, session }) => {
   for (let chapterNumber = STAGE_SAMPLE.titles.length + 1; chapterNumber <= 100; chapterNumber++) {
     const upserted = await invoke(page, 'db:blueprint-upsert', { chapterNumber, title: `潮汐第${chapterNumber}夜`, role: '发展', purpose: '推进灯塔与沉船的线索',
       keyEvents: '林岚在灯塔里找到新的线索', characters: [] }, projectPath, session)
@@ -216,13 +210,8 @@ export const REFS_SCENARIOS = {
   'refs-regression': { model: true, setup: seedRefs, run: async ({ app, page, fake, invoke }) => {
     fake.replyPlotTree()
     await watchSession(app)
-    if (await stage.root(page).count() > 0) {
-      await refs.open(page, 'plot')
-      await refs.buildPlotTree(page)
-    } else {
-      await shell.clickRail(page, '剧情')
-      await page.getByRole('button', { name: '生成剧情树' }).click()
-    }
+    await refs.open(page, 'plot')
+    await refs.buildPlotTree(page)
     await page.getByRole('button', { name: '刷新剧情树' }).waitFor({ state: 'visible', timeout: 60_000 })
     const session = await lastSession(app)
     const { snapshot } = await invoke(page, 'db:plot-tree-read', session.projectPath, session)
@@ -612,11 +601,8 @@ export const REFS_SCENARIOS = {
     await pause(3000)
   } },
   'refs-timing': { model: true, setup: seedHundred, run: async ({ page }) => {
-    const onStage = await stage.root(page).count() > 0
-    const rail = name => page.locator('.writer-left-rail').getByRole('button', { name: new RegExp(`^${name}`) })
-    const historyOpenMs = await msFromClickToProse(page, onStage ? refs.resourceButton(page, 'history') : rail('历史'),
-      '.stage-hist-chapter, .cursor-pointer', '潮汐第100夜')
-    const plotOpenMs = await msFromClickToProse(page, onStage ? refs.resourceButton(page, 'plot') : rail('剧情'), 'table button', STAGE_SAMPLE.titles[0])
+    const historyOpenMs = await msFromClickToProse(page, refs.resourceButton(page, 'history'), '.stage-hist-chapter, .cursor-pointer', '潮汐第100夜')
+    const plotOpenMs = await msFromClickToProse(page, refs.resourceButton(page, 'plot'), 'table button', STAGE_SAMPLE.titles[0])
     return { plotOpenMs, historyOpenMs }
   } },
 }

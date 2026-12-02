@@ -5,10 +5,7 @@ import path from 'node:path'
 
 import { FAKE_MODEL, FIXTURE_PROSE, streamingProse } from './fake-model.mjs'
 import * as blueprint from './pages/blueprint.mjs'
-import * as chapter from './pages/chapter.mjs'
 import * as materials from './pages/materials.mjs'
-import * as project from './pages/project.mjs'
-import * as runPanel from './pages/run-panel.mjs'
 import * as runSheet from './pages/run-sheet.mjs'
 import * as stage from './pages/stage.mjs'
 import { firstLine, seedStageSample, untilGateHolds } from './scenarios.mjs'
@@ -124,10 +121,6 @@ async function writingChapters(page) {
   return options.map(option => option.match(/第 \d+ 章/)?.[0])
 }
 
-async function waitForRunDone(page) {
-  if (await runSheet.tab(page, '进行中').count() > 0) await runSheet.waitForRunDone(page)
-  else await runPanel.waitForWorkflowDone(page)
-}
 
 export const RUN_SCENARIOS = {
   'run-live': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, fake }) => {
@@ -396,13 +389,8 @@ export const RUN_SCENARIOS = {
       requestAnimationFrame(tick)
       new MutationObserver(sample).observe(document.body, { subtree: true, childList: true, characterData: true })
     }, { selector: OUTPUT_TEXT, total: chunks.length })
-    if (await stage.root(page).count() > 0) {
-      await blueprint.open(page)
-      await blueprint.writeNext(page)
-    } else {
-      await project.openNode(page, '章节蓝图')
-      await chapter.writeNextChapter(page, 100)
-    }
+    await blueprint.open(page)
+    await blueprint.writeNext(page)
     await page.waitForFunction(() => window.__driveStream, null, { timeout: 60_000 })
     const { shownAt, frames } = await page.evaluate(() => window.__driveStream)
     const latencies = fake.streamLog.map((sent, index) => shownAt[index] - sent.at).sort((a, b) => a - b)
@@ -415,7 +403,7 @@ export const RUN_SCENARIOS = {
       streamSeconds: Math.round((to - from) / 10) / 100,
       chunks: chunks.length,
     }
-  }, after: ({ page }) => waitForRunDone(page) },
+  }, after: ({ page }) => runSheet.waitForRunDone(page) },
 
   'rst-batch-draft-card': { model: true, shell: 'stage', setup: context => seedStageSample(context, { landOnChapter3: false, beforeReload: async ({ page, invoke, path: projectPath, session }) => {
     for (const chapterNumber of [3, 4]) {

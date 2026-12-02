@@ -5,9 +5,7 @@ import { join } from 'node:path'
 
 import { FAKE_MODEL, FIXTURE_PROSE } from './fake-model.mjs'
 import * as blueprint from './pages/blueprint.mjs'
-import * as chapter from './pages/chapter.mjs'
 import * as chapterView from './pages/chapter-view.mjs'
-import * as project from './pages/project.mjs'
 import * as runSheet from './pages/run-sheet.mjs'
 import * as shell from './pages/shell.mjs'
 import * as stage from './pages/stage.mjs'
@@ -66,17 +64,6 @@ function restoreContinuity(app) {
   return app.evaluate(({ ipcMain }) => ipcMain._invokeHandlers.set('db:continuity-list-before', globalThis.__driveContinuityOriginal))
 }
 
-async function writeNextEitherShell(page) {
-  if (await stage.root(page).count() > 0) {
-    await blueprint.open(page)
-    await blueprint.writeNext(page)
-    return
-  }
-  await project.openNode(page, '章节蓝图')
-  await page.getByRole('button', { name: /^写作第\d+章$/ }).click()
-  await page.getByRole('dialog').getByRole('button', { name: '开始创作' }).click()
-}
-
 export async function proseRequest(fake, timeoutMs = 30_000) {
   const deadline = Date.now() + timeoutMs
   while (!fake.chats.some(chat => chat.kind === 'prose')) {
@@ -118,7 +105,7 @@ async function msFromClick(page, target, readySelector, readyText) {
 
 const TIMING_CHAPTERS = 300
 
-const withManyBlueprints = context => seedStageSample(context, { totalChapters: TIMING_CHAPTERS, blueprintCount: TIMING_CHAPTERS, beforeReload: async ({ page, invoke, path, session }) => {
+const withManyBlueprints = context => seedStageSample(context, { totalChapters: TIMING_CHAPTERS, beforeReload: async ({ page, invoke, path, session }) => {
   const blueprints = Array.from({ length: TIMING_CHAPTERS - STAGE_SAMPLE.titles.length }, (_, index) => {
     const chapterNumber = STAGE_SAMPLE.titles.length + index + 1
     return { chapterNumber, title: `远航之${chapterNumber}`, role: '发展', purpose: '推进灯塔与沉船的线索',
@@ -287,14 +274,13 @@ export const BLUEPRINT_SCENARIOS = {
     assert.equal(await page.getByRole('dialog').count(), 1, '只弹出写作弹层，不再弹旧的创作对话框')
   } },
   'blueprint-regression': { model: true, setup: withKeeperInChapter3, run: async ({ page, fake }) => {
-    await writeNextEitherShell(page)
+    await blueprint.open(page)
+    await blueprint.writeNext(page)
     const chats = await proseRequest(fake)
     const prose = chats.find(chat => chat.kind === 'prose')
     const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex')
-    if (await stage.root(page).count() > 0) await stage.waitForProse(page, firstLine(FIXTURE_PROSE))
-    else await chapter.editor(page).getByText(firstLine(FIXTURE_PROSE)).first().waitFor({ state: 'visible', timeout: 60_000 })
+    await stage.waitForProse(page, firstLine(FIXTURE_PROSE))
     return {
-      shell: await stage.root(page).count() > 0 ? 'stage' : 'writer',
       requests: chats.map(chat => ({ kind: chat.kind, model: chat.model, sha256: digest(chat.messages) })),
       proseModel: prose.model,
       proseMessages: prose.messages,
@@ -553,17 +539,12 @@ export const BLUEPRINT_SCENARIOS = {
   } },
 
   'blueprint-timing': { model: false, setup: withManyBlueprints, run: async ({ page }) => {
-    const stageShell = await stage.root(page).count() > 0
-    const open = stageShell
-      ? await msFromClick(page, stage.stageButton(page, '蓝图'), '.stage-bp-plan-item', `远航之${TIMING_CHAPTERS}`)
-      : await msFromClick(page, project.tree(page).getByText('章节蓝图', { exact: true }), '.truncate', `远航之${TIMING_CHAPTERS}`)
-    const target = stageShell ? blueprint.planItem(page, 150) : page.getByText('远航之150', { exact: true }).first()
+    const open = await msFromClick(page, stage.stageButton(page, '蓝图'), '.stage-bp-plan-item', `远航之${TIMING_CHAPTERS}`)
+    const target = blueprint.planItem(page, 150)
     await target.scrollIntoViewIfNeeded()
     await target.hover()
     await page.waitForTimeout(300)
-    const change = stageShell
-      ? await msFromClick(page, target, '.stage-bp-title', '远航之150')
-      : await msFromClick(page, target, 'h3', '远航之150')
-    return { openMs: open.ms, switchMs: change.ms, open, switch: change, shell: stageShell ? 'stage' : 'writer' }
+    const change = await msFromClick(page, target, '.stage-bp-title', '远航之150')
+    return { openMs: open.ms, switchMs: change.ms, open, switch: change }
   } },
 }

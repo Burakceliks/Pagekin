@@ -5,11 +5,9 @@ import path from 'node:path'
 import { FAKE_MODEL } from './fake-model.mjs'
 import { documentEndKey } from './keys.mjs'
 import * as blueprint from './pages/blueprint.mjs'
-import * as chapter from './pages/chapter.mjs'
 import * as chapterView from './pages/chapter-view.mjs'
 import * as materials from './pages/materials.mjs'
 import * as runSheet from './pages/run-sheet.mjs'
-import * as project from './pages/project.mjs'
 import * as shell from './pages/shell.mjs'
 import * as stage from './pages/stage.mjs'
 import { decodePng } from './png.mjs'
@@ -529,10 +527,8 @@ export const RDX3_SCENARIOS = {
   } },
 
   'rdx3-prose-keys': { model: false, setup: seedStageSample, run: async ({ page, shoot }) => {
-    const staged = await stage.root(page).count() > 0
-    if (staged) await chapterView.open(page, 4)
-    else await project.draftOfChapter(page, 4).click()
-    const editor = staged ? chapterView.prose(page) : chapter.editor(page)
+    await chapterView.open(page, 4)
+    const editor = chapterView.prose(page)
     await editor.waitFor({ state: 'visible' })
     const inEditor = () => editor.evaluate(element => element.contains(document.activeElement))
     const lastLine = () => editor.evaluate(element => element.lastElementChild?.textContent ?? '')
@@ -543,7 +539,7 @@ export const RDX3_SCENARIOS = {
       await page.keyboard.press('Enter')
       await page.keyboard.insertText(line)
     }
-    const indents = Object.fromEntries((await chapter.lineIndents(editor)).filter(([text]) => ['※※※', '——他说，钟声提前了。', '◇◆◇'].includes(text)))
+    const indents = Object.fromEntries((await chapterView.lineIndents(editor)).filter(([text]) => ['※※※', '——他说，钟声提前了。', '◇◆◇'].includes(text)))
     await page.keyboard.press('Tab')
     const afterTab = { line: await lastLine(), inEditor: await inEditor() }
     await page.keyboard.press('Escape')
@@ -557,8 +553,8 @@ export const RDX3_SCENARIOS = {
     await page.keyboard.press('ArrowLeft')
     await page.keyboard.press('Tab')
     const afterEscArrowTab = { line: await lastLine(), inEditor: await inEditor() }
-    const result = { shell: staged ? 'stage' : 'writer', indents, afterTab, afterEscTab, afterEscArrowTab }
-    if (staged) assert.deepEqual(indents, { '※※※': '0px', '——他说，钟声提前了。': '36px', '◇◆◇': '0px' }, `分节符行不缩进，破折号开头的对白缩进：${JSON.stringify(result)}`)
+    const result = { indents, afterTab, afterEscTab, afterEscArrowTab }
+    assert.deepEqual(indents, { '※※※': '0px', '——他说，钟声提前了。': '36px', '◇◆◇': '0px' }, `分节符行不缩进，破折号开头的对白缩进：${JSON.stringify(result)}`)
     assert.deepEqual([afterTab, afterEscTab, afterEscArrowTab], [
       { line: '◇◆◇\u2003\u2003', inEditor: true },
       { line: '◇◆◇\u2003\u2003', inEditor: false },

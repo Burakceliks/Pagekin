@@ -73,10 +73,8 @@ export function seedArch({ clear = [], totalChapters, characters = [], core = {}
     } })
     if (clear.length === 0) return
     const { page } = context
-    if (await stage.root(page).count() > 0) {
-      await page.getByRole('navigation', { name: '位置' }).waitFor({ state: 'visible', timeout: 20_000 })
-      await stage.stageButton(page, '架构').click()
-    }
+    await page.getByRole('navigation', { name: '位置' }).waitFor({ state: 'visible', timeout: 20_000 })
+    await stage.stageButton(page, '架构').click()
     await architectureSurface(page).waitFor({ state: 'visible', timeout: 20_000 })
     const landingTab = stage.closeTabButton(page, `第 4 章 · ${stageChapterTitle(4)}`)
     if (await landingTab.count() > 0) {
