@@ -809,7 +809,8 @@ function authoredText(locale: ErrorDisplayLocale, failure: Failure, join: Failur
   if (first === undefined) return undefined
   const chinese = copyLocale(locale) === 'zh-CN'
   const dropPeriodBeforeColon = (text: string, joiner: string) => (joiner === '：' ? text.replace(/。$/u, '') : text) + joiner
-  return rest.reduce((text, next, i) => dropPeriodBeforeColon(text, (i === 0 ? JOINERS[join] : JOINERS.sentence)(chinese)) + next, first)
+  const joinerAfter = (text: string, kind: FailureJoin) => kind === 'sentence' && text.endsWith('。') && !chinese ? '' : JOINERS[kind](chinese)
+  return rest.reduce((text, next, i) => dropPeriodBeforeColon(text, joinerAfter(text, i === 0 ? join : 'sentence')) + next, first)
 }
 
 function unexplained(locale: ErrorDisplayLocale, failure: Failure | undefined, fallback?: string): string {

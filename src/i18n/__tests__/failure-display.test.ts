@@ -64,6 +64,14 @@ describe('日文界面的说明（#722）', () => {
     expect(failureText(en, failure)).toBe('Chapter 3 was not saved.')
   })
 
+  it('日文句子之间不加空格，英文概述后照旧空一格', () => {
+    const cause = { code: 'PROJECT_NOT_OPEN' } as const
+    expect(failureText(ja, { note: note('未保存。', 'Not saved.', '保存されませんでした。'), because: cause }))
+      .toBe(`保存されませんでした。${translate(ja, 'error.projectNotOpen')}`)
+    expect(failureText(ja, { note: note('未保存。', 'Not saved.'), because: cause }))
+      .toBe(`Not saved. ${translate(ja, 'error.projectNotOpen')}`)
+  })
+
   it('没写日文的说明在日文界面仍显示英文', () => {
     expect(failureText(ja, { note: note('第 {n} 章没有保存。', 'Chapter {n} was not saved.', { n: 3 }) })).toBe('Chapter 3 was not saved.')
   })
