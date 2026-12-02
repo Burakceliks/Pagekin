@@ -4,7 +4,7 @@ import type { WorkflowContext } from '../../stores/workflow-store'
 import type { WritingLanguage } from '../../shared/writing-language'
 import type { ErrorDisplayLocale, Locale } from '../../i18n/types'
 import { authorError } from '../../i18n/app-errors'
-import { note, type AuthorError, type Failure, type Literal, type NoteParams } from '../../shared/failure'
+import { AuthorNote, note, type AuthorError, type Failure, type Literal, type NoteParams } from '../../shared/failure'
 
 /**
  * 取出工作流启动时冻结的项目会话。
@@ -61,7 +61,7 @@ export function workflowMainProcessError<const Z extends string, const E extends
   params?: NoteParams,
 ): AuthorError {
   const summary = typeof jaJPSummaryOrParams === 'string'
-    ? note(zhCNSummary, enUSSummary, jaJPSummaryOrParams, params)
-    : note(zhCNSummary, enUSSummary, jaJPSummaryOrParams)
+    ? AuthorNote.copyOf(zhCNSummary, enUSSummary, jaJPSummaryOrParams, params)
+    : AuthorNote.copyOf(zhCNSummary, enUSSummary, jaJPSummaryOrParams)
   return authorError(interfaceLocale, error ? { note: summary, because: error } : { note: summary })
 }

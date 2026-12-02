@@ -33,6 +33,8 @@ export function rawTextIsRejected(error: Error, n: number, zhSummary: string, en
     note(`第 ${n} 章`, `Chapter ${n}`),
     // @ts-expect-error 参数不能是未标记的字符串
     note('失败：{reason}', 'Failed: {reason}', { reason: error.message }),
+    // @ts-expect-error 没有日文就不写日文位，不能用 undefined 占位
+    note('第 {n} 章', 'Chapter {n}', undefined, { n }),
     // @ts-expect-error 码和说明都没有
     {} satisfies Failure,
     // @ts-expect-error 过 IPC 的失败不能带类实例的说明

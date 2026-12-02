@@ -85,6 +85,14 @@ describe('日文界面的说明（#722）', () => {
       .toBe(`「甲」：${translate(ja, 'error.projectNotOpen')}`)
   })
 
+  it('按说明实际用的语言接句，不看句末标点', () => {
+    const cause = { code: 'PROJECT_NOT_OPEN' } as const
+    expect(failureText(ja, { note: note('无法导入 {file}', 'Could not import {file}', '{file} を取り込めません', { file: authorOwned('大纲.md') }), because: cause }))
+      .toBe(`大纲.md を取り込めません${translate(ja, 'error.projectNotOpen')}`)
+    expect(failureText(ja, { note: note('无法导入 {file}', 'Could not import {file}', { file: authorOwned('第一章。') }), because: cause }))
+      .toBe(`Could not import 第一章。 ${translate(ja, 'error.projectNotOpen')}`)
+  })
+
   it('英文界面的句间空格不受句末标点影响', () => {
     const failure: Failure = { note: note('{name} 未保存', '{name}', { name: authorOwned('第一章。') }), because: { code: 'PROJECT_NOT_OPEN' } }
     expect(failureText(en, failure)).toBe(`第一章。 ${translate(en, 'error.projectNotOpen')}`)

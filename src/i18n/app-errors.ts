@@ -790,26 +790,33 @@ function codeText(locale: ErrorDisplayLocale, code: string): string | undefined 
   return known
 }
 
-function sentences(locale: ErrorDisplayLocale, failure: Failure): string[] {
-  const own = (failure.note && noteText(locale, failure.note)) || (failure.code ? codeText(locale, failure.code) : undefined)
+/** 日文界面下，没写日文的说明退回英文（english）；目录键与码在日文目录里都有。 */
+type Sentence = { readonly text: string; readonly english: boolean }
+
+function sentences(locale: ErrorDisplayLocale, failure: Failure): Sentence[] {
+  const note = failure.note && noteText(locale, failure.note)
+  const code = !note && failure.code ? codeText(locale, failure.code) : undefined
+  const own: Sentence | undefined = note
+    ? { text: note, english: locale === 'ja-JP' && failure.note?.copy !== undefined && !failure.note.copy.ja }
+    : code === undefined ? undefined : { text: code, english: false }
   const rest = failure.because ? sentences(locale, failure.because) : []
-  return own === undefined || rest[0] === own ? rest : [own, ...rest]
+  return own === undefined || rest[0]?.text === own.text ? rest : [own, ...rest]
 }
 
 /** 接法只管本层说明与原因之间那一处，原因内部照常按句子接。 */
 export type FailureJoin = 'sentence' | 'colon' | 'paragraph'
-function joinerAfter(locale: ErrorDisplayLocale, text: string, join: FailureJoin): string {
+function joinerAfter(locale: ErrorDisplayLocale, previous: Sentence, join: FailureJoin): string {
   if (join === 'paragraph') return '\n\n'
   if (locale === 'zh-CN') return '：'
-  if (locale === 'ja-JP' && /[。！？」）]$/u.test(text)) return join === 'colon' ? '：' : ''
+  if (locale === 'ja-JP' && !previous.english) return join === 'colon' ? '：' : ''
   return join === 'colon' ? ': ' : ' '
 }
 
 function authoredText(locale: ErrorDisplayLocale, failure: Failure, join: FailureJoin = 'sentence'): string | undefined {
-  const [first, ...rest] = sentences(locale, failure)
-  if (first === undefined) return undefined
+  const parts = sentences(locale, failure)
+  if (parts.length === 0) return undefined
   const dropPeriodBeforeColon = (text: string, joiner: string) => (joiner === '：' ? text.replace(/。$/u, '') : text) + joiner
-  return rest.reduce((text, next, i) => dropPeriodBeforeColon(text, joinerAfter(locale, text, i === 0 ? join : 'sentence')) + next, first)
+  return parts.slice(1).reduce((text, next, i) => dropPeriodBeforeColon(text, joinerAfter(locale, parts[i], i === 0 ? join : 'sentence')) + next.text, parts[0].text)
 }
 
 function unexplained(locale: ErrorDisplayLocale, failure: Failure | undefined, fallback?: string): string {
