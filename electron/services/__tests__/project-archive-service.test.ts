@@ -1427,7 +1427,7 @@ describe('portable project export service', () => {
       const unpacked = await extractPortableProjectArchive({ archivePath: f.archivePath, stagingParentPath: extractParent })
       expect(unpacked.manifest.entries.map(entry => entry.path)).toEqual(expect.arrayContaining([
         'project.db', 'portable-runtime-freeze.json', '.ai-novel/portable-transfer-authority.json',
-        'portable-knowledge-source.json', 'prompts/draft.json', 'skills/roundtrip/SKILL.md',
+        'portable-knowledge-source.json', 'prompts/draft.zh-CN.json', 'skills/roundtrip/SKILL.md',
         'writing-skills.json', 'partial_arch/history.json', expect.stringMatching(/^avatars\//u),
       ]))
       const portable = new Database(path.join(unpacked.stagingPath, 'project.db'), { readonly: true })

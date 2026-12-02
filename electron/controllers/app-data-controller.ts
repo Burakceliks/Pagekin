@@ -82,7 +82,7 @@ function isContainedPath(rootPath: string, candidatePath: string): boolean {
   )
 }
 
-function promptKeyPath(key: string, writingLanguage?: WritingLanguage): string {
+function promptKeyPath(key: string, writingLanguage: WritingLanguage): string {
   if (
     !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(key)
     || key === '.'
@@ -91,8 +91,7 @@ function promptKeyPath(key: string, writingLanguage?: WritingLanguage): string {
     throw new Error(text('提示词标识无效', 'The prompt identifier is invalid'))
   }
   const promptsDirectory = path.join(VELA_HOME, 'prompts')
-  const suffix = writingLanguage ? `.${writingLanguage}` : ''
-  const candidatePath = path.resolve(promptsDirectory, `${key}${suffix}.json`)
+  const candidatePath = path.resolve(promptsDirectory, `${key}.${writingLanguage}.json`)
   if (!isContainedPath(promptsDirectory, candidatePath)) {
     throw new Error(text('提示词目标超出应用目录', 'The prompt target is outside the app directory'))
   }
@@ -105,8 +104,7 @@ function isPromptTemplate(value: unknown): value is AppPromptTemplate {
     && !Array.isArray(value)
     && typeof (value as AppPromptTemplate).key === 'string'
     && (
-      (value as AppPromptTemplate).writingLanguage === undefined
-      || (value as AppPromptTemplate).writingLanguage === 'zh-CN'
+      (value as AppPromptTemplate).writingLanguage === 'zh-CN'
       || (value as AppPromptTemplate).writingLanguage === 'en-US'
     )
 }
@@ -349,7 +347,7 @@ function promptDiagnosticCode(error: unknown): string {
 }
 
 function promptFilename(template: AppPromptTemplate): string {
-  return `${template.key}${template.writingLanguage ? `.${template.writingLanguage}` : ''}`
+  return `${template.key}.${template.writingLanguage}`
 }
 
 function promptKeyFromFilename(filename: string): string {
@@ -413,12 +411,7 @@ export function registerAppDataController(): void {
       if (!isPromptTemplate(template)) {
         throw new Error(text('提示词内容无效', 'The prompt content is invalid'))
       }
-      const writingLanguage = template.writingLanguage ?? 'zh-CN'
-      writeJsonFile(promptKeyPath(template.key, writingLanguage), { ...template, writingLanguage })
-      if (writingLanguage === 'zh-CN') {
-        const legacyPath = promptKeyPath(template.key)
-        if (fs.existsSync(legacyPath)) fs.unlinkSync(legacyPath)
-      }
+      writeJsonFile(promptKeyPath(template.key, template.writingLanguage), template)
       return { success: true }
     } catch (error) {
       return { success: false, failure: appDataFailure(error) }
@@ -427,11 +420,8 @@ export function registerAppDataController(): void {
 
   handle('prompt:delete-global', async (_event, key: string, writingLanguage: WritingLanguage) => {
     try {
-      const filePaths = [promptKeyPath(key, writingLanguage)]
-      if (writingLanguage === 'zh-CN') filePaths.push(promptKeyPath(key))
-      for (const filePath of filePaths) {
-        if (fs.existsSync(filePath)) fs.unlinkSync(filePath)
-      }
+      const filePath = promptKeyPath(key, writingLanguage)
+      if (fs.existsSync(filePath)) fs.unlinkSync(filePath)
       return { success: true }
     } catch (error) {
       return { success: false, failure: appDataFailure(error) }

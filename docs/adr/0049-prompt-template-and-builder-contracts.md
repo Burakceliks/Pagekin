@@ -31,6 +31,14 @@
 - `PromptPersistence`：现行规则：持久化是真正的接缝，生产用 Electron IPC，测试用内存替身（原文：Persistence is the real seam: Electron IPC in production, an in-memory fake in tests.）
 - `PromptCatalog`：现行规则：提示词的水合、优先级与持久修改归它所有，调用方不需要知道它来自磁盘、缓存、项目租约还是内置（原文：Owns prompt hydration, precedence and durable mutation. Callers never need to know whether a prompt came from disk, cache, a project lease or a built-in.）
 
+### 提示词文件的规范形态（#877）
+
+- 提示词覆盖文件只有一种形态：文件名 `<key>.<语言>.json`，内容带 `writingLanguage`。设置页加载、渲染端目录、生成绑定三个读取方都只认它，不再有缺标记按中文、无后缀候选、显式优先比较这类兜底。
+- v1.0.0 之前的无后缀 `<key>.json` 和缺标记的带后缀文件由规整步骤处理，规则只有一份（`src/shared/prompt-file-normalization.ts`）：全局在启动时（`activateGlobalData` 之后）跑一次，项目在加载项目提示词时跑一次。
+- 规整只做三件事：无后缀文件补标记写成 `<key>.zh-CN.json`，带后缀缺标记的原地补标记，已有带后缀同名文件时旧文件只备份。旧文件一律改名备份到同目录的 `.legacy/<key>.json`（同名已存在时加序号），不删除内容。项目侧经文件通道没有改名，先把原文写进 `.legacy`，确认写成功后才把原文件写成空串；加载和生成都把空白文件当作不存在。
+- 每一步只看目录现状，中途崩溃后重跑收敛到同一结果，不写回执、不改 `.migration/receipt.json`。规整失败不挡启动和打开作品，没规整成的文件由加载器报成「已损坏」，生成绑定遇到非空白的无后缀文件抛 `GenerationPromptInvalidError`，不会悄悄回落成内置版。
+- 作者需要找回旧文件时，到 `prompts/.legacy/`（全局在应用数据目录下，项目在作品的 `.ai-novel/prompts/.legacy/`）里取。
+
 ### `src/services/prompt-language.ts`
 
 - `CORE_LOCALIZED_BUILTIN_PROMPT_KEYS`：现行规则：前向写作生命周期用到的内置模板，列表里每个键都必须提供英文覆盖，命令不能让英文项目悄悄退回历史中文模板（原文：Built-in templates used by the forward-writing lifecycle. Every key in this list must provide an English overlay; commands may not silently fall back to the historical Chinese template for an English project.）

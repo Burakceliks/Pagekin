@@ -10,7 +10,7 @@ import { CURRENT_DESKTOP_SCHEMA_VERSION, getDesktopMigrationRegistry } from '../
 import { migrateSchema } from '../../migrations/runner';
 import { M10_AI_SOURCES_SQL } from '../../migrations/m10-ai-sources';
 import { SqliteSchemaAdapter } from '../../migrations/sqlite-schema-adapter';
-import { buildGenerationSourceBinding, rebuildGenerationSourceBinding, compareGenerationSourceBindings, type GenerationSourceBindingInput } from '../generation-source-binding';
+import { GenerationPromptInvalidError, buildGenerationSourceBinding, rebuildGenerationSourceBinding, compareGenerationSourceBindings, type GenerationSourceBindingInput } from '../generation-source-binding';
 import { currentDerivedCharacterFields } from '../current-character-projection';
 import { readPortableCurrentAuthority } from '../portable-current-authority';
 import { createPortableTransferAuthority, mapPortableTransferAuthority, serializePortableTransferAuthority } from '../portable-transfer-authority';
@@ -423,11 +423,16 @@ describe('main rebuilt generation sources', () => {
         f.input.modelReceipt = { ...f.input.modelReceipt, modelRevision: hash('new') }; if (kind === 'policy')
         f.input.policy = { version: 'changed' }; if (kind === 'output')
         f.input.outputContract = 'structured-data'; expect(compareGenerationSourceBindings(a.binding, f.build().binding)).toBe(false); });
-    it('resolves project over global over builtin while retaining immutable builtin contract changes', () => { const f = fixture(), a = f.build(); put(f.deps.globalDataRoot, 'prompts/draft.zh-CN.json', JSON.stringify({ key: 'draft', writingLanguage: 'zh-CN', content: 'global' })); const global = f.build(); expect(global.binding.fingerprint.templateHash).not.toBe(a.binding.fingerprint.templateHash); put(f.deps.projectStorageRoot, 'prompts/draft.json', JSON.stringify({ key: 'draft', content: 'project' })); const project = f.build(); put(f.deps.globalDataRoot, 'prompts/draft.zh-CN.json', JSON.stringify({ key: 'draft', writingLanguage: 'zh-CN', content: 'unused global edit' })); expect(f.build().binding.fingerprint.templateHash).toBe(project.binding.fingerprint.templateHash); f.deps.readBuiltinPrompt = () => JSON.stringify({ key: 'draft', content: 'builtin', systemRole: 'changed system contract' }); expect(f.build().binding.fingerprint.templateHash).not.toBe(project.binding.fingerprint.templateHash); });
-    it('hashes raw selected custom prompt bytes including whitespace', () => { const f = fixture(); put(f.deps.projectStorageRoot, 'prompts/draft.json', '{"key":"draft","content":"同文"}'); const a = f.build(); put(f.deps.projectStorageRoot, 'prompts/draft.json', '{ "key":"draft","content":"同文"}'); expect(f.build().binding.fingerprint.templateHash).not.toBe(a.binding.fingerprint.templateHash); });
+    it('resolves project over global over builtin while retaining immutable builtin contract changes', () => { const f = fixture(), a = f.build(); put(f.deps.globalDataRoot, 'prompts/draft.zh-CN.json', JSON.stringify({ key: 'draft', writingLanguage: 'zh-CN', content: 'global' })); const global = f.build(); expect(global.binding.fingerprint.templateHash).not.toBe(a.binding.fingerprint.templateHash); put(f.deps.projectStorageRoot, 'prompts/draft.zh-CN.json', JSON.stringify({ key: 'draft', writingLanguage: 'zh-CN', content: 'project' })); const project = f.build(); put(f.deps.globalDataRoot, 'prompts/draft.zh-CN.json', JSON.stringify({ key: 'draft', writingLanguage: 'zh-CN', content: 'unused global edit' })); expect(f.build().binding.fingerprint.templateHash).toBe(project.binding.fingerprint.templateHash); f.deps.readBuiltinPrompt = () => JSON.stringify({ key: 'draft', content: 'builtin', systemRole: 'changed system contract' }); expect(f.build().binding.fingerprint.templateHash).not.toBe(project.binding.fingerprint.templateHash); });
+    it('hashes raw selected custom prompt bytes including whitespace', () => { const f = fixture(); put(f.deps.projectStorageRoot, 'prompts/draft.zh-CN.json', '{"key":"draft","writingLanguage":"zh-CN","content":"同文"}'); const a = f.build(); put(f.deps.projectStorageRoot, 'prompts/draft.zh-CN.json', '{ "key":"draft","writingLanguage":"zh-CN","content":"同文"}'); expect(f.build().binding.fingerprint.templateHash).not.toBe(a.binding.fingerprint.templateHash); });
+    it.each(['draft.json', 'draft.zh-CN.json'])('rejects an unmarked override in %s', name => {
+        const f = fixture();
+        put(f.deps.projectStorageRoot, `prompts/${name}`, JSON.stringify({ key: 'draft', content: 'custom' }));
+        expect(f.build).toThrow(GenerationPromptInvalidError);
+    });
     it.each(['projectStorageRoot', 'globalDataRoot'] as const)('改坏的自定义提示词 JSON（%s）按登记码拒绝，作者看到去「提示词模板」处理的说明', root => {
         const f = fixture();
-        put(f.deps[root], 'prompts/draft.json', '{"key":"draft",');
+        put(f.deps[root], 'prompts/draft.zh-CN.json', '{"key":"draft",');
         const rejected = (() => { try { f.build(); return undefined; } catch (error) { return error as Error; } })();
         expect(rejected?.message).toBe('GENERATION_PROMPT_INVALID');
         for (const [locale, page] of [['zh-CN', '「提示词模板」'], ['en-US', 'Prompt templates'], ['ja-JP', '「Prompt templates」']] as const) {

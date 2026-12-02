@@ -520,16 +520,20 @@ export function buildGenerationSourceBinding(deps: GenerationSourceBindingDepend
         assets.push({ scope: 'builtin', identity: `prompt:${key}:${facts.language}`, hash: hash(builtin) });
         let selected: Buffer | null = null, scope = '';
         for (const [candidateScope, root] of [['project', deps.projectStorageRoot], ['global', deps.globalDataRoot]] as const) {
-            for (const relative of [`prompts/${key}.${facts.language}.json`, ...(facts.language === 'zh-CN' ? [`prompts/${key}.json`] : [])]) {
-                const bytes = observe(root, relative, true);
-                // 删掉的提示词在渲染端写成空文件，与没有这个文件一样，回退到下一层。
-                if (!selected && bytes && bytes.toString('utf8').trim()) {
-                    const parsed = parsedPrompt(bytes);
-                    if (!parsed || parsed.key !== key || (parsed.writingLanguage ?? 'zh-CN') !== facts.language)
-                        throw new GenerationPromptInvalidError(path.posix.basename(relative));
-                    selected = bytes;
-                    scope = candidateScope + ':' + relative;
-                }
+            const relative = `prompts/${key}.${facts.language}.json`;
+            const bytes = observe(root, relative, true);
+            // 删掉的提示词在渲染端写成空文件，与没有这个文件一样，回退到下一层。
+            if (bytes?.toString('utf8').trim()) {
+                const parsed = parsedPrompt(bytes);
+                if (!parsed || parsed.key !== key || parsed.writingLanguage !== facts.language)
+                    throw new GenerationPromptInvalidError(path.posix.basename(relative));
+                selected = bytes;
+                scope = candidateScope + ':' + relative;
+            }
+            if (facts.language === 'zh-CN') {
+                const legacy = `prompts/${key}.json`;
+                if (observe(root, legacy, true)?.toString('utf8').trim())
+                    throw new GenerationPromptInvalidError(path.posix.basename(legacy));
             }
             if (selected)
                 break;

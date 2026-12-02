@@ -97,7 +97,7 @@ async function occurrence(dedicated = true) {
   const request = await f.run(), runs = new GenerationRunRepository(() => f.db)
   const context: FinalizationGenerationContext = { slot: { source: f.prepared.context.source, stepKey: 'character_cards' },
     identity: f.prepared.context, chapterTitle: '北塔', chapterEntities: ['林岚'], writingLanguage: 'zh-CN',
-    template: { key: 'character_state_update', name: '合成角色状态', description: '测试冻结模板', variables: {}, content: '合成冻结模板' },
+    template: { key: 'character_state_update', writingLanguage: 'zh-CN', name: '合成角色状态', description: '测试冻结模板', variables: {}, content: '合成冻结模板' },
     notesBaseline: { blueprint: { exists: true, notes: '' }, continuityHash: textHash('') } }
   // Simulate only the new main-issued manifest and stored resume identity. The owner admission/transition is tested separately.
   const updateBinding = (update: (binding: ReturnType<typeof runs.get>['binding']) => void) => {

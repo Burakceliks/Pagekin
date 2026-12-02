@@ -5,7 +5,7 @@ import { EN_US_BUILTIN_PROMPTS, isCoreLocalizedBuiltinPromptKey, type PromptLang
 
 export interface PromptTemplate {
   key: string
-  writingLanguage?: WritingLanguage
+  writingLanguage: WritingLanguage
   name: string
   description: string
   content: string
@@ -156,6 +156,7 @@ export function pruneEmptyOptionalPromptSections(content: string): string {
 
 export const BUILTIN_PROMPTS: PromptTemplate[] = [
   {
+    writingLanguage: 'zh-CN',
     key: 'planning_material_character_extraction',
     name: '创作资料角色提取',
     description: '从作者明确提供的原始资料提取待确认角色',
@@ -165,6 +166,7 @@ export const BUILTIN_PROMPTS: PromptTemplate[] = [
   },
 
   {
+    writingLanguage: 'zh-CN',
     key: 'assistant_writing_identity',
     name: 'AI 写作助手身份',
     description: '定义右侧写作助手的创作角色与工作指导',
@@ -183,6 +185,7 @@ export const BUILTIN_PROMPTS: PromptTemplate[] = [
   },
 
   {
+    writingLanguage: 'zh-CN',
     key: 'edit_selected_text',
     name: '编辑器选中文本处理',
     description: '按作者指令润色、扩写或改写选中的小说正文',
@@ -203,6 +206,7 @@ export const BUILTIN_PROMPTS: PromptTemplate[] = [
   },
 
   {
+    writingLanguage: 'zh-CN',
     key: 'generate_novel_config_field',
     name: '小说配置单字段生成',
     description: '结合已有作者设定补全一项小说配置',
@@ -233,6 +237,7 @@ export const BUILTIN_PROMPTS: PromptTemplate[] = [
   },
 
   {
+    writingLanguage: 'zh-CN',
     key: 'generate_global_config',
     name: '全文配置生成',
     description: '根据用户一句话灵感，生成完整的小说配置 JSON',
@@ -281,6 +286,7 @@ export const BUILTIN_PROMPTS: PromptTemplate[] = [
 
 
   {
+    writingLanguage: 'zh-CN',
     key: 'premise',
     name: '故事前提',
     description: '故事架构第一步：提炼故事前提（Story Premise），浓缩全书的核心卖点与冲突链',
@@ -352,6 +358,7 @@ export const BUILTIN_PROMPTS: PromptTemplate[] = [
   },
 
   {
+    writingLanguage: 'zh-CN',
     key: 'character_dynamics',
     name: '角色图谱',
     description: '故事架构第二步：构建核心角色关系网与角色弧光',
@@ -423,6 +430,7 @@ export const BUILTIN_PROMPTS: PromptTemplate[] = [
   },
 
   {
+    writingLanguage: 'zh-CN',
     key: 'world_building',
     name: '世界观构建',
     description: '故事架构第三步：构建自带冲突引擎的世界观矩阵',
@@ -491,6 +499,7 @@ export const BUILTIN_PROMPTS: PromptTemplate[] = [
   },
 
   {
+    writingLanguage: 'zh-CN',
     key: 'synopsis',
     name: '情节大纲',
     description: '故事架构第四步：整合所有碎片，按用户选择的故事结构模式生成情节大纲',
@@ -556,6 +565,7 @@ export const BUILTIN_PROMPTS: PromptTemplate[] = [
 
 
   {
+    writingLanguage: 'zh-CN',
     key: 'chapter_blueprint',
     name: '章节蓝图生成（全量）',
     description: '基于全书架构一次性生成所有章节的详细蓝图',
@@ -621,6 +631,7 @@ export const BUILTIN_PROMPTS: PromptTemplate[] = [
   },
 
   {
+    writingLanguage: 'zh-CN',
     key: 'chapter_blueprint_chunk',
     name: '章节蓝图续写（分块）',
     description: '在已有目录基础上续写后续章节蓝图，支持分块生成',
@@ -694,6 +705,7 @@ export const BUILTIN_PROMPTS: PromptTemplate[] = [
   },
 
   {
+    writingLanguage: 'zh-CN',
     key: 'first_chapter_draft',
     name: '第一章草稿',
     description: '生成小说第一章的完整正文',
@@ -757,6 +769,7 @@ export const BUILTIN_PROMPTS: PromptTemplate[] = [
   },
 
   {
+    writingLanguage: 'zh-CN',
     key: 'next_chapter_draft',
     name: '后续章节草稿',
     description: '基于上下文和章节蓝图生成后续章节',
@@ -831,6 +844,7 @@ export const BUILTIN_PROMPTS: PromptTemplate[] = [
   },
 
   {
+    writingLanguage: 'zh-CN',
     key: 'refine_chapter',
     name: '章节精修',
     description: '在保留事实和叙事意图的前提下提升章节质量',
@@ -883,6 +897,7 @@ export const BUILTIN_PROMPTS: PromptTemplate[] = [
   },
 
   {
+    writingLanguage: 'zh-CN',
     key: 'consistency_check',
     name: '一致性审稿',
     description: '检查章节的一致性问题',
@@ -941,6 +956,7 @@ severity 取值：error=严重的上述客观问题，强烈建议修复；warni
   },
 
   {
+    writingLanguage: 'zh-CN',
     key: 'analyze_writing_style',
     name: '文风分析',
     description: '从正文样本中提取可执行的风格档案与仿写指南',
@@ -988,6 +1004,7 @@ severity 取值：error=严重的上述客观问题，强烈建议修复；warni
   },
 
   {
+    writingLanguage: 'zh-CN',
     key: 'refine_from_review',
     name: '审稿驱动修稿',
     description: '根据审稿报告中的问题精准修复草稿',
@@ -1013,6 +1030,7 @@ severity 取值：error=严重的上述客观问题，强烈建议修复；warni
 
 
   {
+    writingLanguage: 'zh-CN',
     key: 'generate_chapter_notes',
     name: '章节要点生成',
     description: '定稿后为本章生成结构化要点（剧情节点、角色动态、新增设定、伏笔与钩子）',
@@ -1065,6 +1083,7 @@ severity 取值：error=严重的上述客观问题，强烈建议修复；warni
   },
 
   {
+    writingLanguage: 'zh-CN',
     key: 'update_character_cards',
     name: '更新角色卡动态状态',
     description: '定稿后分析章节内容，以 JSON 格式返回有变化的角色的 currentState 字段，用于自动更新角色卡',
@@ -1121,6 +1140,7 @@ severity 取值：error=严重的上述客观问题，强烈建议修复；warni
   },
 
   {
+    writingLanguage: 'zh-CN',
     key: 'infer_novel_config',
     name: '逆向推演全局配置',
     description: '从已有小说内容（知识库采样片段）反推出小说配置、四段架构和主角色卡，用于旧作续写场景',
@@ -1191,6 +1211,7 @@ severity 取值：error=严重的上述客观问题，强烈建议修复；warni
   },
 
   {
+    writingLanguage: 'zh-CN',
     key: 'extract_initial_characters',
     name: '提取初始角色卡',
     description: '从角色图谱纯文本中提取结构化角色卡数据，用于架构生成后自动创建角色卡 JSON 文件',
@@ -1250,6 +1271,7 @@ severity 取值：error=严重的上述客观问题，强烈建议修复；warni
   },
 
   {
+    writingLanguage: 'zh-CN',
     key: 'infer_single_chapter_blueprint',
     name: '逆向推演单章蓝图',
     description: '从已有小说章节正文高精度反推出该章的结构化蓝图信息，用于导入旧作场景',
@@ -1294,6 +1316,7 @@ severity 取值：error=严重的上述客观问题，强烈建议修复；warni
   },
 
   {
+    writingLanguage: 'zh-CN',
     key: 'infer_novel_config_with_vectors',
     name: '向量采样增强推演',
     description: '利用向量检索采样的精确内容片段，增强全局配置推演的准确度',
@@ -1414,13 +1437,13 @@ export function getBuiltinPromptTemplate(
   const builtin = BUILTIN_PROMPTS.find(template => template.key === key)
   if (!builtin) return undefined
   if (resolveWritingLanguage(writingLanguage) !== 'en-US') return builtin
-  if (key === 'planning_material_character_extraction') return { ...builtin, ...getPlanningMaterialExtractionTemplate('en-US'), name: 'Planning material character extraction', description: 'Extract character candidates from explicit author material' }
-  if (key === 'assistant_writing_identity') return { ...builtin, ...EN_US_ASSISTANT_IDENTITY }
+  if (key === 'planning_material_character_extraction') return { ...builtin, writingLanguage, ...getPlanningMaterialExtractionTemplate('en-US'), name: 'Planning material character extraction', description: 'Extract character candidates from explicit author material' }
+  if (key === 'assistant_writing_identity') return { ...builtin, ...EN_US_ASSISTANT_IDENTITY, writingLanguage }
   const translated: PromptLanguageTemplate | undefined = EN_US_BUILTIN_PROMPTS[
     key as keyof typeof EN_US_BUILTIN_PROMPTS
   ]
   if (!translated && isCoreLocalizedBuiltinPromptKey(key)) {
     throw new Error(`Missing en-US built-in prompt contract: ${key}`)
   }
-  return translated ? { ...builtin, ...translated } : builtin
+  return translated ? { ...builtin, ...translated, writingLanguage } : builtin
 }

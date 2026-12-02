@@ -45,7 +45,7 @@ describe('fixed app-data IPC boundary', () => {
   it('passes the template argument after the Electron event and writes only beneath VELA_HOME', async () => {
     await expect(handler('prompt:save-global')(
       { sender: { id: 7 } },
-      { key: 'style-guide', content: 'keep this prompt' },
+      { key: 'style-guide', content: 'keep this prompt', writingLanguage: 'zh-CN' },
     )).resolves.toEqual({ success: true })
 
     expect(mocks.writeJsonFile).toHaveBeenCalledWith(

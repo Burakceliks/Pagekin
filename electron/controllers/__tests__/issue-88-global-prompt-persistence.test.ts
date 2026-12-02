@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { listTemporaryDirectory } from '../../../test/helpers/temporary-directory'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 type IpcHandler = (...args: unknown[]) => Promise<unknown>
@@ -54,7 +55,8 @@ describe('global prompt app-data persistence', () => {
       content: 'persisted global prompt',
     }
 
-    await expect(handler('prompt:save-global')({}, template)).resolves.toEqual({ success: true })
+    await expect(handler('prompt:save-global')({}, template)).resolves.toMatchObject({ success: false })
+    await expect(handler('prompt:save-global')({}, { ...template, writingLanguage: 'zh-CN' })).resolves.toEqual({ success: true })
     await expect(handler('prompt:load-global')({})).resolves.toEqual({
       templates: [{ ...template, writingLanguage: 'zh-CN' }],
       diagnostics: [],
@@ -65,13 +67,13 @@ describe('global prompt app-data persistence', () => {
     const promptsDirectory = path.join(velaHome, 'prompts')
     fs.mkdirSync(promptsDirectory, { recursive: true })
     fs.writeFileSync(path.join(promptsDirectory, 'broken.json'), '{not json', 'utf8')
-    fs.writeFileSync(path.join(promptsDirectory, 'valid.json'), JSON.stringify({
-      key: 'valid',
+    fs.writeFileSync(path.join(promptsDirectory, 'valid.zh-CN.json'), JSON.stringify({
+      key: 'valid', writingLanguage: 'zh-CN',
       content: 'still available',
     }), 'utf8')
 
     await expect(handler('prompt:load-global')({})).resolves.toEqual({
-      templates: [{ key: 'valid', content: 'still available' }],
+      templates: [{ key: 'valid', writingLanguage: 'zh-CN', content: 'still available' }],
       diagnostics: [{
         key: 'broken',
         path: 'broken.json',
@@ -80,10 +82,10 @@ describe('global prompt app-data persistence', () => {
     })
   })
 
-  it('reports the language encoded by a corrupt localized prompt filename', async () => {
+  it('reports a missing language marker for a localized prompt filename', async () => {
     const promptsDirectory = path.join(velaHome, 'prompts')
     fs.mkdirSync(promptsDirectory, { recursive: true })
-    fs.writeFileSync(path.join(promptsDirectory, 'premise.en-US.json'), '{not json', 'utf8')
+    fs.writeFileSync(path.join(promptsDirectory, 'premise.en-US.json'), JSON.stringify({ key: 'premise' }), 'utf8')
 
     await expect(handler('prompt:load-global')({})).resolves.toMatchObject({
       diagnostics: [{
@@ -117,11 +119,11 @@ describe('global prompt app-data persistence', () => {
     })
   })
 
-  it('migrates a damaged untagged prompt after a successful Chinese save', async () => {
+  it('preserves an untagged prompt when saving or deleting a Chinese override', async () => {
     const promptsDirectory = path.join(velaHome, 'prompts')
     fs.mkdirSync(promptsDirectory, { recursive: true })
     const legacyPath = path.join(promptsDirectory, 'premise.json')
-    fs.writeFileSync(legacyPath, '{not json', 'utf8')
+    fs.writeFileSync(legacyPath, JSON.stringify({ key: 'premise', writingLanguage: 'zh-CN' }), 'utf8')
 
     await expect(handler('prompt:save-global')({}, {
       key: 'premise',
@@ -129,11 +131,13 @@ describe('global prompt app-data persistence', () => {
       content: '迁移后的中文提示词',
     })).resolves.toEqual({ success: true })
 
-    expect(fs.existsSync(legacyPath)).toBe(false)
+    expect(fs.existsSync(legacyPath)).toBe(true)
     await expect(handler('prompt:load-global')({})).resolves.toMatchObject({
       templates: [expect.objectContaining({ writingLanguage: 'zh-CN', content: '迁移后的中文提示词' })],
-      diagnostics: [],
+      diagnostics: [expect.objectContaining({ path: 'premise.json' })],
     })
+    await handler('prompt:delete-global')({}, 'premise', 'zh-CN')
+    expect(fs.existsSync(legacyPath)).toBe(true)
   })
 
   it('does not touch a damaged untagged Chinese prompt when saving English', async () => {
@@ -153,5 +157,44 @@ describe('global prompt app-data persistence', () => {
       templates: [expect.objectContaining({ writingLanguage: 'en-US', content: 'English prompt' })],
       diagnostics: [expect.objectContaining({ key: 'premise', path: 'premise.json' })],
     })
+  })
+  const original = ' { "key": "draft", "content": "作者原文" }\r\n'
+  const converted = JSON.stringify({ ...JSON.parse(original), writingLanguage: 'zh-CN' }, null, 2)
+  const edited = JSON.stringify({ key: 'draft', content: 'new version', writingLanguage: 'zh-CN' })
+  it.each([
+    ['legacy only', original, undefined, converted],
+    ['coexisting', original, edited, edited],
+    ['missing marker', undefined, original, converted],
+    ['interrupted after write', original, converted, converted],
+  ] as const)('normalizes %s idempotently', async (_state, legacy, localized, expected) => {
+    const { normalizeGlobalPrompts } = await import('../../services/prompt-file-normalization')
+    const dir = path.join(velaHome, 'prompts')
+    fs.mkdirSync(dir, { recursive: true })
+    if (legacy) fs.writeFileSync(path.join(dir, 'draft.json'), legacy)
+    if (localized) fs.writeFileSync(path.join(dir, 'draft.zh-CN.json'), localized)
+    const snapshot = () => Object.fromEntries([dir, path.join(dir, '.legacy')].filter(folder => fs.existsSync(folder))
+      .flatMap(folder => listTemporaryDirectory(folder).filter(entry => entry.isFile())
+        .map(entry => [path.relative(dir, path.join(folder, entry.name)), fs.readFileSync(path.join(folder, entry.name))])))
+    const expectedFiles = {
+      'draft.zh-CN.json': Buffer.from(expected),
+      ...(legacy && { [path.join('.legacy', 'draft.json')]: Buffer.from(legacy) }),
+    }
+    normalizeGlobalPrompts(dir)
+    expect(snapshot()).toEqual(expectedFiles)
+    normalizeGlobalPrompts(dir)
+    expect(snapshot()).toEqual(expectedFiles)
+  })
+
+  it('moves a conflicting backup to the first free name and tolerates a failed directory read', async () => {
+    const { normalizeGlobalPrompts } = await import('../../services/prompt-file-normalization')
+    const dir = path.join(velaHome, 'prompts')
+    const previous = path.join(dir, '.legacy', 'draft.json')
+    fs.mkdirSync(path.dirname(previous), { recursive: true })
+    fs.writeFileSync(previous, 'previous')
+    fs.writeFileSync(path.join(dir, 'draft.json'), original)
+    normalizeGlobalPrompts(dir)
+    expect(fs.readFileSync(previous, 'utf8')).toBe('previous')
+    expect(fs.readFileSync(path.join(dir, '.legacy', 'draft.1.json'))).toEqual(Buffer.from(original))
+    expect(() => normalizeGlobalPrompts(previous)).not.toThrow()
   })
 })
