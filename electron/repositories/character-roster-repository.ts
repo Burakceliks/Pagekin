@@ -21,7 +21,7 @@ import { getProjectDb } from '../database'
 import { CharacterRepository, hasCharacterIdentitySchema, type CharacterData } from './character-repository'
 import { insertCharacterRelationship } from './character-continuity-repository'
 import { ensureCharacterRosterSchema } from './character-roster-schema'
-import { CHARACTER_ROLE_LABELS, normalizeCharacterRole } from '../../src/shared/character-role'
+import { CHARACTER_ROLE_LABELS } from '../../src/shared/character-role'
 import { DEFAULT_WRITING_LANGUAGE, type WritingLanguage } from '../../src/shared/writing-language'
 import { ProjectCoreRepository } from './project-core-repository'
 
@@ -271,7 +271,7 @@ function entryFromCharacter(character: CharacterData): CharacterRosterEntry {
     : []
   return {
     name: character.name,
-    role: normalizeCharacterRole(character.role),
+    role: character.role,
     gender: character.gender,
     age: character.age,
     appearance: character.appearance,
