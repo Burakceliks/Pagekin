@@ -335,8 +335,8 @@ export function useArchitectureOverview(projectKey: string) {
     targetUnits?: number,
   ) => {
     const projectSession = captureProjectSession(currentProject)
-    if (!projectMatches || !projectSession || !isProjectSessionPath(projectSession, projectKey)) throw authorError(currentInterfaceLocale(), { note: note('项目会话已切换，未启动架构生成', 'The project session changed, so architecture generation was not started.') })
-    if (!isProjectSessionCurrent(projectSession)) throw authorError(currentInterfaceLocale(), { note: note('项目会话已切换，未启动架构生成', 'The project session changed, so architecture generation was not started.') })
+    if (!projectMatches || !projectSession || !isProjectSessionPath(projectSession, projectKey)) throw authorError(currentInterfaceLocale(), { note: note('项目会话已切换，未启动架构生成', 'The project session changed, so architecture generation was not started.', 'プロジェクトのセッションが切り替わったため、構成の生成を開始しませんでした。') })
+    if (!isProjectSessionCurrent(projectSession)) throw authorError(currentInterfaceLocale(), { note: note('项目会话已切换，未启动架构生成', 'The project session changed, so architecture generation was not started.', 'プロジェクトのセッションが切り替わったため、構成の生成を開始しませんでした。') })
     await launchCreativeWorkflow({
       workflow: 'generate_architecture',
       selectedSteps,

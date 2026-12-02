@@ -54,8 +54,8 @@ import { blueprintFailureToast } from './blueprint-failure-toast'
 const EMPTY_CHAPTER_NUMBERS: ReadonlySet<number> = new Set()
 const SAVE_ONE_FAILED = catalogNote('error.blueprintSaveFailed')
 const SAVE_ALL_FAILED = catalogNote('error.blueprintsSaveFailed')
-const DELETE_FAILED = note('删除失败', 'Could not delete the chapter blueprint.')
-const CLEAR_FAILED = note('清空失败', 'Could not clear the chapter blueprints.')
+const DELETE_FAILED = note('删除失败', 'Could not delete the chapter blueprint.', '削除できませんでした。')
+const CLEAR_FAILED = note('清空失败', 'Could not clear the chapter blueprints.', 'クリアできませんでした。')
 
 function readDraftLedgerFromFixedTab() {
   return parseChapterCardDraftLedger(
@@ -629,7 +629,7 @@ export function useChapterBlueprints({
   /** 触发蓝图批量生成（来自生成对话框的确认回调）。返回是否已启动：作者取消架构警告时返回 false。 */
   const handleBatchGenerate = async (params: DirectoryWorkflowParams, confirmWarning: (message: string) => Promise<boolean>): Promise<boolean> => {
     const projectSession = currentProjectSessionForPath(projectKey)
-    if (!projectMatches || !projectSession) throw authorError(currentInterfaceLocale(), { note: note('项目会话已切换，未启动章节蓝图生成', 'The project changed, so blueprint generation was not started.') })
+    if (!projectMatches || !projectSession) throw authorError(currentInterfaceLocale(), { note: note('项目会话已切换，未启动章节蓝图生成', 'The project changed, so blueprint generation was not started.', 'プロジェクトのセッションが切り替わったため、章ブループリントの生成を開始しませんでした。') })
     const expectedProjectPath = projectKey
 
     // 前置校验：故事架构是否就绪
@@ -640,7 +640,7 @@ export function useChapterBlueprints({
       const reason = guard.message || text('章节蓝图生成前置条件未满足', 'Blueprint prerequisites are not met.')
       // i18n-exempt: 前置校验的 message 是 workflow-guards 按文案语言写好的句子（日文界面用英文），不是报错原文
       addLog('error', text(`前置条件未满足：${reason}`, 'A required precondition is not met.'))
-      throw guardStop(currentInterfaceLocale(), guard, note('章节蓝图生成前置条件未满足', 'Blueprint prerequisites are not met.'))
+      throw guardStop(currentInterfaceLocale(), guard, note('章节蓝图生成前置条件未满足', 'Blueprint prerequisites are not met.', '章ブループリントを生成する前提条件が満たされていません。'))
     }
     if (guard.message) {
       // 有警告但允许继续：由界面确认
@@ -649,7 +649,7 @@ export function useChapterBlueprints({
 
     if (!isCurrentProjectSession(projectSession)) {
       addLog('error', text('项目已切换，未启动章节蓝图生成', 'The project changed, so chapter blueprint generation was not started.'))
-      throw authorError(currentInterfaceLocale(), { note: note('项目已切换，未启动章节蓝图生成', 'The project changed, so blueprint generation was not started.') })
+      throw authorError(currentInterfaceLocale(), { note: note('项目已切换，未启动章节蓝图生成', 'The project changed, so blueprint generation was not started.', 'プロジェクトが切り替わったため、章ブループリントの生成を開始しませんでした。') })
     }
     await launchCreativeWorkflow({ workflow: 'generate_blueprint', params }, projectSession)
     addLog('info', text('已启动章节蓝图生成', 'Chapter blueprint generation started'))

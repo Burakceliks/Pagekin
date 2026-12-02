@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { appErrorMessage, resultFailure } from '../../../i18n/app-errors'
+import { appErrorMessage, failureText, resultFailure } from '../../../i18n/app-errors'
 import { ipc } from '../../../services/ipc-client'
 import {
   selectPlanningMaterials,
@@ -21,20 +21,18 @@ import { currentInterfaceLocale, useLocaleStore } from '../../../stores/locale-s
 import { navigate } from '../../../stores/navigation/navigation-intents'
 import { useProjectStore } from '../../../stores/project-store'
 import { useWorkflowStore, workflowResourceConflictMessage } from '../../../stores/workflow-store'
-import { workflowMainProcessError } from '../../../services/workflows/workflow-project-session'
 import { captureProjectSession, isProjectSessionCurrent } from '../../project-session-gate'
 import { toast } from '../../ui/Toast'
 import { pluralEn } from '../../../shared/plural-en'
-import type { Failure, Literal } from '../../../shared/failure'
+import { note, type AuthorNote, type Failure } from '../../../shared/failure'
 
 const EMPTY_STATS: KBStatsData = { documentCount: 0, totalChunks: 0, vectorDimension: 0 }
 export const EMPTY_DRAFT: KnowledgeDraft = { docId: null, copy: null, content: '' }
 
 /** 旧 error 里的说明按系统语言写，不采用。 */
-function knowledgeFailureMessage<const Z extends string, const E extends string>(
-  result: { error?: string; errorCode?: string; failure?: Failure }, zhCNSummary: Literal<Z>, enUSSummary: Literal<E>,
-): string {
-  return workflowMainProcessError(currentInterfaceLocale(), resultFailure(result), zhCNSummary, enUSSummary).message
+function knowledgeFailureMessage(result: { error?: string; errorCode?: string; failure?: Failure }, summary: AuthorNote): string {
+  const because = resultFailure(result)
+  return failureText(currentInterfaceLocale(), because ? { note: summary, because } : { note: summary })
 }
 
 /**
@@ -98,7 +96,7 @@ export function useKnowledgeIndex() {
           ? text('检查完成，当前检索模型不需要重建', 'Check complete. The current retrieval model needs no rebuild.')
           : text(`检索已重建：处理了 ${result.processed} 段资料${result.failed > 0 ? `，${result.failed} 段失败` : ''}`, `Search rebuilt: ${result.processed} ${pluralEn(result.processed, 'passage')} processed${result.failed > 0 ? `, ${result.failed} failed` : ''}`))
       } else {
-        toast.error(knowledgeFailureMessage(result, '重建检索失败', 'Could not rebuild search.'))
+        toast.error(knowledgeFailureMessage(result, note('重建检索失败', 'Could not rebuild search.', '検索を再構築できませんでした。')))
       }
     } catch (error) {
       if (!isProjectSessionCurrent(projectSession)) return
@@ -284,7 +282,7 @@ export function useKnowledgeBase(draftSlot?: KnowledgeDraftSlot) {
     try {
       const result = unwrapKnowledgeValue(await ipc.invokeWithProjectSession(session, 'kb:save-document-copy', docId, current.content, copy.contentHash, session.projectPath))
       if (!isProjectSessionCurrent(session)) return
-      if (!result.success) { toast.error(knowledgeFailureMessage(result, '保存失败', 'Save failed.')); return }
+      if (!result.success) { toast.error(knowledgeFailureMessage(result, note('保存失败', 'Save failed.', '保存できませんでした。'))); return }
       if (readDraft() === saving) await openDocument(docId, true)
       clearResults()
       toast.success(text('项目副本已保存；更新检索后，写作时才能查到新内容', 'Project copy saved. Update search so writing can find the new text.'))
@@ -304,7 +302,7 @@ export function useKnowledgeBase(draftSlot?: KnowledgeDraftSlot) {
     try {
       const result = unwrapKnowledgeValue(await ipc.invokeWithProjectSession(session, 'kb:reindex-document-copy', current.docId, session.projectPath))
       if (!isProjectSessionCurrent(session)) return
-      if (!result.success || !result.docId) { toast.error(knowledgeFailureMessage(result, '更新检索失败', 'Could not update search.')); return }
+      if (!result.success || !result.docId) { toast.error(knowledgeFailureMessage(result, note('更新检索失败', 'Could not update search.', '検索を更新できませんでした。'))); return }
       await loadData()
       await loadStatus()
       if (readDraft() === reindexing) await openDocument(result.docId, true)
@@ -365,7 +363,7 @@ export function useKnowledgeBase(draftSlot?: KnowledgeDraftSlot) {
         globalEventBus.emit('REFRESH_RESOURCE', { resources: ['all'], projectPath: expectedProjectPath, projectSession })
         toast.success(text('知识库已清空', 'Knowledge base cleared'))
       } else {
-        toast.error(knowledgeFailureMessage(result, '清空知识库失败', 'Could not clear the knowledge base.'))
+        toast.error(knowledgeFailureMessage(result, note('清空知识库失败', 'Could not clear the knowledge base.', 'ナレッジベースをクリアできませんでした。')))
       }
     } catch (error) {
       if (!isProjectSessionCurrent(projectSession)) return

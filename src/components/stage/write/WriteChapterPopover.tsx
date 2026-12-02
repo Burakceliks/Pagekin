@@ -158,13 +158,13 @@ export default function WriteChapterPopover({ chapterNumber, blueprint, label, a
   }
 
   const saveArrangement = async (finding: PreflightFinding, scope: ExemptionScope) => {
-    const saved = await changeArrangement(note('保存一致性安排失败', 'Could not save the consistency arrangement.'),
+    const saved = await changeArrangement(note('保存一致性安排失败', 'Could not save the consistency arrangement.', '一貫性の扱いを保存できませんでした。'),
       session => saveFindingExemption(session, finding, scope, text))
     if (saved) await start(false, saved)
   }
 
   const revokeArrangement = async (exemption: ConsistencyExemption) => {
-    const revoked = await changeArrangement(note('撤销一致性安排失败', 'Could not revoke the consistency arrangement.'),
+    const revoked = await changeArrangement(note('撤销一致性安排失败', 'Could not revoke the consistency arrangement.', '一貫性の扱いを取り消せませんでした。'),
       session => ipc.invokeWithProjectSession(session, 'db:consistency-exemption-revoke', exemption.stableFactKey, exemption.chapterNumber, session.projectPath))
     if (!revoked) return
     setPreflight(current => current ? {
