@@ -709,6 +709,17 @@ describe('generation public IPC with actual project authority and SQLite', () =>
     await expect(mocks.handlers.get('graph-generation:begin')!({ sender },
       { input: { kind: 'plot' }, modelId: model.id, uiActionNonce: 'plot-empty' }, { ...session })).rejects.toThrow(/^NO_EVENT_SOURCES$/u)
   })
+  it('主进程生成准入读到改坏的提示词时，作者看到的说明写出是哪个文件', async () => {
+    const prompts = path.join(getProjectDataRoot(session.projectPath), 'prompts')
+    fs.mkdirSync(prompts, { recursive: true })
+    fs.writeFileSync(path.join(prompts, 'first_chapter_draft.json'), '{"key": "first_chapter_draft",')
+    const rejected = await invoke('generation:begin', request).then(() => undefined, (error: Error) => error)
+    const received = new Error(`Error invoking remote method 'generation:begin': ${String(rejected)}`)
+    const { displayedErrorMessage, failureText, reasonOf } = await import('../../../src/i18n/app-errors')
+    expect(displayedErrorMessage('zh-CN' as never, received)).toContain('「first_chapter_draft.json」')
+    expect(failureText('zh-CN' as never, reasonOf(received))).toBe('提示词文件「first_chapter_draft.json」读不出来或格式不对，这次没有生成。请到设置的「提示词模板」里重新保存或删掉这个提示词。')
+    expect(failureText('en-US' as never, reasonOf(received))).toBe('The prompt file "first_chapter_draft.json" cannot be read or is malformed, so nothing was generated. Resave or delete this prompt in Settings > Prompt templates.')
+  })
   it('logs an uncoded failure without request arguments before returning the generic code', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     expect(generationIpcErrorCode('generation:commit-draft', new TypeError(`坏收据${'长'.repeat(400)}`))).toBe('GENERATION_REQUEST_FAILED')

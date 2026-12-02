@@ -332,6 +332,8 @@ export const jaJP = {
   'error.mergeProjectSwitched': '作品が切り替わったため、改稿はマージされませんでした。',
   'error.mergeTargetUnresolved': '改稿を統合できませんでした。草稿が読み取り専用か、対応する草稿と改稿が見つかりません。',
   'error.promptFileDamaged': 'プロンプトファイル「{file}」を読み込めないか形式が正しくないため、生成しませんでした。設定の「Prompt templates」でこのプロンプトを保存し直すか、削除してください。',
+  'error.promptFilesDamaged': 'プロンプトファイル「{files}」を読み込めないか形式が正しくないため、生成しませんでした。設定の「Prompt templates」で保存し直すか、削除してください。',
+  'error.promptFilesDamagedMore': 'プロンプトファイル「{files}」など {count} 個を読み込めないか形式が正しくないため、生成しませんでした。設定の「Prompt templates」で保存し直すか、削除してください。',
   'error.revisionSourceMismatch': 'この草稿は改稿の生成元の本文と一致しなくなったため、マージされませんでした。改稿をもう一度生成してください。',
   'error.recoveryCandidateAlreadyHandled': 'この復旧された草稿はすでに処理されています（使用または破棄）。更新して、現在の状態を確認してください。',
   'error.recoveryCandidateSourceChanged': '復旧された草稿が作られた後に、この章のブループリントまたは草稿が変更されたため、使えません。章をもう一度生成してください。',

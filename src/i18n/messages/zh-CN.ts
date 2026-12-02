@@ -332,6 +332,8 @@ export const zhCN = {
   'error.mergeProjectSwitched': '项目已切换，已拒绝跨项目合并',
   'error.mergeTargetUnresolved': '没能合并修订稿：草稿只读，或找不到对应的草稿和修订稿。',
   'error.promptFileDamaged': '提示词文件「{file}」读不出来或格式不对，这次没有生成。请到设置的「提示词模板」里重新保存或删掉这个提示词。',
+  'error.promptFilesDamaged': '提示词文件「{files}」读不出来或格式不对，这次没有生成。请到设置的「提示词模板」里重新保存或删掉它们。',
+  'error.promptFilesDamagedMore': '提示词文件「{files}」等 {count} 个读不出来或格式不对，这次没有生成。请到设置的「提示词模板」里重新保存或删掉它们。',
   'error.revisionSourceMismatch': '这一稿与修订稿生成时依据的原稿不一致，已拒绝合并。请重新生成修订稿。',
   'error.recoveryCandidateAlreadyHandled': '这份恢复稿已经处理过（已采用或已丢弃），请刷新后再看。',
   'error.recoveryCandidateSourceChanged': '这一章的蓝图或草稿在恢复稿生成后有了变化，已拒绝使用这份恢复稿。请重新生成这一章。',
