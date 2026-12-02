@@ -5,7 +5,7 @@ import {
   createGenerationHarness,
   type CompletionPort,
   type DefaultModelSnapshot,
-} from '../generation-harness'
+} from '../test-harness'
 
 function model(overrides: Partial<ModelProfile> = {}): ModelProfile {
   return {
