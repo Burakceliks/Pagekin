@@ -19,15 +19,10 @@ jobs:
     timeout-minutes: 45
     continue-on-error: true
     outputs:
-      ran: ${{ steps.ran.outputs.value }}
       passed: ${{ steps.passed.outputs.value }}
     env:
       CI: 'true'
     steps:
-      - name: Mark runner acquired
-        id: ran
-        run: echo "value=true" >> "$GITHUB_OUTPUT"
-
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -95,16 +90,23 @@ jobs:
   report:
     needs: node-tests
     if: always()
+    permissions:
+      actions: read
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Report macOS test result
         env:
-          RAN: ${{ needs.node-tests.outputs.ran }}
+          GH_TOKEN: ${{ github.token }}
           PASSED: ${{ needs.node-tests.outputs.passed }}
         run: |
-          if [ "$RAN" != "true" ]; then
-            echo "::warning::未分配到 macOS runner，本次未运行测试。"
+          if [ "$PASSED" = "true" ]; then
             exit 0
           fi
-          [ "$PASSED" = "true" ]
+          runner_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+            --jq '.jobs[] | select(.name == "macOS node tests") | .runner_id')
+          if [ "$runner_id" = "0" ]; then
+            echo "::warning::未分到 macOS runner，本次未运行测试。"
+            exit 0
+          fi
+          exit 1

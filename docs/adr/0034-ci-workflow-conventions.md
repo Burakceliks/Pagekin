@@ -27,7 +27,7 @@
 4. 超时 45 分钟：该 runner 上全量 vitest 约 446 秒（实测一次），再加安装与 helper 编译，45 分钟留足余量。
 5. 下载 Electron 二进制重试只包这一次下载，免得每天出假红。
 6. `/var` 是 `/private/var` 的别名，安全文件层按真实路径比对，所以测试临时目录要先解析为真实路径。
-7. 未分配到 arm64 runner 时只记录警告，已开始执行的任务若失败，则由 `report` 将工作流标为失败。由于尚未实测 job 级 `continue-on-error` 下 `needs.node-tests.result` 的取值，`report` 只读取 `ran` 和 `passed` 两个步骤输出（Refs #843）。
+7. 测试未通过时，仅当本次尝试的 jobs API 显示 `macOS node tests` 的 `runner_id` 为 0（未分到 arm64 runner），`report` 才只发警告。其余未通过的情况一律将工作流标为失败。job 级 `continue-on-error` 可能掩盖失败，因此 `report` 用 `passed` 输出判断测试是否通过，不读取 `needs.node-tests.result`。GitHub 是否对从未分到 runner 的 job 套用 job 级 `continue-on-error` 未实测：首次出现 runner_id 为 0 的日测时核对该 run 的结论，仍是失败就说明这条前提不成立，要改做法（Refs #843）。
 
 ### 三、dsh 插件 CI
 
