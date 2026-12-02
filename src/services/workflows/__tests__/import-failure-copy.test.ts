@@ -142,8 +142,8 @@ describe('导入停下的原因随导入运行语言', () => {
   })
 
   it.each([
-    ['zh-CN', 'en-US', '这次导入的请求次数或运行时长已到上限，这一批没有发送。原稿正文已经导入并保存，只是 AI 反推的设定、文风或蓝图没有做完，可以在设定页和蓝图页手动补齐。'],
-    ['en-US', 'zh-CN', 'This import reached its limit on model requests or running time, so this batch was not sent. The manuscript text is imported and saved; only the AI-inferred settings, writing style, or blueprints are unfinished. You can fill them in on the Setup and Blueprint pages.'],
+    ['zh-CN', 'en-US', '原稿正文已保存，AI 反推的请求次数或运行时长到了上限。在导入对话框里点「继续导入」接着反推，或在设定页和蓝图页手动补齐。'],
+    ['en-US', 'zh-CN', 'Your manuscript text is saved, but AI inference reached its limit on requests or running time. Choose Continue import in the import dialog to resume it, or fill in the Setup and Blueprint pages yourself.'],
   ] as const)('作者原稿反推的蓝图批次停下（运行 %s、界面 %s）', async (runLocale, interfaceLocale, expected) => {
     const context = blueprintContext(runLocale, interfaceLocale)
     context.data.importRunPurpose = 'author-manuscript'
