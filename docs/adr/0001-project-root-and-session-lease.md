@@ -71,7 +71,7 @@
 
 ### `src/services/prompt-templates.ts`
 
-- `clearProjectCustomPrompts`：项目关闭、切换或新加载开始时立即失效，绝不沿用旧 lease 的覆盖。
+- `promptCatalog`：项目覆盖按 lease 缓存。每次打开项目都发新 lease，读取时用 `isCurrent` 与缓存 owner 比对，绝不沿用旧 lease 的覆盖；关闭项目不需要另行清缓存（#883）。
 
 ### `src/stores/__tests__/character-project-context.test.ts`
 

@@ -595,14 +595,14 @@ test('isolated production commands persist the selected phase operations', async
         const readback = await invoke('db:draft-get-full', created.id, project.rootPath, session)
         assert.equal(sha(readback.content), copiedPolicy.source.contentSha256, 'R3_NATIVE_SOURCE_DRIFT')
         save(request.templatesPath, { sourceArm: target.arm, sourceSha: target.codeSha,
-          templates: templateKeys.map(key => structuredClone(prompts.getPromptTemplate(key))) })
+          templates: templateKeys.map(key => structuredClone(prompts.getBuiltinPromptTemplate(key, 'zh-CN'))) })
       }
       if (savedRun) {
         const readback = await invoke('db:draft-get-full', boundedSource.draft.id, project.rootPath, session)
         assert.deepEqual({ id: readback.id, chapterNumber: readback.chapterNumber, version: readback.version,
           status: readback.status, content: readback.content }, boundedSource.draft, 'SAVED_NATIVE_RESTORED_DRAFT_DRIFT')
         save(request.templatesPath, { sourceArm: target.arm, sourceSha: target.codeSha,
-          templates: templateKeys.map(key => structuredClone(prompts.getPromptTemplate(key))) })
+          templates: templateKeys.map(key => structuredClone(prompts.getBuiltinPromptTemplate(key, 'zh-CN'))) })
       }
       save(projectFile, project)
       save(path.join(target.isolationRoot, 'bounded-source.json'), { inputHash: boundedSource.inputHash, restoration: restored.receipt })
@@ -620,12 +620,12 @@ test('isolated production commands persist the selected phase operations', async
       if (boundedRun) receipt.boundedRevision = { source: { outputPath: originalPath, contentHash: sha(boundedSource.draft.content), draftId: 4, version: 1 },
         provenance: { ...BOUNDED_REVISION_DIAGNOSTIC.source, inputHash: boundedSource.inputHash, restoration: preparedSource.restoration } }
       if (boundedRun && request.action === 'prepare') save(request.templatesPath,
-        { baselineSha: target.codeSha, templates: templateKeys.map(key => structuredClone(prompts.getPromptTemplate(key))) })
+        { baselineSha: target.codeSha, templates: templateKeys.map(key => structuredClone(prompts.getBuiltinPromptTemplate(key, 'zh-CN'))) })
     }
     if (request.action === 'prepare' && !copiedRun) {
       let templates
       if (!candidate || continuityRun || diagnosticRun || request.protocolRevision === CANDIDATE_ONLY_PROTOCOL_REVISION) {
-        templates = templateKeys.map(key => structuredClone(prompts.getPromptTemplate(key)))
+        templates = templateKeys.map(key => structuredClone(prompts.getBuiltinPromptTemplate(key, 'zh-CN')))
         assert.ok(templates.every(template => template?.content && template.key))
         save(request.templatesPath, { sourceArm: target.arm, sourceSha: target.codeSha, templates })
       } else templates = json(request.templatesPath).templates

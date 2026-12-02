@@ -38,7 +38,7 @@
 ### `src/services/prompt-templates.ts`
 
 - `promptCatalog`：提示词生命周期唯一所有者；工作流通过 async resolve 自动完成水合。
-- `getPromptTemplate`：根据 key 获取 Prompt 模板（三级优先级：当前 session 项目级 > 全局级 > 内置）
+- `promptCatalog.list`：设置页读取入口，返回 `{ prompts, globalError?, projectError? }`。每层读取失败各自报告，条目照常按项目级 > 全局级 > 内置返回，改坏的覆盖回落到下一层（#883）。
 - `resolvePromptTemplate`：工作流读取入口：首次调用会自动等待全局与当前项目覆盖水合。
 
 ### `src/services/prompts/prompt-builder.ts`
