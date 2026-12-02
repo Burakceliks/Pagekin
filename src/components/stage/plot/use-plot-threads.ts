@@ -420,6 +420,7 @@ export function usePlotThreads(projectKey: string, {
       if (value.sourceStatus !== 'current') throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note(
         '剧情资料在生成期间已更新，本次结果未保存，请重新生成。',
         'Plot sources changed during generation. This result was not saved; generate it again.',
+        '生成中にプロットの資料が更新されたため、結果は保存されませんでした。もう一度生成してください。',
       ) })
       const effect = await confirmGraph(0, value.view.handle)
       if (effect.kind === 'plot' && isProjectSessionCurrent(session)) setPlotSources(previous => previous ? { ...previous, snapshot: effect.snapshot } : previous)
@@ -448,7 +449,7 @@ export function usePlotThreads(projectKey: string, {
         projectKey,
       )
       if (!isProjectSessionCurrent(session)) return
-      if (!result.success) return setPlotError(plotWriteFailureText(result, note('无法清除剧情树。', 'Could not clear the plot tree.')))
+      if (!result.success) return setPlotError(plotWriteFailureText(result, note('无法清除剧情树。', 'Could not clear the plot tree.', 'プロットツリーをクリアできませんでした。')))
       setPlotSources(previous => previous ? { ...previous, snapshot: null } : previous)
     } catch (error) {
       if (isProjectSessionCurrent(session)) {
@@ -559,7 +560,7 @@ export function usePlotThreads(projectKey: string, {
         session, 'db:narrative-thread-plan-create', candidate, projectKey,
       )
       if (!result.success) {
-        if (isProjectSessionCurrent(session)) toast.error(plotWriteFailureText(result, note('保存叙事线索失败', 'Could not save narrative thread')))
+        if (isProjectSessionCurrent(session)) toast.error(plotWriteFailureText(result, note('保存叙事线索失败', 'Could not save narrative thread', '伏線を保存できませんでした。')))
         return
       }
       if (!isProjectSessionCurrent(session)) return
@@ -586,7 +587,7 @@ export function usePlotThreads(projectKey: string, {
         reason: candidate.reason,
       }, projectKey)
       if (!result.success) {
-        if (isProjectSessionCurrent(session)) toast.error(plotWriteFailureText(result, note('保存定稿事件失败', 'Could not save finalized event')))
+        if (isProjectSessionCurrent(session)) toast.error(plotWriteFailureText(result, note('保存定稿事件失败', 'Could not save finalized event', '定稿の出来事を保存できませんでした。')))
         return
       }
       if (!isProjectSessionCurrent(session)) return
@@ -609,7 +610,7 @@ export function usePlotThreads(projectKey: string, {
         ? await ipc.invokeWithProjectSession(session, 'db:narrative-thread-plan-create', plan, projectKey)
         : await ipc.invokeWithProjectSession(session, 'db:narrative-thread-plan-update', editingId, plan, projectKey)
       if (!result.success) {
-        if (isProjectSessionCurrent(session)) toast.error(plotWriteFailureText(result, note('保存叙事线索失败', 'Could not save narrative thread')))
+        if (isProjectSessionCurrent(session)) toast.error(plotWriteFailureText(result, note('保存叙事线索失败', 'Could not save narrative thread', '伏線を保存できませんでした。')))
         return false
       }
       if (!isProjectSessionCurrent(session)) return false
@@ -632,7 +633,7 @@ export function usePlotThreads(projectKey: string, {
     try {
       const result = await ipc.invokeWithProjectSession(session, 'db:narrative-thread-plan-delete', id, projectKey)
       if (!result.success) {
-        if (isProjectSessionCurrent(session)) toast.error(plotWriteFailureText(result, note('删除叙事线索失败', 'Could not delete narrative thread')))
+        if (isProjectSessionCurrent(session)) toast.error(plotWriteFailureText(result, note('删除叙事线索失败', 'Could not delete narrative thread', '伏線を削除できませんでした。')))
         return
       }
       if (isProjectSessionCurrent(session)) await reload()

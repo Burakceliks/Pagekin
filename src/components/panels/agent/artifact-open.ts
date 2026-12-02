@@ -90,7 +90,7 @@ export async function openArtifactInEditor(artifact: ToolArtifact): Promise<bool
     }
     if (!result.success) {
       alertError(
-        failureText(currentInterfaceLocale(), resultFailure(result), { fallback: note('文件读取失败。', 'Could not read the file.') }),
+        failureText(currentInterfaceLocale(), resultFailure(result), { fallback: note('文件读取失败。', 'Could not read the file.', 'ファイルを読み込めませんでした。') }),
         { title: artifactText('无法打开产物', 'Cannot open artifact') },
       )
       return false
