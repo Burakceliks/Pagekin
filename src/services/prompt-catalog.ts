@@ -182,17 +182,18 @@ export class PromptCatalog {
     writingLanguage: WritingLanguage = 'zh-CN',
   ): Promise<PromptListing> {
     const language = resolveWritingLanguage(writingLanguage)
-    const [globalError, projectError] = await Promise.all([
+    const [globalError, project] = await Promise.all([
       this.ensureGlobalLoaded().then(
         () => diagnosticsError(this.globalDiagnostics, language),
         (error: unknown) => error,
       ),
-      projectSession && this.ensureProjectLoaded(projectSession).then(
-        layer => layer ? diagnosticsError(layer.diagnostics, language) : sessionChangedError(),
-        (error: unknown) => error,
-      ),
+      projectSession ? this.ensureProjectLoaded(projectSession).then(
+        layer => ({ layer, error: layer ? diagnosticsError(layer.diagnostics, language) : sessionChangedError() }),
+        (error: unknown) => ({ layer: null, error }),
+      ) : { layer: null, error: undefined },
     ])
-    const projectPrompts = this.projectLayerFor(projectSession)?.prompts
+    const projectPrompts = project.layer?.prompts
+    const projectError = project.error
     const keys = new Set(this.builtins.keys())
     for (const template of this.globalPrompts.values()) keys.add(template.key)
     for (const template of projectPrompts?.values() ?? []) keys.add(template.key)
