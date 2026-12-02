@@ -115,9 +115,6 @@ beforeEach(() => {
     history: [],
     globalLogs: [],
     waitingRuns: {},
-    currentRun: null,
-    waitingForConfirm: false,
-    waitingAfterStepIndex: -1,
   })
 })
 

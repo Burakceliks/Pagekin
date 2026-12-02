@@ -62,7 +62,7 @@ beforeEach(() => {
   context = fixture('outline'); rejectSave = undefined; pendingSave = undefined; savedPayload = undefined; showCandidate = false
   useEditorStore.setState({ tabs: [], activeTabId: null, draftLedgers: {} })
   useProjectStore.setState({ currentProject: project })
-  useWorkflowStore.setState({ activeRuns: [], history: [], currentRun: null })
+  useWorkflowStore.setState({ activeRuns: [], history: [] })
   useLLMStore.setState({ models: [{ id: 'model', purposes: ['generation'] }] as never, defaultModelId: 'model' })
   useLocaleStore.setState({ locale: 'zh-CN', initialized: true })
   setActiveProjectSessionContext(session)

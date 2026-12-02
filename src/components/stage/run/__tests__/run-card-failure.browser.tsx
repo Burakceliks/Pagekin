@@ -27,7 +27,7 @@ function Card() {
 beforeEach(() => {
   useLocaleStore.setState({ locale: 'zh-CN', interfaceLocale: 'zh-CN', initialized: true })
   useProjectStore.setState({ currentProject: { id: session.projectId, path: session.projectPath, sessionLease: session.leaseId, novelConfig: {} } as never })
-  useWorkflowStore.setState({ activeRuns: [], history: [], waitingRuns: {}, currentRun: null })
+  useWorkflowStore.setState({ activeRuns: [], history: [], waitingRuns: {} })
   setActiveProjectSessionContext(session)
   const invoke = vi.fn(async (channel: string) => {
     if (channel === 'skills:list-user') return []

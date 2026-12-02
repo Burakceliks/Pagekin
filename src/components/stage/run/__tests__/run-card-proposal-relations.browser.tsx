@@ -42,7 +42,7 @@ const approved = () => invoke.mock.calls.find(([channel]) => channel === 'charac
 beforeEach(async () => {
   useLocaleStore.setState({ locale: 'zh-CN', initialized: true })
   useProjectStore.setState({ currentProject: { id: session.projectId, path: session.projectPath, sessionLease: session.leaseId, novelConfig: {} } as never })
-  useWorkflowStore.setState({ activeRuns: [], history: [], waitingRuns: {}, currentRun: null })
+  useWorkflowStore.setState({ activeRuns: [], history: [], waitingRuns: {} })
   setActiveProjectSessionContext(session)
   invoke = vi.fn(async (channel: string) => {
     if (channel === 'character-identity:read') return { characters: roster }

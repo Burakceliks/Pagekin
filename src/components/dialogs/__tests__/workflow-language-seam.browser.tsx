@@ -91,8 +91,7 @@ describe('workflow launch language seams', () => {
     useLocaleStore.setState({ locale: 'zh-CN', initialized: true })
     useProjectStore.setState({ currentProject })
     useWorkflowStore.setState({
-      activeRuns: [], history: [], globalLogs: [], waitingRuns: {}, currentRun: null,
-      waitingForConfirm: false, waitingAfterStepIndex: -1,
+      activeRuns: [], history: [], globalLogs: [], waitingRuns: {},
     })
     setActiveProjectSessionContext(projectSession)
     Object.defineProperty(window, 'aiNovelAPI', {
@@ -170,7 +169,7 @@ describe('workflow launch language seams', () => {
     const body = Array.from({ length: 16 }, (_, index) => `## 第${index + 1}章：第${index + 1}盏灯\n林舟在第${index + 1}站认出一位失踪者的座位。`).join('\n\n')
     useLocaleStore.setState({ locale: 'zh-CN', initialized: true })
     useProjectStore.setState({ currentProject })
-    useWorkflowStore.setState({ activeRuns: [], history: [], globalLogs: [], waitingRuns: {}, currentRun: null, waitingForConfirm: false, waitingAfterStepIndex: -1 })
+    useWorkflowStore.setState({ activeRuns: [], history: [], globalLogs: [], waitingRuns: {} })
     setActiveProjectSessionContext(projectSession)
     Object.defineProperty(window, 'aiNovelAPI', {
       configurable: true,
@@ -227,9 +226,6 @@ describe('workflow launch language seams', () => {
         history: [],
         globalLogs: [],
         waitingRuns: {},
-        currentRun: null,
-        waitingForConfirm: false,
-        waitingAfterStepIndex: -1,
       })
       setActiveProjectSessionContext(projectSession)
       Object.defineProperty(window, 'aiNovelAPI', {
