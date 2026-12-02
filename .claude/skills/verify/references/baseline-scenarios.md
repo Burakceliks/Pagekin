@@ -1,6 +1,6 @@
 # 基线场景
 
-`baseline-all` 的 8 个场景走纸墨外壳，对当前构建跑（#940 起）。下面「不进 baseline-all 的场景」一节是 RD-10 之前的旧外壳场景，能在哪里跑见该节。改 `scenarios.mjs` 时读。
+`baseline-all` 的 8 个场景走纸墨外壳，对当前构建跑（#940 起）。改 `scenarios.mjs` 时读。
 
 ## 场景
 
@@ -30,8 +30,4 @@
 
 `scenarios.mjs` 的 `EXTRA_SCENARIOS` 只能单跑，不进 `baseline-all`。`run` 的返回值写进结果的 `measured`。需要卡住模型调用时，场景从上下文的 `fake.gate` 调 `hold()`，在 `after` 里 `release()`。`hold()` 只卡对话请求；只走嵌入的步骤（参考文本入库）用 `hold({ embeddings: true })` 连嵌入一起卡。`fake.gate.waiting` 是正卡在门上的请求数，截图前等它大于 0，画面才停在确定的那一步。
 
-| 名称 | 检查 | 单跑时截图停在 | 用夹具模型 |
-|---|---|---|---|
-| `write-latency` | 在渲染进程里计时：点击写作此章弹窗的「开始创作」到 AI 输出标题可见，写进 `measured.writeToOutputMs`。RD-4 起旧外壳右栏默认是 AI 输出，计时前只在它开着时收起，trunk 不受影响 | 写作完成 | 是 |
-
-`write-latency` 走旧外壳，RD-10 起 head 没有旧外壳，对 head 跑必然失败；它用 `seedWithoutDraft` 预置，#940 起这份预置从纸墨书房打开作品，所以在 trunk 上也跑不通。当前构建没有等价的 `writeToOutputMs` 测量；`write-stream` 测的是流式出字，不是同一指标。导航与设置的纸墨外壳场景按页面在 `rd-stage-scenarios.md` 里找（设置类用 `stage-settings-*`）。
+旧外壳的写作延迟场景 `write-latency` 已随 #1020 删除，当前构建没有等价的 `writeToOutputMs` 测量；`write-stream` 测的是流式出字，不是同一指标。导航与设置的纸墨外壳场景按页面在 `rd-stage-scenarios.md` 里找（设置类用 `stage-settings-*`）。

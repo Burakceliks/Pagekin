@@ -41,11 +41,7 @@ node scripts/redesign/drive.mjs --scenario <名称> ...
   - `--theme dark`：`arch-dark`。
   - `win32`（macOS 上替换被打开的文件会成功）：`perf702-export-held`。
 
-RD-10 删除旧外壳之后，场景分三类：
-
-- 只走旧外壳的场景只剩 `write-latency`：它共用 `baseline-all` 的预置，#940 起这份预置从纸墨书房打开作品，所以 head 与 trunk 上都跑不通。
-- 两种外壳都能跑的场景运行时按页面上有没有纸墨外壳选页面对象，head 与 trunk 用同一条命令：`startup-timing`、`idle-memory`、`chapter-switch`、`chapter-open`、`typing-latency`、`chapter-regression`、`blueprint-regression`、`blueprint-timing`、`refs-regression`、`refs-timing`、`new-project-files`。
-- 其余声明了 `shell: 'stage'` 的场景只对 RD-3 及以后的构建跑，`baseline-all` 的 8 个基线场景也在这一类（#940 起）。
+RD-10 删除旧外壳之后，场景和页面对象只走纸墨外壳（#1020 删掉了旧外壳分支），只对 RD-3 及以后的构建跑。声明了 `shell: 'stage'` 的场景在 RD-3 到 RD-9 的 trunk 上由驱动切到流程脊外壳；没声明的（如 `chapter-switch`、`refs-timing`）对这些 trunk 跑要加 `--shell stage`。
 
 ## 输出
 
@@ -79,7 +75,7 @@ node scripts/redesign/drive.mjs --scenario stage-open-sample --dump-dom --consol
 
 ## 改外壳时
 
-类名选择器只出现在 `scripts/redesign/pages/`，按任务域分文件：`shell`（启动、外壳就绪、完成提示、关窗、旧外壳左栏与 AI 输出开关）、`bookshelf`（旧外壳书房与两种外壳的新建作品）、`project`（项目树）、`chapter`（单章写作、审稿、修稿合并、定稿）、`run-panel`（运行面板）、`materials`（角色卡导入）、`stage`（新外壳：流程脊、章节列表、标签条、Ctrl K 与 Ctrl P、保存状态、沉浸写作、书房）、`run-sheet`（新外壳的运行侧页）。`shell.waitForShell` 对两种外壳都成立。外壳替换后只改这些页面对象，场景 `scripts/redesign/scenarios.mjs` 不动。
+类名选择器只出现在 `scripts/redesign/pages/`，按任务域分文件：`shell`（启动、外壳就绪、完成提示、关窗）、`bookshelf`（新建作品）、`chapter-view`（单章视图）、`materials`（角色卡导入）、`stage`（流程脊、章节列表、标签条、Ctrl K 与 Ctrl P、保存状态、沉浸写作、书房）、`run-sheet`（运行侧页），其余按页面各一个文件。外壳替换后只改这些页面对象，场景 `scripts/redesign/scenarios.mjs` 不动。
 
 假模型在 `scripts/redesign/fake-model.mjs`，按提示词特征返回正文、短细纲（与正文同一段文字，但不参与定速流出）、审稿 JSON、修稿正文、角色状态 JSON 或角色提取 JSON。
 
