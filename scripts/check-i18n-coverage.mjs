@@ -735,6 +735,7 @@ function isStringCopy(node) {
 
 function copyArguments(node, englishIndex) {
   const third = node.arguments[englishIndex + 1]
+  if (third && ts.isIdentifier(third) && third.text === 'undefined') return { params: node.arguments[englishIndex + 2] }
   if (node.arguments.length > englishIndex + 2 || (third && isStringCopy(third))) return { ja: third, params: node.arguments[englishIndex + 2] }
   if (!third || ts.isObjectLiteralExpression(third)) return { params: third }
   return { unknown: third }

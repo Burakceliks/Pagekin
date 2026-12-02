@@ -1014,6 +1014,7 @@ describe('Japanese copy coverage report (#722)', () => {
       'src/components/shelf/Shelf.tsx': [
         "import { note } from '../../shared/failure'",
         "export const failed = () => note('失败', 'Failed.')",
+        "export const skipped = (text: (zh: string, en: string, ja?: string, params?: object) => string) => text('{n} 章', '{n} chapters', undefined, { n: 2 })",
       ].join('\n'),
     }
 
@@ -1023,7 +1024,8 @@ describe('Japanese copy coverage report (#722)', () => {
         const check = runChecker(root)
 
         expect(report.status, report.output).toBe(0)
-        expect(report.output).toContain('Japanese copy coverage: 0 calls')
+        expect(report.output).toContain('Japanese copy coverage: 1 calls, 0 with Japanese, 1 missing, 0 undetermined')
+        expect(report.output).toContain('src/components/shelf/Shelf.tsx:3\ttext')
         expect(report.output).toContain('): 5 calls, 2 with Japanese, 3 missing, 0 undetermined')
         expect(report.output).toContain('  src/services/workflows/commands\t2 / 4')
         const missing = report.output.split('Author notes without Japanese (missing or undetermined):\n')[1].trim().split('\n')
