@@ -321,7 +321,7 @@ it('项目提示词读取、保存和删除始终使用规范目录', async () =
     expect(calls).toContainEqual(['fs:mkdir', `${session.projectPath}/.ai-novel`])
     expect(calls).toContainEqual(['fs:write-file', `${session.projectPath}/.ai-novel/prompts/${builtin.key}.zh-CN.json`])
     expect(calls.every(([, file]) => typeof file === 'string' && file.startsWith(`${session.projectPath}/.ai-novel`))).toBe(true)
-    expect(calls.filter(([channel]) => channel === 'fs:check-exists')).toHaveLength(3)
+    expect(calls).toContainEqual(['fs:check-exists', `${session.projectPath}/.ai-novel/prompts/${builtin.key}.json`])
   } finally { adapter.mockRestore() }
 })
 

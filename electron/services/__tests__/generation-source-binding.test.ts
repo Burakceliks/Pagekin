@@ -11,6 +11,7 @@ import { migrateSchema } from '../../migrations/runner';
 import { M10_AI_SOURCES_SQL } from '../../migrations/m10-ai-sources';
 import { SqliteSchemaAdapter } from '../../migrations/sqlite-schema-adapter';
 import { GenerationPromptInvalidError, buildGenerationSourceBinding, rebuildGenerationSourceBinding, compareGenerationSourceBindings, type GenerationSourceBindingInput } from '../generation-source-binding';
+import { backupLegacyPrompt } from '../prompt-file-normalization';
 import { currentDerivedCharacterFields } from '../current-character-projection';
 import { readPortableCurrentAuthority } from '../portable-current-authority';
 import { createPortableTransferAuthority, mapPortableTransferAuthority, serializePortableTransferAuthority } from '../portable-transfer-authority';
@@ -429,6 +430,16 @@ describe('main rebuilt generation sources', () => {
         const f = fixture();
         put(f.deps.projectStorageRoot, `prompts/${name}`, JSON.stringify({ key: 'draft', content: 'custom' }));
         expect(f.build).toThrow(GenerationPromptInvalidError);
+    });
+    it('binds the saved global Chinese override after its damaged legacy file is backed up', () => {
+        const f = fixture();
+        const root = f.deps.globalDataRoot;
+        const builtinHash = f.build().binding.fingerprint.templateHash;
+        put(root, 'prompts/draft.json', '{作者原文');
+        expect(f.build).toThrow(GenerationPromptInvalidError);
+        put(root, 'prompts/draft.zh-CN.json', JSON.stringify({ key: 'draft', writingLanguage: 'zh-CN', content: 'global' }));
+        backupLegacyPrompt(path.join(root, 'prompts'), 'draft.json');
+        expect(f.build().binding.fingerprint.templateHash).not.toBe(builtinHash);
     });
     it.each(['projectStorageRoot', 'globalDataRoot'] as const)('改坏的自定义提示词 JSON（%s）按登记码拒绝，作者看到去「提示词模板」处理的说明', root => {
         const f = fixture();

@@ -119,11 +119,12 @@ describe('global prompt app-data persistence', () => {
     })
   })
 
-  it('preserves an untagged prompt when saving or deleting a Chinese override', async () => {
+  it('backs up a damaged untagged prompt when saving or deleting a Chinese override', async () => {
     const promptsDirectory = path.join(velaHome, 'prompts')
     fs.mkdirSync(promptsDirectory, { recursive: true })
     const legacyPath = path.join(promptsDirectory, 'premise.json')
-    fs.writeFileSync(legacyPath, JSON.stringify({ key: 'premise', writingLanguage: 'zh-CN' }), 'utf8')
+    const original = Buffer.from('  {作者原文\r\n')
+    fs.writeFileSync(legacyPath, original)
 
     await expect(handler('prompt:save-global')({}, {
       key: 'premise',
@@ -131,13 +132,20 @@ describe('global prompt app-data persistence', () => {
       content: '迁移后的中文提示词',
     })).resolves.toEqual({ success: true })
 
-    expect(fs.existsSync(legacyPath)).toBe(true)
+    expect(fs.existsSync(legacyPath)).toBe(false)
+    const backup = path.join(promptsDirectory, '.legacy', 'premise.json')
+    expect(fs.readFileSync(backup)).toEqual(original)
     await expect(handler('prompt:load-global')({})).resolves.toMatchObject({
       templates: [expect.objectContaining({ writingLanguage: 'zh-CN', content: '迁移后的中文提示词' })],
-      diagnostics: [expect.objectContaining({ path: 'premise.json' })],
+      diagnostics: [],
     })
-    await handler('prompt:delete-global')({}, 'premise', 'zh-CN')
-    expect(fs.existsSync(legacyPath)).toBe(true)
+    const changed = Buffer.from('  {第二份原文\r\n')
+    fs.writeFileSync(legacyPath, changed)
+    await expect(handler('prompt:delete-global')({}, 'premise', 'zh-CN')).resolves.toEqual({ success: true })
+    expect(fs.existsSync(legacyPath)).toBe(false)
+    expect(fs.existsSync(path.join(promptsDirectory, 'premise.zh-CN.json'))).toBe(false)
+    expect(fs.readFileSync(backup)).toEqual(original)
+    expect(fs.readFileSync(path.join(promptsDirectory, '.legacy', 'premise.1.json'))).toEqual(changed)
   })
 
   it('does not touch a damaged untagged Chinese prompt when saving English', async () => {
@@ -152,11 +160,13 @@ describe('global prompt app-data persistence', () => {
       content: 'English prompt',
     })).resolves.toEqual({ success: true })
 
-    expect(fs.existsSync(legacyPath)).toBe(true)
+    expect(fs.readFileSync(legacyPath, 'utf8')).toBe('{not json')
     await expect(handler('prompt:load-global')({})).resolves.toMatchObject({
       templates: [expect.objectContaining({ writingLanguage: 'en-US', content: 'English prompt' })],
       diagnostics: [expect.objectContaining({ key: 'premise', path: 'premise.json' })],
     })
+    await expect(handler('prompt:delete-global')({}, 'premise', 'en-US')).resolves.toEqual({ success: true })
+    expect(fs.readFileSync(legacyPath, 'utf8')).toBe('{not json')
   })
   const original = ' { "key": "draft", "content": "作者原文" }\r\n'
   const converted = JSON.stringify({ ...JSON.parse(original), writingLanguage: 'zh-CN' }, null, 2)

@@ -26,6 +26,7 @@ import {
 import { mainText } from '../i18n'
 import { VELA_HOME, writeJsonFile } from '../utils/config-utils'
 import { assertGlobalDataReady } from '../services/app-data-locator'
+import { backupLegacyPrompt } from '../services/prompt-file-normalization'
 import { handle } from '../ipc/handle'
 import {
   loadLocalWritingSkill,
@@ -411,7 +412,9 @@ export function registerAppDataController(): void {
       if (!isPromptTemplate(template)) {
         throw new Error(text('提示词内容无效', 'The prompt content is invalid'))
       }
-      writeJsonFile(promptKeyPath(template.key, template.writingLanguage), template)
+      const filePath = promptKeyPath(template.key, template.writingLanguage)
+      writeJsonFile(filePath, template)
+      if (template.writingLanguage === 'zh-CN') backupLegacyPrompt(path.dirname(filePath), `${template.key}.json`)
       return { success: true }
     } catch (error) {
       return { success: false, failure: appDataFailure(error) }
@@ -422,6 +425,7 @@ export function registerAppDataController(): void {
     try {
       const filePath = promptKeyPath(key, writingLanguage)
       if (fs.existsSync(filePath)) fs.unlinkSync(filePath)
+      if (writingLanguage === 'zh-CN') backupLegacyPrompt(path.dirname(filePath), `${key}.json`)
       return { success: true }
     } catch (error) {
       return { success: false, failure: appDataFailure(error) }

@@ -8,6 +8,7 @@ import { useWorkflowStore } from '../stores/workflow-store'
 import { currentInterfaceLocale, useLocaleStore } from '../stores/locale-store'
 import { failureText, reasonOf } from '../i18n/app-errors'
 import { note, type AuthorNote } from '../shared/failure'
+import { promptCatalog } from './prompt-templates'
 import {
   projectSessionContextFromProject,
   sameProjectSessionContext,
@@ -173,6 +174,7 @@ export async function onProjectOpened(
   const results = await Promise.allSettled([
     useCharacterStore.getState().load(projectSession.projectPath, projectSession),
     useDraftStore.getState().loadAllDrafts(projectSession.projectPath, projectSession),
+    promptCatalog.list(projectSession),
   ])
   if (!isProjectSessionCurrent(projectSession)) return { warnings: [] }
   const warnings: string[] = []

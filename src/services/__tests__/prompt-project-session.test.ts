@@ -9,6 +9,7 @@ import { ipcPromptPersistence } from '../prompt-catalog'
 import { ipc } from '../ipc-client'
 import {
   BUILTIN_PROMPTS,
+  deleteProjectCustomPrompt,
   EDITABLE_PROMPT_KEYS,
   getPromptVariableDescription,
   PROMPT_VARIABLE_DESCRIPTIONS_EN,
@@ -140,17 +141,19 @@ describe('project prompt file normalization', () => {
 })
 
 describe('project custom prompt session ownership', () => {
-  it.each(['zh-CN', 'en-US'] as const)('%s project save keeps the old file', async writingLanguage => {
+  it.each(['zh-CN', 'en-US'] as const)('%s project save backs up only its own damaged legacy prompt', async writingLanguage => {
     const legacyPath = 'first_chapter_draft.json'
     const localizedPath = `first_chapter_draft.${writingLanguage}.json`
-    const { files } = mockPromptFiles({ [legacyPath]: '{invalid json' })
+    const original = '  {作者原文\r\n'
+    const { files } = mockPromptFiles({ [legacyPath]: original })
     await expect(saveProjectCustomPrompt(sessionA, {
       ...customTemplate('saved prompt'),
       writingLanguage,
     })).resolves.toBe(true)
 
     expect(files.get(localizedPath)).toContain('saved prompt')
-    expect(files.get(legacyPath)).toBe('{invalid json')
+    expect(files.get(legacyPath)).toBe(writingLanguage === 'zh-CN' ? '' : original)
+    expect(files.get(`.legacy/${legacyPath}`)).toBe(writingLanguage === 'zh-CN' ? original : undefined)
     setActiveProjectSessionContext(replacementSessionA)
     const reopened = await promptCatalog.list(replacementSessionA, 'zh-CN')
     if (writingLanguage === 'zh-CN') {
@@ -158,6 +161,22 @@ describe('project custom prompt session ownership', () => {
     } else {
       expect(String(reopened.projectError)).toContain('「first_chapter_draft.json」')
     }
+  })
+
+  it.each(['zh-CN', 'en-US'] as const)('%s project reset handles a damaged legacy prompt without a localized file', async writingLanguage => {
+    const name = 'first_chapter_draft.json'
+    const original = '  {作者原文\r\n'
+    const { files } = mockPromptFiles({ [name]: original })
+    await expect(deleteProjectCustomPrompt(sessionA, 'first_chapter_draft', writingLanguage)).resolves.toBe(true)
+    expect(files.get(name)).toBe(writingLanguage === 'zh-CN' ? '' : original)
+    expect(files.get(`.legacy/${name}`)).toBe(writingLanguage === 'zh-CN' ? original : undefined)
+  })
+
+  it('reports a failed Chinese save and keeps the damaged original when backup fails', async () => {
+    const name = 'first_chapter_draft.json'
+    const { files } = mockPromptFiles({ [name]: '{作者原文' }, `.legacy/${name}`)
+    await expect(saveProjectCustomPrompt(sessionA, customTemplate('saved prompt'))).resolves.toBe(false)
+    expect(files.get(name)).toBe('{作者原文')
   })
 
   it('does not let a delayed project A load overwrite the completed project B cache', async () => {

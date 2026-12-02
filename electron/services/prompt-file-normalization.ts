@@ -4,6 +4,18 @@ import { planPromptNormalization } from '../../src/shared/prompt-file-normalizat
 import { writeJsonFile } from '../utils/config-utils'
 import { retryWhileWindowsFileBusy } from '../utils/windows-file-busy-retry'
 
+export function backupLegacyPrompt(promptsDirectory: string, name: string): void {
+  const file = path.join(promptsDirectory, name)
+  if (!fs.existsSync(file) || !fs.readFileSync(file, 'utf8').trim()) return
+  const legacyDirectory = path.join(promptsDirectory, '.legacy')
+  fs.mkdirSync(legacyDirectory, { recursive: true })
+  let backup = path.join(legacyDirectory, name)
+  for (let n = 1; fs.existsSync(backup); n++) {
+    backup = path.join(legacyDirectory, `${path.basename(name, '.json')}.${n}.json`)
+  }
+  retryWhileWindowsFileBusy(() => fs.renameSync(file, backup))
+}
+
 export function normalizeGlobalPrompts(promptsDirectory: string): void {
   try {
     if (!fs.existsSync(promptsDirectory)) return
@@ -18,20 +30,13 @@ export function normalizeGlobalPrompts(promptsDirectory: string): void {
           return { name, content: '' }
         }
       })
-    const legacyDirectory = path.join(promptsDirectory, '.legacy')
     for (const group of planPromptNormalization(files)) {
       try {
         for (const step of group) {
-          const file = path.join(promptsDirectory, step.name)
           if (step.kind === 'write') {
-            writeJsonFile(file, step.value)
+            writeJsonFile(path.join(promptsDirectory, step.name), step.value)
           } else {
-            fs.mkdirSync(legacyDirectory, { recursive: true })
-            let backup = path.join(legacyDirectory, step.name)
-            for (let n = 1; fs.existsSync(backup); n++) {
-              backup = path.join(legacyDirectory, `${path.basename(step.name, '.json')}.${n}.json`)
-            }
-            retryWhileWindowsFileBusy(() => fs.renameSync(file, backup))
+            backupLegacyPrompt(promptsDirectory, step.name)
           }
         }
       } catch {

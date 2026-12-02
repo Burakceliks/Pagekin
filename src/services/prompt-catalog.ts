@@ -334,7 +334,7 @@ export class PromptCatalog {
   }
 }
 
-async function normalizeProjectPrompts(session: ProjectSessionContext, dirPath: string): Promise<void> {
+function projectPromptFiles(session: ProjectSessionContext, dirPath: string) {
   const exists = (path: string) => ipc.invokeWithProjectSession(session, 'fs:check-exists', path, session.projectPath)
   const read = async (path: string) => {
     const result = await ipc.invokeWithProjectSession(session, 'fs:read-file', path, session.projectPath)
@@ -345,7 +345,34 @@ async function normalizeProjectPrompts(session: ProjectSessionContext, dirPath: 
     const result = await ipc.invokeWithProjectSession(session, 'fs:write-file', path, content, session.projectPath)
     if (!result.success) throw result.failure
   }
+  const backup = async (name: string, original?: string) => {
+    const file = `${dirPath}/${name}`
+    if (original === undefined) {
+      if (!await exists(file)) return
+      original = await read(file)
+    }
+    if (!original.trim()) return
+    const legacyDir = `${dirPath}/.legacy`
+    if (!await exists(legacyDir)) {
+      const result = await ipc.invokeWithProjectSession(session, 'fs:mkdir', legacyDir, session.projectPath)
+      if (!result.success) throw result.failure
+    }
+    let target = `${legacyDir}/${name}`
+    for (let n = 1; ; n++) {
+      if (!await exists(target)) {
+        await write(target, original)
+        break
+      }
+      if (await read(target) === original) break
+      target = `${legacyDir}/${name.slice(0, -5)}.${n}.json`
+    }
+    await write(file, '')
+  }
+  return { read, write, backup }
+}
 
+async function normalizeProjectPrompts(session: ProjectSessionContext, dirPath: string): Promise<void> {
+  const { read, write, backup } = projectPromptFiles(session, dirPath)
   try {
     const entries = await ipc.invokeWithProjectSession(session, 'fs:list-dir', dirPath, session.projectPath)
     const originals = new Map<string, string>()
@@ -359,30 +386,14 @@ async function normalizeProjectPrompts(session: ProjectSessionContext, dirPath: 
       }
     }
     const files = Array.from(originals, ([name, content]) => ({ name, content }))
-    const legacyDir = `${dirPath}/.legacy`
     for (const group of planPromptNormalization(files)) {
       try {
         for (const step of group) {
-          const file = `${dirPath}/${step.name}`
           if (step.kind === 'write') {
-            await write(file, JSON.stringify(step.value, null, 2))
-            continue
+            await write(`${dirPath}/${step.name}`, JSON.stringify(step.value, null, 2))
+          } else {
+            await backup(step.name, originals.get(step.name))
           }
-          if (!await exists(legacyDir)) {
-            const result = await ipc.invokeWithProjectSession(session, 'fs:mkdir', legacyDir, session.projectPath)
-            if (!result.success) throw result.failure
-          }
-          const original = originals.get(step.name)!
-          let backup = `${legacyDir}/${step.name}`
-          for (let n = 1; ; n++) {
-            if (!await exists(backup)) {
-              await write(backup, original)
-              break
-            }
-            if (await read(backup) === original) break
-            backup = `${legacyDir}/${step.name.slice(0, -5)}.${n}.json`
-          }
-          await write(file, '')
         }
       } catch {
         console.error('[prompts] 规整提示词失败:', `${dirPath}/${group[0].name}`)
@@ -488,6 +499,9 @@ export const ipcPromptPersistence: PromptPersistence = {
       JSON.stringify(template, null, 2),
       projectSession.projectPath,
     ), ['保存项目提示词', 'save the project prompt', 'プロジェクトのプロンプトの保存'])
+    if (template.writingLanguage === 'zh-CN') {
+      await projectPromptFiles(projectSession, dirPath).backup(`${template.key}.json`)
+    }
   },
 
   async deleteGlobal(key, writingLanguage = 'zh-CN') {
@@ -498,20 +512,23 @@ export const ipcPromptPersistence: PromptPersistence = {
   },
 
   async deleteProject(projectSession, key, writingLanguage = 'zh-CN') {
-    const filePath = `${projectSession.projectPath}/${CANONICAL_PROJECT_DIRECTORY}/prompts/${key}.${writingLanguage}.json`
+    const dirPath = `${projectSession.projectPath}/${CANONICAL_PROJECT_DIRECTORY}/prompts`
+    const filePath = `${dirPath}/${key}.${writingLanguage}.json`
     const exists = await ipc.invokeWithProjectSession(
       projectSession,
       'fs:check-exists',
       filePath,
       projectSession.projectPath,
     )
-    if (!exists) return
-    requireIpcSuccess(await ipc.invokeWithProjectSession(
-      projectSession,
-      'fs:write-file',
-      filePath,
-      '',
-      projectSession.projectPath,
-    ), ['删除项目提示词', 'delete the project prompt', 'プロジェクトのプロンプトの削除'])
+    if (exists) {
+      requireIpcSuccess(await ipc.invokeWithProjectSession(
+        projectSession,
+        'fs:write-file',
+        filePath,
+        '',
+        projectSession.projectPath,
+      ), ['删除项目提示词', 'delete the project prompt', 'プロジェクトのプロンプトの削除'])
+    }
+    if (writingLanguage === 'zh-CN') await projectPromptFiles(projectSession, dirPath).backup(`${key}.json`)
   },
 }
