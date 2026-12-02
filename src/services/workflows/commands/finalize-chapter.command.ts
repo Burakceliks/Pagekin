@@ -133,7 +133,7 @@ export function buildFinalizePostProcessSteps(
     label: stepLabel('kb_import'),
     critical: true,
     executor: async (callbacks, context) => {
-      if (!context) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('定稿后处理缺少冻结工作流上下文', 'Post-finalization processing is missing the frozen workflow context.') })
+      if (!context) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('定稿后处理缺少冻结工作流上下文', 'Post-finalization processing is missing the frozen workflow context.', '定稿時のワークフロー情報がないため、後処理を実行できません。') })
       if (context.cancelled) throw new WorkflowCancelledError(workflowUiText(context, '工作流已取消', 'Workflow was cancelled.'))
       const projectSession = requireWorkflowProjectSession(context)
       const writingLanguage = workflowWritingLanguage(context)
@@ -155,7 +155,7 @@ export function buildFinalizePostProcessSteps(
       if (code) throw new Error(code)
       requireIpcSuccess(result, ['导入知识库', 'import into the knowledge base', 'ナレッジベースへの取り込み'])
       if (finalizedDraftId !== undefined) {
-        if (!result.docId) throw authorError(context.interfaceLocale, { note: note('知识库导入成功但缺少文档身份收据', 'The knowledge-base import succeeded but returned no document identity receipt.') })
+        if (!result.docId) throw authorError(context.interfaceLocale, { note: note('知识库导入成功但缺少文档身份收据', 'The knowledge-base import succeeded but returned no document identity receipt.', 'ナレッジベースへの取り込みは完了しましたが、取り込んだ文書を特定できません。') })
         const linked = await ipc.invokeWithProjectSession(
           projectSession,
           'db:finalization-link-knowledge-document',
@@ -179,7 +179,7 @@ export function buildFinalizePostProcessSteps(
       label: stepLabel('chapter_notes'),
       critical: true,
       executor: async (callbacks, context) => {
-        if (!context) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('定稿后处理缺少冻结工作流上下文', 'Post-finalization processing is missing the frozen workflow context.') })
+        if (!context) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('定稿后处理缺少冻结工作流上下文', 'Post-finalization processing is missing the frozen workflow context.', '定稿時のワークフロー情報がないため、後処理を実行できません。') })
         if (context.cancelled) throw new WorkflowCancelledError(workflowUiText(context, '工作流已取消', 'Workflow was cancelled.'))
         if (
           finalizedDraftId !== undefined
@@ -190,7 +190,7 @@ export function buildFinalizePostProcessSteps(
             || projectionGeneration! < 0
           )
         ) {
-          throw authorError(context.interfaceLocale, { note: note('定稿连续性投影缺少模型调用前冻结的来源水位', 'The finalized continuity projection is missing the source watermark frozen before the model call.') })
+          throw authorError(context.interfaceLocale, { note: note('定稿连续性投影缺少模型调用前冻结的来源水位', 'The finalized continuity projection is missing the source watermark frozen before the model call.', 'モデルへの送信前に参照した定稿の版を特定できないため、物語の連続性に関する記録を更新できません。') })
         }
         if (generation.finalizedStage) {
           const effect = await generation.finalizedStage('chapter_notes', context)
@@ -201,7 +201,7 @@ export function buildFinalizePostProcessSteps(
         const projectSession = requireWorkflowProjectSession(context)
         const writingLanguage = workflowWritingLanguage(context)
         const notesTemplate = await resolvePromptTemplate('generate_chapter_notes', projectSession, writingLanguage)
-        if (!notesTemplate) throw authorError(context.interfaceLocale, { note: note('未找到章节要点模板', 'Chapter-notes template not found.') })
+        if (!notesTemplate) throw authorError(context.interfaceLocale, { note: note('未找到章节要点模板', 'Chapter-notes template not found.', '章のプロット要点のテンプレートが見つかりません。') })
         const notesBuilder = new PostProcessPromptBuilder(notesTemplate, writingLanguage)
           .withChapterContent(draftContent)
           .withChapterNumber(chapterNumber)
@@ -313,7 +313,7 @@ export function buildFinalizePostProcessSteps(
         label,
         critical: false,
         executor: async (callbacks, context) => {
-          if (!context) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('定稿后处理缺少冻结工作流上下文', 'Post-finalization processing is missing the frozen workflow context.') })
+          if (!context) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('定稿后处理缺少冻结工作流上下文', 'Post-finalization processing is missing the frozen workflow context.', '定稿時のワークフロー情報がないため、後処理を実行できません。') })
           if (context.cancelled) throw new WorkflowCancelledError(workflowUiText(context, '工作流已取消', 'Workflow was cancelled.'))
           const result = await ipc.invokeWithProjectSession(
             requireWorkflowProjectSession(context),
@@ -391,7 +391,7 @@ export class RunFinalizePostProcessCommand extends BaseWorkflowCommand<PostProce
       || frozen.source.chapterNumber !== this.params.finalizedSource.chapterNumber
       || frozen.source.contentHash !== this.params.finalizedSource.contentHash
     ) {
-      throw authorError(context.interfaceLocale, { note: note('定稿正文来源收据已失效，后处理未启动', 'The finalized manuscript source receipt is stale, so post-processing was not started.') })
+      throw authorError(context.interfaceLocale, { note: note('定稿正文来源收据已失效，后处理未启动', 'The finalized manuscript source receipt is stale, so post-processing was not started.', '参照していた定稿の本文が最新ではないため、後処理を開始しませんでした。') })
     }
     // Capture once before the pipeline's withRetry; a transport retry must keep the same failed result.
     const explicit: Partial<Record<FinalizationStepKey, { retryRunId: string; retryOf?: FinalizedCharacterArtifact }>> = {}
@@ -461,7 +461,7 @@ export class RunFinalizePostProcessCommand extends BaseWorkflowCommand<PostProce
     })) : selected
     if (steps.length === 0) {
       const keys = authorOwned(stepKeys?.join(context.uiLocale === 'en-US' ? ', ' : '、') ?? '')
-      throw authorError(context.interfaceLocale, { note: note('未知的后处理步骤：{keys}', 'Unknown post-processing step: {keys}', { keys }) })
+      throw authorError(context.interfaceLocale, { note: note('未知的后处理步骤：{keys}', 'Unknown post-processing step: {keys}', '不明な後処理の手順があります（{keys}）。', { keys }) })
     }
     const status = await runPostProcessPipeline(
       this.params.project.path,
@@ -494,12 +494,12 @@ export class FinalizeChapterCommand extends BaseWorkflowCommand<PostProcessStatu
     const uiText = (zhCNText: string, enUSText: string) => workflowUiText(context, zhCNText, enUSText)
     const projectSession = requireWorkflowProjectSession(context)
     const project = useProjectStore.getState().currentProject
-    if (!project) throw authorError(context.interfaceLocale, { note: note('未打开项目', 'No project is open.') })
+    if (!project) throw authorError(context.interfaceLocale, { note: note('未打开项目', 'No project is open.', 'プロジェクトが開かれていません。') })
     if (!sameProjectSessionContext(
       projectSession,
       projectSessionContextFromProject(project),
     )) {
-      throw authorError(context.interfaceLocale, { note: note('项目已切换，已停止对原项目的定稿操作', 'The project changed, so finalization of the previous project was stopped.') })
+      throw authorError(context.interfaceLocale, { note: note('项目已切换，已停止对原项目的定稿操作', 'The project changed, so finalization of the previous project was stopped.', 'プロジェクトが切り替わったため、元のプロジェクトの定稿を停止しました。') })
     }
 
     callbacks.log(uiText(
@@ -509,17 +509,17 @@ export class FinalizeChapterCommand extends BaseWorkflowCommand<PostProcessStatu
 
     const snapshot = this.params.snapshot ?? await this.createBatchSnapshot(context, project.path)
     if (snapshot.projectPath !== project.path) {
-      throw authorError(context.interfaceLocale, { note: note('定稿快照属于已切换的项目会话', 'The finalization snapshot belongs to a project session that is no longer active.') })
+      throw authorError(context.interfaceLocale, { note: note('定稿快照属于已切换的项目会话', 'The finalization snapshot belongs to a project session that is no longer active.', '定稿用のスナップショットは切り替え前のプロジェクトのものです。') })
     }
     const refinedDraftText = snapshot.content
-    if (!refinedDraftText) throw authorError(context.interfaceLocale, { note: note('没有定稿内容', 'There is no content to finalize.') })
+    if (!refinedDraftText) throw authorError(context.interfaceLocale, { note: note('没有定稿内容', 'There is no content to finalize.', '定稿する本文がありません。') })
 
     // SQLite 正文、状态和 publication outbox 由主进程在一个事务内提交。这里绝不
     // 再读取旧数据库正文，也不以 renderer 路径写实体稿。
     this.assertNotCancelled(context)
     const commit = await commitFinalizationSnapshot(snapshot)
     if (!commit.committed || !commit.finalizationId || !commit.contentHash || commit.draftId === undefined) {
-      throw workflowMainProcessError(context.interfaceLocale, finalizationFailure(commit), '定稿事务未提交', 'The finalization transaction was not committed.')
+      throw workflowMainProcessError(context.interfaceLocale, finalizationFailure(commit), '定稿事务未提交', 'The finalization transaction was not committed.', '定稿を確定できませんでした。')
     }
 
     // 事实已提交就立即通知 reconciliation；即使实体稿或后处理随后失败，也绝不
@@ -545,6 +545,7 @@ export class FinalizeChapterCommand extends BaseWorkflowCommand<PostProcessStatu
         finalizationFailure(commit),
         '定稿已提交、实体稿待发布',
         'Finalization was committed, but manuscript publication is still pending.',
+        '定稿は確定しましたが、原稿ファイルへの反映は保留中です。',
       )
       callbacks.log(publicationError.message)
       throw publicationError
@@ -597,7 +598,7 @@ export class FinalizeChapterCommand extends BaseWorkflowCommand<PostProcessStatu
         .map(([key, step]) => postProcessStepName(sentenceLocale, key, step))
       if (failedLabels.length > 0) {
         const labels = authorOwned(failedLabels.join(sentenceLocale === 'en-US' ? ', ' : '、'))
-        throw authorError(context.interfaceLocale, { note: note('后处理失败，批量创作已停止：{labels}', 'Post-processing failed, so batch creation was stopped: {labels}', { labels }) })
+        throw authorError(context.interfaceLocale, { note: note('后处理失败，批量创作已停止：{labels}', 'Post-processing failed, so batch creation was stopped: {labels}', '後処理（{labels}）に失敗したため、一括執筆を停止しました。', { labels }) })
       }
     }
 
@@ -616,7 +617,7 @@ export class FinalizeChapterCommand extends BaseWorkflowCommand<PostProcessStatu
     const projectSession = requireWorkflowProjectSession(context)
     const dbDraft = await readWorkflowDraftMeta(this.params.draftPath, projectPath, projectSession)
     this.assertNotCancelled(context)
-    if (!dbDraft) throw authorError(context.interfaceLocale, { note: note('内部状态流转异常：无法定位待定稿草稿', 'Internal state error: the draft to finalize could not be found.') })
+    if (!dbDraft) throw authorError(context.interfaceLocale, { note: note('内部状态流转异常：无法定位待定稿草稿', 'Internal state error: the draft to finalize could not be found.', '定稿する草稿が見つかりません。') })
     return Object.freeze({
       tabId: `batch:${context.runId}:${dbDraft.id}`,
       projectPath,

@@ -832,6 +832,17 @@ describe('GenerateDirectoryCommand', () => {
     expect(invoke.mock.calls.map(([channel]) => channel)).not.toContain('db:blueprint-commit-range')
   })
 
+  it('日文界面用日文说明无效的蓝图章节范围', async () => {
+    stubIpcInvoke(successfulCommitHandler())
+    const command = new GenerateDirectoryCommand({ mode: 'append', startChapter: 6, count: 1 }, projectSnapshot)
+
+    await expect(command.execute({
+      step: {},
+      context: { ...workflowContext(), interfaceLocale: shown('ja-JP') },
+      callbacks: stepCallbacks(),
+    })).rejects.toMatchObject({ message: '第 6–5 章の範囲は無効です。' })
+  })
+
   it('splits a five-chapter length outcome into ordered 2+3 batches and commits once', async () => {
     const invoke = stubIpcInvoke(successfulCommitHandler())
     const observedRanges: Array<[number, number]> = []

@@ -20,7 +20,10 @@ function pairOf(call: ts.CallExpression): { zh: ts.Expression; en: ts.Expression
   const args = call.arguments
   if ((name === 'text' || name === 'uiText') && args.length === 2) return { zh: args[0], en: args[1] }
   if (name === 'workflowUiText' && args.length === 3) return { zh: args[1], en: args[2] }
-  if (name === 'note' && (args.length === 2 || args.length === 3)) return { zh: args[0], en: args[1], params: args[2] }
+  if (name === 'note') {
+    const params = args[2] && ts.isStringLiteralLike(args[2]) ? args[3] : args[2]
+    return { zh: args[0], en: args[1], params }
+  }
   return undefined
 }
 
