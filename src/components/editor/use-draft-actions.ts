@@ -23,7 +23,7 @@ import {
 import { DRAFT_STATUS_INFO } from '../../shared/draft-status'
 import { getPendingRevisions, getReviewsForVersion, type ReviewEntry, type RevisionEntry } from '../../services/draft-index'
 import { isRevisionSourceCurrent, refreshChapterFacts } from '../../stores/navigation/chapter-facts'
-import { readDraftBody } from '../../stores/draft-store'
+import { readResourceContent } from '../../services/resource-protocol'
 import { markRestoredPublished, restoredPublicationKey, useRestoredPublicationStore } from '../../stores/restored-publication-store'
 import { ipc } from '../../services/ipc-client'
 import { finalizationFailure, retryFinalizationPublication } from '../../services/finalization-client'
@@ -593,7 +593,7 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
     const revPath = formatResourceUri({ kind: 'revision', id: rev.id })
 
     const [currentSavedContent, revision] = await Promise.all([
-      readDraftBody(filePath, projectKey, projectSession),
+      readResourceContent(filePath, projectSession),
       ipc.invokeWithProjectSession(projectSession, 'db:revision-get-full', rev.id, projectKey),
     ])
     if (!isProjectSessionCurrent(projectSession) || !mergeReads.current.isLatest(request)) return
@@ -646,7 +646,6 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
       toast.warning(mergeData.staleReason)
       return false
     }
-    const chapterDir = `ai-novel://draft/ch${meta.chapterNumber}`
     const currentTarget = useEditorStore.getState().tabs.find(
       tab => tab.id === tabId && tab.projectKey === projectKey,
     )
@@ -666,7 +665,6 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
     try {
       const { useDraftStore } = await import('../../stores/draft-store')
       const result = await useDraftStore.getState().applyMergedRevision(
-        chapterDir,
         meta.chapterNumber,
         filePath,
         mergeData.revisionPath,

@@ -262,12 +262,11 @@ export interface ImportInspectionSummary {
   totalWords: number
   totalBytes: number
   preview: ImportChapterPreview[]
-  previewRemaining?: number
+  previewRemaining: number
 }
 
 export interface ImportRunPreparationInspection extends ImportInspectionSummary {
   preview: Array<ImportChapterPreview & { targetStatus: ImportChapterTargetStatus }>
-  previewRemaining: number
 }
 
 export type ImportRunPrepareFromInspectionRequest = {
