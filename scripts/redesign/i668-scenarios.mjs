@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 
+import { insertPendingRevision } from './adock-scenarios.mjs'
 import * as chapterView from './pages/chapter-view.mjs'
 import * as stage from './pages/stage.mjs'
 import { seedStageSample } from './scenarios.mjs'
@@ -41,9 +42,7 @@ const seedMerge = context => seedStageSample(context, {
     const review = await invoke(page, 'db:review-create', { baseDraftId: created.id, content: STAGE_SAMPLE.drafts[3].review, expectedSource }, path, session)
     assert.equal(review.success, true, review.failure?.code)
     const revised = content.replace(/(第 \d*0 次涨潮时，林岚又数了一遍台阶。)雾钟没有响/g, '$1雾钟响了三声')
-    const revision = await invoke(page, 'db:revision-create', { baseDraftId: created.id, revisionType: 'review-fix', reviewSourceId: review.id,
-      content: revised, wordCount: countUnits(revised), expectedSource }, path, session)
-    assert.equal(revision.success, true, revision.failure?.code)
+    insertPendingRevision(path, { reviewSourceId: review.id, content: revised, expectedSource })
   },
 })
 

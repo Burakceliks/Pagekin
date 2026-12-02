@@ -18,7 +18,6 @@ import {
 import { displayedErrorMessage, failureText, resultFailure } from '../../i18n/app-errors'
 import { note, type Failure } from '../../shared/failure'
 import { leaveSettingsThen } from '../settings/unsaved-settings'
-import { forgetHiddenRecovery, readHiddenRecovery } from './hidden-recovery'
 import { actionToast } from '../ui/ActionToast'
 import type { MainGenerationRunHandle } from '../../services/generation/generation-runtime'
 import { projectRuns } from './run-output'
@@ -163,15 +162,6 @@ export function useRunRecovery(): RunRecovery {
     const ofSession = <T,>(loaded: Loaded<T>, empty: T) => sameProjectSessionContext(loaded.session, session) ? loaded.value : empty
     return buildRecoveryEntries({ ...ofSession(generationList, { ...EMPTY_RECOVERY_SOURCES, partial: false }), candidates: ofSession(candidateList, []) }, locale)
   }, [session, generationList, candidateList, locale])
-
-  /** 1.4.0 本机「不再显示」过的卡，读全列表后迁成运行上的「不再恢复」；全部迁成才删本机标记，失败下次再迁。 */
-  useEffect(() => {
-    if (!session || !sameProjectSessionContext(generationList.session, session) || generationList.value.partial) return
-    const hidden = readHiddenRecovery(session.projectId)
-    if (!hidden.size) return
-    const handles = entries.flatMap(entry => 'hideKey' in entry && hidden.has(entry.hideKey) ? [abandonHandle(entry)!] : [])
-    void Promise.all(handles.map(handle => setRecoveryAbandoned(session, handle, true))).then(() => forgetHiddenRecovery(session.projectId), () => {})
-  }, [session, generationList, entries])
 
   const stillCurrent = useCallback(() => session !== null && sameProjectSessionContext(session, currentSession()), [session])
 

@@ -24,7 +24,7 @@ function assertLegacyRepairSessionCurrent(projectSession: CommandExecuteParams['
     projectSession,
     projectSessionContextFromProject(useProjectStore.getState().currentProject),
   )) {
-    throw authorError(currentInterfaceLocale(), { note: note('当前项目已切换，旧版角色名单修复已停止以避免写入错误项目', 'The project changed, so the legacy cast repair stopped to avoid writing to the wrong project.') })
+    throw authorError(currentInterfaceLocale(), { note: note('当前项目已切换，旧版角色名单修复已停止以避免写入错误项目', 'The project changed, so the legacy cast repair stopped to avoid writing to the wrong project.', 'プロジェクトが切り替わったため、旧版の登場人物一覧の修復を停止しました。') })
   }
 }
 
@@ -43,13 +43,13 @@ export class RepairLegacyCharacterRosterCommand extends BaseWorkflowCommand<stri
   async execute({ context, callbacks }: CommandExecuteParams): Promise<string> {
     const session = requireWorkflowProjectSession(context)
     const text: UiText = (zh, en) => workflowUiText(context, zh, en)
-    if (!sameProjectPathKey(session.projectPath, this.input.expectedProjectPath)) throw authorError(context.interfaceLocale, { note: note('当前项目已切换，旧版角色名单修复已停止以避免写入错误项目', 'The project changed, so the legacy cast repair stopped to avoid writing to the wrong project.') })
+    if (!sameProjectPathKey(session.projectPath, this.input.expectedProjectPath)) throw authorError(context.interfaceLocale, { note: note('当前项目已切换，旧版角色名单修复已停止以避免写入错误项目', 'The project changed, so the legacy cast repair stopped to avoid writing to the wrong project.', 'プロジェクトが切り替わったため、旧版の登場人物一覧の修復を停止しました。') })
     assertLegacyRepairSessionCurrent(session)
     this.assertNotCancelled(context)
     const source = this.input.recoveryHandle ? undefined : await ipc.invokeWithProjectSession(session, 'legacy-roster:read-source')
     assertLegacyRepairSessionCurrent(session)
     this.assertNotCancelled(context)
-    if (source && this.input.expectedMode && (source.snapshot.migrationState === 'legacy_cards_preserved' ? 'existing' : 'model') !== this.input.expectedMode) throw authorError(context.interfaceLocale, { note: note('确认修复后旧版角色名单发生了变化，本次修复已停止，未改动任何角色数据。请重新发起修复。', 'The legacy cast changed after you confirmed the repair, so this repair stopped. No character data was changed. Start the repair again.') })
+    if (source && this.input.expectedMode && (source.snapshot.migrationState === 'legacy_cards_preserved' ? 'existing' : 'model') !== this.input.expectedMode) throw authorError(context.interfaceLocale, { note: note('确认修复后旧版角色名单发生了变化，本次修复已停止，未改动任何角色数据。请重新发起修复。', 'The legacy cast changed after you confirmed the repair, so this repair stopped. No character data was changed. Start the repair again.', '修復の確認後に旧版の登場人物一覧が変わったため、人物データを変更せずに停止しました。修復をやり直してください。') })
     if (source && source.snapshot.migrationState === 'legacy_cards_preserved') {
       const result = await ipc.invokeWithProjectSession(session, 'legacy-roster:adopt-existing', {
         operationId: `legacy-cards:${context.runId}`, expectedRevision: source.snapshot.revision,
@@ -67,7 +67,7 @@ export class RepairLegacyCharacterRosterCommand extends BaseWorkflowCommand<stri
       this.assertNotCancelled(context)
       assertLegacyRepairSessionCurrent(session)
       handle = runs.find(run => run.operation === 'legacy-character-roster-repair')?.handle
-      if (handle) throw authorError(context.interfaceLocale, { note: note('已有旧版角色名单修复运行，请明确查看或恢复；重新开始须单独选择。', 'A legacy cast repair run already exists. View or resume it explicitly; starting over is a separate choice.') })
+      if (handle) throw authorError(context.interfaceLocale, { note: note('已有旧版角色名单修复运行，请明确查看或恢复；重新开始须单独选择。', 'A legacy cast repair run already exists. View or resume it explicitly; starting over is a separate choice.', '旧版の登場人物一覧には修復の実行記録があります。記録を確認して再開するか、最初からやり直す操作を選んでください。') })
     }
     const client = createLegacyRosterGeneration(session, () => { this.assertNotCancelled(context); assertLegacyRepairSessionCurrent(session) })
     const timer = setInterval(() => { if (context.cancelled) void client.cancel().catch(() => {}) }, 50)

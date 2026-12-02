@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import * as chapterView from './pages/chapter-view.mjs'
 import * as runSheet from './pages/run-sheet.mjs'
 import * as stage from './pages/stage.mjs'
+import { writeDb } from './f537-scenarios.mjs'
 import { seedStageSample } from './scenarios.mjs'
 import { countUnits, STAGE_SAMPLE, stageChapterTitle } from './stage-sample.mjs'
 
@@ -28,11 +29,19 @@ const seedPendingRevision = context => seedStageSample(context, {
     const review = await invoke(page, 'db:review-create', { baseDraftId: created.id, content: STAGE_SAMPLE.drafts[3].review, expectedSource }, path, session)
     assert.equal(review.success, true, review.failure?.code)
     const revised = content.replace('钟声比往常早了一刻', '钟声比往常早了整整一刻')
-    const revision = await invoke(page, 'db:revision-create', { baseDraftId: created.id, revisionType: 'review-fix', reviewSourceId: review.id,
-      content: revised, wordCount: countUnits(revised), expectedSource }, path, session)
-    assert.equal(revision.success, true, revision.failure?.code)
+    insertPendingRevision(path, { reviewSourceId: review.id, content: revised, expectedSource })
   },
 })
+
+export function insertPendingRevision(projectPath, { reviewSourceId, content, expectedSource }) {
+  writeDb({ samplePath: projectPath }, db => db.transaction(() => {
+    const contentId = db.prepare('INSERT INTO contents (body) VALUES (?)').run(content).lastInsertRowid
+    db.prepare(`INSERT INTO revisions (base_draft_id, revision_index, revision_type, review_source_id, source_draft_chapter_number,
+      source_draft_version, source_draft_status, source_content, content_id, word_count) VALUES (?, 1, 'review-fix', ?, ?, ?, ?, ?, ?, ?)`)
+      .run(expectedSource.id, reviewSourceId, expectedSource.chapterNumber, expectedSource.version, expectedSource.status,
+        expectedSource.content, contentId, countUnits(content))
+  })())
+}
 
 const seedOlderDraft = context => seedStageSample(context, {
   landOnChapter3: false,

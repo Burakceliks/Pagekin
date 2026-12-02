@@ -213,7 +213,7 @@ export abstract class BaseWorkflowCommand<TResult = string> {
     selection?: WorkflowMainGenerationSelection,
   ): Promise<T> {
     if (this.activeGenerationExecution) {
-      throw authorError(params.context.interfaceLocale, { note: note('同一个工作流命令不能并发或嵌套启动生成运行时。', 'One workflow command cannot start a generation runtime concurrently or inside another one.') })
+      throw authorError(params.context.interfaceLocale, { note: note('同一个工作流命令不能并发或嵌套启动生成运行时。', 'One workflow command cannot start a generation runtime concurrently or inside another one.', '同じワークフローコマンドで生成を同時に実行したり、生成中に別の生成を開始したりすることはできません。') })
     }
     this.assertNotCancelled(params.context)
     const cancellation = observeWorkflowCancellation(params.context)
@@ -469,7 +469,7 @@ export abstract class BaseWorkflowCommand<TResult = string> {
     this.assertNotCancelled(context)
     const execution = this.requireGenerationExecution()
     if (context && execution.context !== context) {
-      throw authorError(execution.context.interfaceLocale, { note: note('生成调用上下文与当前命令执行期不一致。', 'The generation call context does not match the current command execution.') })
+      throw authorError(execution.context.interfaceLocale, { note: note('生成调用上下文与当前命令执行期不一致。', 'The generation call context does not match the current command execution.', '生成リクエストの実行情報が、実行中のコマンドと一致しません。') })
     }
     if (options?.writingSkillStage !== 'review') callbacks.setProgress(10)
     try {
@@ -593,7 +593,7 @@ export abstract class BaseWorkflowCommand<TResult = string> {
       
       return JSON.parse(cleanText) as T
     } catch {
-      throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note(`AI 返回的数据格式乱码，无法解析为有效层级结构。尝试解析内容末端: {tail}`, `The AI returned malformed data that could not be parsed into a valid structure. End of the attempted content: {tail}`, { tail: authorOwned(text.slice(-100)) }) })
+      throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note(`AI 返回的数据格式乱码，无法解析为有效层级结构。尝试解析内容末端: {tail}`, `The AI returned malformed data that could not be parsed into a valid structure. End of the attempted content: {tail}`, `AI が返したデータの形式が壊れているため、階層構造を読み取れませんでした。データ末尾は「{tail}」です。`, { tail: authorOwned(text.slice(-100)) }) })
     }
   }
 

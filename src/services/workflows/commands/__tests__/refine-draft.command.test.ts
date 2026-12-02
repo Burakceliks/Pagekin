@@ -245,7 +245,7 @@ function successfulRevisionIpc(options: {
         sourceDraft: parseHumanConfirmedReviewSnapshot(reviewContent)?.sourceDraft ?? null,
       }
     }
-    if (channel === 'db:revision-replace-pending') {
+    if (channel === 'RevisionRepository.replacePending') {
       return options.revisionResult ?? { success: true, id: 9, revisionIndex: 2 }
     }
     throw new Error(`unexpected IPC: ${channel}`)
@@ -428,8 +428,8 @@ describe('RefineDraftCommand bounded visible completion', () => {
     expect(completeWithLease).toHaveBeenCalledTimes(2)
     const [firstLease, secondLease] = completeWithLease.mock.calls.map(([request]) => request.modelExecutionLeaseId)
     expect(secondLease).toBe(firstLease)
-    expect(invoke.mock.calls.filter(([channel]) => channel === 'db:revision-replace-pending')).toEqual([
-      ['db:revision-replace-pending', expect.objectContaining({ content: expected })],
+    expect(invoke.mock.calls.filter(([channel]) => channel === 'RevisionRepository.replacePending')).toEqual([
+      ['RevisionRepository.replacePending', expect.objectContaining({ content: expected })],
     ])
     expect(useEditorStore.getState().tabs).toEqual([
       expect.objectContaining({ type: 'diff', content: expected }),
@@ -458,7 +458,7 @@ describe('RefineDraftCommand bounded visible completion', () => {
     })
 
     const continuationPrompt = completeWithLease.mock.calls[1]?.[0].messages.at(-1)?.content ?? ''
-    const persisted = invoke.mock.calls.find(([channel]) => channel === 'db:revision-replace-pending')?.[1] as { content: string }
+    const persisted = invoke.mock.calls.find(([channel]) => channel === 'RevisionRepository.replacePending')?.[1] as { content: string }
     expect(continuationPrompt).not.toContain('不要泄露的推理')
     expect(persisted.content).not.toContain('推理')
     expect(persisted.content.match(new RegExp(overlap, 'gu'))).toHaveLength(1)
@@ -479,7 +479,7 @@ describe('RefineDraftCommand bounded visible completion', () => {
     })).rejects.toThrow('续写未增加新的可见正文')
 
     expect(completeWithLease).toHaveBeenCalledTimes(2)
-    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replace-pending|update-content)$/.test(String(channel)))).toEqual([])
+    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replacePending|update-content)$/.test(String(channel)))).toEqual([])
     expect(useEditorStore.getState().tabs).toEqual([])
   })
 
@@ -500,7 +500,7 @@ describe('RefineDraftCommand bounded visible completion', () => {
     })).rejects.toThrow(message)
 
     expect(completeWithLease).toHaveBeenCalledOnce()
-    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replace-pending|update-content)$/.test(String(channel)))).toEqual([])
+    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replacePending|update-content)$/.test(String(channel)))).toEqual([])
     expect(useEditorStore.getState().tabs).toEqual([])
   })
 
@@ -522,7 +522,7 @@ describe('RefineDraftCommand bounded visible completion', () => {
       callbacks: callbacks(),
     })).rejects.toThrow()
 
-    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replace-pending|update-content)$/.test(String(channel)))).toEqual([])
+    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replacePending|update-content)$/.test(String(channel)))).toEqual([])
     expect(useEditorStore.getState().tabs).toEqual([])
   })
 
@@ -542,7 +542,7 @@ describe('RefineDraftCommand bounded visible completion', () => {
     })).rejects.toThrow('已自动续写 3 次，尚未完整生成')
 
     expect(completeWithLease).toHaveBeenCalledTimes(4)
-    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replace-pending|update-content)$/.test(String(channel)))).toEqual([])
+    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replacePending|update-content)$/.test(String(channel)))).toEqual([])
   })
 
   it('persists nothing when cancellation happens after the first length result', async () => {
@@ -561,7 +561,7 @@ describe('RefineDraftCommand bounded visible completion', () => {
       callbacks: callbacks(),
     })).rejects.toThrow('工作流已取消')
 
-    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replace-pending|update-content)$/.test(String(channel)))).toEqual([])
+    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replacePending|update-content)$/.test(String(channel)))).toEqual([])
   })
 
   it('rejects a project-session switch during continuation before any revision IPC', async () => {
@@ -590,7 +590,7 @@ describe('RefineDraftCommand bounded visible completion', () => {
       callbacks: callbacks(),
     })).rejects.toThrow('当前项目已切换')
 
-    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replace-pending|update-content)$/.test(String(channel)))).toEqual([])
+    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replacePending|update-content)$/.test(String(channel)))).toEqual([])
     expect(useEditorStore.getState().tabs).toEqual([])
   })
 
@@ -600,7 +600,7 @@ describe('RefineDraftCommand bounded visible completion', () => {
     const completeWithLease = vi.fn<CompletionPort['complete']>()
       .mockResolvedValue({ content: revision, finishReason: 'stop' })
     const invoke = vi.fn(async (channel: string) => {
-      if (channel === 'db:revision-replace-pending') {
+      if (channel === 'RevisionRepository.replacePending') {
         return { success: false, errorCode: 'SOURCE_DRAFT_CHANGED', error: 'SOURCE_DRAFT_CHANGED' }
       }
       throw new Error(`unexpected IPC: ${channel}`)
@@ -624,8 +624,8 @@ describe('RefineDraftCommand bounded visible completion', () => {
       message: 'The source draft changed during AI refinement. The revision was not saved. Reopen the current draft and run AI refinement again.',
     })
 
-    expect(invoke.mock.calls.filter(([channel]) => channel === 'db:revision-replace-pending')).toEqual([[
-      'db:revision-replace-pending',
+    expect(invoke.mock.calls.filter(([channel]) => channel === 'RevisionRepository.replacePending')).toEqual([[
+      'RevisionRepository.replacePending',
       expect.objectContaining({
         baseDraftId: 1,
         expectedSource: {
@@ -651,7 +651,7 @@ describe('RefineDraftCommand bounded visible completion', () => {
       callbacks: callbacks(),
     })).rejects.toThrow('修稿结果明显短于原稿')
 
-    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replace-pending|update-content)$/.test(String(channel)))).toEqual([])
+    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replacePending|update-content)$/.test(String(channel)))).toEqual([])
     expect(useEditorStore.getState().tabs).toEqual([])
   })
 
@@ -669,7 +669,7 @@ describe('RefineDraftCommand bounded visible completion', () => {
       callbacks: callbacks(),
     })).resolves.toBe(revision)
 
-    expect(invoke.mock.calls.filter(([channel]) => channel === 'db:revision-replace-pending')).toHaveLength(1)
+    expect(invoke.mock.calls.filter(([channel]) => channel === 'RevisionRepository.replacePending')).toHaveLength(1)
   })
 })
 
@@ -832,7 +832,7 @@ describe('RefineFromReviewCommand bounded visible completion', () => {
     expect(prompt).toContain('简单否定翻转')
     expect(prompt).toContain('决定、计划、承诺、保证，均不算完成')
 
-    const pendingRevision = invoke.mock.calls.find(([channel]) => channel === 'db:revision-replace-pending')?.[1]
+    const pendingRevision = invoke.mock.calls.find(([channel]) => channel === 'RevisionRepository.replacePending')?.[1]
     expect(pendingRevision).toMatchObject({
       baseDraftId: 1,
       revisionType: 'review-fix',
@@ -867,7 +867,7 @@ describe('RefineFromReviewCommand bounded visible completion', () => {
     })).rejects.toThrow(/源草稿.*已变化/)
 
     expect(createRuntime).not.toHaveBeenCalled()
-    expect(invoke.mock.calls.some(([channel]) => channel === 'db:revision-replace-pending')).toBe(false)
+    expect(invoke.mock.calls.some(([channel]) => channel === 'RevisionRepository.replacePending')).toBe(false)
   })
 
   it('does not call the model or persist a revision when the draft changes while the prompt template loads', async () => {
@@ -911,7 +911,7 @@ describe('RefineFromReviewCommand bounded visible completion', () => {
 
     expect(draftReadCount).toBeGreaterThan(frozenReadCount)
     expect(completeWithLease).not.toHaveBeenCalled()
-    expect(invoke.mock.calls.some(([channel]) => channel === 'db:revision-replace-pending')).toBe(false)
+    expect(invoke.mock.calls.some(([channel]) => channel === 'RevisionRepository.replacePending')).toBe(false)
   })
 
   it('does not persist or open a review fix when the source changes during generation', async () => {
@@ -1017,7 +1017,7 @@ describe('RefineFromReviewCommand bounded visible completion', () => {
 
     expect(createRuntime).not.toHaveBeenCalled()
     expect(completeWithLease).not.toHaveBeenCalled()
-    expect(invoke.mock.calls.some(([channel]) => channel === 'db:revision-replace-pending')).toBe(false)
+    expect(invoke.mock.calls.some(([channel]) => channel === 'RevisionRepository.replacePending')).toBe(false)
   })
 
   it('continues a length-limited public workflow and logs only bounded terminal evidence', async () => {
@@ -1047,7 +1047,7 @@ describe('RefineFromReviewCommand bounded visible completion', () => {
     expect(stepCallbacks.log).toHaveBeenCalledWith('  初始响应：finishReason=length')
     expect(stepCallbacks.log).toHaveBeenCalledWith('  自动续写第 1 轮响应：finishReason=stop')
     expect(stepCallbacks.log).not.toHaveBeenCalledWith(expect.stringContaining(first))
-    expect(invoke.mock.calls.filter(([channel]) => channel === 'db:revision-replace-pending')).toHaveLength(1)
+    expect(invoke.mock.calls.filter(([channel]) => channel === 'RevisionRepository.replacePending')).toHaveLength(1)
   })
 
   it('keeps revision storage untouched when a stop continuation only repeats the partial revision', async () => {
@@ -1068,7 +1068,7 @@ describe('RefineFromReviewCommand bounded visible completion', () => {
     })).rejects.toThrow('续写未增加新的可见正文')
 
     expect(completeWithLease).toHaveBeenCalledTimes(2)
-    expect(invoke.mock.calls.filter(([channel]) => channel === 'db:revision-replace-pending')).toHaveLength(0)
+    expect(invoke.mock.calls.filter(([channel]) => channel === 'RevisionRepository.replacePending')).toHaveLength(0)
     expect(useEditorStore.getState().tabs).toEqual([])
   })
 })
@@ -1581,7 +1581,7 @@ describe('修稿路径不再整段拼接（S10B-2）', () => {
       if (channel === 'generation:read-context') return TIGHT_WINDOW_CONTEXT
       if (channel === 'db:continuity-list-before') return projections
       if (channel === 'db:draft-get-meta') return { id: 1, chapterNumber, version: 1, status: 'draft', source: 'write' }
-      if (channel === 'db:revision-replace-pending') return { success: true, id: 9, revisionIndex: 2 }
+      if (channel === 'RevisionRepository.replacePending') return { success: true, id: 9, revisionIndex: 2 }
       throw new Error(`unexpected IPC: ${channel}`)
     })
   }
