@@ -220,6 +220,39 @@ it('一条保存未完成时去改另一条，保存完成后另一条的草稿�
   await expect.element(page.getByRole('textbox', { name: '补充创作指导' })).toHaveValue('B 的草稿')
 })
 
+it('另一条先保存过，本条保存未完成时回去改另一条，保存完成后另一条的草稿不被清掉', async () => {
+  let releaseSave!: () => void
+  const held = new Promise<void>(done => { releaseSave = done })
+  let saves = 0
+  const invoke = vi.fn(async (channel: string) => {
+    if (channel === 'prompt:load-global') return { templates: [], diagnostics: [] }
+    if (channel === 'prompt:save-global') {
+      saves += 1
+      if (saves === 2) await held
+      return { success: true }
+    }
+    throw new Error(`Unexpected IPC channel: ${channel}`)
+  })
+  ;(window as unknown as { aiNovelAPI: { invoke: typeof invoke } }).aiNovelAPI = { invoke }
+
+  mount()
+  await page.getByRole('button', { name: /^故事前提/ }).click()
+  await page.getByRole('textbox', { name: '补充创作指导' }).fill('B 存过的指导')
+  await page.getByRole('button', { name: '保存到全局' }).click()
+  await expect.element(page.getByText('已保存到全局配置')).toBeVisible()
+  await page.getByRole('button', { name: new RegExp(ROW) }).click()
+  await page.getByRole('textbox', { name: '补充创作指导' }).fill('A 的指导')
+  await page.getByRole('button', { name: '保存到全局' }).click()
+  await page.getByRole('button', { name: /^故事前提/ }).click()
+  await page.getByRole('textbox', { name: '补充创作指导' }).fill('B 的新草稿')
+  releaseSave()
+
+  await vi.waitFor(() => expect(saves).toBe(2))
+  await new Promise(done => setTimeout(done, 300))
+  for (let settle = 0; settle < 5; settle += 1) await new Promise(done => requestAnimationFrame(done))
+  await expect.element(page.getByRole('textbox', { name: '补充创作指导' })).toHaveValue('B 的新草稿')
+})
+
 it('保存后三秒内恢复默认失败，失败提示不被保存的定时清除提前抹掉', async () => {
   const invoke = vi.fn(async (channel: string) => {
     if (channel === 'prompt:load-global') return { templates: globalOverrides, diagnostics: [] }
