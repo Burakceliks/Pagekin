@@ -20,8 +20,8 @@ import {
   type MainGenerationRunHandle,
   type MainGenerationRunView,
 } from '../../../generation/generation-runtime'
+import type { CompletionPort } from '../../../generation/test-harness'
 import type {
-  CompletionPort,
   GenerationAttemptReceipt,
   GenerationOutcome,
   GenerationTask,
