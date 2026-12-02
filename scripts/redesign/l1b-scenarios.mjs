@@ -9,7 +9,7 @@ const EMBEDDING_MODEL = Object.freeze({ ...FAKE_MODEL, id: 'l1b-embedding', name
 const UNREGISTERED = 'EMBEDDING_SPACE_VERIFY_FAILED'
 
 export const L1B_SCENARIOS = {
-  'l1b-kb-rebuild-unregistered': { model: true, shell: 'stage', setup: context => seedStageSample(context, { beforeReload: async ({ page, invoke }) => {
+  'l1b-kb-rebuild-unregistered': { model: true, setup: context => seedStageSample(context, { beforeReload: async ({ page, invoke }) => {
     assert.equal((await invoke(page, 'llm:save-model', EMBEDDING_MODEL)).success, true)
     assert.equal((await invoke(page, 'llm:set-default-embedding-model', EMBEDDING_MODEL.id)).success, true)
   } }), run: async context => {

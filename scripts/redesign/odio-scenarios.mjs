@@ -95,7 +95,7 @@ const setup = context => seedStageSample(context, { landOnChapter3: false })
 const requires = { platform: 'win32' }
 
 export const ODIO_SCENARIOS = {
-  'odio-held-shm': { model: true, shell: 'stage', requires, setup, run: context => heldShmOpen(context) },
-  'odio-held-shm-ja': { model: true, shell: 'stage', requires, setup, run: context => heldShmOpen(context, { locale: 'ja-JP' }) },
-  'odio-held-shm-brief': { model: true, shell: 'stage', requires, setup, run: context => heldShmOpen(context, { releaseAfterClickMs: 1000 }) },
+  'odio-held-shm': { model: true, requires, setup, run: context => heldShmOpen(context) },
+  'odio-held-shm-ja': { model: true, requires, setup, run: context => heldShmOpen(context, { locale: 'ja-JP' }) },
+  'odio-held-shm-brief': { model: true, requires, setup, run: context => heldShmOpen(context, { releaseAfterClickMs: 1000 }) },
 }

@@ -133,7 +133,7 @@ async function readAuthorNodes(projectPath) {
 }
 
 export const F491_SCENARIOS = {
-  'c4-timeline-draft-prompt': { model: true, shell: 'stage', setup: seedHandEditedState, run: async ({ page, fake }) => {
+  'c4-timeline-draft-prompt': { model: true, setup: seedHandEditedState, run: async ({ page, fake }) => {
     await chapterView.open(page, 5)
     await chapterView.view(page).getByRole('button', { name: '写作此章', exact: true }).click()
     await chapterView.prose(page).getByText(firstLine(FIXTURE_PROSE)).first().waitFor({ state: 'visible', timeout: 90_000 })
@@ -146,7 +146,7 @@ export const F491_SCENARIOS = {
     return { profile }
   } },
 
-  'c2-continuity-nodes-finalize': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
+  'c2-continuity-nodes-finalize': { model: true, setup: seedStageSample, run: async context => {
     context.fake.replyCharacterState(characterStateReply)
     await finalizeChapter(context.page, 3)
     await finalizeChapter(context.page, 4)
@@ -161,7 +161,7 @@ export const F491_SCENARIOS = {
     return { nodes: nodes.map(node => `${node.effective_chapter}:${node.aspect}`) }
   } },
 
-  'c3-character-timeline': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
+  'c3-character-timeline': { model: true, setup: seedStageSample, run: async context => {
     context.fake.replyCharacterState(characterStateReply)
     await finalizeChapter(context.page, 3)
     await finalizeChapter(context.page, 4)

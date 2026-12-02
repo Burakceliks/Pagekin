@@ -87,5 +87,5 @@ const setup = context => seedStageSample(context, { landOnChapter3: false })
 
 export const ERRL6_SCENARIOS = Object.fromEntries(Object.keys(BREAK).flatMap(kind => ['zh', 'en'].map(lang => [
   `errl6-${kind}${lang === 'en' ? '-en' : ''}`,
-  { model: true, shell: 'stage', ...(kind === 'damaged' ? {} : { requires: { platform: 'win32' } }), setup, run: context => failedOpen(context, kind, lang) },
+  { model: true, ...(kind === 'damaged' ? {} : { requires: { platform: 'win32' } }), setup, run: context => failedOpen(context, kind, lang) },
 ])))

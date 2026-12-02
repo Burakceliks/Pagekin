@@ -134,7 +134,7 @@ async function readChapter(context, projectPath, chapterNumber) {
 }
 
 export const REOPEN_SCENARIOS = {
-  'reopen-refinalize': { model: true, shell: 'stage', setup: seedWithoutChapter4, run: async context => {
+  'reopen-refinalize': { model: true, setup: seedWithoutChapter4, run: async context => {
     const projectPath = context.samplePath
     context.fake.replyCharacterState(characterStateReply)
     context.fake.replyReview(directRevision)
@@ -259,7 +259,7 @@ export const REOPEN_SCENARIOS = {
     return observed
   } },
 
-  'reopen-refinalize-edited-txt': { model: true, shell: 'stage', setup: seedWithoutChapter4, run: async context => {
+  'reopen-refinalize-edited-txt': { model: true, setup: seedWithoutChapter4, run: async context => {
     const { page } = context
     const projectPath = context.samplePath
     context.fake.replyCharacterState(characterStateReply)
@@ -321,7 +321,7 @@ export const REOPEN_SCENARIOS = {
     return observed
   } },
 
-  'reopen-refinalize-cards-failed': { model: true, shell: 'stage', setup: seedWithoutChapter4, run: async context => {
+  'reopen-refinalize-cards-failed': { model: true, setup: seedWithoutChapter4, run: async context => {
     const { page } = context
     context.fake.replyCharacterState(characterStateReply)
     const observed = {}

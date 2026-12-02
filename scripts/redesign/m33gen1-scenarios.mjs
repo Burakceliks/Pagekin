@@ -28,7 +28,7 @@ const adoptionState = projectRoot => withBook(projectRoot, database => ({
 }))
 
 export const M33GEN1_SCENARIOS = {
-  'm33gen1-proposal-approve-failed-en': { model: true, shell: 'stage', setup: context => seedStageSample(context, { totalChapters: 16 }), run: async context => {
+  'm33gen1-proposal-approve-failed-en': { model: true, setup: context => seedStageSample(context, { totalChapters: 16 }), run: async context => {
     await blueprint.open(context.page)
     context.fake.replyDirectoryBlueprints(13)
     await generate(context.page, context.fake, 13, 14)

@@ -129,7 +129,7 @@ const legacyStep = (legacyOk, name) => async context => {
 }
 
 export const F512_SCENARIOS = {
-  'f512-retired-character': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
+  'f512-retired-character': { model: true, setup: seedStageSample, run: async context => {
     const { app, page, fake } = context
     fake.replyCharacterState(characterStateReply)
     await failTwiceThenHold(app)
@@ -161,6 +161,6 @@ export const F512_SCENARIOS = {
     assert.doesNotMatch(en.detail, /\p{Script=Han}/u, '英文说明不带汉字')
     return { zh, en, requests: fake.requests }
   } },
-  'f512-legacy-step': { model: true, shell: 'stage', setup: seedStageSample, run: legacyStep(false, 'f512-legacy-step') },
-  'f512-legacy-step-done': { model: true, shell: 'stage', setup: seedStageSample, run: legacyStep(true, 'f512-legacy-step-done') },
+  'f512-legacy-step': { model: true, setup: seedStageSample, run: legacyStep(false, 'f512-legacy-step') },
+  'f512-legacy-step-done': { model: true, setup: seedStageSample, run: legacyStep(true, 'f512-legacy-step-done') },
 }

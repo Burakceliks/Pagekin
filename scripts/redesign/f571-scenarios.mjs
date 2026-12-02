@@ -61,7 +61,7 @@ async function switchToEnglish(page) {
 const RAW = /LanceError|os error|KNOWLEDGE_BASE|Error invoking/u
 
 export const F571_SCENARIOS = {
-  'f571-volume-unsupported': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
+  'f571-volume-unsupported': { model: true, setup: seedStageSample, run: async context => {
     const { app, page } = context
     let failed, probesAfterFinalize, retriedOnSameVolume, english
     await volumeWithoutHardLinks(app, true)

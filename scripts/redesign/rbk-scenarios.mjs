@@ -48,7 +48,7 @@ async function factsFromDriverOpen(context, projectPath) {
 }
 
 export const RBK_SCENARIOS = {
-  'rbk-rollback-refinalize': { model: true, shell: 'stage', setup: seedChapter3WithOlderDraft, run: async context => {
+  'rbk-rollback-refinalize': { model: true, setup: seedChapter3WithOlderDraft, run: async context => {
     const { page, shoot } = context
     const observed = {}
 
@@ -112,7 +112,7 @@ export const RBK_SCENARIOS = {
     assert.equal(observed.supersededHint, '已被替换的定稿，只读')
     return observed
   } },
-  'rbk-history-revised-name': { model: true, shell: 'stage', setup: seedChapter3WithRevision, run: async context => {
+  'rbk-history-revised-name': { model: true, setup: seedChapter3WithRevision, run: async context => {
     const { page } = context
     await refs.open(page, 'history')
     await refs.historyChapters(page).getByRole('button', { name: /雾钟/ }).click()
@@ -122,7 +122,7 @@ export const RBK_SCENARIOS = {
     assert.ok(names.some(name => name.startsWith('修稿已合并 v2')), `版本历史的修稿节点名与版本切换器一致。实际：${JSON.stringify(names)}`)
     return { names }
   } },
-  'rbk-legacy-duplicate-repair': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
+  'rbk-legacy-duplicate-repair': { model: true, setup: seedStageSample, run: async context => {
     const projectPath = context.samplePath
     const observed = {}
     const notice = () => context.page.getByRole('alertdialog').or(context.page.getByRole('dialog')).filter({ hasText: '已修复重复的定稿' })
@@ -152,7 +152,7 @@ export const RBK_SCENARIOS = {
     assert.deepEqual(observed.afterSecondOpen, observed.afterRepair, '修复幂等：再打开一次数据不变')
     return observed
   } },
-  'rbk-stale-notes-retry': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
+  'rbk-stale-notes-retry': { model: true, setup: seedStageSample, run: async context => {
     const { fake } = context
     const projectPath = context.samplePath
     const observed = {}

@@ -9,7 +9,7 @@ function folderBytes(folder) {
 }
 
 export const I626_SCENARIOS = {
-  'i626-md-folder-legacy-import': { model: false, shell: 'stage', run: async ({ app, page, roots }) => {
+  'i626-md-folder-legacy-import': { model: false, run: async ({ app, page, roots }) => {
     const folder = path.join(roots.temp, 'AI稿子')
     const copyParent = path.join(roots.temp, '副本位置')
     fs.mkdirSync(folder)
