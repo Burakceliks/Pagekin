@@ -146,7 +146,7 @@ export const useMCPStore = create<MCPState>()((set, get) => ({
           return {
             success: result.success,
             content: result.content,
-            error: result.success ? undefined : failureText(currentInterfaceLocale(), resultFailure(result)),
+            error: result.success ? undefined : mcpErrorText(result, note('MCP 工具调用失败', 'The MCP tool call failed', 'MCP ツールを呼び出せませんでした。')),
           }
         },
       }

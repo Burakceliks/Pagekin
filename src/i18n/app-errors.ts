@@ -988,6 +988,10 @@ export function isRegisteredErrorCode(error: unknown): boolean {
   return readCode(error) !== undefined
 }
 
+export function hasOwnErrorCopy(code: Failure['code']): boolean {
+  return isKnownCode(code) && code !== IPC_HANDLER_FAILED && !Object.hasOwn(UNEXPLAINED_FAILURE_KEYS, code)
+}
+
 /** 回给模型的工具结果按作品写作语言说明登记错误，没登记的码原样保留；给作者看的报错走 displayedErrorMessage。 */
 export function errorMessageForModel(writingLanguage: Locale, error: unknown): string {
   return knownAppErrorMessage(modelLocale(writingLanguage), error) ?? (strippedRaw(error) || unknownErrorText(writingLanguage))

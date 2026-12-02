@@ -255,6 +255,7 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
           totalWords: preparedRun?.manifestWordCount ?? 0,
           totalBytes: preparedRun?.totalContentSize ?? 0,
           preview: [],
+          previewRemaining: chapterCount,
         })
         setSplitDone(true)
       } else {
@@ -850,15 +851,15 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
                   </div>
                 ))}
                 {purpose === 'reference'
-                  && (inspection.previewRemaining ?? inspection.chapterCount - inspection.preview.length) > 0 && (
+                  && inspection.previewRemaining > 0 && (
                   <div
                     className="text-xs text-center py-1"
                     style={{ color: 'var(--color-text-muted)' }}
                     data-testid="import-preview-summary"
                   >
                     {text(
-                      `已显示 ${inspection.preview.length}/${inspection.chapterCount}；剩余 ${inspection.previewRemaining ?? inspection.chapterCount - inspection.preview.length} 章`,
-                      `Showing ${inspection.preview.length} of ${inspection.chapterCount}; ${inspection.previewRemaining ?? inspection.chapterCount - inspection.preview.length} remaining`,
+                      `已显示 ${inspection.preview.length}/${inspection.chapterCount}；剩余 ${inspection.previewRemaining} 章`,
+                      `Showing ${inspection.preview.length} of ${inspection.chapterCount}; ${inspection.previewRemaining} remaining`,
                     )}
                   </div>
                 )}

@@ -1,4 +1,4 @@
-import { canonicalResourceUri } from '../../../shared/project-paths'
+import { isResourceUri } from '../../../shared/project-paths'
 import type {
   DatabaseChannels,
   ProjectData,
@@ -48,8 +48,7 @@ function reportFileReadFailure(reason: string): void {
 
 /** 打开架构文件（带 AI 生成工具栏；若 tab 已存在则刷新内容） */
 export async function openArchFile(filePath: string, name: string): Promise<void> {
-  filePath = canonicalResourceUri(filePath) ?? filePath
-  if (filePath.includes('://') && !canonicalResourceUri(filePath)) throw new Error('INVALID_RESOURCE_URI')
+  if (filePath.includes('://') && !isResourceUri(filePath)) throw new Error('INVALID_RESOURCE_URI')
   const projectSession = captureProjectSession(useProjectStore.getState().currentProject)
   if (!projectSession) return
   const projectKey = projectSession.projectPath
@@ -103,8 +102,7 @@ export async function openArchFile(filePath: string, name: string): Promise<void
 
 /** 打开章节文件 */
 export async function openChapterFile(filePath: string, name: string): Promise<void> {
-  filePath = canonicalResourceUri(filePath) ?? filePath
-  if (filePath.includes('://') && !canonicalResourceUri(filePath)) throw new Error('INVALID_RESOURCE_URI')
+  if (filePath.includes('://') && !isResourceUri(filePath)) throw new Error('INVALID_RESOURCE_URI')
   const projectSession = captureProjectSession(useProjectStore.getState().currentProject)
   if (!projectSession) return
   const projectKey = projectSession.projectPath

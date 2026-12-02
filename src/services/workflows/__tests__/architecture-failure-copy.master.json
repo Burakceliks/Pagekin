@@ -743,6 +743,11 @@
    "src/services/workflows/commands/architecture.command.ts",
    "保存中断时的情节大纲进度失败",
    "Failed to save the interrupted plot-outline progress."
+  ],
+  [
+   "src/services/workflows/commands/architecture.command.ts",
+   "已有角色没有变动，角色详情没有生成出来。",
+   "Your existing characters are unchanged; the character details were not generated."
   ]
  ]
 }
