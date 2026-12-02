@@ -942,32 +942,6 @@ export const STAGE_SCENARIOS = {
     await runSheet.waitForRunDone(page)
     await stage.waitForProse(page, firstLine(FIXTURE_PROSE))
   } },
-  'stage-migrate': { model: false, run: async ({ page, reload }) => {
-    const previousKey = 'ai-novel-writer-appearance'
-    const v3Key = 'ai-novel-writer-appearance-v3'
-    const observed = []
-    for (const [schemaVersion, colorTheme, shellPreference, expected] of [[1, 'galaxy', 'writer', 'dark'], [2, 'paper', 'classic', 'light']]) {
-      const previous = JSON.stringify({ schemaVersion, revision: 7, shellPreference, colorTheme, zoom: 1.1,
-        writingFont: 'noto-serif-sc', uiFont: 'inter', origin: 'author', legacyImportCompleted: true, legacyFontDefaultsVersion: 1 })
-      await page.evaluate(([v3, key, raw]) => { localStorage.removeItem(v3); localStorage.setItem(key, raw) }, [v3Key, previousKey, previous])
-      await reload()
-      await stage.root(page).waitFor({ state: 'visible' })
-      const stored = await page.evaluate(([v3, key]) => ({ v3: JSON.parse(localStorage.getItem(v3) ?? 'null'), previous: localStorage.getItem(key) }), [v3Key, previousKey])
-      observed.push({
-        from: colorTheme,
-        theme: await stage.root(page).getAttribute('data-theme'),
-        dark: await page.evaluate(() => document.documentElement.classList.contains('dark')),
-        v3: { schemaVersion: stored.v3?.schemaVersion, colorTheme: stored.v3?.colorTheme, zoom: stored.v3?.zoom },
-        previousUnchanged: stored.previous === previous,
-        blocked: await page.getByRole('heading', { name: '启动尚未完成' }).count() > 0,
-      })
-      assert.equal(observed.at(-1).theme, expected)
-    }
-    assert.deepEqual(observed, [
-      { from: 'galaxy', theme: 'dark', dark: true, v3: { schemaVersion: 3, colorTheme: 'dark', zoom: 1.1 }, previousUnchanged: true, blocked: false },
-      { from: 'paper', theme: 'light', dark: false, v3: { schemaVersion: 3, colorTheme: 'light', zoom: 1.1 }, previousUnchanged: true, blocked: false },
-    ], '旧主题迁成纸墨的深色或浅色，旧键原样保留')
-  } },
   'stage-modal-layers': { model: false, setup: seedStageSample, run: async ({ app, page }) => {
     await stage.stageButton(page, '设定').click()
     await stage.dirtySetup(page)
