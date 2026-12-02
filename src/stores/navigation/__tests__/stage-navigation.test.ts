@@ -85,10 +85,10 @@ describe('新外壳下 navigate 的落点，调用方与旧外壳相同', () => 
 
   it('写作此章落到已经有稿的章：切到这一稿的标签，写作请求清掉，不留到蓝图页再弹', async () => {
     const draft = { id: 31, chapterNumber: 3, version: 1, status: 'draft', createdAt: '2026-10-13T08:00:00.000Z',
-      source: 'write', filePath: 'draft:31', fileName: '第3章.md' } satisfies DraftMeta
+      source: 'write' } satisfies DraftMeta
     useDraftStore.setState({ draftsByChapter: { 3: [draft] } })
     useEditorStore.setState({ tabs: [
-      { id: 'draft-tab', name: '第 3 章', type: 'chapter', chapterNumber: 3, filePath: 'draft:31', projectKey: PROJECT_PATH },
+      { id: 'draft-tab', name: '第 3 章', type: 'chapter', chapterNumber: 3, filePath: 'ai-novel://draft/31', projectKey: PROJECT_PATH },
       { id: 'plan-tab', name: '蓝图', type: 'chapter-card', projectKey: PROJECT_PATH },
     ], activeTabId: 'plan-tab' })
     navigate({ kind: 'chapter', chapterNumber: 3, write: WRITE })

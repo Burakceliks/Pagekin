@@ -1,4 +1,3 @@
-import { formatResourceUri } from '../../shared/project-paths'
 import { parseResourceUri } from '../../shared/project-paths'
 import { workflowResourceKey, type WorkflowDefinition } from '../../stores/workflow-store'
 import type { DraftMeta } from '../draft-index'
@@ -186,11 +185,8 @@ export async function parseDraftMeta(
     if (!dbMeta) return null
     return {
       ...dbMeta,
-      status: dbMeta.status as DraftStatus,
-      source: dbMeta.source as 'write' | 'rewrite',
-      fileName: `draft_v${dbMeta.version}.md`,
-      filePath: formatResourceUri({ kind: 'draft', id: dbMeta.id }),
-    } as unknown as DraftMeta
+      source: dbMeta.source as DraftMeta['source'],
+    }
   }
 
   // 兼容旧格式 draft_v(\d+).md 和 ai-novel://draft/ch{N}/v{V}
@@ -209,8 +205,8 @@ export async function parseDraftMeta(
     chapterNumber,
     expectedProjectPath,
   )
-  const d = drafts.find((draft) => draft.version === version)
-  return d ? (d as unknown as DraftMeta) : null
+  const draft = drafts.find(d => d.version === version)
+  return draft ? { ...draft, source: draft.source as DraftMeta['source'] } : null
 }
 
 // ==========================================

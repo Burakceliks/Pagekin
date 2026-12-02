@@ -1,3 +1,4 @@
+import { draftResourceUri } from '../shared/project-paths'
 import type { ProjectSessionContext } from '../shared/ipc-channels'
 import { getActiveProjectSessionContext, sameProjectSessionContext } from '../shared/project-session-context'
 import { readResourceContent } from '../services/resource-protocol'
@@ -10,13 +11,14 @@ export async function openDraftTab(
   session: ProjectSessionContext,
   stillWanted: () => boolean = () => true,
 ): Promise<boolean> {
-  const content = await readResourceContent(draft.filePath, session)
+  const filePath = draftResourceUri(draft.id)
+  const content = await readResourceContent(filePath, session)
   if (!stillWanted() || !sameProjectSessionContext(session, getActiveProjectSessionContext())) return false
   useEditorStore.getState().openFile({
-    id: draft.filePath,
+    id: filePath,
     name,
     type: 'chapter',
-    filePath: draft.filePath,
+    filePath,
     content,
     savedContent: content,
     draftId: draft.id,

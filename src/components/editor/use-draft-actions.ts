@@ -129,8 +129,6 @@ function explainChapterOccupied(run: WorkflowRun, chapterNumber: number, action:
   })
 }
 
-export type DraftChapterMeta = DraftMeta & { chapterTitle?: string; filePath?: string }
-
 export interface MergeData {
   originalContent: string
   modifiedContent: string
@@ -153,7 +151,7 @@ interface DraftTarget {
  * 所有动作都以标签里的正文为准（含未保存的修改），并在每次异步之后核对项目会话。
  */
 export function useDraftActions({ tabId, filePath, content, projectKey }: DraftTarget) {
-  const [meta, setMeta] = useState<DraftChapterMeta | null>(null)
+  const [meta, setMeta] = useState<DraftMeta | null>(null)
   const editorTab = useEditorStore(
     state => state.tabs.find(tab => tab.id === tabId && tab.projectKey === projectKey),
   )
@@ -192,12 +190,10 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
       )
       if (cancelled || !isProjectSessionCurrent(projectSession)) return
       const bp = Array.isArray(bps) ? bps.find((b: unknown) => (b as { chapterNumber?: number }).chapterNumber === m.chapterNumber) : null
-      setMeta({ ...m, chapterTitle: bp ? (bp as { title?: string }).title : undefined, filePath, fileName: `v${m.version}`, createdAt: m.updatedAt ?? m.createdAt })
-      // 使用 DB 化的虚拟 chapterDir（用于 draft-index 兼容层解析章节号）
-      const chapterDir = `ai-novel://draft/ch${m.chapterNumber}`
+      setMeta({ ...m, chapterTitle: bp ? (bp as { title?: string }).title : undefined, createdAt: m.updatedAt ?? m.createdAt })
       const [pending, versionReviews] = await Promise.all([
-        getPendingRevisions(chapterDir, m.version, projectKey),
-        getReviewsForVersion(chapterDir, m.version, projectKey),
+        getPendingRevisions(m.chapterNumber, m.version, projectKey),
+        getReviewsForVersion(m.chapterNumber, m.version, projectKey),
         refreshChapterFacts([m], projectSession),
       ])
       if (cancelled || !isProjectSessionCurrent(projectSession)) return
