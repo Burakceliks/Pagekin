@@ -1002,6 +1002,28 @@ describe('InferGlobalSettingsCommand', () => {
     })).rejects.toThrow('导入全局事实原子提交失败：已经导入的内容没有受影响。导入没能继续：校验没有通过。请重试；如果仍然出现，请把这段说明反馈给我们。')
     expect(useProjectStore.getState().currentProject?.novelConfig.genre).toBe('玄幻')
   })
+
+  it('shows the atomic global-facts commit failure in Japanese for a ja-JP interface', async () => {
+    stubIpcInvoke((channel) => {
+      if (channel === 'kb:search') return []
+      if (channel === 'db:character-roster-read') return { status: 'ready', revision: 7, entries: [] }
+      if (channel === 'db:import-global-facts-commit') return { success: false, failure: { code: 'IMPORT_RUN_CHECK_FAILED' } }
+      throw new Error(`unexpected IPC ${channel}`)
+    })
+    useLLMStore.setState({ defaultModelId: 'model-a' })
+    useFakeModelStream.setState({ generateStream: vi.fn(async (_messages, streamCallbacks) => {
+        streamCallbacks.onDone?.(JSON.stringify(validInference()), undefined, 'stop')
+        return 'request'
+      }) })
+    const context = createContext()
+    context.interfaceLocale = shown('ja-JP')
+
+    const failure = await new InferGlobalSettingsCommand().execute({ step: {}, context, callbacks }).catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(Error)
+    expect((failure as Error).message).toContain('取り込んだ全体設定をまとめて保存できませんでした。')
+    expect((failure as Error).message).not.toMatch(/[A-Za-z]{4}/u)
+  })
 })
 
 describe('M02 text-import proposal receipts', () => {
