@@ -28,7 +28,7 @@ async function backupNotice(page, previous = '正在读取云备份配置') {
 }
 
 export const I607_SCENARIOS = {
-  'i607-archive-after-import': { model: true, shell: 'stage', setup: seedEmptyBook, run: async context => {
+  'i607-archive-after-import': { model: true, setup: seedEmptyBook, run: async context => {
     const { app, page, roots, fake, shoot } = context
     fake.replyReview(inferenceReply)
     const dialog = await openAuthorImport(app, page, EMPTY_BOOK, manuscript(roots, [[1, '匿名信'], [2, '茶馆'], [3, '河对岸']]))

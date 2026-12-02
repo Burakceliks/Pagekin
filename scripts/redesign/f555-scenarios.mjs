@@ -104,6 +104,6 @@ async function activeTimeThenContinue(context) {
 }
 
 export const F555_SCENARIOS = {
-  'f555-close-window': { model: true, shell: 'stage', setup: seedWithoutBlueprints, run: closeWindowThenContinue },
-  'f555-stop-time': { model: true, shell: 'stage', setup: seedWithoutBlueprints, run: activeTimeThenContinue },
+  'f555-close-window': { model: true, setup: seedWithoutBlueprints, run: closeWindowThenContinue },
+  'f555-stop-time': { model: true, setup: seedWithoutBlueprints, run: activeTimeThenContinue },
 }

@@ -22,7 +22,7 @@ const withoutChapters3And4 = context => seedStageSample(context, { landOnChapter
 } })
 
 export const RTUX_SCENARIOS = {
-  'rtux-realtest-ux': { model: true, shell: 'stage', setup: withoutChapters3And4, run: async context => {
+  'rtux-realtest-ux': { model: true, setup: withoutChapters3And4, run: async context => {
     const { page, fake } = context
     fake.gate.hold()
     await blueprint.open(page)
@@ -62,7 +62,7 @@ export const RTUX_SCENARIOS = {
     return { finalizeBlocked, cancelledRun, nothingToRevise }
   } },
 
-  'rtux-r2': { model: true, shell: 'stage', setup: context => seedStageSample(context), run: async context => {
+  'rtux-r2': { model: true, setup: context => seedStageSample(context), run: async context => {
     const { page, fake } = context
     fake.replyCharacterState(characterStateReply)
     await finalizeChapter(page, 3)

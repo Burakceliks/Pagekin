@@ -43,7 +43,7 @@ async function lastRunSteps(page) {
 }
 
 export const ERR914_SCENARIOS = {
-  'err914-run-step-names-follow-locale': { model: true, shell: 'stage', setup: context => seedStageSample(context, { totalChapters: 16 }), run: async ({ page, shoot }) => {
+  'err914-run-step-names-follow-locale': { model: true, setup: context => seedStageSample(context, { totalChapters: 16 }), run: async ({ page, shoot }) => {
     await blueprint.open(page)
     await blueprint.generateRange(page, 13, 16)
     await runSheet.waitUntilOpen(page)

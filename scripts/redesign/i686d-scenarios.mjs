@@ -20,7 +20,7 @@ async function reopenRunSheet(context) {
 }
 
 export const I686D_SCENARIOS = {
-  'i686d-abandon': { model: true, shell: 'stage', setup: context => seedStageSample(context, { landOnChapter3: false, beforeReload: async ({ page, invoke, path: projectPath, session }) => {
+  'i686d-abandon': { model: true, setup: context => seedStageSample(context, { landOnChapter3: false, beforeReload: async ({ page, invoke, path: projectPath, session }) => {
     for (const draft of await invoke(page, 'db:draft-list', 3, projectPath, session)) {
       assert.equal((await invoke(page, 'db:draft-delete', draft.id, projectPath, session)).success, true)
     }

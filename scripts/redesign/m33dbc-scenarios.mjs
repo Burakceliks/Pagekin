@@ -31,7 +31,7 @@ async function setInterfaceLocale(page, locale) {
 }
 
 export const M33DBC_SCENARIOS = {
-  'm33dbc-roster-save-failed-en': { shell: 'stage', setup: async context => {
+  'm33dbc-roster-save-failed-en': { setup: async context => {
     await seedStageSample(context)
     withBook(context.samplePath, database => database.exec(`CREATE TRIGGER m33dbc_fail BEFORE INSERT ON character_identity_approvals
       BEGIN SELECT RAISE(ABORT, 'database disk image is malformed'); END;`))

@@ -59,7 +59,7 @@ async function defaultModelFails({ app, page, shoot }, locale, expected) {
 }
 
 export const F949_SCENARIOS = {
-  'f949-material-read-zh': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ app, page, roots, shoot }) => {
+  'f949-material-read-zh': { model: false, setup: seedStageSample, run: async ({ app, page, roots, shoot }) => {
     const file = path.join(roots.temp, '旧港笔记.txt')
     fs.writeFileSync(file, '旧港的潮水刚退。')
     assert.ok(await app.evaluate(({ dialog, ipcMain }, selected) => {
@@ -80,8 +80,8 @@ export const F949_SCENARIOS = {
     assert.doesNotMatch(shown, /Could not read|出了意外问题/u, '不露英文原文，也不落成通用说明')
     return { toast: shown }
   } },
-  'f949-default-model-failed-en-US': { model: false, shell: 'stage', setup: withSecondModel,
+  'f949-default-model-failed-en-US': { model: false, setup: withSecondModel,
     run: context => defaultModelFails(context, 'en-US', 'Could not save the default model. Try again.') },
-  'f949-default-model-failed-ja-JP': { model: false, shell: 'stage', setup: withSecondModel,
+  'f949-default-model-failed-ja-JP': { model: false, setup: withSecondModel,
     run: context => defaultModelFails(context, 'ja-JP', '既定モデルの保存に失敗しました。もう一度お試しください。') },
 }

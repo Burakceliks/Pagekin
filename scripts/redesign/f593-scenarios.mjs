@@ -10,7 +10,7 @@ import { seedStageSample } from './scenarios.mjs'
 const GBK_TEXT = Buffer.from([0xc1, 0xd6, 0xe1, 0xb0, 0xa3, 0xba, 0xbe, 0xc9, 0xb8, 0xdb])
 
 export const F593_SCENARIOS = {
-  'f593-kb-invalid-text': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ app, page, roots }) => {
+  'f593-kb-invalid-text': { model: false, setup: seedStageSample, run: async ({ app, page, roots }) => {
     const file = path.join(roots.temp, '旧港笔记.txt')
     fs.writeFileSync(file, GBK_TEXT)
     await app.evaluate(({ dialog }, selected) => {

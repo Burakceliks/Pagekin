@@ -101,7 +101,7 @@ const localTime = (page, value, options) => page.evaluate(([value, options]) =>
   new Date(`${value.replace(' ', 'T')}Z`).toLocaleString('zh-CN', options), [value, options])
 
 export const X2_SCENARIOS = {
-  'x2-landing': { model: false, shell: 'stage', setup: async context => {
+  'x2-landing': { model: false, setup: async context => {
     await seedOutlineBook(context, '荒岛', { blueprints: false })
     await seedOutlineBook(context, '北堤', { blueprints: true })
     await seedOutlineBook(context, '南湾', { finalized: true })
@@ -137,7 +137,7 @@ export const X2_SCENARIOS = {
     return measured
   } },
 
-  'x2-outline': { model: false, shell: 'stage', setup: context => seedStageSample(context, { beforeReload: updateSynopsis(`${partialOutline()}\n`) }),
+  'x2-outline': { model: false, setup: context => seedStageSample(context, { beforeReload: updateSynopsis(`${partialOutline()}\n`) }),
     run: async ({ page, shoot }) => {
       await architecture.open(page)
       const shown = {
@@ -163,7 +163,7 @@ export const X2_SCENARIOS = {
       return measured
     } },
 
-  'x2-library-overview': { model: false, shell: 'stage', setup: async context => {
+  'x2-library-overview': { model: false, setup: async context => {
     await seedHarbor(context)
     await seedStageSample(context)
   }, run: async ({ page, shoot }) => {
@@ -190,7 +190,7 @@ export const X2_SCENARIOS = {
     return measured
   } },
 
-  'x2-history': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ app, page, invoke, shoot }) => {
+  'x2-history': { model: false, setup: seedStageSample, run: async ({ app, page, invoke, shoot }) => {
     await watchSession(app)
     await refs.open(page, 'history')
     const chapter3 = refs.historyChapters(page).getByRole('button', { name: /雾钟/ })
@@ -226,7 +226,7 @@ export const X2_SCENARIOS = {
     return measured
   } },
 
-  'kb-local-keyless': { model: true, shell: 'stage', setup: context => seedStageSample(context, { beforeReload: async ({ page, invoke }) => {
+  'kb-local-keyless': { model: true, setup: context => seedStageSample(context, { beforeReload: async ({ page, invoke }) => {
     const model = { ...EMBEDDING_MODEL, id: 'kb-local-embedding', name: '本机检索模型', provider: 'custom',
       baseUrl: `http://127.0.0.1:${context.fake.port}/v1`, apiKey: '' }
     assert.equal((await invoke(page, 'llm:save-model', model)).success, true)
@@ -256,7 +256,7 @@ export const X2_SCENARIOS = {
     return measured
   } },
 
-  'kb-embedding-unreachable': { model: true, shell: 'stage', setup: context => seedStageSample(context, { beforeReload: async ({ page, invoke }) => {
+  'kb-embedding-unreachable': { model: true, setup: context => seedStageSample(context, { beforeReload: async ({ page, invoke }) => {
     const model = { ...EMBEDDING_MODEL, id: 'kb-unreachable-embedding', name: '本机检索模型', provider: 'custom', baseUrl: `http://127.0.0.1:${context.fake.port}/v1`, apiKey: '' }
     assert.equal((await invoke(page, 'llm:save-model', model)).success, true)
     assert.equal((await invoke(page, 'llm:set-default-embedding-model', model.id)).success, true)
@@ -311,7 +311,7 @@ export const X2_SCENARIOS = {
     return measured
   } },
 
-  'kb-damaged-index-rebuild': { model: true, shell: 'stage', setup: context => seedStageSample(context, { beforeReload: async ({ page, invoke }) => {
+  'kb-damaged-index-rebuild': { model: true, setup: context => seedStageSample(context, { beforeReload: async ({ page, invoke }) => {
     const model = { ...EMBEDDING_MODEL, id: 'kb-damaged-embedding', name: '本机检索模型', provider: 'custom', baseUrl: `http://127.0.0.1:${context.fake.port}/v1`, apiKey: '' }
     assert.equal((await invoke(page, 'llm:save-model', model)).success, true)
     assert.equal((await invoke(page, 'llm:set-default-embedding-model', model.id)).success, true)
@@ -390,7 +390,7 @@ export const X2_SCENARIOS = {
     return measured
   } },
 
-  'x2-index-model': { model: true, shell: 'stage', setup: context => seedStageSample(context, { beforeReload: async ({ page, invoke }) => {
+  'x2-index-model': { model: true, setup: context => seedStageSample(context, { beforeReload: async ({ page, invoke }) => {
     assert.equal((await invoke(page, 'llm:save-model', EMBEDDING_MODEL)).success, true)
     assert.equal((await invoke(page, 'llm:set-default-embedding-model', EMBEDDING_MODEL.id)).success, true)
   } }), run: async context => {
@@ -415,7 +415,7 @@ export const X2_SCENARIOS = {
     return measured
   } },
 
-  'x2-kb-limit': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
+  'x2-kb-limit': { model: true, setup: seedStageSample, run: async context => {
     const { app, page } = context
     await importMaterials(context)
     await recordArgs(app, 'kb:search')
@@ -428,7 +428,7 @@ export const X2_SCENARIOS = {
     return { searches }
   } },
 
-  'x2-cast': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page, shoot }) => {
+  'x2-cast': { model: false, setup: seedStageSample, run: async ({ page, shoot }) => {
     await architecture.open(page)
     await architecture.openCast(page)
     const avatar = stage.root(page).getByRole('button', { name: /^(选择|更换)头像$/ })
@@ -450,7 +450,7 @@ export const X2_SCENARIOS = {
     return measured
   } },
 
-  'x2-recheck': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, fake, shoot }) => {
+  'x2-recheck': { model: true, setup: seedStageSample, run: async ({ page, fake, shoot }) => {
     fake.replyReview(JSON.stringify({ summary: '本章目标还没落地。', items: [
       { category: '连续性', severity: 'warning', description: '核对钟声提前一刻与潮位的关系。', quote: '他给林岚倒了一杯很淡的茶' },
     ], goalReviews: [{ id: 'ch4:keyEvents:1', status: 'unmet', description: '林岚还没有在灯塔里找到新的线索。',
@@ -482,7 +482,7 @@ export const X2_SCENARIOS = {
     return measured
   } },
 
-  'x2-blueprint-save': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'x2-blueprint-save': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await blueprint.open(page)
     await blueprint.planItem(page, 5).click()
     await blueprint.titleInput(page).fill('潮汐表的背面')
@@ -495,7 +495,7 @@ export const X2_SCENARIOS = {
     return { row }
   } },
 
-  'x2-open-chapter': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ app, page }) => {
+  'x2-open-chapter': { model: false, setup: seedStageSample, run: async ({ app, page }) => {
     await holdChannel(app, 'db:draft-get-full')
     await stage.chapterButton(page, 4).click()
     await untilHeld(app, 'db:draft-get-full')

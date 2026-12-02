@@ -61,7 +61,7 @@ export function captionContrast(page) {
 }
 
 export const CONTRAST_SCENARIOS = {
-  'caption-contrast': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, fake, shoot }) => {
+  'caption-contrast': { model: true, setup: seedStageSample, run: async ({ page, fake, shoot }) => {
     const measured = {}
     const measure = async (where) => {
       await page.waitForTimeout(300)

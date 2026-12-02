@@ -10,7 +10,7 @@ const RAW = "Error: SqliteError: database is locked, open 'C:\\Users\\a\\novel.d
 const toasts = page => page.locator('#ai-novel-ink-toasts')
 
 export const ERRG_SCENARIOS = {
-  'errg-trash-restore-raw-en': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
+  'errg-trash-restore-raw-en': { model: true, setup: seedStageSample, run: async context => {
     const { app, page, invoke } = context
     context.fake.replyCharacterState(characterStateReply)
     await finalizeChapter(page, 3)

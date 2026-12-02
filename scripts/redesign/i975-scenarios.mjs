@@ -96,5 +96,5 @@ async function rewriteBlueprintBeforeSyncThenContinue(context) {
 }
 
 export const I975_SCENARIOS = {
-  'i975-rewrite-before-sync-continue': { model: true, shell: 'stage', setup: seedEmptyBook, run: rewriteBlueprintBeforeSyncThenContinue },
+  'i975-rewrite-before-sync-continue': { model: true, setup: seedEmptyBook, run: rewriteBlueprintBeforeSyncThenContinue },
 }

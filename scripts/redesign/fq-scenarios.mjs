@@ -47,6 +47,6 @@ async function libraryMenu(context, lang) {
 const setup = context => seedStageSample(context, { open: false })
 
 export const FQ_SCENARIOS = {
-  'fq-library-menu': { model: false, shell: 'stage', setup, run: context => libraryMenu(context, 'zh') },
-  'fq-library-menu-en': { model: false, shell: 'stage', setup, run: context => libraryMenu(context, 'en') },
+  'fq-library-menu': { model: false, setup, run: context => libraryMenu(context, 'zh') },
+  'fq-library-menu-en': { model: false, setup, run: context => libraryMenu(context, 'en') },
 }
