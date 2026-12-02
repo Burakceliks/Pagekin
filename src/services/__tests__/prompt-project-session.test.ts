@@ -8,12 +8,11 @@ import { setActiveProjectSessionContext } from '../../shared/project-session-con
 import { ipc } from '../ipc-client'
 import {
   BUILTIN_PROMPTS,
-  clearProjectCustomPrompts,
   EDITABLE_PROMPT_KEYS,
-  getPromptTemplate,
   getPromptVariableDescription,
-  loadProjectCustomPrompts,
   PROMPT_VARIABLE_DESCRIPTIONS_EN,
+  promptCatalog,
+  resolvePromptTemplate,
   saveProjectCustomPrompt,
   type PromptTemplate,
 } from '../prompt-templates'
@@ -25,22 +24,11 @@ vi.mock('../ipc-client', () => ({
   },
 }))
 
-const sessionA: ProjectSessionContext = {
-  projectId: 'project-a',
-  leaseId: 'lease-a',
-  projectPath: 'C:/novels/project-a',
-}
-
-const sessionB: ProjectSessionContext = {
-  projectId: 'project-b',
-  leaseId: 'lease-b',
-  projectPath: 'C:/novels/project-b',
-}
-
-const replacementSessionA: ProjectSessionContext = {
-  ...sessionA,
-  leaseId: 'lease-a-reopened',
-}
+// 生产里每次打开项目都发新租约；测试照做，每条用例的会话互不共用目录缓存。
+let opened = 0
+let sessionA: ProjectSessionContext
+let sessionB: ProjectSessionContext
+let replacementSessionA: ProjectSessionContext
 
 function customTemplate(content: string): PromptTemplate {
   return {
@@ -59,14 +47,20 @@ function deferred<T>() {
 }
 
 
+const draftContent = async (session: ProjectSessionContext) => (
+  await resolvePromptTemplate('first_chapter_draft', session, 'zh-CN')
+)?.content
+
 beforeEach(() => {
   vi.clearAllMocks()
-  clearProjectCustomPrompts()
+  opened += 1
+  sessionA = { projectId: 'project-a', leaseId: `lease-a-${opened}`, projectPath: 'C:/novels/project-a' }
+  sessionB = { projectId: 'project-b', leaseId: `lease-b-${opened}`, projectPath: 'C:/novels/project-b' }
+  replacementSessionA = { ...sessionA, leaseId: `lease-a-reopened-${opened}` }
   setActiveProjectSessionContext(sessionA)
 })
 
 afterEach(() => {
-  clearProjectCustomPrompts()
   setActiveProjectSessionContext(null)
 })
 
@@ -108,11 +102,12 @@ describe('project custom prompt session ownership', () => {
 
     expect(files.get(localizedPath)).toContain('saved prompt')
     expect(files.get(legacyPath)).toBe(migratesLegacy ? '' : '{invalid json')
-    clearProjectCustomPrompts()
+    setActiveProjectSessionContext(replacementSessionA)
+    const reopened = await promptCatalog.list(replacementSessionA, 'zh-CN')
     if (migratesLegacy) {
-      await expect(loadProjectCustomPrompts(sessionA, 'zh-CN')).resolves.toBe(true)
+      expect(reopened.projectError).toBeUndefined()
     } else {
-      await expect(loadProjectCustomPrompts(sessionA, 'zh-CN')).rejects.toThrow('「first_chapter_draft.json」')
+      expect(String(reopened.projectError)).toContain('「first_chapter_draft.json」')
     }
   })
 
@@ -144,18 +139,19 @@ describe('project custom prompt session ownership', () => {
       throw new Error(`unexpected channel: ${channel}`)
     }) as never)
 
-    const loadA = loadProjectCustomPrompts(sessionA)
+    const loadA = promptCatalog.list(sessionA)
     await aReadStarted.promise
 
     setActiveProjectSessionContext(sessionB)
-    await expect(loadProjectCustomPrompts(sessionB)).resolves.toBe(true)
-    expect(getPromptTemplate('first_chapter_draft', sessionB)?.content).toBe('project B override')
+    await expect(draftContent(sessionB)).resolves.toBe('project B override')
 
     delayedARead.resolve({ success: true, content: JSON.stringify(customTemplate('project A override')) })
-    await expect(loadA).resolves.toBe(false)
+    const lateA = await loadA
+    expect(lateA.projectError).toBeDefined()
+    expect(lateA.prompts.find(({ template }) => template.key === 'first_chapter_draft')?.template.content).not.toBe('project A override')
 
-    expect(getPromptTemplate('first_chapter_draft', sessionB)?.content).toBe('project B override')
-    expect(getPromptTemplate('first_chapter_draft', sessionA)?.content).not.toBe('project A override')
+    await expect(draftContent(sessionB)).resolves.toBe('project B override')
+    await expect(draftContent(sessionA)).rejects.toThrow()
   })
 
   it('fails closed when the same project path is reopened with a new lease', async () => {
@@ -182,16 +178,11 @@ describe('project custom prompt session ownership', () => {
       throw new Error(`unexpected channel: ${channel}`)
     }) as never)
 
-    await expect(loadProjectCustomPrompts(sessionA)).resolves.toBe(true)
-    expect(getPromptTemplate('first_chapter_draft', sessionA)?.content).toBe('override for lease-a')
+    await expect(draftContent(sessionA)).resolves.toBe(`override for ${sessionA.leaseId}`)
 
     setActiveProjectSessionContext(replacementSessionA)
-    expect(getPromptTemplate('first_chapter_draft', replacementSessionA)?.content).not.toBe('override for lease-a')
-    expect(getPromptTemplate('first_chapter_draft', sessionA)?.content).not.toBe('override for lease-a')
-
-    await expect(loadProjectCustomPrompts(replacementSessionA)).resolves.toBe(true)
-    expect(getPromptTemplate('first_chapter_draft', replacementSessionA)?.content)
-      .toBe('override for lease-a-reopened')
+    await expect(draftContent(sessionA)).rejects.toThrow()
+    await expect(draftContent(replacementSessionA)).resolves.toBe(`override for ${replacementSessionA.leaseId}`)
   })
 
   it('isolates one damaged project prompt while publishing the remaining valid overrides', async () => {
@@ -228,9 +219,10 @@ describe('project custom prompt session ownership', () => {
       throw new Error(`unexpected channel: ${channel}`)
     }) as never)
 
-    await expect(loadProjectCustomPrompts(sessionA)).rejects.toThrow('next_chapter_draft.json')
-
-    expect(getPromptTemplate('first_chapter_draft', sessionA)?.content).toBe('partial override')
+    const listing = await promptCatalog.list(sessionA)
+    expect(String(listing.projectError)).toContain('next_chapter_draft.json')
+    expect(listing.prompts.find(({ template }) => template.key === 'first_chapter_draft')?.template.content).toBe('partial override')
+    await expect(draftContent(sessionA)).resolves.toBe('partial override')
     expect(ipc.invokeWithProjectSession).toHaveBeenCalledWith(
       sessionA,
       'fs:check-exists',
@@ -265,12 +257,11 @@ describe('project custom prompt session ownership', () => {
       throw new Error(`unexpected channel: ${channel}`)
     }) as never)
 
-    await expect(loadProjectCustomPrompts(sessionA)).resolves.toBe(true)
-    expect(getPromptTemplate('first_chapter_draft', sessionA)?.content).toBe('old workflow override')
+    await expect(draftContent(sessionA)).resolves.toBe('old workflow override')
 
     setActiveProjectSessionContext(replacementSessionA)
 
-    expect(getPromptTemplate('first_chapter_draft', sessionA)?.content).not.toBe('old workflow override')
+    await expect(draftContent(sessionA)).rejects.toThrow()
   })
 
   it('requires every workflow prompt lookup to await catalog hydration with its frozen project session', () => {
@@ -279,10 +270,8 @@ describe('project custom prompt session ownership', () => {
       const source = readFileSync(join(REPO_ROOT, file), 'utf8')
       const workflowSessions = [...source.matchAll(/\bconst\s+(\w+)\s*=\s*requireWorkflowProjectSession\(context\)/g)]
         .map((match) => match[1])
-      return [...source.matchAll(/(?:getPromptTemplate|resolvePromptTemplate)\(([^)]*)\)/g)]
-        .filter((match) => !match[0].startsWith('resolvePromptTemplate') || (
-          !match[1].includes('projectSession') && !workflowSessions.includes(match[1].split(',')[1]?.trim() ?? '')
-        ))
+      return [...source.matchAll(/resolvePromptTemplate\(([^)]*)\)/g)]
+        .filter((match) => !match[1].includes('projectSession') && !workflowSessions.includes(match[1].split(',')[1]?.trim() ?? ''))
         .map((match) => `${file}:${source.slice(0, match.index).split('\n').length}`)
     })
 
@@ -290,20 +279,6 @@ describe('project custom prompt session ownership', () => {
     expect(sourceFiles.some((file) => (
       readFileSync(file, 'utf8').includes('await resolvePromptTemplate(')
     ))).toBe(true)
-  })
-
-  it('reloads Prompt settings by full project identity and gates async UI completion', () => {
-    const source = readFileSync(
-      join(process.cwd(), 'src/components/settings/PromptSettings.tsx'),
-      'utf8',
-    )
-
-    expect(source).toContain('captureProjectSession({ id: projectId, path: projectPath, sessionLease: projectLease })')
-    expect(source).toContain('loadProjectCustomPrompts(session, editingLanguage)')
-    expect(source).toContain('isProjectSessionCurrent(session)')
-    expect(source).toContain('[editingLanguage, projectId, projectLease, projectPath, text]')
-    expect(source).toContain('getPromptTemplate(builtinTemplate.key, projectSession ?? undefined, editingLanguage)')
-    expect(source).toContain('getPromptSource(builtinTemplate.key, projectSession ?? undefined, editingLanguage)')
   })
 
   it('provides audited English descriptions for every variable shown by editable prompts', () => {

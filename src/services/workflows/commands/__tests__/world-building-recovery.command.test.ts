@@ -10,16 +10,14 @@ import {
   type ArchitectureProjectSnapshot,
 } from '../architecture.command'
 import { createWorkflowRuntimeDependencies, useFakeModelStream, type FakeGenerateStream } from './workflow-generation-runtime.fixture'
-import { clearProjectCustomPrompts, getBuiltinPromptTemplate, type PromptTemplate } from '../../../prompt-templates'
+import { getBuiltinPromptTemplate, type PromptTemplate } from '../../../prompt-templates'
 import { shown } from '../../../../i18n/__tests__/shown-locale'
 
 const projectPath = 'C:\\novels\\世界观恢复测试'
 const otherProjectPath = 'C:\\novels\\另一本书'
-const projectSession = Object.freeze({
-  projectId: 'world-recovery',
-  leaseId: 'lease-world-recovery',
-  projectPath,
-})
+// 生产里每次打开项目都发新租约；每条用例换一个，提示词目录不会沿用上一条用例读到的项目覆盖。
+let opened = 0
+let projectSession: Readonly<{ projectId: string; leaseId: string; projectPath: string }>
 const premise = '群山围绕的盆地每逢冬至会浮现倒悬古城，年轻测绘师必须查明记忆税令的真相，同时保护沿岸聚落。'.repeat(2)
 const novelConfig: ArchitectureProjectSnapshot['novelConfig'] = {
   writingLanguage: 'zh-CN',
@@ -154,6 +152,8 @@ beforeEach(() => {
   formalWorldbuilding = '# 世界观\n\n作者已经确认的完整世界观。'
   formalWrites = []
   partialWriteCount = 0
+  opened += 1
+  projectSession = Object.freeze({ projectId: 'world-recovery', leaseId: `lease-world-recovery-${opened}`, projectPath })
   useProjectStore.setState({
     currentProject: {
       id: projectSession.projectId,
@@ -172,7 +172,6 @@ afterEach(() => {
   useLLMStore.setState({ defaultModelId: originalDefaultModelId })
   useFakeModelStream.setState({ generateStream: originalGenerateStream })
   useProjectStore.setState({ currentProject: null })
-  clearProjectCustomPrompts()
 })
 
 describe('GenerateWorldBuildingCommand 截断恢复', () => {

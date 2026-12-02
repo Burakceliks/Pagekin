@@ -26,9 +26,7 @@ import {
   type FakeGenerateStream,
 } from './workflow-generation-runtime.fixture'
 import {
-  clearProjectCustomPrompts,
   getBuiltinPromptTemplate,
-  loadProjectCustomPrompts,
   saveProjectCustomPrompt,
 } from '../../../prompt-templates'
 import { shown } from '../../../../i18n/__tests__/shown-locale'
@@ -249,7 +247,6 @@ afterEach(() => {
   useLLMStore.setState({ defaultModelId: originalDefaultModelId })
   useFakeModelStream.setState({ generateStream: originalGenerateStream })
   useProjectStore.setState({ currentProject: null })
-  clearProjectCustomPrompts()
 })
 
 describe('GenerateConfigCommand error boundaries', () => {
@@ -1166,7 +1163,6 @@ describe('GenerateCharactersCommand structured roster seam', () => {
     vi.stubGlobal('window', {
       aiNovelAPI: { invoke, on: vi.fn(), once: vi.fn(), send: vi.fn(), setZoomLevel: vi.fn(), setZoomFactor: vi.fn(), getZoomLevel: vi.fn() },
     })
-    await loadProjectCustomPrompts(context.projectSession!)
     const characterTemplate = getBuiltinPromptTemplate('character_dynamics', 'zh-CN')!
     await expect(saveProjectCustomPrompt(context.projectSession!, {
       ...characterTemplate,

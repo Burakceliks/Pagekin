@@ -11,31 +11,6 @@ export const promptCatalog = new PromptCatalog(
   getActiveProjectSessionContext,
 )
 
-export function clearProjectCustomPrompts(): void {
-  promptCatalog.clearProject()
-}
-
-export async function loadCustomPrompts(writingLanguage: WritingLanguage = 'zh-CN'): Promise<void> {
-  await promptCatalog.list(undefined, writingLanguage)
-}
-
-export async function loadProjectCustomPrompts(
-  projectSession: ProjectSessionContext,
-  writingLanguage: WritingLanguage = 'zh-CN',
-): Promise<boolean> {
-  return promptCatalog.loadProject(projectSession, writingLanguage)
-}
-
-export function getPromptTemplate(
-  key: string,
-  projectSession?: ProjectSessionContext,
-  writingLanguage: WritingLanguage = 'zh-CN',
-): PromptTemplate | undefined {
-  const resolved = promptCatalog.peek(key, projectSession, resolveWritingLanguage(writingLanguage))
-  if (!resolved || resolved.source === 'builtin') return getBuiltinPromptTemplate(key, writingLanguage)
-  return resolved.template
-}
-
 export async function resolvePromptTemplate(
   key: string,
   projectSession: ProjectSessionContext | undefined,
@@ -47,23 +22,6 @@ export async function resolvePromptTemplate(
   return resolved.source === 'builtin'
     ? getBuiltinPromptTemplate(key, writingLanguage)
     : resolved.template
-}
-
-export function getPromptSource(
-  key: string,
-  projectSession?: ProjectSessionContext,
-  writingLanguage: WritingLanguage = 'zh-CN',
-): 'builtin' | 'global' | 'project' {
-  return promptCatalog.peek(key, projectSession, resolveWritingLanguage(writingLanguage))?.source ?? 'builtin'
-}
-
-export function getAllPromptTemplates(
-  projectSession?: ProjectSessionContext,
-  writingLanguage: WritingLanguage = 'zh-CN',
-): PromptTemplate[] {
-  return BUILTIN_PROMPTS.map((template) => (
-    getPromptTemplate(template.key, projectSession, writingLanguage) ?? template
-  ))
 }
 
 export async function saveCustomPrompt(template: PromptTemplate): Promise<boolean> {

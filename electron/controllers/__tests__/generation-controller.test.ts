@@ -38,7 +38,6 @@ import { useLocaleStore } from '../../../src/stores/locale-store'
 import type { MainGenerationRunHandle } from '../../../src/services/generation/generation-runtime'
 import { GenerationRunRepository } from '../../repositories/generation-run-repository'
 import { PLOT_OUTLINE_PROTOCOL, renderPlotOutlineSynopsis } from '../../../src/shared/plot-outline-contract'
-import { clearProjectCustomPrompts } from '../../../src/services/prompt-templates'
 import { exportPortableProject } from '../../services/project-archive-service'
 import { restorePortableProject } from '../../services/project-restore-service'
 import { readPortableRuntimeFreeze } from '../../services/portable-runtime-freeze'
@@ -79,7 +78,7 @@ beforeEach(() => {
   session = { projectId: project.projectId, projectPath: project.rootPath, leaseId: lease.leaseId }
   sender.send.mockClear()
 })
-afterEach(() => { closeProjectDatabase(); projectAccess.invalidateCurrentSession(); useProjectStore.setState({ currentProject: null }); clearProjectCustomPrompts(); vi.unstubAllGlobals(); vi.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true }) })
+afterEach(() => { closeProjectDatabase(); projectAccess.invalidateCurrentSession(); useProjectStore.setState({ currentProject: null }); vi.unstubAllGlobals(); vi.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true }) })
 type TestedChannels = GenerationOwnerChannels & FinalizedCharacterGenerationChannels & ReviewRevisionGenerationInvokeChannels & FinalizationGenerationChannels
 function invoke<C extends keyof TestedChannels>(channel: C, ...args: TestedChannels[C]['args']) {
   return mocks.handlers.get(channel)!({ sender }, ...args, { ...session }) as Promise<TestedChannels[C]['return']>

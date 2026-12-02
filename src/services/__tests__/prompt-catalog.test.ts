@@ -177,7 +177,12 @@ describe('PromptCatalog lifecycle', () => {
       template: { content: 'next builtin' },
       source: 'builtin',
     })
-    await expect(catalog.list()).rejects.toThrow('first_chapter_draft.json')
+    const listing = await catalog.list()
+    expect(String(listing.globalError)).toContain('first_chapter_draft.json')
+    expect(listing.prompts.map(({ template, source }) => [template.content, source])).toEqual([
+      ['builtin prompt', 'builtin'],
+      ['next builtin', 'builtin'],
+    ])
   })
 
   it('isolates a damaged localized override from the same prompt in another language', async () => {
@@ -196,8 +201,8 @@ describe('PromptCatalog lifecycle', () => {
 
     await expect(catalog.resolve(builtin.key, undefined, 'zh-CN')).resolves.toMatchObject({ source: 'builtin' })
     await expect(catalog.resolve(builtin.key, undefined, 'en-US')).rejects.toThrow('first_chapter_draft.en-US.json')
-    await expect(catalog.list(undefined, 'zh-CN')).resolves.toHaveLength(1)
-    await expect(catalog.list(undefined, 'en-US')).rejects.toThrow('first_chapter_draft.en-US.json')
+    expect(await catalog.list(undefined, 'zh-CN')).toEqual({ prompts: [{ template: builtin, source: 'builtin' }] })
+    expect(String((await catalog.list(undefined, 'en-US')).globalError)).toContain('first_chapter_draft.en-US.json')
   })
 
   it.each(['save', 'delete'] as const)('keeps an English diagnostic after a Chinese %s', async (action) => {
@@ -235,8 +240,8 @@ describe('PromptCatalog lifecycle', () => {
     })
     const catalog = new PromptCatalog([builtin], adapter, () => session)
 
-    await expect(catalog.loadProject(session, 'zh-CN')).resolves.toBe(true)
-    await expect(catalog.loadProject(session, 'en-US')).rejects.toThrow('「first_chapter_draft.en-US.json」')
+    expect((await catalog.list(session, 'zh-CN')).projectError).toBeUndefined()
+    expect(String((await catalog.list(session, 'en-US')).projectError)).toContain('「first_chapter_draft.en-US.json」')
   })
 
   it('does not leak project diagnostics into a global-only list', async () => {
@@ -249,10 +254,10 @@ describe('PromptCatalog lifecycle', () => {
     const catalog = new PromptCatalog([builtin], adapter, () => session)
 
     await expect(catalog.resolve(builtin.key, session)).rejects.toThrow('「first_chapter_draft.json」')
-    await expect(catalog.list()).resolves.toEqual([{
+    await expect(catalog.list()).resolves.toEqual({ prompts: [{
       template: builtin,
       source: 'builtin',
-    }])
+    }] })
   })
 })
 
@@ -355,7 +360,7 @@ it('同时有多个项目提示词读不出或改坏时，说明列出全部文�
     try {
       useLocaleStore.setState({ interfaceLocale: locale, locale: locale === 'zh-CN' ? 'zh-CN' : 'en-US' })
       const catalog = new PromptCatalog([builtin], persistence({ loadProject: ipcPromptPersistence.loadProject }), () => session)
-      const error = await catalog.loadProject(session, 'zh-CN').then(() => undefined, (rejected: unknown) => rejected)
+      const error = (await catalog.list(session, 'zh-CN')).projectError
       return failureText(locale as never, reasonOf(error))
     } finally { spy.mockRestore() }
   }
@@ -388,7 +393,7 @@ it('解析到项目外的提示词文件与改坏的文件一起列出；会话�
     }) as never)
     try {
       const catalog = new PromptCatalog([builtin], persistence({ loadProject: ipcPromptPersistence.loadProject }), () => session)
-      const error = await catalog.loadProject(session, 'zh-CN').then(() => undefined, (rejected: unknown) => rejected)
+      const error = (await catalog.list(session, 'zh-CN')).projectError
       return failureText('en-US' as never, reasonOf(error))
     } finally { spy.mockRestore() }
   }

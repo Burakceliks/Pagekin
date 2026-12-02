@@ -28,7 +28,7 @@ import type {
 } from '../../../generation/generation-harness'
 import { fakeLeaseModelId, fakeRuntimeDependencies } from './workflow-generation-runtime.fixture'
 import { EN_US_BUILTIN_PROMPTS } from '../../../prompt-language'
-import { BUILTIN_PROMPTS, clearProjectCustomPrompts } from '../../../prompt-templates'
+import { BUILTIN_PROMPTS } from '../../../prompt-templates'
 import { composeDraftVisibleContinuation, DRAFT_VISIBLE_TEXT_VERSION } from '../../../../shared/draft-visible-text'
 import { stripDraftShortOutlineBlock } from '../../../../shared/draft-short-outline'
 import { parseDraftReconciliation, renderDraftReconciliationBlock } from '../../../../shared/draft-reconciliation'
@@ -374,7 +374,6 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
-    clearProjectCustomPrompts()
     useProjectStore.setState({ currentProject: null })
     useEditorStore.setState(editorState, true)
   })
@@ -446,6 +445,8 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
     sourceDraft?: { id: number; version: number }
     customDraftTemplate?: typeof BUILTIN_PROMPTS[number]
   }) {
+    // 带项目覆盖的用例按另一次打开项目处理：同一租约下目录沿用先前读到的项目提示词。
+    const leaseId = options.customDraftTemplate ? 'lease-custom-draft-template' : 'lease-generation-runtime'
     let recoveryCandidateSequence = 0
     const invoke = vi.fn(async (channel: string, ...args: unknown[]): Promise<unknown> => {
       if (channel === 'prompt:load-global') return { templates: [], diagnostics: [] }
@@ -583,7 +584,7 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
         id: 'generation-runtime',
         name: 'generation-runtime',
         path: projectPath,
-        sessionLease: 'lease-generation-runtime',
+        sessionLease: leaseId,
         novelConfig: {
           writingLanguage: options.writingLanguage ?? 'zh-CN',
           totalChapters: 10,
@@ -602,7 +603,7 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
       projectPath,
       projectSession: {
         projectId: 'generation-runtime',
-        leaseId: 'lease-generation-runtime',
+        leaseId,
         projectPath,
       },
       data: {},
@@ -1719,7 +1720,6 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
   })
 
   it('retains all three author fields in the final task when a custom draft template omits chapter_info', async () => {
-    clearProjectCustomPrompts()
     let observedTask: GenerationTask | undefined
     const runtime = fakeRuntime((_attempt, task) => {
       observedTask = task
