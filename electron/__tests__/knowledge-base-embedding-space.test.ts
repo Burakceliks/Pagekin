@@ -341,6 +341,23 @@ describe('知识库嵌入空间回填', () => {
     expect(generateEmbeddingsMock.mock.calls.flatMap(([texts]) => texts)).toHaveLength(1)
   })
 
+  it('换回旧模型、只剩它停用的完整代际时，缺索引段数显示全部，回填直接启用不重新生成向量', async () => {
+    const projectPath = fs.mkdtempSync(path.join(path.resolve('.runtime/.cache'), 'ai-novel-kb-switch-back-'))
+    projects.push(projectPath)
+    prepareCanonicalStorageFixture(projectPath)
+    expect(await addChunks(projectPath, 'doc', 'doc.txt', ['第一段', '第二段'])).toEqual({ success: true, chunkCount: 2 })
+    const modelB = { ...modelA, modelName: 'model-b' }
+    generateEmbeddingsMock.mockImplementation(async (texts: string[]) => texts.map(() => [0.1, 0.2, 0.3]))
+    await expect(backfillVectors(projectPath, 'openai', modelA)).resolves.toEqual({ success: true, processed: 2, failed: 0 })
+    await expect(backfillVectors(projectPath, 'openai', modelB)).resolves.toEqual({ success: true, processed: 2, failed: 0 })
+
+    await expect(getVectorlessCount(projectPath, 'openai', modelA)).resolves.toEqual({ count: 2 })
+    generateEmbeddingsMock.mockClear()
+    await expect(backfillVectors(projectPath, 'openai', modelA)).resolves.toEqual({ success: true, processed: 0, failed: 0 })
+    expect(generateEmbeddingsMock.mock.calls.flatMap(([texts]) => texts)).toHaveLength(1)
+    await expect(getVectorlessCount(projectPath, 'openai', modelA)).resolves.toEqual({ count: 0 })
+  })
+
   it('同一模型留着未完成的旧代际时，新导入的段落能按意思检索到', async () => {
     const projectPath = await projectWithStaleBuildingGeneration('ai-novel-kb-append-building-')
     const newVector = [0.9, 0.1, 0.1]
