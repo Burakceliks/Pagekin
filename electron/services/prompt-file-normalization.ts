@@ -1,6 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { planPromptNormalization } from '../../src/shared/prompt-file-normalization'
+import { CANONICAL_PROJECT_DIRECTORY } from '../../src/shared/project-format'
+import { createSecureFileCapability, windowsSafeFileSystem, type SecureFileSystem } from '../security/windows-safe-file-system'
 import { writeJsonFile } from '../utils/config-utils'
 import { retryWhileWindowsFileBusy } from '../utils/windows-file-busy-retry'
 
@@ -16,13 +18,16 @@ export function backupLegacyPrompt(promptsDirectory: string, name: string): void
   retryWhileWindowsFileBusy(() => fs.renameSync(file, backup))
 }
 
+function readPromptFiles(promptsDirectory: string): { name: string; content: string }[] {
+  if (!fs.existsSync(promptsDirectory)) return []
+  return fs.readdirSync(promptsDirectory, { withFileTypes: true })
+    .filter(entry => entry.isFile() && entry.name.endsWith('.json'))
+    .map(({ name }) => ({ name, content: fs.readFileSync(path.join(promptsDirectory, name), 'utf8') }))
+}
+
 export function normalizeGlobalPrompts(promptsDirectory: string): void {
   try {
-    if (!fs.existsSync(promptsDirectory)) return
-    const files = fs.readdirSync(promptsDirectory, { withFileTypes: true })
-      .filter(entry => entry.isFile() && entry.name.endsWith('.json'))
-      .map(({ name }) => ({ name, content: fs.readFileSync(path.join(promptsDirectory, name), 'utf8') }))
-    for (const group of planPromptNormalization(files)) {
+    for (const group of planPromptNormalization(readPromptFiles(promptsDirectory))) {
       try {
         for (const step of group) {
           if (step.kind === 'write') {
@@ -37,5 +42,47 @@ export function normalizeGlobalPrompts(promptsDirectory: string): void {
     }
   } catch {
     console.error('[prompts] 规整提示词失败:', promptsDirectory)
+  }
+}
+
+export async function normalizeProjectPrompts(
+  projectRoot: string,
+  fileSystem: SecureFileSystem = windowsSafeFileSystem,
+): Promise<void> {
+  const directory = path.join(projectRoot, CANONICAL_PROJECT_DIRECTORY, 'prompts')
+  const at = (name: string) => createSecureFileCapability(projectRoot, path.join(directory, name))
+  const read = (name: string) => fileSystem.readText(at(name))
+  const write = (name: string, content: string) => fileSystem.writeTextAtomically(at(name), content)
+  const backup = async (name: string, original: string) => {
+    await fileSystem.mkdir(at('.legacy'))
+    let target = `.legacy/${name}.bak`
+    for (let n = 1; ; n++) {
+      if (!await fileSystem.exists(at(target))) {
+        await write(target, original)
+        break
+      }
+      if (await read(target) === original) break
+      target = `.legacy/${name}.${n}.bak`
+    }
+    if (await read(name) !== original) throw new Error('PROMPT_LEGACY_CHANGED')
+    await write(name, '')
+  }
+  try {
+    if (planPromptNormalization(readPromptFiles(directory)).length === 0) return
+    const entries = (await fileSystem.listDirectory(at(''))).filter(entry => !entry.isDirectory && entry.name.endsWith('.json'))
+    const originals = new Map(await Promise.all(entries.map(async ({ name }) => [name, await read(name)] as const)))
+    const files = Array.from(originals, ([name, content]) => ({ name, content }))
+    for (const group of planPromptNormalization(files)) {
+      try {
+        for (const step of group) {
+          if (step.kind === 'write') await write(step.name, JSON.stringify(step.value, null, 2))
+          else await backup(step.name, originals.get(step.name)!)
+        }
+      } catch (error) {
+        console.error('[prompts] 规整提示词失败:', path.join(directory, group[0].name), error)
+      }
+    }
+  } catch (error) {
+    console.error('[prompts] 规整提示词失败:', directory, error)
   }
 }

@@ -92,62 +92,25 @@ function mockPromptFiles(initial: Record<string, string>, failWrite?: string, af
   return { files, writes }
 }
 
-describe('project prompt file normalization', () => {
-  const original = ' { "key": "draft", "content": "作者原文" }\r\n'
-  const tagged = { key: 'draft', content: '作者原文', writingLanguage: 'zh-CN' }
-  const converted = JSON.stringify(tagged, null, 2)
-  const edited = JSON.stringify({ ...tagged, content: 'edited' })
-  it.each([
-    ['legacy only', original, undefined, converted],
-    ['coexisting', original, edited, edited],
-    ['missing marker', undefined, original, converted],
-    ['interrupted after write', original, converted, converted],
-  ] as const)('normalizes and loads %s on the first pass', async (_state, legacy, localized, expected) => {
-    const { files, writes } = mockPromptFiles({
-      ...(legacy && { 'draft.json': legacy }),
-      ...(localized && { 'draft.zh-CN.json': localized }),
-    })
-    const receipt = { templates: [JSON.parse(expected)], diagnostics: [] }
-    await expect(ipcPromptPersistence.loadProject(sessionA)).resolves.toEqual(receipt)
-    const snapshot = Object.fromEntries(files)
-    expect(snapshot).toEqual({
-      ...(legacy && { 'draft.json': '', '.legacy/draft.json.bak': legacy }),
-      'draft.zh-CN.json': expected,
-    })
-    writes.length = 0
-    await expect(ipcPromptPersistence.loadProject(sessionA)).resolves.toEqual(receipt)
-    expect(Object.fromEntries(files)).toEqual(snapshot)
-    expect(writes).toEqual([])
-  })
-
-  it.each([
-    [original, ['draft.json']],
-    ['older', ['.legacy/draft.json.1.bak', 'draft.json']],
-  ] as const)('reuses identical backups and numbers different ones', async (previous, expectedWrites) => {
-    const { files, writes } = mockPromptFiles({ 'draft.json': original, 'draft.zh-CN.json': edited, '.legacy/draft.json.bak': previous })
-    await ipcPromptPersistence.loadProject(sessionA)
-    expect(writes).toEqual(expectedWrites)
-    expect(files.get('.legacy/draft.json.bak')).toBe(previous)
-    expect(files.get(expectedWrites[0] === 'draft.json' ? '.legacy/draft.json.bak' : '.legacy/draft.json.1.bak')).toBe(original)
-  })
-
-  it('keeps external edits made after writing the project backup', async () => {
-    const { files } = mockPromptFiles({ 'draft.json': original }, undefined, name => {
-      if (name === '.legacy/draft.json.bak') files.set('draft.json', edited)
-    })
-    await ipcPromptPersistence.loadProject(sessionA)
-    expect(files.get('.legacy/draft.json.bak')).toBe(original)
-    expect(files.get('draft.json')).toBe(edited)
-  })
-
-  it('keeps the original and loads other prompts if the backup write fails', async () => {
-    const next = '{"key":"next","content":"next"}'
-    const { files, writes } = mockPromptFiles({ 'draft.json': '{damaged', 'next.json': next }, '.legacy/next.json.bak')
+describe('loading project prompts', () => {
+  it('同时读每个提示词文件各一次，不写盘', async () => {
+    const template = (key: string) => JSON.stringify({ ...customTemplate(key), key })
+    const { writes } = mockPromptFiles({ 'a.zh-CN.json': template('a'), 'b.zh-CN.json': template('b'), 'c.json': '' })
+    const pending: string[] = []
+    const gate = deferred<void>()
+    const read = vi.mocked(ipc.invokeWithProjectSession).getMockImplementation()!
+    vi.mocked(ipc.invokeWithProjectSession).mockImplementation((async (...args: Parameters<typeof read>) => {
+      if (args[1] === 'fs:read-file') {
+        pending.push(String(args[2]).split('/').pop()!)
+        if (pending.length === 3) gate.resolve()
+        await gate.promise
+      }
+      return read(...args)
+    }) as never)
     const receipt = await ipcPromptPersistence.loadProject(sessionA)
-    expect(files.get('next.json')).toBe(next)
-    expect(writes).not.toContain('next.json')
-    expect(receipt.templates.map(prompt => prompt.key)).toEqual(['next'])
-    expect(receipt.diagnostics).toMatchObject([{ key: 'draft' }])
+    expect(receipt.templates.map(prompt => prompt.key)).toEqual(['a', 'b'])
+    expect(pending.sort()).toEqual(['a.zh-CN.json', 'b.zh-CN.json', 'c.json'])
+    expect(writes).toEqual([])
   })
 })
 
