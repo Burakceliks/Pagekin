@@ -594,7 +594,7 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
         } else {
           // 只保留稳定错误码，不转出主进程以外的原文（可能带凭据或提示词）；没登记说明的码配通用说明显示。
           const code = failureCode(errorCodeOf(error))
-          const named = failureOf(error)
+          const named = code === 'GENERATION_PROMPT_INVALID' ? failureOf(error) : undefined
           failure = { code: 'generation_failed', reason: 'server_error',
             failure: named?.note ? named
               : code && isRegisteredErrorCode(code) ? { code } : code ? { code, note: GENERATION_FAILED } : { note: GENERATION_FAILED } }
