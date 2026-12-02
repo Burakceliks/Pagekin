@@ -58,19 +58,19 @@ function isMissingFileError(error: unknown): boolean {
     || message === 'SECURE_FS_NOT_FOUND'
 }
 
-const ACCESS_NOTES: Readonly<Record<string, FailureKey>> = {
-  PROJECT_SESSION_STALE: 'error.projectLeaseExpired',
-  PROJECT_SESSION_ROOT_MISMATCH: 'error.projectLeaseExpired',
-  PROJECT_SESSION_DATABASE_MISMATCH: 'error.projectLeaseExpired',
-  PROJECT_SESSION_REQUIRED: 'error.projectSessionContextMissing',
-  PROJECT_CONTEXT_REQUIRED: 'error.projectSessionContextMissing',
-  PROJECT_FILE_OUTSIDE_PROJECT: 'error.projectTargetOutsideProject',
-  PROJECT_CONTEXT_CHANGED: 'error.projectCrossAccessRejected',
-}
+const ACCESS_CODES: ReadonlySet<FailureCode> = new Set([
+  'PROJECT_SESSION_STALE',
+  'PROJECT_SESSION_ROOT_MISMATCH',
+  'PROJECT_SESSION_DATABASE_MISMATCH',
+  'PROJECT_SESSION_REQUIRED',
+  'PROJECT_CONTEXT_REQUIRED',
+  'PROJECT_FILE_OUTSIDE_PROJECT',
+  'PROJECT_CONTEXT_CHANGED',
+])
 
 function accessFailure(error: unknown): WireFailure | undefined {
   const code = error instanceof Error ? failureCode(error.message) : undefined
-  return code && Object.hasOwn(ACCESS_NOTES, code) ? failed(code, ACCESS_NOTES[code]) : undefined
+  return code && ACCESS_CODES.has(code) ? { code } : undefined
 }
 
 /** Do not expose filesystem paths or raw Node errors across the IPC boundary. */

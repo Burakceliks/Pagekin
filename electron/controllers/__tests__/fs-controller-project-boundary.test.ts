@@ -39,6 +39,10 @@ import { writeFileTool } from '../../../src/services/agent/tools/write-file.tool
 import { startHostedAgentTurn } from '../../../src/services/agent/__tests__/agent-generation.fixture'
 import { useProjectStore } from '../../../src/stores/project-store'
 import { withShownError } from '../../../test/helpers/shown-ipc-failure'
+import { failureText, wireFailure } from '../../../src/i18n/app-errors'
+import { shown } from '../../../src/i18n/__tests__/shown-locale'
+import type { FailureCode } from '../../../src/shared/failure'
+import { SUPPORTED_LOCALES } from '../../../src/i18n/types'
 
 const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-novel-fs-controller-'))
 const projectAPath = path.join(temporaryRoot, 'A')
@@ -124,11 +128,10 @@ function deferred<T>() {
  */
 function expectLocalizedSecurityFailure(
   result: unknown,
-  messages: readonly [string, string],
+  code: FailureCode,
 ): void {
   expect(result).toMatchObject({ success: false })
-  expect(result).toHaveProperty('error')
-  expect(messages).toContain((result as { error?: unknown }).error)
+  expect(result).toHaveProperty('error', failureText(shown('zh-CN'), { code }))
 }
 
 beforeAll(() => {
@@ -163,6 +166,19 @@ afterEach(() => {
 })
 
 describe('project-scoped filesystem boundary', () => {
+  it.each([
+    'PROJECT_SESSION_STALE', 'PROJECT_SESSION_ROOT_MISMATCH', 'PROJECT_SESSION_DATABASE_MISMATCH',
+    'PROJECT_SESSION_REQUIRED', 'PROJECT_CONTEXT_REQUIRED', 'PROJECT_FILE_OUTSIDE_PROJECT', 'PROJECT_CONTEXT_CHANGED',
+  ] as const)('%s 在 fs 通道的三语提示与按码查询一致', async code => {
+    mocks.assertCurrentProjectContext.mockImplementationOnce(() => { throw new Error(code) })
+    const result = await mocks.handlers.get('fs:read-file')!({}, path.join(projectAPath, 'chapter.md'), projectAPath)
+    expect(result).toMatchObject({ success: false, failure: { code } })
+    const failure = wireFailure((result as { failure: unknown }).failure)
+    for (const locale of SUPPORTED_LOCALES) {
+      expect(failureText(shown(locale), failure)).toBe(failureText(shown(locale), { code }))
+    }
+  })
+
   it('does not register legacy raw external filesystem channels', () => {
     expect(mocks.handlers.has('fs:external-read-file')).toBe(false)
     expect(mocks.handlers.has('fs:external-write-file')).toBe(false)
@@ -177,10 +193,7 @@ describe('project-scoped filesystem boundary', () => {
       path.join(projectAPath, 'chapter.md'),
     )
 
-    expectLocalizedSecurityFailure(result, [
-      '缺少项目会话上下文，已拒绝操作。',
-      'Project session context is missing; the operation was rejected.',
-    ])
+    expectLocalizedSecurityFailure(result, 'PROJECT_SESSION_REQUIRED')
   })
 
   it('rejects a matching filesystem path when its project session is omitted', async () => {
@@ -190,10 +203,7 @@ describe('project-scoped filesystem boundary', () => {
       projectAPath,
     )
 
-    expectLocalizedSecurityFailure(result, [
-      '缺少项目会话上下文，已拒绝操作。',
-      'Project session context is missing; the operation was rejected.',
-    ])
+    expectLocalizedSecurityFailure(result, 'PROJECT_SESSION_REQUIRED')
   })
 
   it('rejects traversal and unrelated absolute paths before read or write', async () => {
@@ -202,10 +212,7 @@ describe('project-scoped filesystem boundary', () => {
       path.join(projectAPath, '..', 'B', 'secret.md'),
       projectAPath,
     )
-    expectLocalizedSecurityFailure(traversalResult, [
-      '目标超出当前项目范围，已拒绝操作。',
-      'The target is outside the current project; the operation was rejected.',
-    ])
+    expectLocalizedSecurityFailure(traversalResult, 'PROJECT_FILE_OUTSIDE_PROJECT')
 
     const unrelatedWriteResult = await handler('fs:write-file')(
       {},
@@ -213,10 +220,7 @@ describe('project-scoped filesystem boundary', () => {
       'content',
       projectAPath,
     )
-    expectLocalizedSecurityFailure(unrelatedWriteResult, [
-      '目标超出当前项目范围，已拒绝操作。',
-      'The target is outside the current project; the operation was rejected.',
-    ])
+    expectLocalizedSecurityFailure(unrelatedWriteResult, 'PROJECT_FILE_OUTSIDE_PROJECT')
   })
 
   it('rejects a project identity that no longer matches the active database', async () => {
@@ -227,10 +231,7 @@ describe('project-scoped filesystem boundary', () => {
       path.join(projectAPath, 'chapter.md'),
       projectAPath,
     )
-    expectLocalizedSecurityFailure(result, [
-      '检测到跨项目读写，已拒绝操作。',
-      'Cross-project file access was rejected.',
-    ])
+    expectLocalizedSecurityFailure(result, 'PROJECT_CONTEXT_CHANGED')
   })
 
   it('propagates directory enumeration failures instead of returning an empty tree', async () => {
@@ -274,10 +275,7 @@ describe('project-scoped filesystem boundary', () => {
     mocks.activeLeaseId = 'lease-B'
     pendingRead.resolve('stale content')
 
-    expectLocalizedSecurityFailure(await resultPromise, [
-      '项目租约已失效，已拒绝操作。',
-      'The project lease has expired; the operation was rejected.',
-    ])
+    expectLocalizedSecurityFailure(await resultPromise, 'PROJECT_SESSION_STALE')
   })
 
   it('rejects a delayed same-path write before it can replace the target after reopen', async () => {
@@ -299,10 +297,7 @@ describe('project-scoped filesystem boundary', () => {
     mocks.activeLeaseId = 'lease-B'
     pendingWrite.resolve()
 
-    expectLocalizedSecurityFailure(await resultPromise, [
-      '项目租约已失效，已拒绝操作。',
-      'The project lease has expired; the operation was rejected.',
-    ])
+    expectLocalizedSecurityFailure(await resultPromise, 'PROJECT_SESSION_STALE')
     await expect(resultPromise).resolves.toMatchObject({ commitState: 'not_committed' })
     expect(mkdirSpy).toHaveBeenCalledOnce()
     expect(renameSpy).not.toHaveBeenCalled()

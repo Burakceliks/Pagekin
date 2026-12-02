@@ -367,21 +367,21 @@ it('主进程只回登记过的码时，读取被拒照码说明，不误报提�
   }
 })
 
-it('原来能看到的具体说明逐字保留：项目提示词读取被拒时说明租约过期', async () => {
+it('项目提示词读取被拒时，登记的会话说明能按界面语言显示', async () => {
   const { useLocaleStore } = await import('../../stores/locale-store')
   const { catalogNote } = await import('../../i18n/app-errors')
   const original = useLocaleStore.getState()
   const spy = vi.spyOn(ipc, 'invokeWithProjectSession').mockImplementation((async (_session: unknown, channel: string) => {
     if (channel === 'fs:check-exists') return true
     if (channel === 'fs:list-dir') return [{ name: `${builtin.key}.json`, path: `${builtin.key}.json`, isDir: false }]
-    if (channel === 'fs:read-file') return { success: false, failure: { code: 'PROJECT_SESSION_STALE', note: catalogNote('error.projectLeaseExpired') } }
+    if (channel === 'fs:read-file') return { success: false, failure: { code: 'PROJECT_SESSION_STALE', note: catalogNote('error.projectSessionStale') } }
     throw new Error(`unexpected ${channel}`)
   }) as never)
   try {
     useLocaleStore.setState({ interfaceLocale: 'en-US', locale: 'en-US' })
     const catalog = new PromptCatalog([builtin], persistence({ loadProject: ipcPromptPersistence.loadProject }), () => session)
     const shown = await catalog.resolve(builtin.key, session).then(() => '', (error: Error) => error.message)
-    expect(shown).toBe('The project lease has expired; the operation was rejected.')
+    expect(shown).toBe('The project was switched or reopened, and this action belonged to the earlier session, so it was rejected. Repeat it in the project that is open now.')
   } finally {
     spy.mockRestore()
     useLocaleStore.setState(original, true)
@@ -424,7 +424,7 @@ it('同时有多个项目提示词读不出或改坏时，说明列出全部文�
 
 it('解析到项目外的提示词文件与改坏的文件一起列出；会话已换时仍只说会话', async () => {
   const { useLocaleStore } = await import('../../stores/locale-store')
-  const { catalogNote, failureText, reasonOf } = await import('../../i18n/app-errors')
+  const { failureText, reasonOf } = await import('../../i18n/app-errors')
   const original = useLocaleStore.getState()
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const names = ['first_chapter_draft.json', 'consistency_check.json']
@@ -443,10 +443,10 @@ it('解析到项目外的提示词文件与改坏的文件一起列出；会话�
   }
   try {
     useLocaleStore.setState({ interfaceLocale: 'en-US', locale: 'en-US' })
-    expect(await shownWhenFirstFails({ code: 'PROJECT_FILE_OUTSIDE_PROJECT', note: catalogNote('error.projectTargetOutsideProject') }))
+    expect(await shownWhenFirstFails({ code: 'PROJECT_FILE_OUTSIDE_PROJECT' }))
       .toBe('The prompt files "first_chapter_draft.json, consistency_check.json" cannot be read or are malformed, so nothing was generated. Resave or delete them in Settings > Prompt templates.')
-    expect(await shownWhenFirstFails({ code: 'PROJECT_SESSION_STALE', note: catalogNote('error.projectLeaseExpired') }))
-      .toBe('The project lease has expired; the operation was rejected.')
+    expect(await shownWhenFirstFails({ code: 'PROJECT_SESSION_STALE' }))
+      .toBe('The project was switched or reopened, and this action belonged to the earlier session, so it was rejected. Repeat it in the project that is open now.')
   } finally {
     warn.mockRestore()
     useLocaleStore.setState(original, true)

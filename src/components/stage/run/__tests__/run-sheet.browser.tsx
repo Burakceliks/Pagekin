@@ -115,6 +115,20 @@ afterEach(async () => {
 })
 
 describe('运行侧页', () => {
+  it('英文续写按钮与大纲中断说明里引号内的动作一致', async () => {
+    useLocaleStore.setState({ interfaceLocale: 'en-US', locale: 'en-US' })
+    const outline = run('outline', 'failed', {
+      type: 'architecture_generation', uiLocale: 'en-US',
+      failure: { recovery: 'resume-plot-outline', note: note('点「继续生成情节大纲」接着写第 1–3 章。', 'Click “Continue plot outline” to finish chapters 1-3; if the batch is too large, first choose a smaller per-batch range in “Generate story architecture”.') },
+    })
+    useWorkflowStore.setState({ history: [outline] })
+    await render({ kind: 'run', tab: 'history', runId: outline.id })
+    const reason = host!.querySelector('.pi-notice-text p')!.textContent!
+    const [, name] = /“([^”]+)”/u.exec(reason)!
+    expect(name).toBe('Continue plot outline')
+    expect(page.getByRole('button', { name, exact: true }).elements()).toHaveLength(1)
+  })
+
   it('三个分页：进行中看运行，历史列出结束的运行并展开看步骤，诊断是宽版', async () => {
     useWorkflowStore.setState({ activeRuns: [run('4', 'running')], history: [run('3', 'completed', { completedAt: '2026-10-12T08:00:00.000Z' })] })
     await render()

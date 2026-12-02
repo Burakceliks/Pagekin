@@ -2,6 +2,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
+import { translate } from '../../../i18n/core'
 
 import type { ProjectData } from '../../../shared/ipc-channels'
 import { setActiveProjectSessionContext } from '../../../shared/project-session-context'
@@ -34,7 +35,7 @@ const originalWorkflow = useWorkflowStore.getState()
 
 beforeEach(() => {
   vi.clearAllMocks()
-  useLocaleStore.setState({ locale: 'zh-CN' })
+  useLocaleStore.setState({ interfaceLocale: 'zh-CN', locale: 'zh-CN' })
   useProjectStore.setState({ currentProject: project })
   setActiveProjectSessionContext({ projectId: project.id, projectPath: project.path, leaseId: project.sessionLease! })
   invoke = vi.fn().mockResolvedValue({ grantId: 'export-grant', displayName: '导出目录' })
@@ -61,6 +62,13 @@ async function renderDialog() {
 }
 
 describe('ExportDialog failure handling', () => {
+  it('日文导出按钮与文件占用说明中的按钮名一致', async () => {
+    useLocaleStore.setState({ interfaceLocale: 'ja-JP', locale: 'en-US' })
+    await renderDialog()
+    const [, name] = /「([^」]+)」/u.exec(translate('ja-JP', 'error.exportTargetInUse'))!
+    expect(page.getByRole('button', { name, exact: true }).elements()).toHaveLength(1)
+  })
+
   it('shows a retryable picker failure without entering exporting', async () => {
     invoke.mockRejectedValueOnce(new Error('picker unavailable'))
     await renderDialog()
