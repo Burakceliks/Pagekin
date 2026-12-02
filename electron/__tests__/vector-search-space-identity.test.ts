@@ -3,7 +3,9 @@ import path from 'node:path'
 import { Field, FixedSizeList, Float32, Int32, Schema, Utf8 } from 'apache-arrow'
 import { afterEach, describe, expect, it } from 'vitest'
 import { prepareCanonicalStorageFixture } from '../../test/helpers/canonical-project-fixture'
-import { addChunks, closeConnection, getConnection, getEmbeddingSpaces, search } from '../vector-store'
+import {
+  addChunks, closeConnection, getChunksWithoutVectors, getConnection, getEmbeddingSpaces, getStats, planEmbeddingRebuild, search,
+} from '../vector-store'
 import { removeDirectoryWithWindowsRetry } from '../utils/remove-directory'
 
 const modelA = { modelFingerprint: 'openai|https://a.example|emb-a', distanceMetric: 'l2' }
@@ -98,6 +100,27 @@ describe('向量检索必须带空间身份', () => {
 
     await expect(search(project, NO_TEXT_MATCH, { queryVector, embeddingSpace: { modelFingerprint: 'legacy:unknown' } }, 5))
       .resolves.toEqual([])
+  })
+
+  it('已有 legacy:dimension 空间照常可读：统计、全文检索、补齐计数和重建规划都不变', async () => {
+    const project = newProject()
+    const legacySpace = { modelFingerprint: 'legacy:dimension:8' }
+    expect(await addChunks(project, 'doc-a', 'a.txt', ['红帆船靠岸'], [storedVector], undefined, undefined, legacySpace))
+      .toEqual({ success: true, chunkCount: 1 })
+    await expect(getEmbeddingSpaces(project)).resolves.toMatchObject({
+      spaces: [expect.objectContaining({ modelFingerprint: 'legacy:dimension:8', vectorDimension: 8, status: 'active' })],
+    })
+
+    await expect(getStats(project)).resolves.toEqual({ documentCount: 1, totalChunks: 1, vectorDimension: 8, hasVectors: true })
+    await expect(search(project, NO_TEXT_MATCH, { queryVector, embeddingSpace: modelA }, 5)).resolves.toEqual([])
+    await expect(search(project, '红帆船', { queryVector, embeddingSpace: modelA }, 5))
+      .resolves.toEqual([{ fileName: 'a.txt', text: '红帆船靠岸', score: 0.5 }])
+    await expect(getChunksWithoutVectors(project)).resolves.toEqual({ count: 0 })
+    await expect(getChunksWithoutVectors(project, modelA)).resolves.toEqual({ count: 1 })
+    await expect(planEmbeddingRebuild(project, modelA, queryVector)).resolves.toMatchObject({
+      success: true,
+      plan: { mode: 'rebuild', vectorDimension: 8, chunks: [expect.objectContaining({ text: '红帆船靠岸' })] },
+    })
   })
 
   it('缺身份时按全文找到正文', async () => {
