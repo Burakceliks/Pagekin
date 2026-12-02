@@ -193,8 +193,10 @@ async function blueprintImportWithOldBatch(state: ClearCase) {
   execution, Date.now(), f.owner.assertImportGenerationSources)
   const clearAll = () => {
     f.db.prepare('UPDATE import_runs SET lease_expires_at=0 WHERE id=?').run(runId)
-    try { BlueprintRepository.clearAll() } finally { execution = ImportRunRepository.startOrResume(runId, '续导入执行器').execution }
-    expect(verifyM04ImportEffectLedger(f.db)).toBe(true)
+    try { BlueprintRepository.clearAll() } finally {
+      execution = ImportRunRepository.startOrResume(runId, '续导入执行器').execution
+      expect(verifyM04ImportEffectLedger(f.db)).toBe(true)
+    }
   }
   const oldBatch = numbered.slice(1)
   const old = begin(oldBatch)
