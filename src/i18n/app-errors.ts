@@ -798,19 +798,18 @@ function sentences(locale: ErrorDisplayLocale, failure: Failure): string[] {
 
 /** 接法只管本层说明与原因之间那一处，原因内部照常按句子接。 */
 export type FailureJoin = 'sentence' | 'colon' | 'paragraph'
-const JOINERS: Record<FailureJoin, (chinese: boolean) => string> = {
-  sentence: chinese => chinese ? '：' : ' ',
-  colon: chinese => chinese ? '：' : ': ',
-  paragraph: () => '\n\n',
+function joinerAfter(locale: ErrorDisplayLocale, text: string, join: FailureJoin): string {
+  if (join === 'paragraph') return '\n\n'
+  if (locale === 'zh-CN') return '：'
+  if (locale === 'ja-JP' && text.endsWith('。')) return join === 'colon' ? '：' : ''
+  return join === 'colon' ? ': ' : ' '
 }
 
 function authoredText(locale: ErrorDisplayLocale, failure: Failure, join: FailureJoin = 'sentence'): string | undefined {
   const [first, ...rest] = sentences(locale, failure)
   if (first === undefined) return undefined
-  const chinese = copyLocale(locale) === 'zh-CN'
   const dropPeriodBeforeColon = (text: string, joiner: string) => (joiner === '：' ? text.replace(/。$/u, '') : text) + joiner
-  const joinerAfter = (text: string, kind: FailureJoin) => kind === 'sentence' && text.endsWith('。') && !chinese ? '' : JOINERS[kind](chinese)
-  return rest.reduce((text, next, i) => dropPeriodBeforeColon(text, joinerAfter(text, i === 0 ? join : 'sentence')) + next, first)
+  return rest.reduce((text, next, i) => dropPeriodBeforeColon(text, joinerAfter(locale, text, i === 0 ? join : 'sentence')) + next, first)
 }
 
 function unexplained(locale: ErrorDisplayLocale, failure: Failure | undefined, fallback?: string): string {

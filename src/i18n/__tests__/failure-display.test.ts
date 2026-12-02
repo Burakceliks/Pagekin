@@ -72,6 +72,16 @@ describe('日文界面的说明（#722）', () => {
       .toBe(`Not saved. ${translate(ja, 'error.projectNotOpen')}`)
   })
 
+  it('日文按冒号接原因时用全角冒号，去掉句号', () => {
+    const failure: Failure = { note: note('未保存。', 'Not saved.', '保存されませんでした。'), because: { code: 'PROJECT_NOT_OPEN' } }
+    expect(failureText(ja, failure, { join: 'colon' })).toBe(`保存されませんでした：${translate(ja, 'error.projectNotOpen')}`)
+  })
+
+  it('英文界面的句间空格不受句末标点影响', () => {
+    const failure: Failure = { note: note('{name} 未保存', '{name}', { name: authorOwned('第一章。') }), because: { code: 'PROJECT_NOT_OPEN' } }
+    expect(failureText(en, failure)).toBe(`第一章。 ${translate(en, 'error.projectNotOpen')}`)
+  })
+
   it('没写日文的说明在日文界面仍显示英文', () => {
     expect(failureText(ja, { note: note('第 {n} 章没有保存。', 'Chapter {n} was not saved.', { n: 3 }) })).toBe('Chapter 3 was not saved.')
   })
