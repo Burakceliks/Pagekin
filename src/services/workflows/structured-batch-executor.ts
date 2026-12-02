@@ -119,7 +119,7 @@ export interface StructuredBatchExecutor<TInput, TOutput> {
 }
 
 const CANCELLED = note('结构化生成已取消', 'Structured generation was cancelled.', '構造化データの生成をキャンセルしました。')
-const ITEM_INVALID = note('结构化输出项不符合合同', 'A structured output item does not match the contract.', '生成した項目が所定の形式に合っていません。')
+const ITEM_INVALID = note('模型返回的内容格式不对', 'The model returned content in the wrong format.', '生成した項目が所定の形式に合っていません。')
 const GENERATION_FAILED = note('结构化生成失败', 'Structured generation failed.', '構造化データを生成できませんでした。')
 const DEADLINE = note('生成会话已超过截止时间。', 'The generation session ran past its time limit.', '生成の制限時間を超えました。')
 
@@ -456,8 +456,8 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
             failure: diagnostic
               ? { note: ITEM_INVALID }
               : { note: syntaxRepairApplied
-                ? note('结构化输出经一次语法修复后仍无法按合同解码', 'The structured output still could not be decoded after one syntax repair.', '構文を 1 回修正しても、生成したデータを所定の形式で読み取れませんでした。')
-                : note('结构化输出无法按合同解码', 'The structured output could not be decoded.', '生成したデータを所定の形式で読み取れませんでした。') },
+                ? note('模型返回的内容修正一次后仍读不出', "The model's output still could not be read after one fix.", '構文を 1 回修正しても、生成したデータを所定の形式で読み取れませんでした。')
+                : note('模型返回的内容读不出', "The model's output could not be read.", '生成したデータを所定の形式で読み取れませんでした。') },
             ...(diagnostic ? { detail: diagnostic.message } : {}),
             ...(diagnostic
               ? {

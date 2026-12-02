@@ -752,7 +752,7 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
                 disabled={splitting}
               >
                 <FolderOpen size={14} />
-                {text('选择', 'Choose')}
+                {text('选择', 'Choose', '選択')}
               </Button>
             </div>
           </div>
@@ -895,7 +895,7 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
                   />
                   <Button variant="outline" onClick={handleSelectFolder}>
                     <FolderOpen size={14} />
-                    {text('选择', 'Choose')}
+                    {text('选择', 'Choose', '選択')}
                   </Button>
                 </div>
               </div>

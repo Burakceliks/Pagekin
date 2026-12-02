@@ -251,7 +251,7 @@ export class GenerateDirectoryCommand extends BaseWorkflowCommand<ChapterBluepri
     const modelFacts = localizeNovelConfigFacts(novelConfig, writingLanguage)
     const totalChapters = novelConfig.totalChapters
     const wordsPerChapter = normalizeChapterWordsTarget(novelConfig.wordsPerChapter)
-    const { next: authoritativeNextChapter } = await readWritableChapters(projectSession, writingLanguage)
+    const { next: authoritativeNextChapter } = await readWritableChapters(projectSession, context.uiLocale)
     let startChapter = 1
     if (!context.data.directoryResumeHandle && this.params.count !== undefined
       && (!Number.isSafeInteger(this.params.count) || this.params.count < 1)) throw new Error('GENERATION_PLANNING_RANGE_INVALID')
@@ -275,7 +275,7 @@ export class GenerateDirectoryCommand extends BaseWorkflowCommand<ChapterBluepri
       || startChapter > totalChapters
       || endChapter < startChapter
     ) {
-      throw authorError(context.interfaceLocale, { note: note(`章节范围无效：第 {startChapter}–{endChapter} 章`, `Invalid chapter range: chapters {startChapter}–{endChapter}.`, `第 {startChapter}–{endChapter} 章の範囲は無効です。`, { startChapter, endChapter }) })
+      throw authorError(context.interfaceLocale, { note: note('原有蓝图未改动。所选章节超出了可生成的范围，请改选章节范围后重试。', 'Your blueprints are unchanged. The selected chapters are outside the range you can generate; choose another range and try again.', '既存のブループリントは変更していません。選んだ章は生成できる範囲外です。範囲を選び直して、もう一度お試しください。') })
     }
 
     if (!context.data.directoryResumeHandle) assertPlanningActionRange({ from: startChapter, to: endChapter })
@@ -292,7 +292,7 @@ export class GenerateDirectoryCommand extends BaseWorkflowCommand<ChapterBluepri
       (_, index) => startChapter + index,
     )
     const template = await resolvePromptTemplate('chapter_blueprint_chunk', projectSession, writingLanguage)
-    if (!template) throw authorError(context.interfaceLocale, { note: note('章节蓝图模板丢失', 'The chapter blueprint template is missing.', '章のブループリントのテンプレートが見つかりません。') })
+    if (!template) throw authorError(context.interfaceLocale, { note: note('原有蓝图未改动。找不到章节蓝图的提示词，请到设置的「提示词模板」里恢复默认后重试。', 'Your blueprints are unchanged. The chapter blueprint prompt is missing; restore its default in Settings > Prompt templates and try again.', '既存のブループリントは変更していません。章のブループリント用のプロンプトが見つかりません。設定の「Prompt templates」で既定に戻してから、もう一度お試しください。') })
 
     let activeRange = { startChapter, endChapter }
     const compactTaskFor = (

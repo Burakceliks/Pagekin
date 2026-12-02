@@ -6,6 +6,7 @@ import { page } from 'vitest/browser'
 import ImportNovelDialog from '../ImportNovelDialog'
 import RunSheet from '../../stage/run/RunSheet'
 import { useLocaleStore } from '../../../stores/locale-store'
+import { translate } from '../../../i18n/core'
 import { useEditorStore } from '../../../stores/editor-store'
 import { useProjectStore } from '../../../stores/project-store'
 import { useWorkflowStore, type WorkflowDefinition, type WorkflowRun } from '../../../stores/workflow-store'
@@ -91,7 +92,7 @@ async function chooseCurrentSource() {
 }
 
 beforeEach(async () => {
-  useLocaleStore.setState({ locale: 'zh-CN' })
+  useLocaleStore.setState({ interfaceLocale: 'zh-CN', locale: 'zh-CN' })
   useEditorStore.getState().clearTabs()
   useProjectStore.setState({
     currentProject: project as never,
@@ -176,6 +177,12 @@ afterEach(async () => {
 })
 
 describe('current-project reference import', () => {
+  it('日文导入的文件和目录按钮与 EPUB 错误说明中的按钮名一致', async () => {
+    await act(async () => useLocaleStore.setState({ interfaceLocale: 'ja-JP', locale: 'en-US' }))
+    const [, name] = /「([^」]+)」/u.exec(translate('ja-JP', 'error.epubInvalidArchive'))!
+    expect(page.getByRole('button', { name, exact: true }).elements()).toHaveLength(2)
+  })
+
   it('requires a fresh folder grant each time the import dialog opens', async () => {
     await act(async () => root.render(<ImportNovelDialog open onClose={vi.fn()} />))
     invoke.mockResolvedValueOnce({ grantId: 'old-folder-grant', displayName: 'Previously selected folder' })

@@ -5,6 +5,13 @@ import { note } from '../../shared/failure'
 import { shown } from './shown-locale'
 
 describe('作者看到的报错不露码、不用内部用词', () => {
+  it.each([
+    ['zh-CN', '项目目录已删除'], ['en-US', 'The project folder was deleted'], ['ja-JP', 'プロジェクトのフォルダーは削除しました'],
+  ] as const)('%s 的绑定清理与最近项目列表更新都失败时，删除结果只说明一次', (locale, deleted) => {
+    const message = failureText(shown(locale), { code: 'PROJECT_DELETE_BINDING_AND_RECENT_LIST_FAILED' })
+    expect(message.split(deleted)).toHaveLength(2)
+  })
+
   it('AI 生成的小说配置写进作品后作品被切换：说明已保存，不退回成通用说明', () => {
     const error = new Error('GENERATION_CONFIG_COMMIT_FAILED')
     expect(displayedErrorMessage(shown('zh-CN'), error)).toBe('AI 生成的小说配置已保存。保存时作品被切换了，请重新打开该作品查看。')
