@@ -23,7 +23,7 @@ afterEach(() => {
   useEditorStore.setState({ tabs: [], activeTabId: null })
   useLocaleStore.setState({ locale: 'zh-CN' })
   useProjectStore.setState({ currentProject: null })
-  useWorkflowStore.setState({ activeRuns: [], currentRun: null })
+  useWorkflowStore.setState({ activeRuns: [] })
   toolRegistry.unregister('test_chinese_description')
   toolRegistry.unregister('no_project_probe')
   toolRegistry.unregister('global_mcp_probe')
@@ -340,7 +340,6 @@ describe('agent context project isolation', () => {
         currentStepIndex: 0,
         createdAt: new Date().toISOString(),
       }],
-      currentRun: null,
     })
 
     const prompt = await buildAgentSystemPrompt('fast')

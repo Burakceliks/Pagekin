@@ -21,8 +21,7 @@ const projectSession = {
 beforeEach(() => {
   freezeWritingSkillsSnapshot.mockReset()
   useWorkflowStore.setState({
-    activeRuns: [], history: [], globalLogs: [], waitingRuns: {}, currentRun: null,
-    waitingForConfirm: false, waitingAfterStepIndex: -1,
+    activeRuns: [], history: [], globalLogs: [], waitingRuns: {},
   })
   useProjectStore.setState({
     currentProject: {

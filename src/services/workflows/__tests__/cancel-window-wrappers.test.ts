@@ -54,7 +54,6 @@ beforeEach(() => {
   vi.stubGlobal('window', { aiNovelAPI: { invoke, on: vi.fn(() => () => {}), once: vi.fn() } })
   useWorkflowStore.setState({
     activeRuns: [], history: [], globalLogs: [], waitingRuns: {},
-    currentRun: null, waitingForConfirm: false, waitingAfterStepIndex: -1,
   })
   useProjectStore.setState({
     currentProject: { id: session.projectId, name: '取消窗口', path: projectPath, sessionLease: session.leaseId, novelConfig: {} } as never,
