@@ -22,7 +22,6 @@ export interface DraftMeta {
 export interface RevisionEntry {
   id: number
   baseDraftId: number
-  baseVersion: number
   revisionIndex: number
   type: 'refine' | 'review-fix'
   status: 'pending' | 'merged' | 'discarded'
@@ -34,25 +33,16 @@ export interface RevisionEntry {
 export interface ReviewEntry {
   id: number
   baseDraftId: number
-  baseVersion: number
   reviewIndex: number
   createdAt: string
 }
 
-function mapRevisionEntry(dbMeta: DB_RevisionMeta, baseVersion: number): RevisionEntry {
+function mapRevisionEntry(dbMeta: DB_RevisionMeta): RevisionEntry {
   return {
     ...dbMeta,
     type: dbMeta.revisionType as 'refine' | 'review-fix',
     status: dbMeta.status as 'pending' | 'merged' | 'discarded',
     mergedToDraftId: dbMeta.mergedToDraftId ?? undefined,
-    baseVersion,
-  }
-}
-
-function mapReviewEntry(dbMeta: DB_ReviewMeta, baseVersion: number): ReviewEntry {
-  return {
-    ...dbMeta,
-    baseVersion,
   }
 }
 
@@ -71,7 +61,7 @@ export async function getPendingRevisions(
   if (!draftId) return []
 
   const list: DB_RevisionMeta[] = await ipc.invoke('db:revision-get-pending', draftId, expectedProjectPath)
-  return list.map(m => mapRevisionEntry(m, baseVersion))
+  return list.map(mapRevisionEntry)
 }
 
 export async function getReviewsForVersion(
@@ -83,5 +73,5 @@ export async function getReviewsForVersion(
   if (!draftId) return []
 
   const list: DB_ReviewMeta[] = await ipc.invoke('db:review-list', draftId, expectedProjectPath)
-  return list.map(m => mapReviewEntry(m, baseVersion)).sort((a, b) => a.reviewIndex - b.reviewIndex)
+  return list.sort((a, b) => a.reviewIndex - b.reviewIndex)
 }

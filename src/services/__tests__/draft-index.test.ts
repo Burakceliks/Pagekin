@@ -19,7 +19,7 @@ it('按章号和版本找到草稿，再用草稿 id 读取待合并修订', asy
   const revisions = await getPendingRevisions(3, 2, 'C:/书')
 
   expect(invoke.mock.calls).toEqual([['db:draft-list', 3, 'C:/书'], ['db:revision-get-pending', 11, 'C:/书']])
-  expect(revisions).toMatchObject([{ id: 21, baseVersion: 2 }])
+  expect(revisions).toEqual([{ id: 21, baseDraftId: 11, revisionIndex: 1, revisionType: 'refine', type: 'refine', status: 'pending' }])
 })
 
 it('按章号和版本找到草稿，再用草稿 id 读取审稿并按序号升序返回', async () => {
@@ -30,5 +30,5 @@ it('按章号和版本找到草稿，再用草稿 id 读取审稿并按序号升
   const reviews = await getReviewsForVersion(3, 2, 'C:/书')
 
   expect(invoke.mock.calls).toEqual([['db:draft-list', 3, 'C:/书'], ['db:review-list', 11, 'C:/书']])
-  expect(reviews).toMatchObject([{ id: 31, baseVersion: 2, reviewIndex: 1 }, { id: 32, baseVersion: 2, reviewIndex: 2 }])
+  expect(reviews).toEqual([{ id: 31, baseDraftId: 11, reviewIndex: 1 }, { id: 32, baseDraftId: 11, reviewIndex: 2 }])
 })
