@@ -650,7 +650,7 @@ export const useCharacterStore = create<CharacterState>()((set, get) => ({
       || get().lastError !== null
       || get().rosterRevision === null
     ) {
-      return Promise.reject(authorError(currentInterfaceLocale(), { note: note('角色数据仍在切换项目，已拒绝跨项目保存', 'Character data is still switching books, so the save was refused.', '登場人物のデータを切り替えているため、別のプロジェクトへの保存を中止しました。') }))
+      return Promise.reject(authorError(currentInterfaceLocale(), { note: note('角色数据仍在切换项目，已拒绝跨项目保存', 'Character data is still switching books, so the save was refused.', '登場人物のデータを切り替えている最中のため、保存を中止しました。') }))
     }
     if (
       characterSaveInFlight
