@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import {
   DRAFT_UNIT_ALGORITHM_VERSION,
   countDraftUnits,
-  countLegacyDraftUnitsV1,
   draftTargetUnitRange,
 } from '../draft-units'
 
@@ -35,11 +34,6 @@ describe('draft unit counting', () => {
 
   it('counts each text on its own when two texts of the same length alternate', () => {
     expect(['林岚推门', '....', '林岚推门', '....'].map(countDraftUnits)).toEqual([4, 0, 4, 0])
-  })
-
-  it('retains the v0.9.0 algorithm only for durable replay compatibility', () => {
-    expect(countLegacyDraftUnitsV1('Café')).toBe(2)
-    expect(countDraftUnits('Café')).toBe(1)
   })
 
   it('defines the inclusive persisted draft target range', () => {

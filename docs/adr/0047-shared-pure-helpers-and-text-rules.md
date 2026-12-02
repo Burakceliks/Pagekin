@@ -47,7 +47,7 @@
 ### `src/shared/draft-units.ts`
 
 - `DRAFT_UNIT_ALGORITHM_VERSION`：持久化的字数口径带版本，已缓存的计数可迁移而不在一个项目里混用算法（原文：Version the persisted prose-count contract so existing cached counts can be migrated instead of mixing algorithms inside one project.）
-- `countLegacyDraftUnitsV1`：v0.9.0 计数器只为持久幂等兼容保留，新写入与界面必须用 countDraftUnits（原文：The v0.9.0 counter is retained only for durable idempotency compatibility. New writes and UI must use countDraftUnits().）
+- `countLegacyDraftUnitsV1`：已删除（2026-12-02，PR #1030）
 - `lastCounted`：单章视图首屏与编辑器挂载各数一次同一份正文，动作条每次渲染也数一次；1 万字一次约 1 ms，同一份文本只数一次。
 - `countDraftUnits`：字数口径：每个汉字码点算一，任何文字的词算一，数字与其他非词可见码点沿用逐码点，空白标点符号含 emoji 不算（原文：Count the visible prose unit used by chapter targets, storage, and UI. - Every Han code point counts as one, including non-BMP extensions. - Words in any Unicode script count as one, so accented Latin text is not split into an ASCII word plus one or more stray characters. - Digits and other non-word visible code points retain the historical per-code-point behavior. - Whitespace, punctuation, and symbols (including emoji) do not count.）
 

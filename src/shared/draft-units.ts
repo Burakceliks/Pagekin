@@ -8,22 +8,9 @@ export function draftTargetUnitRange(targetUnits: number): Readonly<{ minimum: n
   })
 }
 
-const LEGACY_CHINESE_CHARACTER_PATTERN = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/gu
-const LEGACY_ENGLISH_WORD_PATTERN = /[A-Za-z]+(?:['’][A-Za-z]+)*/g
 const HAN_CHARACTER_PATTERN = /\p{Script=Han}/gu
 const UNICODE_WORD_PATTERN = /\p{L}[\p{L}\p{M}]*(?:['’]\p{L}[\p{L}\p{M}]*)*/gu
 const WHITESPACE_OR_PUNCTUATION_OR_SYMBOL_PATTERN = /[\s\p{P}\p{S}]/gu
-
-export function countLegacyDraftUnitsV1(text: string): number {
-  const englishWords = text.match(LEGACY_ENGLISH_WORD_PATTERN)?.length ?? 0
-  const withoutEnglishWords = text.replace(LEGACY_ENGLISH_WORD_PATTERN, '')
-  const chineseCharacters = withoutEnglishWords.match(LEGACY_CHINESE_CHARACTER_PATTERN)?.length ?? 0
-  const otherCharacters = withoutEnglishWords
-    .replace(LEGACY_CHINESE_CHARACTER_PATTERN, '')
-    .replace(WHITESPACE_OR_PUNCTUATION_OR_SYMBOL_PATTERN, '')
-    .length
-  return chineseCharacters + englishWords + otherCharacters
-}
 
 let lastCounted: { text: string; units: number } | null = null
 
