@@ -94,7 +94,7 @@ export const useLLMStore = create<LLMState>()((set, get) => ({
       await get().loadModels()
     } else {
       const { text } = useLocaleStore.getState()
-      alertError(settingsFailureText(resultFailure(result), note('保存模型失败', 'Could not save the model.')), {
+      alertError(settingsFailureText(resultFailure(result), note('保存模型失败', 'Could not save the model.', 'モデルを保存できませんでした。')), {
         title: text('模型设置保存失败', 'Model settings could not be saved'),
       })
     }
@@ -105,7 +105,7 @@ export const useLLMStore = create<LLMState>()((set, get) => ({
     const result = await ipc.invoke('llm:delete-model', modelId)
     if (!result.success) {
       const { text } = useLocaleStore.getState()
-      alertError(settingsFailureText(resultFailure(result), note('删除模型失败', 'Could not delete the model.')), {
+      alertError(settingsFailureText(resultFailure(result), note('删除模型失败', 'Could not delete the model.', 'モデルを削除できませんでした。')), {
         title: text('模型删除失败', 'Could not delete the model'),
       })
       return false

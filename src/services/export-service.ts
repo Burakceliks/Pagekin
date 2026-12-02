@@ -158,10 +158,10 @@ function changedFinalizationResult(
 function requireFinalizedExportSnapshot(
   value: unknown,
 ): FinalizedDraftExportSnapshot[] {
-  if (!Array.isArray(value)) throw authorError(currentInterfaceLocale(), { note: note('定稿导出快照无效', 'The finalized export snapshot is invalid.') })
+  if (!Array.isArray(value)) throw authorError(currentInterfaceLocale(), { note: note('定稿导出快照无效', 'The finalized export snapshot is invalid.', 'エクスポート用の定稿データが無効です。') })
   const seenChapters = new Set<number>()
   const rows = value.map((candidate) => {
-    if (!candidate || typeof candidate !== 'object') throw authorError(currentInterfaceLocale(), { note: note('定稿导出快照无效', 'The finalized export snapshot is invalid.') })
+    if (!candidate || typeof candidate !== 'object') throw authorError(currentInterfaceLocale(), { note: note('定稿导出快照无效', 'The finalized export snapshot is invalid.', 'エクスポート用の定稿データが無効です。') })
     const row = candidate as Partial<FinalizedDraftExportSnapshot>
     const { draftId, chapterNumber, version, title, content, finalizationId, contentHash } = row
     if (
@@ -174,8 +174,8 @@ function requireFinalizedExportSnapshot(
       || !(finalizationId === null
         || (typeof finalizationId === 'string' && finalizationId.trim().length > 0))
       || typeof contentHash !== 'string' || !/^[a-f0-9]{64}$/u.test(contentHash)
-    ) throw authorError(currentInterfaceLocale(), { note: note('定稿导出快照身份或正文无效', 'A chapter in the finalized export snapshot has an invalid identity or text.') })
-    if (seenChapters.has(chapterNumber)) throw authorError(currentInterfaceLocale(), { note: note('第 {chapterNumber} 章存在重复定稿', 'Chapter {chapterNumber} has more than one finalized version.', { chapterNumber }) })
+    ) throw authorError(currentInterfaceLocale(), { note: note('定稿导出快照身份或正文无效', 'A chapter in the finalized export snapshot has an invalid identity or text.', 'エクスポート用の定稿データに無効な識別情報または本文があります。') })
+    if (seenChapters.has(chapterNumber)) throw authorError(currentInterfaceLocale(), { note: note('第 {chapterNumber} 章存在重复定稿', 'Chapter {chapterNumber} has more than one finalized version.', '第 {chapterNumber} 章の定稿が複数あります。', { chapterNumber }) })
     seenChapters.add(chapterNumber)
     return Object.freeze({
       draftId,
@@ -313,7 +313,7 @@ export async function exportNovel(
         if (!authorityCurrent) return changedFinalizationResult(uiLocale)
         activeWritePath = outputPath
         const writeResult = await ipc.invoke('fs:grant-write-file', options.grantId, outputPath, content)
-        requireExportWriteSuccess(writeResult, note('写入导出文件失败', 'Failed to write the exported file.'))
+        requireExportWriteSuccess(writeResult, note('写入导出文件失败', 'Failed to write the exported file.', 'エクスポート先のファイルに書き込めませんでした。'))
         activeWritePath = undefined
         if (!isProjectSessionCurrent(projectSession)) {
           return staleCommittedSingleExportResult(uiLocale, outputPath)
@@ -335,7 +335,7 @@ export async function exportNovel(
         if (!isProjectSessionCurrent(projectSession)) return staleExportResult(uiLocale)
         requireIpcSuccess(
           mkdirResult,
-          note('创建导出目录失败', 'Failed to create the export directory.'),
+          note('创建导出目录失败', 'Failed to create the export directory.', 'エクスポート先のフォルダーを作成できませんでした。'),
         )
 
         for (const ch of chapterContents) {
@@ -351,7 +351,7 @@ export async function exportNovel(
           if (!stillCurrent) return changedFinalizationResult(uiLocale, writtenSplitFiles)
           activeWritePath = `${splitDir}/${ch.name}`
           const writeResult = await ipc.invoke('fs:grant-write-file', options.grantId, activeWritePath, ch.markdownContent)
-          requireExportWriteSuccess(writeResult, note('导出章节 chapter_{chapterNumber}.md 失败', 'Failed to export chapter chapter_{chapterNumber}.md.', { chapterNumber: ch.chapterNumber }))
+          requireExportWriteSuccess(writeResult, note('导出章节 chapter_{chapterNumber}.md 失败', 'Failed to export chapter chapter_{chapterNumber}.md.', 'chapter_{chapterNumber}.md をエクスポートできませんでした。', { chapterNumber: ch.chapterNumber }))
           writtenSplitFiles.push(activeWritePath)
           activeWritePath = undefined
           if (!isProjectSessionCurrent(projectSession)) {
@@ -389,7 +389,7 @@ export async function exportNovel(
         if (!authorityCurrent) return changedFinalizationResult(uiLocale)
         activeWritePath = outputPath
         const writeResult = await ipc.invoke('fs:grant-write-file', options.grantId, outputPath, content)
-        requireExportWriteSuccess(writeResult, note('写入导出文件失败', 'Failed to write the exported file.'))
+        requireExportWriteSuccess(writeResult, note('写入导出文件失败', 'Failed to write the exported file.', 'エクスポート先のファイルに書き込めませんでした。'))
         activeWritePath = undefined
         if (!isProjectSessionCurrent(projectSession)) {
           return staleCommittedSingleExportResult(uiLocale, outputPath)

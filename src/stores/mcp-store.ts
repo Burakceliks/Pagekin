@@ -54,7 +54,7 @@ export const useMCPStore = create<MCPState>()((set, get) => ({
 
       const result = await ipc.invoke('mcp:load-config')
       if (!result.success) {
-        set({ loading: false, error: mcpErrorText(result, note('MCP 配置加载失败', 'Could not load the MCP configuration')) })
+        set({ loading: false, error: mcpErrorText(result, note('MCP 配置加载失败', 'Could not load the MCP configuration', 'MCP の設定を読み込めませんでした。')) })
         return
       }
 
@@ -62,7 +62,7 @@ export const useMCPStore = create<MCPState>()((set, get) => ({
         try {
           const connection = await ipc.invoke('mcp:connect', server.id)
           if (!connection.success) {
-            set({ error: mcpErrorText(connection, note('连接失败', 'Connection failed')) })
+            set({ error: mcpErrorText(connection, note('连接失败', 'Connection failed', '接続できませんでした。')) })
           }
         } catch (e) {
           console.warn(`[MCP] 连接 ${server.id} 失败:`, e)
@@ -93,7 +93,7 @@ export const useMCPStore = create<MCPState>()((set, get) => ({
   connectServer: async (serverId) => {
     const result = await ipc.invoke('mcp:connect', serverId)
     if (!result.success) {
-      set({ error: mcpErrorText(result, note('连接失败', 'Connection failed')) })
+      set({ error: mcpErrorText(result, note('连接失败', 'Connection failed', '接続できませんでした。')) })
       return
     }
     await get().refreshStatus()

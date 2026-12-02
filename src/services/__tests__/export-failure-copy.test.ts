@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { copyLocale } from '../../i18n/core'
 import { exportNovel } from '../export-service'
 import { ipc } from '../ipc-client'
 import { setActiveProjectSessionContext } from '../../shared/project-session-context'
@@ -29,8 +30,8 @@ describe('导出失败的说明', () => {
   it('导出失败不显示异常原文', async () => {
     // db:draft-export-snapshot 是直连通道，主进程读库抛的异常原样过 IPC（electron/controllers/db-controller.ts 的读通道 catch 原样重抛）。
     snapshotChannel(() => { throw new Error("Error invoking remote method 'db:draft-export-snapshot': SqliteError: database disk image is malformed") })
-    for (const [locale, expected] of [['en-US', 'Something unexpected went wrong. Try again.'], ['zh-CN', '出了意外问题，暂时说不清原因。请再试一次。']] as const) {
-      useLocaleStore.setState({ locale, interfaceLocale: locale })
+    for (const [locale, expected] of [['en-US', 'Something unexpected went wrong. Try again.'], ['zh-CN', '出了意外问题，暂时说不清原因。请再试一次。'], ['ja-JP', '予期しない問題が発生しました。もう一度お試しください。']] as const) {
+      useLocaleStore.setState({ locale: copyLocale(locale), interfaceLocale: locale })
       const result = await run()
       expect(result.success).toBe(false)
       expect(result.error).not.toMatch(/malformed|SqliteError|invoking/u)
@@ -43,7 +44,14 @@ describe('导出失败的说明', () => {
     useLocaleStore.setState({ locale: 'zh-CN', interfaceLocale: 'zh-CN' })
     expect((await run()).error).toBe('定稿导出快照身份或正文无效')
     snapshotChannel(() => 'not-a-list')
-    useLocaleStore.setState({ locale: 'en-US', interfaceLocale: 'en-US' })
-    expect((await run()).error).toBe('The finalized export snapshot is invalid.')
+    for (const [locale, expected] of [
+      ['en-US', 'The finalized export snapshot is invalid.'],
+      ['ja-JP', 'エクスポート用の定稿データが無効です。'],
+    ] as const) {
+      useLocaleStore.setState({ locale: copyLocale(locale), interfaceLocale: locale })
+      const result = await run()
+      expect(result.success).toBe(false)
+      expect(result.error).toBe(expected)
+    }
   })
 })

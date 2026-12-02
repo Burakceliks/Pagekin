@@ -124,7 +124,7 @@ export async function selectPlanningMaterials(): Promise<PlanningMaterial[]> {
   const materials: PlanningMaterial[] = []
   for (const grant of grants) {
     const result = requireIpcSuccess(await ipc.invoke('fs:grant-read-file', grant.grantId),
-      note('读不了「{file}」，请重新选择。', 'Could not read “{file}”. Choose it again.', { file: authorOwned(grant.displayName) }))
+      note('读不了「{file}」，请重新选择。', 'Could not read “{file}”. Choose it again.', '「{file}」を読み込めませんでした。もう一度選んでください。', { file: authorOwned(grant.displayName) }))
     materials.push({ fileName: grant.displayName, text: result.content })
   }
   return materials
