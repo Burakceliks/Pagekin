@@ -73,6 +73,7 @@ export default function PromptSettings() {
     ? languageSelection.writingLanguage
     : projectWritingLanguage
   const [expandedKey, setExpandedKey] = useState<string | null>(null)
+  const [refreshKey, setRefreshKey] = useState(0)
   const [globalLoadError, setGlobalLoadError] = useState<string | null>(null)
   const [projectLoadError, setProjectLoadError] = useState<{
     projectId: string
@@ -80,12 +81,11 @@ export default function PromptSettings() {
     message: string
   } | null>(null)
 
-  const [saved, setSaved] = useState<Readonly<Record<string, number>>>({})
+  const [reloads, setReloads] = useState(0)
   const [view, setView] = useState<{
     projectId: string | null
     leaseId: string | null
     writingLanguage: WritingLanguage
-    saved: Readonly<Record<string, number>>
     prompts: ReadonlyMap<string, ResolvedPrompt>
   } | null>(null)
 
@@ -111,13 +111,13 @@ export default function PromptSettings() {
           projectId,
           leaseId: projectLease,
           writingLanguage: editingLanguage,
-          saved,
           prompts: new Map(listing.prompts.map((resolved) => [resolved.template.key, resolved])),
         })
+        setRefreshKey((key) => key + 1)
       })
     })
     return () => { disposed = true }
-  }, [editingLanguage, projectId, projectLease, projectPath, saved, text])
+  }, [editingLanguage, projectId, projectLease, projectPath, reloads, text])
 
   const prompts = view?.projectId === projectId && view.leaseId === projectLease && view.writingLanguage === editingLanguage
     ? view.prompts
@@ -131,10 +131,10 @@ export default function PromptSettings() {
     setExpandedKey((prev) => (prev === key ? null : key))
   }
 
-  const reload = useCallback((key: string) => setSaved((prev) => ({ ...prev, [key]: (prev[key] ?? 0) + 1 })), [])
+  const reload = useCallback(() => setReloads((count) => count + 1), [])
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2" key={refreshKey}>
       {globalLoadError && (
         <div className="px-3 py-2 rounded-lg text-xs bg-red-500/10 text-[var(--color-error-text)] border border-red-500/20">
           <AlertTriangle size={13} className="inline mr-1" />
@@ -194,12 +194,11 @@ export default function PromptSettings() {
             builtinTemplate={builtinTemplate}
             currentTemplate={currentTemplate}
             source={source}
-            listed={view?.saved[builtinTemplate.key] ?? 0}
             isExpanded={isExpanded}
             onToggle={() => handleToggle(builtinTemplate.key)}
             projectSession={projectSession}
             writingLanguage={editingLanguage}
-            onSaved={() => reload(builtinTemplate.key)}
+            onSaved={reload}
           />
         )
       })}
@@ -211,7 +210,6 @@ function TemplateItem({
   builtinTemplate,
   currentTemplate,
   source,
-  listed,
   isExpanded,
   onToggle,
   projectSession,
@@ -221,7 +219,6 @@ function TemplateItem({
   builtinTemplate: PromptTemplate
   currentTemplate: PromptTemplate
   source: PromptSource | undefined
-  listed: number
   isExpanded: boolean
   onToggle: () => void
   projectSession: ProjectSessionContext | null
@@ -237,23 +234,17 @@ function TemplateItem({
   const [saveResult, setSaveResult] = useState<{ type: 'success' | 'error'; msg: string } | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
-  const showSaveResult = (result: { type: 'success' | 'error'; msg: string }) => {
-    setSaveResult(result)
-    setTimeout(() => setSaveResult((current) => (current === result ? null : current)), 3000)
-  }
-
   const [prevExpanded, setPrevExpanded] = useState(isExpanded)
-  const shown = [listed, source, currentTemplate.systemRole, currentTemplate.taskGuidance, currentTemplate.content].join(' ')
-  const [prevShown, setPrevShown] = useState(shown)
+  const [prevContent, setPrevContent] = useState(currentTemplate.content)
 
-  if (isExpanded !== prevExpanded || shown !== prevShown) {
+  if (isExpanded !== prevExpanded || currentTemplate.content !== prevContent) {
     if (isExpanded) {
       setEditRole(currentTemplate.systemRole ?? '')
       setEditGuidance(currentTemplate.taskGuidance ?? (source === 'builtin' ? '' : currentTemplate.content))
-      if (isExpanded !== prevExpanded) setSaveResult(null)
+      setSaveResult(null)
     }
     setPrevExpanded(isExpanded)
-    setPrevShown(shown)
+    setPrevContent(currentTemplate.content)
   }
 
   useUnsavedSettings(isExpanded && (
@@ -289,8 +280,9 @@ function TemplateItem({
     delete (template as Partial<PromptTemplate>).systemSuffix
     const ok = await saveCustomPrompt(template)
     setSaving(false)
-    showSaveResult(ok ? { type: 'success', msg: text('已保存到全局配置', 'Saved to global settings') } : { type: 'error', msg: text('保存失败', 'Save failed') })
+    setSaveResult(ok ? { type: 'success', msg: text('已保存到全局配置', 'Saved to global settings') } : { type: 'error', msg: text('保存失败', 'Save failed') })
     if (ok) onSaved()
+    setTimeout(() => setSaveResult(null), 3000)
   }
 
   const handleSaveProject = async () => {
@@ -308,8 +300,9 @@ function TemplateItem({
     const ok = await saveProjectCustomPrompt(operationSession, template)
     if (!isProjectSessionCurrent(operationSession)) return
     setSaving(false)
-    showSaveResult(ok ? { type: 'success', msg: text('已保存到当前项目', 'Saved to this project') } : { type: 'error', msg: text('保存失败', 'Save failed') })
+    setSaveResult(ok ? { type: 'success', msg: text('已保存到当前项目', 'Saved to this project') } : { type: 'error', msg: text('保存失败', 'Save failed') })
     if (ok) onSaved()
+    setTimeout(() => setSaveResult(null), 3000)
   }
 
   const handleReset = async () => {
@@ -331,14 +324,14 @@ function TemplateItem({
     if (!globalDeleted) {
       setSaving(false)
       setSaveResult({ type: 'error', msg: text('恢复默认失败', 'Could not restore the default') })
-      if (operationSession) onSaved()
       return
     }
     setEditRole(builtinTemplate.systemRole ?? '')
     setEditGuidance('')
     setSaving(false)
-    showSaveResult({ type: 'success', msg: text('已恢复为内置默认', 'Restored built-in default') })
+    setSaveResult({ type: 'success', msg: text('已恢复为内置默认', 'Restored built-in default') })
     onSaved()
+    setTimeout(() => setSaveResult(null), 3000)
   }
 
   return (
