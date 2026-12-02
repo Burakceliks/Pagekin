@@ -444,7 +444,7 @@ describe('main rebuilt generation sources', () => {
         const f = fixture();
         put(f.deps.globalDataRoot, 'prompts/draft.zh-CN.json', JSON.stringify({ key: 'draft', writingLanguage: 'zh-CN' }));
         put(f.deps.globalDataRoot, 'prompts/draft.json', '{作者原文');
-        expect(f.build).toThrow(GenerationPromptInvalidError);
+        expect(f.build).toThrow(expect.objectContaining({ file: 'draft.zh-CN.json' }));
     });
     it('binds the saved global Chinese override after its damaged legacy file is backed up', () => {
         const f = fixture();
