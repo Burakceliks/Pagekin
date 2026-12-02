@@ -85,7 +85,7 @@ function readJsonWhenAvailable(path: string): Record<string, unknown> | undefine
   }
 }
 
-// 监视器用 Add-Content 追加证据，追加期间不共享读，这时读会报 EBUSY。
+// 监视器追加时允许读取；遇到其他句柄造成的短暂 EBUSY 时重试。
 function readMonitorAppendLog(path: string): string {
   const deadline = Date.now() + 5_000
   for (;;) {
@@ -127,7 +127,8 @@ async function waitForGateTerminal(
   throw new Error(`Timed out waiting for a release gate terminal state: ${JSON.stringify(readJsonWhenAvailable(statusPath))}`)
 }
 
-async function waitForFile(path: string, timeoutMilliseconds = 3_000): Promise<void> {
+// #970 并发启动和 #582/#592 的磁盘延迟会推迟文件出现。
+async function waitForFile(path: string, timeoutMilliseconds = 15_000): Promise<void> {
   const deadline = Date.now() + timeoutMilliseconds
   while (Date.now() < deadline) {
     if (existsSync(path)) return

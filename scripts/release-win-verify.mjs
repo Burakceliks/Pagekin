@@ -555,7 +555,8 @@ async function main() {
   await startReleaseMonitor()
   releaseFinalizationRequired = true
 
-  await waitForMonitorState(['ready'], 10_000)
+  // #970 并发启动时，为 #582/#592 记录的磁盘延迟留出时间。
+  await waitForMonitorState(['ready'], 30_000)
 
   for (const step of releaseVerificationSteps) {
     const launch = spawnArmedNodeProcess(step, [pnpmCli, 'run', step])

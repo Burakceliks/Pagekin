@@ -138,6 +138,27 @@ function expectSameImagePaths(rows: Array<Record<string, unknown>>, names: strin
 }
 
 describe('Windows release gate process capture', () => {
+  windowsIt('appends a complete record after a reader releases the evidence log', () => {
+    const result = runMonitorLibrary(String.raw`
+$path = [IO.Path]::GetTempFileName()
+$reader = [IO.File]::OpenRead($path)
+$worker = [PowerShell]::Create()
+try {
+  [void]$worker.AddScript('param($reader) Start-Sleep -Milliseconds 500; $reader.Dispose()').AddArgument($reader)
+  $pending = $worker.BeginInvoke()
+  '{"kind":"process"}' | Add-AiNovelGateEvidenceContent -Path $path
+  [void]$worker.EndInvoke($pending)
+  $lines = [IO.File]::ReadAllLines($path)
+  @{ count = $lines.Length; kind = ($lines[0] | ConvertFrom-Json).kind } | ConvertTo-Json -Compress
+} finally {
+  $worker.Dispose()
+  $reader.Dispose()
+  [IO.File]::Delete($path)
+}
+`, 60_000)
+    expect(result).toEqual({ count: 1, kind: 'process' })
+  }, 65_000)
+
   windowsIt('reads the same image path through NT class 27 as QueryFullProcessImageName on live processes', () => {
     const result = compareImagePaths(false)
     expectSameImagePaths(result.results as Array<Record<string, unknown>>, [
