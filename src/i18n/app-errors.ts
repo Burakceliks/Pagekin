@@ -724,7 +724,7 @@ const REFERENCE_STOP_KEYS = {
   previousAttempt: 'error.importPreviousAttemptIncomplete',
 } as const satisfies Record<ImportStopKind, MessageKey>
 
-/** 作者原稿的正文在反推前已提交，不能重新开始：说明里只给「继续导入」和手动补齐，不提「重新开始」。 */
+/** 作者原稿的正文在反推前已提交，不能重新开始。 */
 const AUTHOR_STOP_KEYS = {
   budget: 'error.authorInferenceBudgetReached',
   activeTime: 'error.authorInferenceActiveTimeExhausted',

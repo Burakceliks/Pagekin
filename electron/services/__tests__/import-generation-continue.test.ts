@@ -259,7 +259,6 @@ const EFFECT_TABLES = ['blueprints', 'import_run_receipts', 'import_effect_ledge
 const effects = (f: ImportGenerationFixture) => Object.fromEntries(EFFECT_TABLES.map(table => [table, f.db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()]))
 const blueprintChapters = (f: ImportGenerationFixture) => f.db.prepare('SELECT chapter_number FROM blueprints ORDER BY chapter_number').pluck().all()
 
-/** 第二批的请求已发出、电脑睡眠超过租约，醒来后作者清空全部蓝图。 */
 async function clearedWhileSecondBatchInFlight(f: ImportGenerationFixture) {
   let land!: () => void
   const old = await interruptedAtSecondBatch(f, (_request, options) => new Promise(resolve => {
