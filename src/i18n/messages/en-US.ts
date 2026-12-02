@@ -377,7 +377,7 @@ export const enUS = {
   'error.configWriteFailed': 'The setting could not be written to the config file. Make sure the disk has space and the app data folder is writable, then try again.',
   'error.projectDeleteBindingNotCleared': 'The project folder was deleted, but its local cloud backup binding was not cleaned up yet',
   'error.projectDeleteRecentListFailed': 'The project folder was deleted, but the recent project list could not be updated',
-  'error.projectDeleteBindingAndRecentListFailed': 'The project folder was deleted, but its local cloud backup binding was not cleaned up yet; The project folder was deleted, but the recent project list could not be updated',
+  'error.projectDeleteBindingAndRecentListFailed': 'The project folder was deleted, but its local cloud backup binding was not cleaned up yet, and the recent project list could not be updated',
   'error.officialHomepageOpenFailed': 'Unable to open the official homepage. Please try again later.',
   'error.modelProviderResourceOpenFailed': 'Unable to open the provider page. Please try again later.',
   'error.characterAvatarSenderInvalid': 'This window cannot access character avatars.',

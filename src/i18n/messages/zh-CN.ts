@@ -379,7 +379,7 @@ export const zhCN = {
   'error.configWriteFailed': '设置没能写进配置文件。请确认磁盘还有空间、应用数据目录可写，再重试。',
   'error.projectDeleteBindingNotCleared': '项目目录已删除，但本机云备份绑定暂未清理',
   'error.projectDeleteRecentListFailed': '项目目录已删除，但最近项目列表更新失败',
-  'error.projectDeleteBindingAndRecentListFailed': '项目目录已删除，但本机云备份绑定暂未清理；项目目录已删除，但最近项目列表更新失败',
+  'error.projectDeleteBindingAndRecentListFailed': '项目目录已删除，但本机云备份绑定暂未清理，最近项目列表也没能更新',
   'error.officialHomepageOpenFailed': '无法打开官方主页，请稍后重试。',
   'error.modelProviderResourceOpenFailed': '无法打开服务商页面，请稍后重试。',
   'error.characterAvatarSenderInvalid': '当前窗口无权访问角色头像。',
