@@ -3,7 +3,7 @@ import { DRAFT_STATUS_INFO } from '../../../shared/draft-status'
 import { countDraftUnits } from '../../../shared/draft-units'
 import { formatResourceUri } from '../../../shared/project-paths'
 import type { EditorTab } from '../../../stores/editor-store'
-import { readDraftBody } from '../../../stores/draft-store'
+import { readResourceContent } from '../../../services/resource-protocol'
 import { useLocaleStore } from '../../../stores/locale-store'
 import { chapterPhase } from '../../../stores/navigation/stage-progress'
 import { useStageStore, type StageSheet } from '../../../stores/navigation/stage-store'
@@ -43,7 +43,7 @@ function useShownReview(reviews: readonly ReviewEntry[], projectKey: string, ref
       let shown: Omit<ShownReview, 'key'> | null = null
       for (const entry of [...reviews].reverse()) {
         // 读不出原文时按空报告处理：动作条照常出现，侧页里没有可勾选的意见，作者可以重新审稿。
-        const content = await readDraftBody(formatResourceUri({ kind: 'review', id: entry.id }), projectKey, session).catch(() => '')
+        const content = await readResourceContent(formatResourceUri({ kind: 'review', id: entry.id }), session).catch(() => '')
         if (!live()) return
         const cycleReviewId = confirmationSourceReviewId(parseHumanConfirmedReviewSnapshot(content), entry.id)
         const cycle = await ipc.invokeWithProjectSession(session, 'db:review-cycle-get', cycleReviewId, session.projectPath).catch(() => undefined)

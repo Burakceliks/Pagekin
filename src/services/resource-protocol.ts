@@ -4,7 +4,7 @@ import { ipc } from './ipc-client'
 import { authorError } from '../i18n/app-errors'
 import { note } from '../shared/failure'
 import { currentInterfaceLocale } from '../stores/locale-store'
-export { parseResourceUri, formatResourceUri, canonicalResourceUri, isResourceUri, resourceWriteAllowed } from '../shared/project-paths'
+export { parseResourceUri, formatResourceUri, isResourceUri, resourceWriteAllowed } from '../shared/project-paths'
 
 export const CORE_FIELD_MAP: Record<string, string> = { premise: 'premise', worldbuilding: 'worldbuilding', characters: 'charactersArch', synopsis: 'synopsis' }
 export function parseCoreField(value: string): string | null {

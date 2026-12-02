@@ -119,7 +119,7 @@ async function captureBatchFinalizationSnapshot(
   projectSession: ProjectSessionContext,
 ): Promise<FinalizationSnapshot | undefined> {
   const resource = parseResourceUri(draftPath)
-  if (resource?.kind !== 'draft' || resource.legacy) return undefined
+  if (resource?.kind !== 'draft') return undefined
   const draftId = resource.id
 
   try {

@@ -4,7 +4,7 @@ import type { DraftStatus } from '../shared/draft-status'
 import { sameProjectPathKey } from '../shared/project-session-context'
 import { countUnsavedEditorItems, countUnsavedEditorItemsForProject } from './editor-unsaved'
 import { currentInterfaceLocale } from './locale-store'
-import { canonicalResourceUri } from '../shared/project-paths'
+import { isResourceUri } from '../shared/project-paths'
 import type { GenerationRecoveryContext } from '../shared/generation-owner-contract'
 import type { AllInvokeChannels } from '../shared/ipc-channels'
 import { authorError } from '../i18n/app-errors'
@@ -224,18 +224,16 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   draftLedgers: {},
 
   openFile: (tab) => {
-    const canonical = (value: string | undefined): string | undefined => {
-      if (value === undefined) return value
-      const resource = canonicalResourceUri(value)
-      if (!resource && value.includes('://')) throw new Error('INVALID_RESOURCE_URI')
-      return resource ?? value
+    const validatePath = (value: string | undefined) => {
+      if (value?.includes('://') && !isResourceUri(value)) throw new Error('INVALID_RESOURCE_URI')
+      return value
     }
     const projectScopedTab = {
       ...tab,
-      filePath: canonical(tab.filePath),
-      revisionPath: canonical(tab.revisionPath),
-      chapterDir: canonical(tab.chapterDir),
-      reportPath: canonical(tab.reportPath),
+      filePath: validatePath(tab.filePath),
+      revisionPath: validatePath(tab.revisionPath),
+      chapterDir: validatePath(tab.chapterDir),
+      reportPath: validatePath(tab.reportPath),
       id: createProjectScopedEditorTabId(tab.id, tab.type, tab.projectKey),
     }
     const tabWithDraftState = !tab.planningRecovery && hasBackgroundProjectDraft(get().draftLedgers, projectScopedTab)
@@ -246,18 +244,11 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       t.id === tabWithDraftState.id ||
       (!idOnly
         && tabWithDraftState.filePath !== undefined
-        && canonical(t.filePath) === tabWithDraftState.filePath
+        && t.filePath === tabWithDraftState.filePath
         && t.type === tabWithDraftState.type && !t.planningRecovery
         && t.projectKey === tabWithDraftState.projectKey)
     )
     if (existing) {
-      if (existing.dirty && existing.filePath !== canonical(existing.filePath)) {
-        set(s => ({ tabs: s.tabs.map(t => t.id === existing.id ? {
-          ...t, filePath: canonical(t.filePath), revisionPath: canonical(t.revisionPath),
-          chapterDir: canonical(t.chapterDir), reportPath: canonical(t.reportPath),
-        } : t), activeTabId: existing.id }))
-        return
-      }
       if (tabWithDraftState.type === 'diff' || tabWithDraftState.type === 'review-report') {
         set((s) => ({
           tabs: s.tabs.map((t) => t.id === existing.id ? { ...t, ...tabWithDraftState, id: tabWithDraftState.id } : t),
@@ -268,10 +259,6 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
           tabs: s.tabs.map((t) => t.id === existing.id
             ? {
                 ...t,
-                filePath: canonical(t.filePath),
-                revisionPath: canonical(t.revisionPath),
-                chapterDir: canonical(t.chapterDir),
-                reportPath: canonical(t.reportPath),
                 name: tabWithDraftState.name,
                 ...(tabWithDraftState.draftId === undefined
                   ? {}

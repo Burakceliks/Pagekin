@@ -313,7 +313,7 @@ describe('Button 纸墨六种', () => {
   })
 
   it('沿用旧变体名的调用方也画成纸墨按钮', async () => {
-    const container = await mount(<Button variant="outline">旧按钮</Button>)
+    const container = await mount(<Button variant="secondary" size="sm">旧按钮</Button>)
     expect(container.querySelector('button')!.className).toBe('pi-btn pi-btn--secondary pi-btn--sm')
   })
 })

@@ -427,12 +427,8 @@ export function useReviewChecklist({
         projectSession.projectPath,
       )
       if (!isProjectSessionCurrent(projectSession)) return null
-      const { readDraftBody } = await import('../../stores/draft-store')
-      const currentDraftContent = await readDraftBody(
-        draftPath,
-        projectSession.projectPath,
-        projectSession,
-      )
+      const { readResourceContent } = await import('../../services/resource-protocol')
+      const currentDraftContent = await readResourceContent(draftPath, projectSession)
       if (!isProjectSessionCurrent(projectSession)) return null
       if (
         !sourceReview
@@ -559,12 +555,8 @@ export function useReviewChecklist({
 
     setProcessing(true)
     try {
-      const { readDraftBody } = await import('../../stores/draft-store')
-      const draftContent = await readDraftBody(
-        draftPath,
-        projectSession.projectPath,
-        projectSession,
-      )
+      const { readResourceContent } = await import('../../services/resource-protocol')
+      const draftContent = await readResourceContent(draftPath, projectSession)
       if (!isProjectSessionCurrent(projectSession)) return null
       if (!draftContent) {
         return text(
@@ -663,16 +655,16 @@ export function useReviewChecklist({
     setRechecking(true)
     setRecheckMessage(null)
     try {
-      const [{ createReviewOnlyWorkflow, parseDraftMeta }, { readDraftBody }, { useWorkflowStore }, { useEditorStore }] = await Promise.all([
+      const [{ createReviewOnlyWorkflow, parseDraftMeta }, { readResourceContent }, { useWorkflowStore }, { useEditorStore }] = await Promise.all([
         import('../../services/workflows/chapter-workflow'),
-        import('../../stores/draft-store'),
+        import('../../services/resource-protocol'),
         import('../../stores/workflow-store'),
         import('../../stores/editor-store'),
       ])
       if (!isProjectSessionCurrent(projectSession)) return
       const [draftMeta, draftContent] = await Promise.all([
         parseDraftMeta(draftPath, projectSession.projectPath, projectSession),
-        readDraftBody(draftPath, projectSession.projectPath, projectSession),
+        readResourceContent(draftPath, projectSession),
       ])
       if (!isProjectSessionCurrent(projectSession)) return
       if (!draftMeta || !draftContent) throw authorError(currentInterfaceLocale(), { note: note('关联的合并稿不可读，无法启动复验。', 'The merged draft cannot be read, so the recheck was not started.', 'マージ後の草稿を読み込めないため、再検証を開始できません。') })

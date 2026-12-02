@@ -1,6 +1,5 @@
 import { formatResourceUri } from '../shared/project-paths'
 import { parseResourceUri, resourceWriteAllowed } from '../shared/project-paths'
-import { readResourceContent } from '../services/resource-protocol'
 import { create } from 'zustand'
 import { ipc } from '../services/ipc-client'
 import { ignoreFailure } from '../shared/ignore-failure'
@@ -94,7 +93,6 @@ interface DraftState {
   ) => Promise<void>
   invalidateChapter: (chapterNumber: number) => void
   applyMergedRevision: (
-    chapterDir: string,
     chapterNumber: number | undefined,
     filePath: string,
     revPath: string,
@@ -266,7 +264,6 @@ export const useDraftStore = create<DraftState>()((set, get) => ({
   },
 
   applyMergedRevision: async (
-    chapterDir,
     chapterNumber,
     filePath,
     revPath,
@@ -275,7 +272,6 @@ export const useDraftStore = create<DraftState>()((set, get) => ({
     expectedProjectPath,
     expectedProjectSession,
   ) => {
-    void chapterDir
     let committedReceipt: Awaited<ReturnType<typeof ipc.invoke<'db:revision-merge'>>>['receipt'] | undefined
     try {
       const projectSession = currentDraftProjectSession(expectedProjectPath, expectedProjectSession)
@@ -296,7 +292,7 @@ export const useDraftStore = create<DraftState>()((set, get) => ({
       const draftResource = parseResourceUri(filePath)
       const revisionResource = parseResourceUri(revPath)
       if (!resourceWriteAllowed(filePath) || draftResource?.kind !== 'draft'
-        || revisionResource?.kind !== 'revision' || revisionResource.legacy) {
+        || revisionResource?.kind !== 'revision') {
         return { success: false, failure: { note: catalogNote('error.mergeTargetUnresolved') } }
       }
       const targetDraftId = draftResource.id
@@ -367,17 +363,5 @@ export const useDraftStore = create<DraftState>()((set, get) => ({
     }
   },
 }))
-
-export async function readDraftBody(
-  filePath: string,
-  expectedProjectPath: string,
-  expectedProjectSession?: ProjectSessionContext,
-): Promise<string> {
-  const projectSession = currentDraftProjectSession(expectedProjectPath, expectedProjectSession)
-  if (!projectSession) throw authorError(currentInterfaceLocale(), { note: note('读取草稿时缺少匹配的冻结项目会话', 'The draft was not read because the book session changed.', 'プロジェクトのセッションが一致しないため、草稿を読み込めませんでした。') })
-
-  const content = await readResourceContent(filePath, projectSession)
-  return isDraftProjectSessionCurrent(projectSession) ? content : ''
-}
 
 export type { DraftMeta, DraftStatus }
