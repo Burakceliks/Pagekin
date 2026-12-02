@@ -141,14 +141,16 @@ function ProjectBackupPanelSession({
     }
   }
 
+  const copyName = text('恢复副本', 'Restored copy', '復元したコピー')
+
   const restoreLocal = () => run(async () => {
     const archive = await ipc.invoke('dialog:select-project-archive')
     if (!archive) return
-    const target = await ipc.invoke('dialog:select-project-restore-target', project ? `${project.name}-恢复副本` : text('恢复副本', 'Restored copy', '復元したコピー'))
+    const target = await ipc.invoke('dialog:select-project-restore-target', project ? `${project.name}-${copyName}` : copyName)
     if (!target) return
     const result = await ipc.invoke('project:archive-restore', { archiveGrantId: archive.grantId, targetGrantId: target.grantId })
     if (!result.success) return fail(failureReason('restore', result))
-    setNotice({ kind: 'success', text: text(`已恢复新副本 ${result.receipt.targetProjectId}：${result.receipt.targetProjectRoot}`, `Restored copy ${result.receipt.targetProjectId}: ${result.receipt.targetProjectRoot}`, `新しいコピー ${result.receipt.targetProjectId} として復元しました：${result.receipt.targetProjectRoot}`) })
+    setNotice({ kind: 'success', text: text(`已恢复新副本：${result.receipt.targetProjectRoot}`, `Restored copy: ${result.receipt.targetProjectRoot}`, `新しいコピーとして復元しました：${result.receipt.targetProjectRoot}`) })
   })
 
   if (!project) {
@@ -266,14 +268,14 @@ function ProjectBackupPanelSession({
     const localEndpointAccountId = account?.accountId ?? binding?.localEndpointAccountId
     const bookId = cloudBookId.trim() || binding?.cloudBookId
     if (!localEndpointAccountId || !bookId || !selectedGenerationId) return fail(text('请先选择一个云端世代。', 'Select a cloud generation first.', '先にクラウド世代を選んでください。'))
-    const target = await ipc.invoke('dialog:select-project-restore-target', `${project.name}-恢复副本`)
+    const target = await ipc.invoke('dialog:select-project-restore-target', `${project.name}-${copyName}`)
     if (!target) return
     const operationId = randomUUID()
     setActiveOperationId(operationId)
     try {
       const result = await ipc.invoke('cloud-backup:restore-copy', { operationId, localEndpointAccountId, cloudBookId: bookId, generationId: selectedGenerationId, targetGrantId: target.grantId })
       if (!result.success) throw failed(result)
-      setNotice({ kind: 'success', text: text(`云端世代已恢复为新副本 ${result.receipt.targetProjectId}：${result.receipt.targetProjectRoot}${result.bindingSaved ? '' : '；绑定未保存'}`, `Cloud generation restored as copy ${result.receipt.targetProjectId}: ${result.receipt.targetProjectRoot}${result.bindingSaved ? '' : '; binding not saved'}`, `クラウド世代を新しいコピー ${result.receipt.targetProjectId} として復元しました：${result.receipt.targetProjectRoot}${result.bindingSaved ? '' : '。紐付けは保存されていません'}`) })
+      setNotice({ kind: 'success', text: text(`云端世代已恢复为新副本：${result.receipt.targetProjectRoot}${result.bindingSaved ? '' : '；绑定未保存'}`, `Cloud generation restored as copy: ${result.receipt.targetProjectRoot}${result.bindingSaved ? '' : '; binding not saved'}`, `クラウド世代を新しいコピーとして復元しました：${result.receipt.targetProjectRoot}${result.bindingSaved ? '' : '。紐付けは保存されていません'}`) })
     } finally {
       setActiveOperationId(current => current === operationId ? null : current)
     }

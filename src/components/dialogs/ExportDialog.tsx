@@ -155,7 +155,7 @@ export default function ExportDialog({ isOpen, onClose }: Props) {
         <DialogFooter className="justify-end">
           <Button variant="default" onClick={handleExport} disabled={exporting}>
             <Download size={13} />
-            {exporting ? text('导出中...', 'Exporting...') : text('选择目录并导出', 'Choose folder and export')}
+            {exporting ? text('导出中...', 'Exporting...', '書き出し中...') : text('选择目录并导出', 'Choose folder and export', 'フォルダーを選んで書き出す')}
           </Button>
         </DialogFooter>
       </DialogContent>
