@@ -1184,7 +1184,7 @@ severity 取值：error=严重的上述客观问题，强烈建议修复；warni
 }
 
 要求：
-1. characterCards 仅包含主角和重要配角（3-8人），不要填写次要龙套
+1. characterCards 仅包含主角和重要配角（最多 8 人，原文只有一两位就照实写，不要凑数），不要填写次要龙套
 2. 所有字段基于内容推断，未能确定的字段填写"（待确认）"
 3. relationships 必须使用数组；target 必须是 characterCards 中另一个角色的 name；relation 用短句写清关系类型、冲突或情感张力；没有关系则填 []
 4. currentState 应基于最新内容（结尾采样）推断，不是初始状态`,
@@ -1382,7 +1382,7 @@ severity 取值：error=严重的上述客观问题，强烈建议修复；warni
 }
 
 要求：
-1. characterCards 仅包含主角和重要配角（3-8人），不要填写次要龙套
+1. characterCards 仅包含主角和重要配角（最多 8 人，原文只有一两位就照实写，不要凑数），不要填写次要龙套
 2. 所有字段基于检索片段推断，未能确定的填写"（待确认）"
 3. relationships 必须使用数组；target 必须是 characterCards 中另一个角色的 name；relation 用短句写清关系类型、冲突或情感张力；没有关系则填 []
 4. currentState 应基于最新章节推断当前状态，而非初始状态

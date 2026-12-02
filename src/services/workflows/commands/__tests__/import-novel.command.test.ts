@@ -770,7 +770,8 @@ describe('InferGlobalSettingsCommand', () => {
     useFakeModelStream.setState({ generateStream })
 
     await expect(new InferGlobalSettingsCommand().execute({ step: {}, context: createContext(), callbacks }))
-      .rejects.toThrow('code=missing_field path=architectureFiles.synopsis')
+      .rejects.toThrow('AI 推演结果不合要求')
+    expect(vi.mocked(callbacks.log)).toHaveBeenCalledWith(expect.stringContaining('code=missing_field path=architectureFiles.synopsis'))
     expect(generateStream).toHaveBeenCalledOnce()
     expect(invoke.mock.calls.map(([channel]) => channel)).toEqual([
       'kb:search', 'kb:search', 'kb:search', 'kb:search',
@@ -920,7 +921,8 @@ describe('InferGlobalSettingsCommand', () => {
       }) })
 
     await expect(new InferGlobalSettingsCommand().execute({ step: {}, context: createContext(), callbacks }))
-      .rejects.toThrow('code=invalid_type path=characterCards[0].relationships')
+      .rejects.toThrow('AI 推演结果不合要求')
+    expect(vi.mocked(callbacks.log)).toHaveBeenCalledWith(expect.stringContaining('code=invalid_type path=characterCards[0].relationships'))
 
     expect(invoke.mock.calls.map(([channel]) => channel)).toEqual([
       'kb:search',
@@ -1230,7 +1232,8 @@ describe('导入 slot 的输出没通过校验', () => {
     inference.characterCards[1]!.relationships = [{ target: inference.characterCards[1]!.name, relation: '自省' }] as never
     const { runtime, session, discarded, context } = mainOwnedImport(JSON.stringify(inference), channel => channel === 'kb:search' ? [] : { success: true })
     await expect(new RuntimeInferGlobalSettingsCommand({ createRuntime: async () => runtime } as never)
-      .execute({ step: {}, context, callbacks })).rejects.toThrow(/relationship_self_reference/)
+      .execute({ step: {}, context, callbacks })).rejects.toThrow('AI 推演结果不合要求')
+    expect(vi.mocked(callbacks.log)).toHaveBeenCalledWith(expect.stringContaining('relationship_self_reference'))
     expect(session.complete).toHaveBeenCalledTimes(1)
     expect(discarded()).toEqual(['artifact-1', 'artifact-2'])
   })

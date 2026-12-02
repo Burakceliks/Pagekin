@@ -165,6 +165,8 @@ export const zhCN = {
   'error.importNoChapters': '无章节数据',
   'error.importInferenceTemplateMissing': '未找到推演 Prompt 模板',
   'error.importInferenceMalformedTwice': '已导入的内容都已保存，只是 AI 推演结果两次格式都不对，没有写入。在导入对话框里点「继续导入」重试。',
+  'error.importInferenceOutputInvalid': '已导入的内容都已保存，只是 AI 推演结果不合要求，没有写入。在导入对话框里点「继续导入」重试。',
+  'error.authorInferenceOutputInvalid': '原稿正文已保存，AI 反推的结果不合要求，没有写入。在导入对话框里点「继续导入」重新反推，或在设定页和蓝图页手动补齐。',
   'error.importRosterUnsafe': '角色名单当前不可安全导入；请先完成旧项目修复或处理数据不一致状态',
   'error.importConfigProjectChanged': '当前项目已切换，导入配置结果未应用',
   'error.importBlueprintProjectChanged': '当前项目已切换，蓝图推演已停止',
