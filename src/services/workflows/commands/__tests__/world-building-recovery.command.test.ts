@@ -15,7 +15,6 @@ import { shown } from '../../../../i18n/__tests__/shown-locale'
 
 const projectPath = 'C:\\novels\\世界观恢复测试'
 const otherProjectPath = 'C:\\novels\\另一本书'
-// 生产里每次打开项目都发新租约；每条用例换一个，提示词目录不会沿用上一条用例读到的项目覆盖。
 let opened = 0
 let projectSession: Readonly<{ projectId: string; leaseId: string; projectPath: string }>
 const premise = '群山围绕的盆地每逢冬至会浮现倒悬古城，年轻测绘师必须查明记忆税令的真相，同时保护沿岸聚落。'.repeat(2)

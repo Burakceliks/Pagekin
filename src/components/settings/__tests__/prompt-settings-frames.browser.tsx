@@ -47,7 +47,6 @@ function frame(): string {
   return guidance === undefined ? badge : `${badge}|${guidance}`
 }
 
-/** 每帧绘制前读一次界面，得到作者实际看到的取值序列。 */
 async function paintedFrames(action: () => unknown, until: (frames: string[]) => boolean): Promise<string[]> {
   const frames: string[] = []
   let running = true

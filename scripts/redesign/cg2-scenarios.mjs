@@ -17,7 +17,6 @@ async function openPromptTemplates(page) {
 }
 
 export const CG2_SCENARIOS = {
-  // #883：提示词设置改走异步 list 后，打开、切换条目、保存到项目、离开再重开，看到的内容一致。
   'cg2-prompt-settings-roundtrip': { model: false, setup: seedStageSample, run: async ({ page, shoot, samplePath }) => {
     await openPromptTemplates(page)
     await row(page, '故事前提').click()

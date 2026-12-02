@@ -63,7 +63,6 @@ class ReviewChapterCommand extends RuntimeReviewChapterCommand {
 }
 
 const PROJECT_PATH = 'C:\\novels\\refine'
-// 生产里每次打开项目都发新租约；每条用例换一个，提示词目录不会沿用上一条用例读到的项目覆盖。
 let opened = 0
 let PROJECT_SESSION: Readonly<{ projectId: string; leaseId: string; projectPath: string }>
 

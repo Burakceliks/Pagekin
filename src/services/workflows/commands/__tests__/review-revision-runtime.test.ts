@@ -20,7 +20,6 @@ import type { FinalizedContinuityProjection } from '../../../../shared/finalized
 import { shown } from '../../../../i18n/__tests__/shown-locale'
 
 const projectPath = 'C:\\synthetic\\review-runtime'
-// 生产里每次打开项目都发新租约；每条用例换一个，提示词目录不会沿用上一条用例读到的项目覆盖。
 let opened = 0
 let session = { projectId: 'review-runtime', projectPath, leaseId: 'review-epoch' }
 const source = { id: 1, chapterNumber: 1, version: 1, status: 'draft' as const, content: '原稿正文。'.repeat(60) }
