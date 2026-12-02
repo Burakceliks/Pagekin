@@ -597,6 +597,7 @@ export class InferGlobalSettingsCommand extends BaseWorkflowCommand<void> {
         resultFailure(commitResult),
         '导入全局事实原子提交失败',
         'The imported global facts could not be committed atomically.',
+        '取り込んだ全体設定をまとめて保存できませんでした。',
       )
       rawCommitReceipt = commitResult.receipt
     }
@@ -821,7 +822,7 @@ export class InferBlueprintsPerChapterCommand extends BaseWorkflowCommand<void> 
       if (errorCode) callbacks.log(text(`蓝图推演停止原因：${errorCode}`, `Blueprint inference stop reason: ${errorCode}`))
       if (batch.failure.detail) callbacks.log(text(`蓝图推演诊断：${batch.failure.detail}`, `Blueprint inference diagnostic: ${batch.failure.detail}`))
       const stopped = errorCode && importStopFailure(errorCode, batch.failure.code === 'deadline', importRunPurpose(context))
-      throw authorError(context.interfaceLocale, { note: note('蓝图推演失败', 'Blueprint inference failed.'), because: stopped || batch.failure.failure })
+      throw authorError(context.interfaceLocale, { note: note('蓝图推演失败', 'Blueprint inference failed.', 'ブループリントの推定に失敗しました。'), because: stopped || batch.failure.failure })
     }
 
     this.assertNotCancelled(context)
@@ -849,6 +850,7 @@ export class InferBlueprintsPerChapterCommand extends BaseWorkflowCommand<void> 
           specificWriteFailure(commit),
           '导入蓝图未能作为完整范围一次提交并回读。',
           'The imported blueprints could not be committed and read back as one complete range.',
+          '取り込んだブループリントを全範囲まとめて保存し、読み戻すことができませんでした。',
         )
       }
       commitReceipt = commit.receipt

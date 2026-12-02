@@ -30,7 +30,7 @@ const diagnosticOf = (failure: Failure | undefined): Pick<PromptLoadDiagnostic, 
   return { error: code ?? PROMPT_FILE_UNREADABLE, ...(failure && !(code && FILE_READ_CODES.has(code)) && (failure.note || isRegisteredErrorCode(code)) ? { failure } : {}) }
 }
 
-const sessionChangedError = () => authorError(currentInterfaceLocale(), { note: note('项目会话已变化，已拒绝读取项目提示词', 'The book session changed, so project prompts were not read.') })
+const sessionChangedError = () => authorError(currentInterfaceLocale(), { note: note('项目会话已变化，已拒绝读取项目提示词', 'The book session changed, so project prompts were not read.', 'プロジェクトのセッションが切り替わったため、プロジェクトのプロンプトを読み込みませんでした。') })
 
 export type PromptSource = 'builtin' | 'global' | 'project'
 
