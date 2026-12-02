@@ -3,6 +3,7 @@ import type { ErrorDisplayLocale } from '../../../i18n/types'
 import { AuthorError, codeOf, note, type Failure } from '../../../shared/failure'
 import { specificWriteFailure } from '../../specific-write-failure'
 import { IMPORT_SLOT_MAX_REQUESTS } from '../../../shared/import-generation'
+import { structuredContractDiagnostic } from '../../../shared/structured-contract-diagnostic'
 import type { NovelConfig } from '../../../shared/ipc-channels'
 import type { ImportGenerationContext, ImportGenerationSlot } from '../../../shared/import-generation'
 import type { BeginGenerationRequest } from '../../../shared/generation-owner-contract'
@@ -223,7 +224,11 @@ export class InferGlobalSettingsCommand extends BaseWorkflowCommand<void> {
       recoveryTargets = importEndpointRecoveryTargets(rawResult, text)
     } catch (error) {
       await this.discardRejectedImportOutput(callbacks)
-      throw error
+      const diagnostic = structuredContractDiagnostic(error)
+      const where = diagnostic ? `code=${diagnostic.code} path=${diagnostic.path}` : 'characterCards'
+      callbacks.log(text(`AI 推演结果没通过校验：${where}`, `The AI inference failed validation: ${where}`))
+      throw authorError(context.interfaceLocale, { note: catalogNote(importRunPurpose(context) === 'author-manuscript'
+        ? 'error.authorInferenceOutputInvalid' : 'error.importInferenceOutputInvalid') })
     }
     names.push(...recoveryTargets.map(target => target.name))
     const label = (target: ImportRecoveryTarget, open: string, close: string) =>

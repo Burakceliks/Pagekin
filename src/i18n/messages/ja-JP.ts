@@ -165,6 +165,8 @@ export const jaJP = {
   'error.importNoChapters': '章のデータがありません。',
   'error.importInferenceTemplateMissing': '取り込み推定のプロンプトテンプレートが見つかりません。',
   'error.importInferenceMalformedTwice': '取り込んだ内容はすべて保存されていますが、AI の推定結果が2回とも形式に合わなかったため、書き込んでいません。取り込みダイアログで「Continue import」を選んで、もう一度試してください。',
+  'error.importInferenceOutputInvalid': '取り込んだ内容はすべて保存されていますが、AI の推定結果が要件を満たさなかったため、書き込んでいません。取り込みダイアログで「Continue import」を選んで、もう一度試してください。',
+  'error.authorInferenceOutputInvalid': '原稿の本文は保存済みですが、AI の推定結果が要件を満たさなかったため、書き込んでいません。取り込みダイアログの「Continue import」でもう一度推定するか、「Setup」と「Blueprint」のページで手動で補ってください。',
   'error.importRosterUnsafe': 'キャラクター一覧を安全に取り込めません。先に旧プロジェクトの修復を終えるか、データの不整合を解消してください。',
   'error.importConfigProjectChanged': 'プロジェクトが切り替わったため、取り込んだ設定を適用しませんでした。',
   'error.importBlueprintProjectChanged': 'プロジェクトが切り替わったため、ブループリントの推定を停止しました。',

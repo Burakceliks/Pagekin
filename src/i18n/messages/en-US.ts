@@ -163,6 +163,8 @@ export const enUS = {
   'error.importNoChapters': 'No chapter data is available.',
   'error.importInferenceTemplateMissing': 'The import-inference prompt template was not found.',
   'error.importInferenceMalformedTwice': 'Everything imported is saved, but the AI inference was malformed twice and was not written. Choose Continue import in the import dialog to try again.',
+  'error.importInferenceOutputInvalid': 'Everything imported is saved, but the AI inference did not meet the requirements and was not written. Choose Continue import in the import dialog to try again.',
+  'error.authorInferenceOutputInvalid': 'Your manuscript text is saved, but the AI inference did not meet the requirements and was not written. Choose Continue import in the import dialog to infer again, or fill in the Setup and Blueprint pages yourself.',
   'error.importRosterUnsafe': 'The character roster cannot be imported safely. Repair the legacy project or resolve its inconsistent state first.',
   'error.importConfigProjectChanged': 'The project changed, so the imported configuration was not applied.',
   'error.importBlueprintProjectChanged': 'The project changed, so blueprint inference stopped.',
