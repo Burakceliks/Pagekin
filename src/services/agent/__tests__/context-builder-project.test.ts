@@ -205,6 +205,49 @@ describe('agent context project isolation', () => {
     expect(prompt).toContain('You are the cold-start continuity editor.')
   })
 
+  it('关掉带损坏助手提示词的作品后，无作品时助手用内置身份，不报旧作品的损坏', async () => {
+    const projectSession = {
+      projectId: 'damaged-identity',
+      leaseId: 'lease-damaged-identity',
+      projectPath: 'C:\\novels\\damaged-identity',
+    }
+    useProjectStore.setState({
+      currentProject: {
+        id: projectSession.projectId,
+        sessionLease: projectSession.leaseId,
+        name: 'Damaged',
+        path: projectSession.projectPath,
+        novelConfig: { writingLanguage: 'zh-CN' },
+      } as never,
+    })
+    vi.stubGlobal('window', {
+      aiNovelAPI: {
+        invoke: vi.fn(async (channel: string) => {
+          if (channel === 'prompt:load-global') return { templates: [], diagnostics: [] }
+          if (channel === 'fs:check-exists') return true
+          if (channel === 'fs:list-dir') return [{
+            name: 'assistant_writing_identity.zh-CN.json',
+            path: 'C:\\novels\\damaged-identity\\.vela\\prompts\\assistant_writing_identity.zh-CN.json',
+            isDir: false,
+          }]
+          if (channel === 'fs:read-file') return { success: true, content: '{"key":' }
+          throw new Error(`Unexpected IPC channel: ${channel}`)
+        }),
+      },
+    })
+    await expect(buildAgentSystemPrompt('fast', {
+      projectSession,
+      selectedModelId: 'model-1',
+      uiLocale: 'zh-CN', interfaceLocale: shown('zh-CN'),
+      writingLanguage: 'zh-CN',
+    })).rejects.toThrow('assistant_writing_identity.zh-CN.json')
+
+    useProjectStore.setState({ currentProject: null })
+    const prompt = await buildAgentSystemPrompt('fast', createAgentExecutionContext(null, 'zh-CN'))
+
+    expect(prompt).toContain('你是一位经验丰富的长篇小说写作助手')
+  })
+
   it('uses the language-specific project assistant role and guidance without exposing hidden contracts', async () => {
     const projectSession = {
       projectId: 'english-custom',

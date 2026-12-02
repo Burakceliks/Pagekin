@@ -205,6 +205,9 @@ describe('review/revision consumers using the main contract (synthetic transport
     const project = useProjectStore.getState().currentProject!
     useProjectStore.setState({ currentProject: { ...project, novelConfig: { ...project.novelConfig, writingLanguage: language } } })
     for (const operation of ['review-chapter', 'refine-from-review', 'recheck'] as const) {
+      opened += 1
+      session = { ...session, leaseId: `review-epoch-${opened}` }
+      useProjectStore.setState({ currentProject: { ...useProjectStore.getState().currentProject!, sessionLease: session.leaseId } })
       const f = setup([{ content: operation === 'refine-from-review' ? revised : review, finishReason: 'stop' }])
       f.args.context.writingLanguage = language
       const original = f.fixture.invoke.bind(f.fixture)
