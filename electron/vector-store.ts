@@ -1899,8 +1899,7 @@ async function getStatsInternal(projectPath: string): Promise<KBStats> {
   }
 }
 
-function backfillSpaceForIdentity(registry: EmbeddingSpaceRegistry, identity?: KnownEmbeddingSpace): EmbeddingSpace | undefined {
-  if (!identity) return activeSpace(registry) ?? registry.spaces.find(space => space.status === 'building')
+function backfillSpaceForIdentity(registry: EmbeddingSpaceRegistry, identity: KnownEmbeddingSpace): EmbeddingSpace | undefined {
   const requested = normalizedIdentity(identity)
   return registry.spaces.find(space => (
     space.modelFingerprint === requested.modelFingerprint
@@ -1932,14 +1931,14 @@ async function missingCanonicalRows(
 
 export async function getChunksWithoutVectors(
   projectPath: string,
-  embeddingSpace?: KnownEmbeddingSpace,
+  embeddingSpace: KnownEmbeddingSpace,
 ): Promise<{ count: number }> {
   return withKnowledgeSourceGate(getProjectDataRoot(projectPath), () => getChunksWithoutVectorsInternal(projectPath, embeddingSpace))
 }
 
 async function getChunksWithoutVectorsInternal(
   projectPath: string,
-  embeddingSpace?: KnownEmbeddingSpace,
+  embeddingSpace: KnownEmbeddingSpace,
 ): Promise<{ count: number }> {
   const db = await getConnection(projectPath)
   const tableNames = await db.tableNames()

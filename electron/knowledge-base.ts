@@ -664,9 +664,13 @@ export async function importReferenceText(
 /**
  * 获取缺少向量的块数量
  */
-export async function getVectorlessCount(projectPath: string): Promise<{ count: number }> {
+export async function getVectorlessCount(
+  projectPath: string,
+  protocol: 'openai' | 'gemini',
+  model: EmbeddingModel,
+): Promise<{ count: number }> {
   await ensureMigration(projectPath)
-  return storeGetChunksWithoutVectors(projectPath)
+  return storeGetChunksWithoutVectors(projectPath, embeddingSpaceFor(protocol, model))
 }
 
 /**

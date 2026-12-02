@@ -144,7 +144,7 @@ describe('向量检索必须带空间身份', () => {
     await expect(search(project, NO_TEXT_MATCH, { queryVector, embeddingSpace: modelA }, 5)).resolves.toEqual([])
     await expect(search(project, '红帆船', { queryVector, embeddingSpace: modelA }, 5))
       .resolves.toEqual([{ fileName: 'a.txt', text: '红帆船靠岸', score: 0.5 }])
-    await expect(getChunksWithoutVectors(project)).resolves.toEqual({ count: 0 })
+    await expect(getChunksWithoutVectors(project, legacySpace)).resolves.toEqual({ count: 0 })
     await expect(getChunksWithoutVectors(project, modelA)).resolves.toEqual({ count: 1 })
     await expect(planEmbeddingRebuild(project, modelA, queryVector)).resolves.toMatchObject({
       success: true,

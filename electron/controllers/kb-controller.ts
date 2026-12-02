@@ -327,7 +327,9 @@ export function registerKBController() {
 
   registerKnowledgeBaseHandler('kb:get-vectorless-count', async (_event, expectedProjectPath: string) => {
     const projectPath = requireProjectPath(expectedProjectPath)
-    return knowledgeBaseLoader.run((kb) => kb.getVectorlessCount(projectPath))
+    const embConfig = getEmbeddingConfig()
+    if (!hasUsableEmbeddingConfig(embConfig)) return { success: false, errorCode: 'EMBEDDING_MODEL_NOT_CONFIGURED', failure: { code: 'EMBEDDING_MODEL_NOT_CONFIGURED' } }
+    return knowledgeBaseLoader.run((kb) => kb.getVectorlessCount(projectPath, embConfig.protocol, embConfig.model))
   })
 
   registerKnowledgeBaseHandler('kb:get-vector-rebuild-status', async (_event, expectedProjectPath: string) => {
@@ -347,7 +349,7 @@ export function registerKBController() {
     return knowledgeBaseLoader.run(async (kb) => {
       const [stats, vectorless] = await Promise.all([
         kb.getKnowledgeStats(projectPath),
-        kb.getVectorlessCount(projectPath),
+        kb.getVectorlessCount(projectPath, embConfig.protocol, embConfig.model),
       ])
       return {
         embeddingConfigured: true,
