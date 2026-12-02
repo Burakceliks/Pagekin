@@ -780,7 +780,7 @@ function noteText(locale: ErrorDisplayLocale, value: AuthorNote): string | undef
     return translate(locale, value.key as MessageKey, value.params).trim() || undefined
   }
   if (!value.copy) return undefined
-  const template = copyLocale(locale) === 'zh-CN' ? value.copy.zh : value.copy.en
+  const template = locale === 'zh-CN' ? value.copy.zh : locale === 'ja-JP' && value.copy.ja ? value.copy.ja : value.copy.en
   return template.replace(/\{(\w+)\}/gu, (whole, name: string) => String(value.params?.[name] ?? whole)).trim() || undefined
 }
 
@@ -830,7 +830,7 @@ export function authorError(locale: ErrorDisplayLocale, failure: Failure, option
 
 /** 本应用自己按界面语言写好的整句说明，原样给作者看。只能放本应用拼出的句子，不能放 error.message。 */
 export function writtenNote(sentence: string): AuthorNote {
-  return note('{sentence}', '{sentence}', { sentence: authorOwned(sentence) })
+  return note('{sentence}', '{sentence}', '{sentence}', { sentence: authorOwned(sentence) })
 }
 
 /** 说得清的失败照它说明，说不清时用 fallback 这句；选法与 failureText 的 fallback 相同。 */

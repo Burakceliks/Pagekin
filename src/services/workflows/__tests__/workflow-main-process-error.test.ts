@@ -38,6 +38,11 @@ describe('workflow failures carrying a main-process error (#466)', () => {
       .toBe('The finalization transaction was not committed. 先にプロジェクトを開いてください。')
   })
 
+  it('日文界面：写了日文概述时概述也用日文', () => {
+    expect(workflowMainProcessError(shown('ja-JP'), { code: 'PROJECT_NOT_OPEN' }, '第 {n} 章未提交', 'Chapter {n} was not committed.', '第 {n} 章は確定されませんでした。', { n: 2 }).message)
+      .toBe('第 2 章は確定されませんでした。 先にプロジェクトを開いてください。')
+  })
+
   it('主进程没给原因时只给说明', () => {
     expect(fail('en-US', undefined).message).toBe('The finalization transaction was not committed.')
     expect(fail('zh-CN', undefined).message).toBe('定稿事务未提交')

@@ -54,6 +54,21 @@ describe('旧显示入口收到 AuthorError 时显示它的说明', () => {
   })
 })
 
+describe('日文界面的说明（#722）', () => {
+  const ja = shown('ja-JP')
+
+  it('写了日文就显示日文，中英界面不受影响', () => {
+    const failure: Failure = { note: note('第 {n} 章没有保存。', 'Chapter {n} was not saved.', '第 {n} 章は保存されませんでした。', { n: 3 }) }
+    expect(failureText(ja, failure)).toBe('第 3 章は保存されませんでした。')
+    expect(failureText(zh, failure)).toBe('第 3 章没有保存。')
+    expect(failureText(en, failure)).toBe('Chapter 3 was not saved.')
+  })
+
+  it('没写日文的说明在日文界面仍显示英文', () => {
+    expect(failureText(ja, { note: note('第 {n} 章没有保存。', 'Chapter {n} was not saved.', { n: 3 }) })).toBe('Chapter 3 was not saved.')
+  })
+})
+
 describe('不是受控入口造的说明不显示', () => {
   it('硬转的说明对象：有码按码说明，没码用通用说明，原文都不出现', () => {
     const withCode = { code: 'NETWORK_ERROR', note: { key: undefined, copy: { zh: raw, en: raw }, params: undefined } } as unknown as Failure
