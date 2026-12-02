@@ -162,7 +162,8 @@ export class PromptCatalog {
     writingLanguage: WritingLanguage = 'zh-CN',
   ): Promise<ResolvedPrompt | undefined> {
     await this.ensureGlobalLoaded()
-    const projectLayer = projectSession ? await this.ensureProjectLoaded(projectSession) : null
+    if (projectSession) await this.ensureProjectLoaded(projectSession)
+    const projectLayer = this.projectLayerFor(projectSession)
     if (projectSession && !projectLayer) throw sessionChangedError()
     const localized = localizedKey(key, writingLanguage)
     const project = projectLayer?.prompts.get(localized)
@@ -182,18 +183,17 @@ export class PromptCatalog {
     writingLanguage: WritingLanguage = 'zh-CN',
   ): Promise<PromptListing> {
     const language = resolveWritingLanguage(writingLanguage)
-    const [globalError, project] = await Promise.all([
+    const [globalError, projectLoadError] = await Promise.all([
       this.ensureGlobalLoaded().then(
         () => diagnosticsError(this.globalDiagnostics, language),
         (error: unknown) => error,
       ),
-      projectSession ? this.ensureProjectLoaded(projectSession).then(
-        layer => ({ layer, error: layer ? diagnosticsError(layer.diagnostics, language) : sessionChangedError() }),
-        (error: unknown) => ({ layer: null, error }),
-      ) : { layer: null, error: undefined },
+      projectSession && this.ensureProjectLoaded(projectSession).then(() => undefined, (error: unknown) => error),
     ])
-    const projectPrompts = project.layer?.prompts
-    const projectError = project.error
+    const projectLayer = this.projectLayerFor(projectSession)
+    const projectError = projectLoadError
+      ?? (projectSession && (projectLayer ? diagnosticsError(projectLayer.diagnostics, language) : sessionChangedError()))
+    const projectPrompts = projectLayer?.prompts
     const keys = new Set(this.builtins.keys())
     for (const template of this.globalPrompts.values()) keys.add(template.key)
     for (const template of projectPrompts?.values() ?? []) keys.add(template.key)
@@ -239,7 +239,8 @@ export class PromptCatalog {
       }
 
       const owner = freezeSession(change.projectSession)
-      if (!await this.ensureProjectLoaded(owner)) return false
+      await this.ensureProjectLoaded(owner)
+      if (!this.projectLayerFor(owner)) return false
 
       if (change.action === 'save') {
         await this.persistence.saveProject(owner, change.template)
@@ -289,11 +290,9 @@ export class PromptCatalog {
     await this.globalLoad
   }
 
-  private async ensureProjectLoaded(projectSession: ProjectSessionContext): Promise<ProjectLayer | null> {
+  private async ensureProjectLoaded(projectSession: ProjectSessionContext): Promise<void> {
     const owner = freezeSession(projectSession)
-    if (!this.isCurrent(owner)) return null
-    const cached = this.projectLayerFor(owner)
-    if (cached) return cached
+    if (!this.isCurrent(owner) || this.projectLayerFor(owner)) return
     const key = sessionKey(owner)
 
     let loading = this.projectLoads.get(key)
@@ -311,7 +310,6 @@ export class PromptCatalog {
       this.projectLoads.set(key, loading)
     }
     await loading
-    return this.projectLayerFor(owner)
   }
 
   private isCurrent(projectSession: ProjectSessionContext): boolean {
