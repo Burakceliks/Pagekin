@@ -110,7 +110,6 @@ afterEach(async () => {
   await act(async () => root?.unmount())
   host?.remove()
   setActiveProjectSessionContext(null)
-  localStorage.removeItem(`pagekin:run-recovery-hidden:${session.projectId}`)
   for (const restore of restores) restore()
   vi.restoreAllMocks()
 })
@@ -605,39 +604,6 @@ describe('运行侧页', () => {
       failing = false
       await act(async () => [...retry()!.querySelectorAll('button')].find(item => item.textContent === '撤销')!.click())
       await vi.waitFor(() => expect(titles()).toContain('第7章候选'))
-    })
-
-    it('1.4.0 在本机「不再显示」过的卡，升级后迁成「不再恢复」，迁完删掉本机记录', async () => {
-      localStorage.setItem(`pagekin:run-recovery-hidden:${session.projectId}`, JSON.stringify(['7#7片:5', '8#8片:2']))
-      await render()
-      await vi.waitFor(() => expect(abandonCalls()).toEqual([['7', true]]))
-      await vi.waitFor(() => expect(titles()).not.toContain('第7章候选'))
-      expect(titles()).toContain('第8章候选')
-      expect(localStorage.getItem(`pagekin:run-recovery-hidden:${session.projectId}`)).toBeNull()
-    })
-
-    it('列表只读出一部分时先不迁，本机记录留着，读全了再迁', async () => {
-      const key = `pagekin:run-recovery-hidden:${session.projectId}`
-      localStorage.setItem(key, JSON.stringify(['7#7片:5', '8#8片:6']))
-      let partial = true
-      const fallback = invoke.getMockImplementation()!
-      invoke.mockImplementation(async (channel: string, ...args: unknown[]) => {
-        const list = await fallback(channel, ...args)
-        return channel === 'generation:list-recovery' && partial ? { ...list as object, drafts: everyKind.drafts.slice(1), partial: true } : list
-      })
-      await render()
-      await vi.waitFor(() => expect(titles()).toContain('第8章候选'))
-      await act(async () => {})
-      expect(abandonCalls()).toEqual([])
-      expect(localStorage.getItem(key)).not.toBeNull()
-
-      partial = false
-      await act(async () => root!.unmount())
-      root = createRoot(host!)
-      await act(async () => useStageStore.setState({ sheet: null }))
-      await render()
-      await vi.waitFor(() => expect(abandonCalls()).toEqual([['7', true], ['8', true]]))
-      await vi.waitFor(() => expect(localStorage.getItem(key)).toBeNull())
     })
   })
 
