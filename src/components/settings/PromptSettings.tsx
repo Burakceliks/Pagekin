@@ -21,7 +21,7 @@ import { captureProjectSession, isProjectSessionCurrent } from '../project-sessi
 import { Button } from '../ui/Button'
 import { cn } from '../../lib/utils'
 import { useLocaleStore } from '../../stores/locale-store'
-import { useUnsavedSettings } from './unsaved-settings'
+import { leaveSettings, useUnsavedSettings } from './unsaved-settings'
 
 const SOURCE_CONFIG = {
   builtin: { label: '内置', labelEn: 'Built-in', color: 'var(--color-text-muted)', bg: 'var(--color-hover)' },
@@ -31,8 +31,14 @@ const SOURCE_CONFIG = {
 
 type PromptDraft = { systemRole: string; taskGuidance: string }
 type SaveNotice = { type: 'success' | 'error'; msg: string }
-type OpenPrompt = { scope: string; key: string; draft: PromptDraft | null; notice: SaveNotice | null }
-type UpdateOpenPrompt = (change: (open: OpenPrompt) => OpenPrompt) => void
+type PromptEdits = {
+  scope: string
+  expanded: string | null
+  drafts: ReadonlyMap<string, PromptDraft>
+  notice: SaveNotice | null
+}
+
+const sameDraft = (a: PromptDraft, b: PromptDraft) => a.systemRole === b.systemRole && a.taskGuidance === b.taskGuidance
 
 const PROMPT_META_EN: Record<string, { name: string; description: string }> = {
   planning_material_character_extraction: { name: 'Planning material character extraction', description: 'Extract character candidates from explicit author material' },
@@ -78,8 +84,9 @@ export default function PromptSettings() {
     ? languageSelection.writingLanguage
     : projectWritingLanguage
   const scope = `${projectSession?.projectId ?? 'no-project'}:${projectSession?.leaseId ?? 'no-lease'}:${editingLanguage}`
-  const [open, setOpen] = useState<OpenPrompt | null>(null)
-  if (open && open.scope !== scope) setOpen({ ...open, scope, draft: null, notice: null })
+  const [edits, setEdits] = useState<PromptEdits>({ scope, expanded: null, drafts: new Map(), notice: null })
+  if (edits.scope !== scope) setEdits({ scope, expanded: edits.expanded, drafts: new Map(), notice: null })
+  const settledDrafts = useRef<PromptDraft[]>([])
   const [globalLoadError, setGlobalLoadError] = useState<string | null>(null)
   const [projectLoadError, setProjectLoadError] = useState<{
     projectId: string
@@ -87,7 +94,7 @@ export default function PromptSettings() {
     message: string
   } | null>(null)
 
-  const [reloads, setReloads] = useState<{ settled: PromptDraft | null }>({ settled: null })
+  const [reloads, setReloads] = useState(0)
   const [view, setView] = useState<{
     projectId: string | null
     leaseId: string | null
@@ -119,8 +126,14 @@ export default function PromptSettings() {
           writingLanguage: editingLanguage,
           prompts: new Map(listing.prompts.map((resolved) => [resolved.template.key, resolved])),
         })
-        const { settled } = reloads
-        if (settled) setOpen((prev) => (prev?.draft === settled ? { ...prev, draft: null } : prev))
+        const settled = settledDrafts.current
+        settledDrafts.current = []
+        if (settled.length > 0) {
+          setEdits((prev) => {
+            const kept = [...prev.drafts].filter(([, draft]) => !settled.includes(draft))
+            return kept.length === prev.drafts.size ? prev : { ...prev, drafts: new Map(kept) }
+          })
+        }
       })
     })
     return () => { disposed = true }
@@ -134,8 +147,26 @@ export default function PromptSettings() {
     .filter((template) => EDITABLE_PROMPT_KEYS.includes(template.key))
     .map((template) => getBuiltinPromptTemplate(template.key, editingLanguage) ?? template)
 
+  const rows = editableTemplates.map((builtinTemplate) => {
+    const resolved = prompts?.get(builtinTemplate.key)
+    const source = resolved?.source
+    const currentTemplate = resolved && resolved.source !== 'builtin' ? resolved.template : builtinTemplate
+    const effective: PromptDraft = {
+      systemRole: currentTemplate.systemRole ?? '',
+      taskGuidance: currentTemplate.taskGuidance ?? (source === 'builtin' ? '' : currentTemplate.content),
+    }
+    return { builtinTemplate, source, effective, draft: edits.drafts.get(builtinTemplate.key) ?? null }
+  })
+
+  useUnsavedSettings(rows.some(({ draft, effective }) => draft !== null && !sameDraft(draft, effective)))
+
   const handleToggle = (key: string) => {
-    setOpen((prev) => (prev?.key === key ? null : { scope, key, draft: null, notice: null }))
+    setEdits((prev) => ({ ...prev, expanded: prev.expanded === key ? null : key, notice: null }))
+  }
+
+  const settle = (submitted: PromptDraft | null) => {
+    if (submitted) settledDrafts.current.push(submitted)
+    setReloads((count) => count + 1)
   }
 
   return (
@@ -175,10 +206,10 @@ export default function PromptSettings() {
         </span>
         <select
           value={editingLanguage}
-          onChange={(event) => setLanguageSelection({
-            projectId: projectId ?? null,
-            writingLanguage: event.target.value as WritingLanguage,
-          })}
+          onChange={(event) => {
+            const writingLanguage = event.target.value as WritingLanguage
+            leaveSettings(() => setLanguageSelection({ projectId: projectId ?? null, writingLanguage }))
+          }}
           className="rounded-md px-2.5 py-1.5 text-xs bg-[var(--color-panel)] text-[var(--color-text)] border border-[var(--color-border)]"
           aria-label={text('编辑的写作语言', 'Writing language to edit')}
         >
@@ -187,24 +218,31 @@ export default function PromptSettings() {
         </select>
       </label>
 
-      {editableTemplates.map((builtinTemplate) => {
-        const resolved = prompts?.get(builtinTemplate.key)
-        const source = resolved?.source
-        const currentTemplate = resolved && resolved.source !== 'builtin' ? resolved.template : builtinTemplate
+      {rows.map(({ builtinTemplate, source, effective, draft }) => {
         const key = builtinTemplate.key
+        const isExpanded = edits.expanded === key
+        const notify = (notice: SaveNotice | null) => {
+          setEdits((prev) => (prev.scope === scope && prev.expanded === key ? { ...prev, notice } : prev))
+          if (notice) setTimeout(() => setEdits((prev) => (prev.notice === notice ? { ...prev, notice: null } : prev)), 3000)
+        }
 
         return (
           <TemplateItem
             key={`${scope}:${key}`}
             builtinTemplate={builtinTemplate}
-            currentTemplate={currentTemplate}
             source={source}
-            open={open?.key === key ? open : null}
-            updateOpen={(change) => setOpen((prev) => (prev?.scope === scope && prev.key === key ? change(prev) : prev))}
+            effective={effective}
+            draft={draft}
+            isExpanded={isExpanded}
+            saveResult={isExpanded ? edits.notice : null}
+            onEdit={(change) => setEdits((prev) => (prev.scope === scope
+              ? { ...prev, drafts: new Map(prev.drafts).set(key, { ...(prev.drafts.get(key) ?? effective), ...change }) }
+              : prev))}
+            setSaveResult={notify}
             onToggle={() => handleToggle(key)}
             projectSession={projectSession}
             writingLanguage={editingLanguage}
-            onSaved={(settled) => setReloads({ settled })}
+            onSaved={settle}
           />
         )
       })}
@@ -214,46 +252,36 @@ export default function PromptSettings() {
 
 function TemplateItem({
   builtinTemplate,
-  currentTemplate,
   source,
-  open,
-  updateOpen,
+  effective,
+  draft,
+  isExpanded,
+  saveResult,
+  onEdit: edit,
+  setSaveResult,
   onToggle,
   projectSession,
   writingLanguage,
   onSaved,
 }: {
   builtinTemplate: PromptTemplate
-  currentTemplate: PromptTemplate
   source: PromptSource | undefined
-  open: OpenPrompt | null
-  updateOpen: UpdateOpenPrompt
+  effective: PromptDraft
+  draft: PromptDraft | null
+  isExpanded: boolean
+  saveResult: SaveNotice | null
+  onEdit: (change: Partial<PromptDraft>) => void
+  setSaveResult: (notice: SaveNotice | null) => void
   onToggle: () => void
   projectSession: ProjectSessionContext | null
   writingLanguage: WritingLanguage
-  onSaved: (settled: PromptDraft | null) => void
+  onSaved: (submitted: PromptDraft | null) => void
 }) {
   const text = useLocaleStore(s => s.text)
   const [saving, setSaving] = useState(false)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const isExpanded = open !== null
-  const effective: PromptDraft = {
-    systemRole: currentTemplate.systemRole ?? '',
-    taskGuidance: currentTemplate.taskGuidance ?? (source === 'builtin' ? '' : currentTemplate.content),
-  }
-  const draft = open?.draft ?? null
   const editRole = draft?.systemRole ?? effective.systemRole
   const editGuidance = draft?.taskGuidance ?? effective.taskGuidance
-  const saveResult = open?.notice ?? null
-
-  useUnsavedSettings(editRole !== effective.systemRole || editGuidance !== effective.taskGuidance)
-
-  const edit = (change: Partial<PromptDraft>) => updateOpen((prev) => ({ ...prev, draft: { ...(prev.draft ?? effective), ...change } }))
-
-  const setSaveResult = (notice: SaveNotice | null) => {
-    updateOpen((prev) => ({ ...prev, notice }))
-    if (notice) setTimeout(() => updateOpen((prev) => (prev.notice === notice ? { ...prev, notice: null } : prev)), 3000)
-  }
 
   const sourceConf = source && SOURCE_CONFIG[source]
 
