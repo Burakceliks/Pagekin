@@ -308,6 +308,34 @@ describe('knowledge-base controller project context guard', () => {
     })
   })
 
+  it.each([
+    ['model-b', 12],
+    ['model-a', 0],
+  ])('counts passages missing an index for the configured model %s', async (modelName, vectorlessCount) => {
+    mocks.readJsonFile.mockImplementation((filePath: string, fallback: unknown) => {
+      if (filePath === 'global.json') return { defaultEmbeddingModelId: 'embedding-model' }
+      if (filePath === 'models.json') {
+        return [{ id: 'embedding-model', protocol: 'openai', baseUrl: 'https://embedding.example/v1', apiKey: 'configured-key', modelName }]
+      }
+      return fallback
+    })
+    mocks.run.mockImplementation(async (operation: (kb: unknown) => unknown) => operation({
+      getKnowledgeStats: async () => ({ totalChunks: 12, vectorDimension: 768 }),
+      getVectorlessCount: async (_projectPath: string, protocol?: string, model?: { baseUrl: string; modelName?: string }) => ({
+        count: protocol === 'openai' && model?.baseUrl === 'https://embedding.example/v1' && model.modelName === 'model-a' ? 0 : 12,
+      }),
+    }))
+
+    await expect(handler('kb:get-vector-rebuild-status')({}, 'C:/projects/A')).resolves.toMatchObject({ totalChunks: 12, vectorlessCount })
+    await expect(handler('kb:get-vectorless-count')({}, 'C:/projects/A')).resolves.toEqual({ count: vectorlessCount })
+  })
+
+  it('refuses the vectorless count without a usable embedding model', async () => {
+    await expect(handler('kb:get-vectorless-count')({}, 'C:/projects/A'))
+      .resolves.toMatchObject({ success: false, errorCode: 'EMBEDDING_MODEL_NOT_CONFIGURED' })
+    expect(mocks.run).not.toHaveBeenCalled()
+  })
+
   function useEmbeddingModel(provider: string, baseUrl: string) {
     mocks.readJsonFile.mockImplementation((filePath: string, fallback: unknown) => {
       if (filePath === 'global.json') return { defaultEmbeddingModelId: 'embedding-model' }
