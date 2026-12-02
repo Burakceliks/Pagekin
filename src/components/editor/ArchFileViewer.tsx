@@ -611,6 +611,7 @@ function ArchFileViewerSession({
     )
   }
 
+  const reloadLabel = text('从磁盘重新加载（AI 生成完成后可点击刷新）', 'Reload from disk (refresh after AI generation completes)')
   return (
     <div className="h-full flex flex-col overflow-hidden">
       {/* 工具栏（背景与编辑区一致，内嵌在内容区中而非独立标题栏） */}
@@ -658,10 +659,11 @@ function ArchFileViewerSession({
 
           {/* 刷新按钮 */}
           <Button
-            variant="ghost"
-            size="icon"
+            variant="icon"
+            size="sm"
             onClick={handleReload}
-            title={text('从磁盘重新加载（AI 生成完成后可点击刷新）', 'Reload from disk (refresh after AI generation completes)')}
+            title={reloadLabel}
+            aria-label={reloadLabel}
             disabled={loading || !projectMatches}
           >
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
@@ -670,7 +672,7 @@ function ArchFileViewerSession({
           {/* 保存按钮（有修改时才显示） */}
           {!isCharacterProjection && isDirty && (
             <Button
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={() => { void handleSave(currentContentRef.current) }}
               disabled={saving || !projectMatches}
@@ -684,6 +686,7 @@ function ArchFileViewerSession({
           {/* 旧项目只可显式安全修复；不再从 Markdown 标题/排版提取角色卡。 */}
           {stepKey === 'characters' && canRepairRoster && !isArchRunning && rosterPresentation?.actionLabel && (
             <Button
+              variant="primary"
               size="sm"
               disabled={extracting || !projectMatches}
               onClick={() => { void handleRepairCharacterRoster() }}
@@ -701,7 +704,7 @@ function ArchFileViewerSession({
           {/* AI 生成按钮 */}
           {stepKey && meta && (
             <Button
-              variant="ai"
+              variant="primary"
               size="sm"
               onClick={handleOpenDialog}
               disabled={checkingArch || !projectMatches}
@@ -749,7 +752,7 @@ function ArchFileViewerSession({
           <span>{text('这是角色名单的只读全文，由名单自动生成。修改角色身份、档案和关系请到「角色名单」页。', 'This is the read-only text of the cast, generated from it. Edit identities, profiles and relationships on the Cast page.')}</span>
           {isDirty && (
             <Button
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={discardCharacterProjectionDraft}
               title={text('旧草稿可先复制；点击后明确放弃并加载当前的角色名单全文', 'Copy the legacy draft first; this explicitly discards it and loads the current cast text.')}

@@ -1,6 +1,6 @@
 import type { ProjectDirectoryGrant } from '../../shared/ipc-channels'
 import { useState, useCallback, useEffect } from 'react'
-import { FileUp, FolderOpen, BookOpen, FileText, Zap, Clock, AlertTriangle, RotateCcw } from 'lucide-react'
+import { Check, FileUp, FolderOpen, BookOpen, FileText, Zap, Clock, AlertTriangle, RotateCcw } from 'lucide-react'
 import { useProjectStore } from '../../stores/project-store'
 import { useWorkflowStore } from '../../stores/workflow-store'
 import { ipc } from '../../services/ipc-client'
@@ -24,7 +24,7 @@ import {
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { Label } from '../ui/Label'
-import { Check } from '../ui/Check'
+import { Check as Checkbox } from '../ui/Check'
 import { currentInterfaceLocale, useLocaleStore } from '../../stores/locale-store'
 import { authorError, caughtFailure, displayedErrorMessage, failureText, resultFailure, wireFailure } from '../../i18n/app-errors'
 import { errorLocaleForRun } from '../../i18n/core'
@@ -557,21 +557,25 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
             <div className="grid grid-cols-2 gap-2" role="group" aria-label={text('文本用途', 'Text purpose')}>
               <Button
                 type="button"
-                variant={purpose === 'reference' ? 'default' : 'outline'}
+                variant="secondary"
+                size="sm"
                 aria-pressed={purpose === 'reference'}
                 data-testid="import-purpose-reference"
                 onClick={() => changePurpose('reference')}
               >
+                {purpose === 'reference' && <Check aria-hidden />}
                 <BookOpen size={14} />
                 {text('参考小说', 'Reference novel')}
               </Button>
               <Button
                 type="button"
-                variant={purpose === 'author-manuscript' ? 'default' : 'outline'}
+                variant="secondary"
+                size="sm"
                 aria-pressed={purpose === 'author-manuscript'}
                 data-testid="import-purpose-author"
                 onClick={() => changePurpose('author-manuscript')}
               >
+                {purpose === 'author-manuscript' && <Check aria-hidden />}
                 <FileText size={14} />
                 {text('我的原稿', 'My manuscript')}
               </Button>
@@ -583,7 +587,7 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
             </div>
             {purpose === 'author-manuscript' && (
               <div className="mt-3" data-testid="author-inference-option">
-                <Check
+                <Checkbox
                   checked={authorInference}
                   onChange={setAuthorInference}
                   label={(
@@ -604,7 +608,8 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
             <div className="grid grid-cols-2 gap-2" role="group" aria-label={text('导入目标', 'Import destination')}>
               <Button
                 type="button"
-                variant={targetMode === 'new' ? 'default' : 'outline'}
+                variant="secondary"
+                size="sm"
                 aria-pressed={targetMode === 'new'}
                 data-testid="import-target-new"
                 disabled={purpose === 'author-manuscript'}
@@ -618,11 +623,13 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
                   setSplitDone(false)
                 }}
               >
+                {targetMode === 'new' && <Check aria-hidden />}
                 {text('创建新项目', 'Create new project')}
               </Button>
               <Button
                 type="button"
-                variant={targetMode === 'current' ? 'default' : 'outline'}
+                variant="secondary"
+                size="sm"
                 aria-pressed={targetMode === 'current'}
                 data-testid="import-target-current"
                 disabled={!currentProject}
@@ -636,6 +643,7 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
                   setSplitDone(false)
                 }}
               >
+                {targetMode === 'current' && <Check aria-hidden />}
                 {text('导入当前项目', 'Import into current project')}
               </Button>
             </div>
@@ -667,12 +675,13 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
                     key={run.id}
                     type="button"
                     size="sm"
-                    variant={run.id === resumableRun.id ? 'default' : 'outline'}
+                    variant="secondary"
                     aria-pressed={run.id === resumableRun.id}
                     className="w-full"
                     data-testid={`import-resumable-choice-${run.id}`}
                     onClick={() => setSelectedResumableRunId(run.id)}
                   >
+                    {run.id === resumableRun.id && <Check aria-hidden />}
                     <span className="min-w-0 flex-1 truncate text-left">{
                       (run.stage === 'parsing' ? run.unfinishedSourceDisplay?.[0]?.displayName : undefined)
                       ?? run.sourceDisplay[0]?.displayName
@@ -713,11 +722,11 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
                 </div>
               )}
               <div className="flex gap-2">
-                <Button type="button" size="sm" onClick={handleResume} disabled={importing || resumableRunIsActive}>
+                <Button variant="primary" type="button" size="sm" onClick={handleResume} disabled={importing || resumableRunIsActive}>
                   {text('继续导入', 'Continue import')}
                 </Button>
                 {resumableRunCanRestart && (
-                  <Button type="button" size="sm" variant="outline" onClick={handleRestart} disabled={importing || resumableRunIsActive}>
+                  <Button type="button" size="sm" variant="secondary" onClick={handleRestart} disabled={importing || resumableRunIsActive}>
                     <RotateCcw size={13} />
                     {text('重新开始', 'Start over')}
                   </Button>
@@ -747,7 +756,8 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
               </div>
               <Button
                 data-testid="import-source-choose"
-                variant="outline"
+                variant="secondary"
+                size="sm"
                 onClick={() => { void handleSelectFiles() }}
                 disabled={splitting}
               >
@@ -893,7 +903,7 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
                     placeholder={text('选择项目保存目录', 'Choose a project folder')}
                     className="flex-1"
                   />
-                  <Button variant="outline" onClick={handleSelectFolder}>
+                  <Button variant="secondary" size="sm" onClick={handleSelectFolder}>
                     <FolderOpen size={14} />
                     {text('选择', 'Choose', '選択')}
                   </Button>
@@ -949,8 +959,10 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
         </div>
 
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>{text('取消', 'Cancel')}</Button>
+          <Button variant="text" size="sm" onClick={onClose}>{text('取消', 'Cancel')}</Button>
           <Button
+            variant="primary"
+            size="sm"
             onClick={handleImport}
             disabled={
               importing

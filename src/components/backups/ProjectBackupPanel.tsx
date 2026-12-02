@@ -157,7 +157,7 @@ function ProjectBackupPanelSession({
     return <div className="space-y-3" data-testid="project-backup-panel">
       <p className="text-sm text-[var(--color-text)]">{text('请先打开一个项目，再导出存档或配置云备份。', 'Open a project before exporting an archive or configuring cloud backup.', 'アーカイブのエクスポートやクラウドバックアップの設定を行うには、先にプロジェクトを開いてください。')}</p>
       <p className="text-xs text-[var(--color-text-muted)]">{text('恢复操作始终创建新副本，不会替换当前项目。', 'Restore always creates a new copy and never replaces the current project.', '復元すると必ず新しいコピーが作成され、現在のプロジェクトが置き換えられることはありません。')}</p>
-      <Button type="button" variant="outline" onClick={() => void restoreLocal()} disabled={busy}><Download size={14} />{text('从本地存档恢复副本', 'Restore a copy from local archive', 'ローカルアーカイブからコピーを復元')}</Button>
+      <Button type="button" variant="secondary" size="sm" onClick={() => void restoreLocal()} disabled={busy}><Download size={14} />{text('从本地存档恢复副本', 'Restore a copy from local archive', 'ローカルアーカイブからコピーを復元')}</Button>
       {notice && <p role={notice.kind === 'error' ? 'alert' : 'status'} className="text-sm">{notice.text}</p>}
     </div>
   }
@@ -325,8 +325,8 @@ function ProjectBackupPanelSession({
       <h3 className="flex items-center gap-2 text-sm font-semibold"><Archive size={16} />{text('本地便携存档', 'Local portable archive', 'ローカルのポータブルアーカイブ')}</h3>
       <p className="text-xs text-[var(--color-text-muted)]">{text('导出完整项目；恢复始终创建新副本，不会打开或替换当前项目。', 'Export the complete project. Restore always creates a new copy without opening or replacing the current project.', 'プロジェクト全体をエクスポートします。復元すると必ず新しいコピーが作成され、現在のプロジェクトを開いたり置き換えたりすることはありません。')}</p>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" onClick={() => void exportLocal()} disabled={busy}><Upload size={14} />{text('导出本地存档', 'Export local archive', 'ローカルアーカイブをエクスポート')}</Button>
-        <Button type="button" variant="outline" onClick={() => void restoreLocal()} disabled={busy}><Download size={14} />{text('从本地存档恢复副本', 'Restore a copy from local archive', 'ローカルアーカイブからコピーを復元')}</Button>
+        <Button variant="primary" size="sm" type="button" onClick={() => void exportLocal()} disabled={busy}><Upload size={14} />{text('导出本地存档', 'Export local archive', 'ローカルアーカイブをエクスポート')}</Button>
+        <Button type="button" variant="secondary" size="sm" onClick={() => void restoreLocal()} disabled={busy}><Download size={14} />{text('从本地存档恢复副本', 'Restore a copy from local archive', 'ローカルアーカイブからコピーを復元')}</Button>
       </div>
       {exportProgress && <div role="status" className="flex items-center gap-2 text-xs text-[var(--color-text-muted)]">
         <Loader2 size={14} className="motion-safe:animate-spin" aria-hidden />
@@ -363,16 +363,16 @@ function ProjectBackupPanelSession({
         }} /></div>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" onClick={() => void connectAndBind()} disabled={busy || bindingRefreshFailed}>{text('连接并绑定', 'Connect and bind', '接続して紐付け')}</Button>
-        {account && <Button type="button" variant="outline" onClick={() => void confirmRebind()} disabled={busy}>{text('确认父世代并重新绑定', 'Confirm parents and rebind', '親世代を確定して紐付け直す')}</Button>}
-        {(account || binding) && <Button type="button" variant="outline" onClick={() => void listGenerations()} disabled={busy}>{text('刷新云端世代', 'Refresh cloud generations', 'クラウド世代を更新')}</Button>}
-        {(account || binding?.localEndpointAccountId) && !confirmClearCredential && <Button type="button" variant="outline" onClick={() => setConfirmClearCredential(true)} disabled={busy}>{text('清除本机凭据', 'Clear local credential', 'このコンピューターの認証情報を削除')}</Button>}
+        <Button type="button" variant="secondary" size="sm" onClick={() => void connectAndBind()} disabled={busy || bindingRefreshFailed}>{text('连接并绑定', 'Connect and bind', '接続して紐付け')}</Button>
+        {account && <Button type="button" variant="secondary" size="sm" onClick={() => void confirmRebind()} disabled={busy}>{text('确认父世代并重新绑定', 'Confirm parents and rebind', '親世代を確定して紐付け直す')}</Button>}
+        {(account || binding) && <Button type="button" variant="secondary" size="sm" onClick={() => void listGenerations()} disabled={busy}>{text('刷新云端世代', 'Refresh cloud generations', 'クラウド世代を更新')}</Button>}
+        {(account || binding?.localEndpointAccountId) && !confirmClearCredential && <Button type="button" variant="secondary" size="sm" onClick={() => setConfirmClearCredential(true)} disabled={busy}>{text('清除本机凭据', 'Clear local credential', 'このコンピューターの認証情報を削除')}</Button>}
       </div>
       {confirmClearCredential && <div className="space-y-2 rounded border border-[var(--color-warning)] p-2 text-xs">
         <p>{text('只清除本机凭据并使绑定变为未配置；不会删除历史云世代。', 'This only clears the local credential and makes the binding unconfigured; it does not delete existing cloud generations.', 'このコンピューターの認証情報を削除し、紐付けを未設定にするだけです。これまでのクラウド世代は削除されません。')}</p>
         <div className="flex gap-2">
-          <Button type="button" variant="destructive" onClick={() => void clearCredential()} disabled={busy}>{text('确认清除本机凭据', 'Confirm clearing local credential', '認証情報の削除を確定')}</Button>
-          <Button type="button" variant="outline" onClick={() => setConfirmClearCredential(false)} disabled={busy}>{text('取消清除', 'Cancel clearing', '削除をキャンセル')}</Button>
+          <Button type="button" variant="danger-solid" size="sm" onClick={() => void clearCredential()} disabled={busy}>{text('确认清除本机凭据', 'Confirm clearing local credential', '認証情報の削除を確定')}</Button>
+          <Button type="button" variant="secondary" size="sm" onClick={() => setConfirmClearCredential(false)} disabled={busy}>{text('取消清除', 'Cancel clearing', '削除をキャンセル')}</Button>
         </div>
       </div>}
 
@@ -387,9 +387,9 @@ function ProjectBackupPanelSession({
 
       <label className="flex items-start gap-2 text-xs text-[var(--color-text-secondary)]"><input type="checkbox" name="cloud-disclosure" checked={disclosureConfirmed} onChange={event => setDisclosureConfirmed(event.target.checked)} /><span>{text('我确认：此备份不是端到端加密，内容对我的云端服务可见，并包含项目正文、配置和便携资产。', 'I understand this backup is not end-to-end encrypted, is visible to my cloud provider, and includes the manuscript, configuration, and portable assets.', 'このバックアップはエンドツーエンド暗号化されておらず、内容はクラウドサービスから見える状態になり、本文、設定、ポータブルアセットが含まれることを確認しました。')}</span></label>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" onClick={() => void backupNow()} disabled={busy || !writable}>{text('立即云备份', 'Back up now', '今すぐバックアップ')}</Button>
-        <Button type="button" variant="outline" onClick={() => void restoreCloudCopy()} disabled={busy || !selectedGenerationId}>{text('恢复所选云端世代为副本', 'Restore selected cloud generation as a copy', '選んだクラウド世代をコピーとして復元')}</Button>
-        {activeOperationId && <Button type="button" variant="destructive" onClick={() => void cancelActiveOperation()}>{text('取消当前云操作', 'Cancel current cloud operation', '現在のクラウド操作をキャンセル')}</Button>}
+        <Button type="button" variant="secondary" size="sm" onClick={() => void backupNow()} disabled={busy || !writable}>{text('立即云备份', 'Back up now', '今すぐバックアップ')}</Button>
+        <Button type="button" variant="secondary" size="sm" onClick={() => void restoreCloudCopy()} disabled={busy || !selectedGenerationId}>{text('恢复所选云端世代为副本', 'Restore selected cloud generation as a copy', '選んだクラウド世代をコピーとして復元')}</Button>
+        {activeOperationId && <Button type="button" variant="danger-solid" size="sm" onClick={() => void cancelActiveOperation()}>{text('取消当前云操作', 'Cancel current cloud operation', '現在のクラウド操作をキャンセル')}</Button>}
       </div>
     </section>
 
