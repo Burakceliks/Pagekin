@@ -76,7 +76,7 @@ describe('三条已证伪路径的产生点（#844）', () => {
     for (const { uiLocale, interfaceLocale, fallback } of contexts) {
       for (const failureCode of codes) {
         const outcome = { status: 'incomplete', content: '写到一半', finishReason: 'error', receipt: { failureCode } as GenerationAttemptReceipt } as GenerationOutcome
-        const session: GenerationSession = { budget: { maxAttempts: 1, maxRequestedOutputTokens: 1, maxRequestedOutputTokensPerAttempt: 1, deadlineAt: 0 }, complete: async () => outcome }
+        const session: GenerationSession = { complete: async () => outcome }
         const context = { cancelled: true, uiLocale, interfaceLocale: shown(interfaceLocale) } as WorkflowContext
         const thrown = await keepReceiptFailuresOnCancel(session, context).complete({} as never).then(() => new Error('did not throw'), (error: unknown) => error as Error) as Error & { code?: unknown }
         const expected = failureCode === 'NETWORK_ERROR' ? translate(shown(interfaceLocale), 'error.generationNetworkFailed') : fallback
@@ -108,7 +108,7 @@ describe('三条已证伪路径的产生点（#844）', () => {
       for (const [failureCode, expected] of Object.entries(MASTER[locale])) {
         for (const diagnostic of diagnosticsShownByCode(failureCode)) {
           const receipt = { failureCode, ...(diagnostic ? { diagnostics: diagnostic } : {}) } as GenerationAttemptReceipt
-          const session: GenerationSession = { budget: { maxAttempts: 1, maxRequestedOutputTokens: 1, maxRequestedOutputTokensPerAttempt: 1, deadlineAt: 0 }, complete: async () => ({ status: 'incomplete', content: '', finishReason: 'error', receipt }) as GenerationOutcome }
+          const session: GenerationSession = { complete: async () => ({ status: 'incomplete', content: '', finishReason: 'error', receipt }) as GenerationOutcome }
           const context = { cancelled: true, uiLocale: locale, interfaceLocale: shown(locale) } as WorkflowContext
           const thrown = await keepReceiptFailuresOnCancel(session, context).complete({} as never).then(() => new Error('did not throw'), (error: unknown) => error as Error)
           expect(displayedErrorMessage(shown(locale), thrown), `${locale} ${failureCode} ${diagnostic ? 'stream' : 'none'}`).toBe(expected)

@@ -275,7 +275,6 @@ describe('workflow launch language seams', () => {
                 view = {
                   handle: { projectId: projectSession.projectId, epoch: projectSession.leaseId, rootActionId: 'language-root', runId: 'language-run' },
                   status: 'running', nonReplayable: false, artifacts: [],
-                  budget: { maxAttempts: 4, maxRequestedOutputTokens: 32768, maxRequestedOutputTokensPerAttempt: 8192, deadlineAt: Date.now() + 60_000 },
                 }
                 return structuredClone(view)
               }
@@ -302,9 +301,9 @@ describe('workflow launch language seams', () => {
                         source: { contextWindowTokens: 'unknown', maxOutputTokens: 'user-operational-cap', featureFlags: 'unknown' },
                       },
                       budget: {
-                        attempt: 1, maxAttempts: view!.budget.maxAttempts, requestedOutputTokens: 8192,
-                        cumulativeRequestedOutputTokens: 8192, maxRequestedOutputTokens: view!.budget.maxRequestedOutputTokens,
-                        maxRequestedOutputTokensPerAttempt: view!.budget.maxRequestedOutputTokensPerAttempt, deadlineAt: view!.budget.deadlineAt,
+                        attempt: 1, maxAttempts: 4, requestedOutputTokens: 8192,
+                        cumulativeRequestedOutputTokens: 8192, maxRequestedOutputTokens: 32768,
+                        maxRequestedOutputTokensPerAttempt: 8192, deadlineAt: Date.now() + 60_000,
                       },
                       finishReason: 'stop',
                       visibleArtifact: { artifactId: artifact.artifactId, attemptId: artifact.attemptId, revision: artifact.revision, textHash: artifact.textHash },

@@ -3638,7 +3638,7 @@ describe('main draft persistence and batch lineage', () => {
     expect(f.db.prepare('SELECT COUNT(*) FROM generation_roots').pluck().get()).toBe(0)
     const accepted = f.owner.beginBatch(intent(2 + MAX_BATCH_CHAPTERS, 'ten'))
     expect(accepted.range).toEqual({ startChapter: 3, endChapter: 12 })
-    expect(f.owner.read(accepted.rootHandle).budget.maxAttempts).toBe(batchRootBudget(MAX_BATCH_CHAPTERS).maxPhysicalRequests)
+    expect(f.owner.read(accepted.rootHandle).ledger?.policy.maxPhysicalRequests).toBe(batchRootBudget(MAX_BATCH_CHAPTERS).maxPhysicalRequests)
   })
   it('scales a 10-chapter automatic batch root so minimum and typical usage finish, and still fails closed beyond it', async () => {
     const f = drafting()
@@ -3647,7 +3647,7 @@ describe('main draft persistence and batch lineage', () => {
     const budget = batchRootBudget(10)
     expect(budget).toEqual({ maxPhysicalRequests: 80, maxTokenLiability: 5_242_880, maxOutputPerRequest: 32_768, maxActiveElapsedMs: 9_000_000 })
     const generated = await generate(f, { ...f.begin, authorInputs, batchId: batch.batchId, parentRootActionId: batch.rootHandle.rootActionId })
-    expect(generated.run.budget.maxAttempts).toBe(80)
+    expect(generated.run.ledger?.policy.maxPhysicalRequests).toBe(80)
     // 每章最低 4 次（对账、首稿、notes、cards）× 10 = 40；典型每章 6 次 = 60；新上限 80 全部可用。
     for (let request = 2; request <= 80; request++) {
       const result = await f.owner.execute({ handle: generated.run.handle, invocationNonce: `batch-request-${request}`, task: { ...task, purpose: 'chapter-draft-continuation' } })
@@ -3657,7 +3657,7 @@ describe('main draft persistence and batch lineage', () => {
       .rejects.toThrow('ROOT_BUDGET_EXHAUSTED')
     expect(f.dispatch).toHaveBeenCalledTimes(80)
     // 单章非批量根不变。
-    expect(f.owner.begin({ ...f.begin, authorInputs, uiActionNonce: 'single' }).budget.maxAttempts).toBe(MAIN_GENERATION_POLICY.budget.maxPhysicalRequests)
+    expect(f.owner.begin({ ...f.begin, authorInputs, uiActionNonce: 'single' }).ledger?.policy.maxPhysicalRequests).toBe(MAIN_GENERATION_POLICY.budget.maxPhysicalRequests)
   }, 60_000)
   it('waits for the exact finalization postprocess before advancing an automatic batch', async () => {
     const f = drafting()
