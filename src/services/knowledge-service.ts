@@ -97,12 +97,6 @@ export async function loadKBData(expectedProjectPath: string): Promise<{ documen
   }
 }
 
-/** 获取缺失向量的文档块数量 */
-export async function getVectorlessCount(expectedProjectPath: string): Promise<number> {
-  const result = unwrapKnowledgeValue(await ipc.invoke('kb:get-vectorless-count', expectedProjectPath))
-  return result.count
-}
-
 /** Read whether an explicit vector rebuild can safely be offered. */
 export async function getVectorRebuildStatus(expectedProjectPath: string): Promise<VectorRebuildStatus> {
   return unwrapKnowledgeValue(await ipc.invoke('kb:get-vector-rebuild-status', expectedProjectPath))
