@@ -17,11 +17,14 @@
    - 字段：`version: 2`、`operation`、`source`、`sourceHash`、`writingLanguage`、`uiLocale`、`authorInputs`、`frozenGoals`、`preflightFindings`、`wordsPerChapter`、`confirmation?`、`recheck?`、`inputHash`。
    - `inputHash` 是主进程捕获的整份材料（原 v1 去掉 `version` 的全部字段）的 SHA-256。前文原文、配置、蓝图等不再进证明。
    - 体积不随前文章数增长，只随本章正文、确认清单和预检命中条数增长。
-2. **材料每次用时都从数据库重新捕获，再按证明的版本冻结一遍比对。**
+2. **材料每次用时都从数据库重新捕获，冻结成 v2 再与证明比对。**
    - 捕获返回 `{ frozen, materials }`。渲染端拼提示词读 `materials`，作者输入里放 `frozen`。
-   - 开跑准入、绑定构建（含重开作品后的重建）和续跑都重新捕获，`freeze(重新捕获, 证明版本)` 与证明逐字段相等才继续，否则报 `GENERATION_REVIEW_CONTEXT_CHANGED`。v1 与改造前完全一样，v2 由 `inputHash` 覆盖不在证明里的材料。
+   - 开跑准入、绑定构建（含重开作品后的重建）和续跑都重新捕获，冻结成 v2 后与证明逐字段相等才继续，否则报 `GENERATION_REVIEW_CONTEXT_CHANGED`。`inputHash` 覆盖不在证明里的材料。
    - 续跑时主进程把重新捕获的材料随恢复信息交给渲染端；已保存的运行只打开收据，不给材料。
-3. **v1 继续读、继续写。** 升级前开跑的 v1 运行升级后续跑仍按 v1 重建，不改写成 v2。`readReviewProof`、M03 证明、主进程 `context()`、导出白名单认 v1 和 v2。导出白名单按版本分表：v1 才有的字段出现在 v2 里同样拒绝。
+3. **v1 继续读，不再写（#870 改，2026-12-02）。** `readReviewProof`、M03 证明、主进程 `context()`、导出白名单认 v1 和 v2。导出白名单按版本分表：v1 才有的字段出现在 v2 里同样拒绝。
+   - 已保存的 v1 运行照常打开收据。按它确认、修稿、复核都开新运行，写 v2。
+   - 升级前开跑、升级时还没保存的 v1 运行，升级后只能复制。重新捕获得到 v2，与 v1 证明不等，恢复信息给 `canResume: false`、来源标为已变化。已生成的文字仍列在运行侧页的可恢复区，可以复制，不能续跑或保存，也不写库。
+   - 触发条件是从 1.5.0 或更早直接升上来，且升级时正好有一份开跑了、没保存的审稿或修稿。
 4. **库版本升到 12，不改表。** 版本号只为让 11 及更早的书童拒开含 v2 证明的书：旧版只认 v1，会把 v2 循环当作不可证，整本导不出。便携包的 `PORTABLE_SOURCE_SCHEMA_VERSION` 跟着升到 12，读端仍收 7 到 11；存档 `formatVersion` 不变。M11 的校验与 M10 相同（同一结构指纹）。
 5. **去掉 1024 条来源上限。** 审修的每条来源都必须对上主进程捕获的唯一身份，条数受前文章数约束。写稿只取最近 12 章定稿、作者选的候选和参考，不会接近 1024；编辑器选区不走材料裁决。去掉后写稿路径也不再有这道硬上限，靠它自己的选材约束。
 6. **脚本读证明也走 `readReviewProof`**（`scripts/review-proof-read.mjs`），守卫测试把解构读取也算作直接读。
@@ -129,7 +132,7 @@
 - `identity`：主进程捕获的来源身份；渲染层据此做准入，不据此编造事实。
 - `ReviewRevisionMaterials`：主进程捕获的审修材料：渲染端据此拼提示词，绑定构建与续跑都重新捕获并比对。
 - `predecessor`：由源稿绑定的精确已保存前驱，绝非推断的最新版本（原文：Exact saved predecessor bound by the source draft, never an inferred latest version.）
-- `ReviewRevisionContextV1`：库版本 12 之前写入的审修证明：整份材料原样冻结。旧运行续跑仍写这一版。
+- `ReviewRevisionContextV1`：库版本 12 之前写入的审修证明：整份材料原样冻结。只读不写（决定 3）。
 - `ReviewRevisionContextV2`：库版本 12 起写入的审修证明：只留保存与续跑要读的字段，其余材料由 inputHash 证明（ADR-0031）。
 - `reviewRevisionContextV2`：v2 只留保存与续跑要读的字段；inputHash 由调用方给出。
 - `reviewRevisionAiBrief`：任务批准不会把 AI 提议的替换变成作者事实（原文：Task approval does not turn an AI-proposed replacement into an author fact.）
