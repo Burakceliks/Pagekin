@@ -48,7 +48,7 @@ async function nextChat(fake, before, kind, timeoutMs = 60_000) {
 }
 
 export const SM517_SCENARIOS = {
-  'sm517-stage-models': { model: true, shell: 'stage', setup: context => seedStageSample(context, { totalChapters: 16 }), run: async context => {
+  'sm517-stage-models': { model: true, setup: context => seedStageSample(context, { totalChapters: 16 }), run: async context => {
     const { page, fake } = context
 
     await openStagePage(page)
@@ -117,7 +117,7 @@ export const SM517_SCENARIOS = {
 
     return { proseModel: prose.model, reviewModel: review.model, planningModel: plan.model, planningKind: plan.kind }
   } },
-  'sm517-stage-dialogs': { model: true, shell: 'stage', setup: context => seedStageSample(context, { beforeReload: async ({ page, invoke }) => {
+  'sm517-stage-dialogs': { model: true, setup: context => seedStageSample(context, { beforeReload: async ({ page, invoke }) => {
     for (const [channel, request] of [
       ['llm:save-model', MINI],
       ['llm:set-stage-model', { stage: 'refinement', modelId: MINI.id }],

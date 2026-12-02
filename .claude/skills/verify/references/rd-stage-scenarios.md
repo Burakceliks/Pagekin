@@ -1,12 +1,12 @@
 # 纸墨外壳场景（RD-3 至 RD-9）
 
-> 历史说明：本文件按当时的改造或 issue 记录场景与对照步骤，不随当前构建更新。其中的对照命令（旧外壳场景、`--shell`、指向 trunk 的 `--app-root`）只适用于当时的 trunk，在当前构建上不能照抄。当前构建的做法以正文和 `driver.md` 为准；某个场景现在能不能对 head 跑，以 `driver.md`「RD-10 删除旧外壳之后」的分类为准。
+> 历史说明：本文件按当时的改造或 issue 记录场景与对照步骤，不随当前构建更新。#1020 起驱动与场景只走纸墨外壳，下面的说明与命令已按当前驱动改写；指向 trunk 的 `--app-root` 也只能用 RD-10 起的构建，当前做法以 `driver.md` 为准。
 
 按页面查场景：流程脊、运行侧页、书房与设置、架构与角色、蓝图与写作弹层、正文单章、作品资料页。本文的 `node` 命令都省略了 `fnm exec --using=22.23.1 --` 前缀，运行时照正文「命令」补上。
 
 ## 新外壳（RD-3 起）
 
-页面对象在 `scripts/redesign/pages/stage.mjs`，选择器用角色与可访问名称（流程脊是 `navigation`「创作流程」，章节是其中的列表「章节」，标签条是 `tablist`「已打开的页面」，顶栏是 `banner`）。示例作品在 `scripts/redesign/stage-sample.mjs`：「灯塔」12 章全有蓝图，架构四节齐全，1、2 章定稿，3 章已审稿，4 章草稿，其余待写；与旧外壳基线的 SAMPLE 分开，基线截图不受影响。打开后落在第 4 章（几章都在写时取最后一章在写的，#407 第 2 轮用户决定）；`seedStageSample` 默认等落点后切到第 3 章并关掉第 4 章标签，场景都从只开着第 3 章开始（对照用的旧构建本来就落在第 3 章，不切）。两种外壳都能用这份示例：新外壳从书房打开，旧外壳从项目树打开第 3 章草稿。
+页面对象在 `scripts/redesign/pages/stage.mjs`，选择器用角色与可访问名称（流程脊是 `navigation`「创作流程」，章节是其中的列表「章节」，标签条是 `tablist`「已打开的页面」，顶栏是 `banner`）。示例作品在 `scripts/redesign/stage-sample.mjs`：「灯塔」12 章全有蓝图，架构四节齐全，1、2 章定稿，3 章已审稿，4 章草稿，其余待写；与基线的 SAMPLE 分开，基线截图不受影响。打开后落在第 4 章（几章都在写时取最后一章在写的，#407 第 2 轮用户决定）；`seedStageSample` 默认等落点后切到第 3 章并关掉第 4 章标签，场景默认从只开着第 3 章开始；传 `landOnChapter3: false` 的场景（如 `import-infer-existing`）不切，停在落点第 4 章。示例作品从书房打开。
 
 | 名称 | 检查 | 截图停在 | 夹具模型 | 对应计划 |
 |---|---|---|---|---|
@@ -29,23 +29,20 @@
 | `stage-new-project` | 新外壳里新建作品：设定进行中、其余未开始；外壳文字对比度、进度环半径 8.5、设定说明在名字下一行、作品资料图标跟随行文字色 | 新作品首屏 | 否 | 第 20、23、24 条 |
 | `stage-focus-search` | 沉浸写作里 Ctrl F 打开正文搜索，Esc 只关搜索框、不退出沉浸；`after` 再按 Esc 退出沉浸 | 沉浸写作 | 否 | 第 10 条 |
 | `stage-tour` | 30–60 秒的导览：四个阶段、Ctrl K、Ctrl P、关标签、沉浸写作、写一章看运行胶囊与侧页。配 `--video` 录评审视频 | 写完一章 | 是 | Review gate |
-| `chapter-switch` | 打开第 3 章后，从点击第 4 章到它的正文在编辑器里可见，渲染进程内按帧计时，写进 `measured.chapterSwitchMs`。旧外壳点草稿箱里的草稿，新外壳点流程脊里的章 | 第 4 章正文 | 否 | perf |
+| `chapter-switch` | 打开第 3 章后，从点击第 4 章到它的正文在编辑器里可见，渲染进程内按帧计时，写进 `measured.chapterSwitchMs`，点的是流程脊里的章 | 第 4 章正文 | 否 | perf |
 
-lane 1 的旧外壳部分：head 与 trunk 各跑一次 `baseline-all`，逐张 `pixel-diff.mjs`，`maxRatio` 小于 0.005。
+lane 1 的截图对照：#940 起 `baseline-all` 的 8 个场景走纸墨外壳，对 head 跑，见 `baseline-scenarios.md`。
 
-这是 RD-3 到 RD-9 的做法。RD-10 删除旧外壳后，`baseline-all` 先是只能对 trunk（`--app-root`）跑；#940 起它的 8 个场景改走纸墨外壳，对 head 跑，不再与旧外壳 trunk 逐张比对。
-
-perf：三组交替，各预热 2 次不计，再各计 5 次：trunk 旧外壳、head 旧外壳、head 新外壳。head 旧外壳对 trunk 旧外壳量的是新外壳模块被 `App.tsx` 静态引入后旧外壳用户付出的启动代价。这是 RD-3 到 RD-9 的做法；RD-10 起 head 没有旧外壳，只比 trunk 旧外壳与 head 纸墨外壳两组，下面带 `--shell stage` 的命令对 head 去掉 `--shell`。
+perf：trunk 与 head 两组交替，各预热 2 次不计，再各计 5 次。trunk 也要是 RD-10 起的构建。
 
 ```bash
 node scripts/redesign/drive.mjs --scenario startup-timing --app-root <trunk 工作树> --out <目录>
 node scripts/redesign/drive.mjs --scenario startup-timing --out <目录>
-node scripts/redesign/drive.mjs --scenario startup-timing --shell stage --out <目录>
 node scripts/redesign/drive.mjs --scenario chapter-switch --app-root <trunk 工作树> --out <目录>
-node scripts/redesign/drive.mjs --scenario chapter-switch --shell stage --out <目录>
+node scripts/redesign/drive.mjs --scenario chapter-switch --out <目录>
 ```
 
-`startup-timing` 三组都先在同一隔离目录启动一次写好主题（新外壳另写外壳偏好）再退出，计时的是之后那次冷启动；首次启动还要迁移旧配置、建库，与之后的启动不可比，所以两侧都不计首次。启动计时以驱动发现「新建作品」可见为准，Playwright 的轮询间隔随等待时间变长，所以晚出现的界面会被多计一些。
+`startup-timing` 两组都先在同一隔离目录启动一次写好主题再退出，计时的是之后那次冷启动；首次启动还要迁移旧配置、建库，与之后的启动不可比，所以两侧都不计首次。启动计时以驱动发现「新建作品」可见为准，Playwright 的轮询间隔随等待时间变长，所以晚出现的界面会被多计一些。
 
 ## 运行侧页（RD-4 起）
 
@@ -62,13 +59,13 @@ node scripts/redesign/drive.mjs --scenario chapter-switch --shell stage --out <�
 | `run-en` | 切到英文重载：Ctrl K 搜 assistant、agent、chat 都没有结果；写一章时侧页分页是英文，整页没有聊天字样 | 英文的进行中 | 是 | lane 8 |
 | `run-olddata` | 预置一条助手任务（两轮历史加一轮回复）：打开作品与运行侧页没有报错，界面没有调用任何 `agent-generation:*`（在主进程里包一层 invoke 计数），侧页不列助手任务；`after` 重开读出的对话内容与之前相同，项目目录里数据库以外的文件没有改动 | 进行中 | 是 | lane 10 |
 | `run-tour` | 30–60 秒的导览：定速写一章看实时输出与完成，历史里展开这次运行，诊断宽版，放弃恢复候选的就地确认后选「保留」，收起侧页再用 Ctrl K 打开。配 `--video` 录评审视频 | 进行中 | 是 | Review gate |
-| `write-stream` | 60 块、每块 50 字、间隔 50 ms 的正文流出（3000 字）：`measured.fps` 是第一块到最后一块显示之间的帧率，`appendMedianMs`、`appendP95Ms` 是每块从假模型发出到出现在界面上的延迟。两种外壳都能跑，用 `--shell stage` 选新外壳 | 写完一章 | 是 | perf |
+| `write-stream` | 60 块、每块 50 字、间隔 50 ms 的正文流出（3000 字）：`measured.fps` 是第一块到最后一块显示之间的帧率，`appendMedianMs`、`appendP95Ms` 是每块从假模型发出到出现在界面上的延迟 | 写完一章 | 是 | perf |
 
 `run-olddata` 的状态对比只看对话内容：重开作品时主进程会把旧会话里没写完的助手任务登记为暂停、改期限，这是主进程的租约记账，与界面无关。
 
 ## 书房、设定与设置（RD-5 起）
 
-书房、设定页与设置页的页面对象也在 `pages/stage.mjs`：书架是列表「最近的作品」，封面按钮叫「预览《书名》」，右侧概览是区域「《书名》概览」，里面唯一的主按钮是「打开《书名》」（只预览的书）或「继续写作 · 下一步」（当前作品）；每本书的更多操作是「《书名》更多操作」菜单。`openFromLibrary` 先点封面再点「打开《书名》」，`openFromPalette` 从 Ctrl K 打开（同一部作品也会开新的会话）。新建作品的对话框旧外壳叫「新建小说项目」，新外壳叫「新建作品」，`bookshelf.createProject` 两种都认。设定页从上到下是区域「基本设定」（下拉「类型」「目标读者」「叙事视角」「故事结构」「写作语言」、一组「篇幅」、文本框「细分类型」、数字框「伏笔沉寂提醒（章）」）、区域「设定细则」（六行，每行一个同名文本框，状态标记带 data-mark：empty、ai-filled、ai-expanded；`setupDetail`、`setupDetailRow` 取它们）和最后的文本框「核心大纲」（缺这项时名字带「 · 必填」）；`dirtySetup` 在核心大纲末尾补一句。假模型认出配置 JSON 合同的提示词时返回 `FIXTURE_CONFIG`。设置页是导航「设置分组」，每页标题是一级标题；`openSettings` 从流程脊打开，`showSettingsPage` 切页，`closeSettings` 点「返回作品／返回书房」。
+书房、设定页与设置页的页面对象也在 `pages/stage.mjs`：书架是列表「最近的作品」，封面按钮叫「预览《书名》」，右侧概览是区域「《书名》概览」，里面唯一的主按钮是「打开《书名》」（只预览的书）或「继续写作 · 下一步」（当前作品）；每本书的更多操作是「《书名》更多操作」菜单。`openFromLibrary` 先点封面再点「打开《书名》」，`openFromPalette` 从 Ctrl K 打开（同一部作品也会开新的会话）。新建作品的对话框叫「新建作品」，用 `bookshelf.createProject`。设定页从上到下是区域「基本设定」（下拉「类型」「目标读者」「叙事视角」「故事结构」「写作语言」、一组「篇幅」、文本框「细分类型」、数字框「伏笔沉寂提醒（章）」）、区域「设定细则」（六行，每行一个同名文本框，状态标记带 data-mark：empty、ai-filled、ai-expanded；`setupDetail`、`setupDetailRow` 取它们）和最后的文本框「核心大纲」（缺这项时名字带「 · 必填」）；`dirtySetup` 在核心大纲末尾补一句。假模型认出配置 JSON 合同的提示词时返回 `FIXTURE_CONFIG`。设置页是导航「设置分组」，每页标题是一级标题；`openSettings` 从流程脊打开，`showSettingsPage` 切页，`closeSettings` 点「返回作品／返回书房」。
 
 | 名称 | 检查 | 截图停在 | 夹具模型 | 对应计划 |
 |---|---|---|---|---|
@@ -92,7 +89,7 @@ node scripts/redesign/drive.mjs --scenario chapter-switch --shell stage --out <�
 | `stage-settings-leave` | 编辑夹具模型改名，输入框里按 Esc 设置页不关；焦点移出后 Esc 弹「放弃未保存的修改？」；`after` 继续编辑修改还在，「返回作品」再确认放弃才关；再开设置页从 Ctrl K 选「角色」，设置页收起、「角色」标签选中 | 放弃确认 | 否 | RD-5 修复第 1 轮 |
 | `stage-settings-leave-work` | 作品里开着两个标签，设置页改了夹具模型名、不保存：标签条不显示；依次从流程脊阶段「架构」、流程脊资料「剧情与伏笔」、Ctrl K「蓝图」、Ctrl P「旧港」、Ctrl K「回到书房」、作品菜单「回到书房」离开，每次先弹「放弃未保存的修改？」，「继续编辑」后设置页与输入都在，再走一次选「放弃修改」才到去处 | 每个入口的确认（`leave-<入口>`） | 否 | RD-5 修复第 2 轮 |
 | `stage-settings-leave-library` | 书房里从顶栏打开设置、改模型名不保存：Ctrl K「打开《灯塔》」、Ctrl O、Ctrl K「打开作品」（系统对话框打桩为示例作品）、Ctrl N、Ctrl K「新建作品」、Ctrl K「小说拆解与仿写」，每次先确认、继续编辑不走；放弃后打开作品（等「项目数据加载完成」）或弹出新建、拆解对话框 | 每个入口的确认与到达（`leave-`、`arrived-<入口>`） | 否 | RD-5 修复第 2 轮 |
-| `new-project-files` | 新建作品后列出作品文件夹里建出的文件（`measured.files`）与 `.ai-novel/project.json` 去掉标识、时间后的形状（`measured.manifest`）。trunk 与 head、两种外壳（`--shell stage`）各跑一次，两项都应一致 | 新建作品后 | 否 | RD-5 lane 1 |
+| `new-project-files` | 新建作品后列出作品文件夹里建出的文件（`measured.files`）与 `.ai-novel/project.json` 去掉标识、时间后的形状（`measured.manifest`）。trunk（`--app-root`）与 head 各跑一次，两项都应一致 | 新建作品后 | 否 | RD-5 lane 1 |
 
 ## 架构阶段与角色名单（RD-6 起）
 
@@ -127,11 +124,11 @@ node scripts/redesign/drive.mjs --scenario arch-timing --out <目录>
 
 ## 蓝图阶段与写作弹层（RD-7 起）
 
-场景在 `scripts/redesign/blueprint-scenarios.mjs`，页面对象在 `scripts/redesign/pages/blueprint.mjs`（章节规划是 `complementary`「章节规划」，单章蓝图是 `region`「第 N 章蓝图」，写作弹层是 `dialog`「本次写作选项」，主按钮「写第 N 章」直接开始写）。新外壳从蓝图写下一章的场景（`stage-run`、`stage-tour`、运行侧页各场景、`write-stream --shell stage`）都改走 `blueprint.writeNext`；旧外壳仍走 `chapter.writeNextChapter`。新外壳写作此章按设定里的每章字数写，不再在写作时填字数，所以示例作品的每章字数是夹具模型一次写得完的 100。假模型另记 `fake.chats`：每次对话请求的种类、模型与消息原文。
+场景在 `scripts/redesign/blueprint-scenarios.mjs`，页面对象在 `scripts/redesign/pages/blueprint.mjs`（章节规划是 `complementary`「章节规划」，单章蓝图是 `region`「第 N 章蓝图」，写作弹层是 `dialog`「本次写作选项」，主按钮「写第 N 章」直接开始写）。从蓝图写下一章的场景（`stage-run`、`stage-tour`、运行侧页各场景、`write-stream`）都走 `blueprint.writeNext`。写作此章按设定里的每章字数写，不再在写作时填字数，所以示例作品的每章字数是夹具模型一次写得完的 100。假模型另记 `fake.chats`：每次对话请求的种类、模型与消息原文。
 
 | 名称 | 检查 | 截图停在 | 夹具模型 | 对应计划 |
 |---|---|---|---|---|
-| `blueprint-regression` | 第 3 章蓝图带出场人物与作者指导，从蓝图写下一章：旧外壳点「写作第 3 章」在对话框里直接开始，新外壳点「写第 3 章」。`measured.requests` 是每次模型请求的种类、模型与消息的 sha256，`proseMessages` 是正文请求原文。trunk（`--app-root`）与 head（`--shell stage`）两边的 `requests` 相同即通过 | 写出的草稿 | 是 | lane 1 |
+| `blueprint-regression` | 第 3 章蓝图带出场人物与作者指导，从蓝图写下一章：点「写第 3 章」。`measured.requests` 是每次模型请求的种类、模型与消息的 sha256，`proseMessages` 是正文请求原文。trunk（`--app-root`）与 head 两边的 `requests` 相同即通过 | 写出的草稿 | 是 | lane 1 |
 | `blueprint-page` | 选中第 5 章：标题「逐章规划」、主按钮「写第 3 章」、12 章规划、页头只有一个拆分主按钮、蓝图页文字对比度（名称 4.5:1，说明 3:1；章节规划的状态文字 `.stage-bp-plan-status` 每种状态都查，含默认的待写）。选择器清单是 `blueprint-scenarios.mjs` 的 `PAGE_CONTRAST`，算法与外壳共用 `scenarios.mjs` 的 `contrastFailures`。浅色、深色各跑一次 | 蓝图页 | 否 | lane 2、lane 10（`--theme dark`） |
 | `blueprint-popover` | 打开「本次写作选项」：只有本次模型、作者微操指导、折叠的更多（检索关键词），整页只有这一个对话层 | 写作弹层 | 否 | lane 3 |
 | `blueprint-preflight` | 主进程里把 `db:continuity-list-before` 换成夹具（第 1 章守塔人已死），点写第 3 章：弹层里出现一致性预检，有这是有意安排、仅本次忽略、改蓝图后重检，模型没有收到请求；`after` 换回原处理函数后仅本次忽略，写完 | 一致性预检 | 是 | lane 4 |
@@ -149,14 +146,14 @@ node scripts/redesign/drive.mjs --scenario arch-timing --out <目录>
 | `blueprint-save` | 改第 6 章标题：整页只有顶栏一处「未保存」，Ctrl S 后变「已保存」，重新加载后标题仍在 | 已保存 | 否 | lane 9 |
 | `blueprint-finalize-next` | 第 3 章草稿定稿，设置里开着「定稿后打开下一章」（F-056）：落到第 4 章的单章视图，写作弹层由这一章「写作此章」旁的「本次写作选项」打开（`aria-controls` 指向弹层）并贴着它展开，只弹出写作弹层，没有旧的创作对话框 | 写作弹层 | 是 | F-056 |
 | `blueprint-tour` | 30–60 秒导览：选章改标题保存、清空的危险确认、生成蓝图覆盖、批量创作、写作弹层、一致性预检、仅本次忽略后写完。配 `--video` 录评审视频 | 写完一章 | 是 | Review gate |
-| `blueprint-timing` | 300 章蓝图：从点蓝图到第 300 章出现在列表里（`openMs`），从点第 150 章到它的标题出现（`switchMs`），渲染进程内按帧计时。旧外壳点项目树「章节蓝图」与列表项，两种外壳都能跑 | 第 150 章 | 否 | perf |
+| `blueprint-timing` | 300 章蓝图：从点蓝图到第 300 章出现在列表里（`openMs`），从点第 150 章到它的标题出现（`switchMs`），渲染进程内按帧计时 | 第 150 章 | 否 | perf |
 | `blueprint-null-field` | 示例作品的蓝图行不写悬念钩子、作者微操指导与章节要点（库里是 NULL），只给第 5 章填上。先看第 5 章（确认显示它自己的值）再切到第 6 章：三个文本框为空，切回再切、重新加载、重启后都一样。依次直接离开、改标题按 Ctrl S、退出确认里「保存并退出」（主进程收到放行时不关窗，之后取消退出），每次用 `node:sqlite` 只读打开项目库读第 6 章原始行，都没有第 5 章的文字；再在第 6 章作者微操指导与章节要点里各打几个字保存，库里只有打的字。`measured` 是每一步看到的值与读到的行 | 第 6 章蓝图的作者微操指导 | 否 | 蓝图作者字段 NULL |
 
 ```bash
 node scripts/redesign/drive.mjs --scenario blueprint-regression --app-root <trunk 工作树> --out <目录>/trunk
-node scripts/redesign/drive.mjs --scenario blueprint-regression --shell stage --out <目录>/head
+node scripts/redesign/drive.mjs --scenario blueprint-regression --out <目录>/head
 node scripts/redesign/drive.mjs --scenario blueprint-timing --app-root <trunk 工作树> --out <目录>
-node scripts/redesign/drive.mjs --scenario blueprint-timing --shell stage --out <目录>
+node scripts/redesign/drive.mjs --scenario blueprint-timing --out <目录>
 ```
 
 ## 正文单章视图（RD-8 起）
@@ -165,7 +162,7 @@ node scripts/redesign/drive.mjs --scenario blueprint-timing --shell stage --out 
 
 | 名称 | 检查 | 截图停在 | 夹具模型 | 对应计划 |
 |---|---|---|---|---|
-| `chapter-regression` | 删掉 3、4 章草稿后写第 3 章，走完审稿、按意见修稿、全部用修稿合并、等复验、定稿；`measured` 是定稿正文的 sha256 与后处理各步成败（从数据库读）。trunk（`--app-root`，旧外壳）与 head（`--shell stage`）两边相同即通过。读库要回书房重开作品，新外壳之后再打开第 3 章 | 定稿视图（新外壳）、书房（旧外壳） | 是 | lane 1 |
+| `chapter-regression` | 删掉 3、4 章草稿后写第 3 章，走完审稿、按意见修稿、全部用修稿合并、等复验、定稿；`measured` 是定稿正文的 sha256 与后处理各步成败（从数据库读）。trunk（`--app-root`）与 head 两边相同即通过。读库要回书房重开作品，之后再打开第 3 章 | 定稿视图 | 是 | lane 1 |
 | `chapter-draft` | 第 4 章草稿：主按钮 AI 审稿，生命周期停在审稿，版本切换器「草稿 v1 · N 字」 | 草稿 | 否 | lane 2 |
 | `chapter-review` | 第 4 章 AI 审稿后侧页展开；取消、再勾一条意见时主按钮「按 N 项意见修稿」与侧页底部「N / 总数」同步 | 审稿侧页 | 是 | lane 3 |
 | `chapter-manual` | 添加我的意见后修稿，假模型收到的修稿请求里有这条意见 | 合并视图 | 是 | lane 4 |
@@ -186,16 +183,16 @@ node scripts/redesign/drive.mjs --scenario blueprint-timing --shell stage --out 
 | `chapter-sheets-1280`、`chapter-sheets-1440` | 第 3 章（已审稿）在该宽度下先开运行侧页、再从「更多」开审稿报告：同一时间只有一个侧页，纸面不被盖住，正文一行不少于 24 字，没有横向滚动 | 审稿侧页与纸面 | 否 | 双侧页 |
 | `chapter-focus` | 1440 宽打开第 4 章进入沉浸写作：内容面板无外边距、圆角与阴影（全出血）；底部「N / 设定每章字数 字」与进度条；正文首行缩进 36px | 沉浸写作 | 否 | Focus 画板 |
 | `chapter-tour` | 30～60 秒导览：检查维度、审稿侧页与作者意见、按意见修稿、逐段合并、定稿确认、定稿后处理。配 `--video` 录评审视频 | 定稿视图 | 是 | Review gate |
-| `chapter-open` | 1 万字的第 5 章：从点击（新外壳点流程脊里的章，旧外壳点草稿箱）到正文出现且所在滚动区可以滚动，毫秒，不取整。`frameMs` 按动画帧检查，`domMs` 在 DOM 变化回调里记，不依赖动画帧 | 第 5 章 | 否 | perf |
+| `chapter-open` | 1 万字的第 5 章：从点击流程脊里的章到正文出现且所在滚动区可以滚动，毫秒，不取整。`frameMs` 按动画帧检查，`domMs` 在 DOM 变化回调里记，不依赖动画帧 | 第 5 章 | 否 | perf |
 | `typing-latency` | 在第 5 章第 1 段末尾连续输入 40 个字母：每键从 `beforeinput` 到正文 DOM 变化（`domP95Ms`）与之后第一帧（`frameP95Ms`） | 第 5 章 | 否 | perf |
 
 ```bash
 node scripts/redesign/drive.mjs --scenario chapter-regression --app-root <trunk 工作树> --out <目录>/trunk
-node scripts/redesign/drive.mjs --scenario chapter-regression --shell stage --out <目录>/head
+node scripts/redesign/drive.mjs --scenario chapter-regression --out <目录>/head
 node scripts/redesign/drive.mjs --scenario chapter-open --app-root <trunk 工作树> --out <目录>
-node scripts/redesign/drive.mjs --scenario chapter-open --shell stage --out <目录>
+node scripts/redesign/drive.mjs --scenario chapter-open --out <目录>
 node scripts/redesign/drive.mjs --scenario typing-latency --app-root <trunk 工作树> --out <目录>
-node scripts/redesign/drive.mjs --scenario typing-latency --shell stage --out <目录>
+node scripts/redesign/drive.mjs --scenario typing-latency --out <目录>
 ```
 
 草稿、审稿、合并、定稿、1280 与沉浸写作各场景都用 `contrastFailures` 核对单章视图的文字对比度（正文与合并栏 4.5，说明文字 3）。屏幕外窗口的动画帧可能被系统节流，`chapter-open` 与 `typing-latency` 都同时报不依赖动画帧的 DOM 口径。RD-X1 起打开作品的默认落点随提交同步落下，打开返回前打开的运行侧页不再被收起（`x1-run-sheet-keep`）；`afterProjectOpenSettles` 的 2 秒等待是之前留下的，保留无害。审稿侧页属于单章视图，不随落点收起。
@@ -206,7 +203,7 @@ node scripts/redesign/drive.mjs --scenario typing-latency --shell stage --out <�
 
 | 名称 | 检查 | 截图停在 | 夹具模型 | 对应计划 |
 |---|---|---|---|---|
-| `refs-regression` | 生成剧情树后从主进程读出快照，`measured.tracks` 是轨道与事件。head 用 `--shell stage`，trunk 用 `--app-root`，两边 `tracks` 逐字相同即通过 | 剧情树 | 是 | lane 1 |
+| `refs-regression` | 生成剧情树后从主进程读出快照，`measured.tracks` 是轨道与事件。trunk 用 `--app-root`，与 head 两边 `tracks` 逐字相同即通过 | 剧情树 | 是 | lane 1 |
 | `refs-plot` | 剧情树两行依次是主线、支线，主线有已定稿发生的事件；页面写明只读快照、不参与写作；点事件后出现「打开来源：第 1 章定稿」 | 选中事件的剧情树 | 是 | lane 2 |
 | `refs-clear` | 「更多」里的「清除剧情树…」弹出危险确认；`after` 取消，剧情树仍在 | 危险确认 | 是 | lane 3 |
 | `refs-threads` | 线索路线起初是埋设未到、推进不显示、解决未到；记录第 1 章定稿里的变化后，埋设一站变成已发生 | 推进后的线索 | 否 | lane 4 |
@@ -224,9 +221,9 @@ node scripts/redesign/drive.mjs --scenario typing-latency --shell stage --out <�
 | `refs-tour` | 30–60 秒的导览：生成剧情树、选事件、清除确认后取消、伏笔线索、导入资料并查找、版本对比、回退新建 v3。配 `--video` 录评审视频 | 剧情与伏笔标签 | 是 | Review gate |
 | `refs-timing` | 100 章，第 1、2 章是定稿、各 1 稿（定稿章不能新建稿），其余每章 5 稿，用夹具模型整理好剧情树并停在剧情树页；计时从点版本历史到第 100 章出现在章节列表（`historyOpenMs`），再从点剧情树到第 1 章事件出现在表格里（`plotOpenMs`），渲染进程内按帧计时 | 剧情树 | 是 | perf |
 
-perf：trunk 与 head 交替各跑 5 次，取两项各自的中位数。trunk 早于 #562（定稿重开）时，它的第 1、2 章也各建 5 稿，夹具比 head 多 8 稿，对照时注明。head 加 `--shell stage`，trunk 用旧外壳的左栏「历史」「剧情」进入。
+perf：trunk 与 head 交替各跑 5 次，取两项各自的中位数。trunk 早于 #562（定稿重开）时，它的第 1、2 章也各建 5 稿，夹具比 head 多 8 稿，对照时注明。
 
 ```bash
 node scripts/redesign/drive.mjs --scenario refs-timing --app-root <trunk 工作树> --out <目录>
-node scripts/redesign/drive.mjs --scenario refs-timing --shell stage --out <目录>
+node scripts/redesign/drive.mjs --scenario refs-timing --out <目录>
 ```

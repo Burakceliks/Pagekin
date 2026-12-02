@@ -108,7 +108,7 @@ const assertResponsive = measured => {
 }
 
 export const BS702_SCENARIOS = {
-  'bs702-cycle12': { model: true, shell: 'stage', setup: async context => {
+  'bs702-cycle12': { model: true, setup: async context => {
     context.chapters = await buildByReviewCycle(context, 12, { saveCheckpoints: false })
   }, run: async context => {
     const source = path.join(context.roots.projects, BOOK)
@@ -124,7 +124,7 @@ export const BS702_SCENARIOS = {
     await context.shoot('bs702-cycle12-restored')
     return { chapters: context.chapters.length, written, restored }
   } },
-  'bs702-upgrade-open': { model: true, shell: 'stage', requires: NEEDS_UPGRADABLE, setup: async context => {
+  'bs702-upgrade-open': { model: true, requires: NEEDS_UPGRADABLE, setup: async context => {
     installReplies(context.fake)
     await copyFixtureThenRevert(context)
   }, run: async context => {
@@ -149,7 +149,7 @@ export const BS702_SCENARIOS = {
     assert.equal(after.last, 2, '新开的审稿写的是 v2 证明')
     return { upgrade, reviewMs, proofs: after }
   } },
-  'bs702-upgrade-perf': { model: true, shell: 'stage', requires: NEEDS_UPGRADABLE, setup: async context => {
+  'bs702-upgrade-perf': { model: true, requires: NEEDS_UPGRADABLE, setup: async context => {
     installReplies(context.fake)
     await copyFixtureThenRevert(context)
   }, run: async context => {
@@ -162,7 +162,7 @@ export const BS702_SCENARIOS = {
     assertResponsive({ ...upgrade, currentPreviewBlockedMaxMs: current.previewBlockedMaxMs, currentOpenBlockedMaxMs: current.openBlockedMaxMs })
     return measured
   } },
-  'bs702-seal': { model: true, shell: 'stage', requires: NEEDS_SEALABLE, setup: async context => {
+  'bs702-seal': { model: true, requires: NEEDS_SEALABLE, setup: async context => {
     installReplies(context.fake)
     await reuseBuilt(context)
     await context.restart()

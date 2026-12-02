@@ -26,7 +26,7 @@ async function trackOpenedSession(app) {
 const manuscripts = (projectPath, chapterNumber) => fs.readdirSync(projectPath).filter(name => name.startsWith(`第${chapterNumber}章`)).sort()
 
 export const TRASH_SCENARIOS = {
-  'trash-roundtrip': { model: true, shell: 'stage', setup: async context => {
+  'trash-roundtrip': { model: true, setup: async context => {
     await trackOpenedSession(context.app)
     await seedStageSample(context)
   }, run: async context => {
@@ -132,7 +132,7 @@ const dismissToasts = async page => {
 }
 const trashDialog = page => page.getByRole('dialog', { name: /^回收站（\d+）$/u })
 
-TRASH_SCENARIOS['trash-ui'] = { model: true, shell: 'stage', requires: { platform: 'win32' }, setup: async context => {
+TRASH_SCENARIOS['trash-ui'] = { model: true, requires: { platform: 'win32' }, setup: async context => {
   await trackOpenedSession(context.app)
   await seedStageSample(context)
 }, run: async context => {

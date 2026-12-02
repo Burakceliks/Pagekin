@@ -9,7 +9,7 @@ const settle = page => page.waitForTimeout(400)
 const BOOK = '雾岛'
 
 export const JA725_SCENARIOS = {
-  'ja725-interface-language': { model: false, shell: 'stage', run: async context => {
+  'ja725-interface-language': { model: false, run: async context => {
     const { app, roots, invoke, shoot } = context
     let { page } = context
     await app.evaluate(({ dialog }, selected) => {

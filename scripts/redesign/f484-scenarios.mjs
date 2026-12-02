@@ -61,7 +61,7 @@ const failedDetail = (page, region) => page.getByRole('region', { name: region }
   .filter({ has: page.locator('b', { hasText: /^角色状态更新$/u }) }).locator('.stage-ch-post-detail')
 
 export const F484_SCENARIOS = {
-  'f484-field-conflict': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
+  'f484-field-conflict': { model: true, setup: seedStageSample, run: async context => {
     const { app, page, fake } = context
     fake.replyCharacterState(characterStateReply)
     await holdCommit(app, 2)
@@ -101,7 +101,7 @@ export const F484_SCENARIOS = {
     await page.waitForFunction(() => document.querySelectorAll('.stage-capsule').length === 0, null, { timeout: 90_000 })
     return { zh, en, requests: fake.requests }
   } },
-  'f484-deleted-source-roundtrip': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
+  'f484-deleted-source-roundtrip': { model: true, setup: seedStageSample, run: async context => {
     context.fake.replyCharacterState(roundtripReply)
     const measured = {}
     await finalizeChapter(context.page, 3)

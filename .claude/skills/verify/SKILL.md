@@ -34,7 +34,7 @@ fnm exec --using=22.23.1 -- pnpm build
 ## 命令
 
 ```bash
-fnm exec --using=22.23.1 -- node scripts/redesign/drive.mjs --scenario <名称> [--theme light|dark] [--out <目录>] [--dump-dom] [--console] [--video] [--app-root <目录>] [--shell writer|stage] [--real-model]
+fnm exec --using=22.23.1 -- node scripts/redesign/drive.mjs --scenario <名称> [--theme light|dark] [--out <目录>] [--dump-dom] [--console] [--video] [--app-root <目录>] [--real-model]
 ```
 
 - 参考文件里的命令都省略了前缀，运行时补上：`node …` 前加 `fnm exec --using=22.23.1 --`；`pnpm …` 在 Windows 的 Git Bash 里加 `fnm exec --using=22.23.1 -- cmd //c`（`fnm exec` 找不到 `pnpm.cmd`，直接写 `pnpm` 会报 program not found），macOS 加 `fnm exec --using=22.23.1 --`。
@@ -43,8 +43,7 @@ fnm exec --using=22.23.1 -- node scripts/redesign/drive.mjs --scenario <名称> 
 - `--out` 默认 `.runtime/redesign-baseline/`。batch 线按任务书指定的截图目录传。
 - `--dump-dom` 在每个截图点另写 `.dom.html` 与 `.aria.yml`。`--console` 写渲染进程、主进程与假模型的日志。排查时两个一起开。
 - `--video` 录屏，要本机有 `ffmpeg`。
-- `--app-root` 指向另一个已构建的工作树，用同一个驱动测 trunk 与 head。
-- `--shell` 只对 RD-10 之前的 trunk 有意义。当前构建只有纸墨外壳，不要传。
+- `--app-root` 指向另一个已构建的工作树，用同一个驱动测 trunk 与 head。只支持 RD-10 起的构建。
 - `--real-model` 只用于 `real-*` 场景，密钥从环境变量 `SILICONFLOW_API_KEY` 读，不要打印。
 
 ## 输出
@@ -82,7 +81,7 @@ fnm exec --using=22.23.1 -- node scripts/redesign/drive.mjs --scenario <名称> 
 | 键盘、英文界面、宽度、对比度、标签菜单这类横跨页面的场景 | `references/rd-review-scenarios.md` |
 | 某个已修 issue 的回归场景（#382 起） | `references/issue-scenarios/<短名>.md`，用法见 `references/issue-scenarios.md` |
 | 截图可重复性、启动耗时、空闲内存、页面内计时 | `references/measurement.md` |
-| `baseline-all` 的 8 个基线场景，以及只对 trunk 跑的旧外壳场景 | `references/baseline-scenarios.md` |
+| `baseline-all` 的 8 个基线场景 | `references/baseline-scenarios.md` |
 
 参考里没写到的场景，以 `scripts/redesign/*-scenarios.mjs` 的源码为准。
 

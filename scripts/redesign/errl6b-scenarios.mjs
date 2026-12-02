@@ -193,13 +193,13 @@ const sampleWithKnowledgeBase = context => seedStageSample(context, { landOnChap
 } })
 
 export const ERRL6B_SCENARIOS = {
-  'errl6b-delete-ok-zh': { model: false, shell: 'stage', setup: sampleWithKnowledgeBase, run: deleteBookWithKnowledgeBase },
+  'errl6b-delete-ok-zh': { model: false, setup: sampleWithKnowledgeBase, run: deleteBookWithKnowledgeBase },
   ...Object.fromEntries(['zh', 'en'].flatMap(lang => [
-  [`errl6b-create-denied-${lang}`, { model: false, shell: 'stage', ...win32, run: context => createDenied(context, lang) }],
-  [`errl6b-delete-busy-${lang}`, { model: true, shell: 'stage', ...win32, setup: sampleWithDocument, run: context => deleteLeftover(context, 'busy', lang) }],
-  [`errl6b-delete-denied-${lang}`, { model: true, shell: 'stage', ...win32, setup: sampleWithNotes, run: context => deleteLeftover(context, 'denied', lang) }],
-  [`errl6b-delete-unknown-${lang}`, { model: true, shell: 'stage', setup: sample, run: context => deleteLeftover(context, 'unknown', lang) }],
-  [`errl6b-empty-zero-${lang}`, { model: true, shell: 'stage', setup: sample, run: context => emptyDatabase(context, 'zero', lang) }],
-  [`errl6b-empty-missing-${lang}`, { model: true, shell: 'stage', setup: sample, run: context => emptyDatabase(context, 'missing', lang) }],
+  [`errl6b-create-denied-${lang}`, { model: false, ...win32, run: context => createDenied(context, lang) }],
+  [`errl6b-delete-busy-${lang}`, { model: true, ...win32, setup: sampleWithDocument, run: context => deleteLeftover(context, 'busy', lang) }],
+  [`errl6b-delete-denied-${lang}`, { model: true, ...win32, setup: sampleWithNotes, run: context => deleteLeftover(context, 'denied', lang) }],
+  [`errl6b-delete-unknown-${lang}`, { model: true, setup: sample, run: context => deleteLeftover(context, 'unknown', lang) }],
+  [`errl6b-empty-zero-${lang}`, { model: true, setup: sample, run: context => emptyDatabase(context, 'zero', lang) }],
+  [`errl6b-empty-missing-${lang}`, { model: true, setup: sample, run: context => emptyDatabase(context, 'missing', lang) }],
   ])),
 }

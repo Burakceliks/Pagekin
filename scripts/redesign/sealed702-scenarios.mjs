@@ -137,7 +137,7 @@ async function reopenFencedByLoadError(context, locale) {
 
 function scenario(key) {
   const locale = LOCALES[key]
-  return { model: true, shell: 'stage', run: async context => {
+  return { model: true, run: async context => {
     await seedStageSample(context)
     const landings = [await restartIn(context, locale, () => damageTwoRoots(context))]
     let page = context.page
@@ -166,7 +166,7 @@ function scenario(key) {
   } }
 }
 
-const afterLoadError = { model: true, shell: 'stage', run: async context => {
+const afterLoadError = { model: true, run: async context => {
   await seedStageSample(context)
   const landed = await restartIn(context, LOCALES.zh, () => damageTwoRoots(context))
   const { page } = context
@@ -197,7 +197,7 @@ const afterLoadError = { model: true, shell: 'stage', run: async context => {
   return measured
 } }
 
-const switchBeforeAcknowledging = { model: true, shell: 'stage', run: async context => {
+const switchBeforeAcknowledging = { model: true, run: async context => {
   await seedStageSample(context)
   const otherPath = await createOtherBook(context)
   const landed = await restartIn(context, LOCALES.zh, () => damageTwoRoots(context))
@@ -229,7 +229,7 @@ const switchBeforeAcknowledging = { model: true, shell: 'stage', run: async cont
   return measured
 } }
 
-const switchStillOpening = { model: true, shell: 'stage', run: async context => {
+const switchStillOpening = { model: true, run: async context => {
   await seedStageSample(context)
   const otherPath = await createOtherBook(context)
   const landed = await restartIn(context, LOCALES.zh, () => damageTwoRoots(context))

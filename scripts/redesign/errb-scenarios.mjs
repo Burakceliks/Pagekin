@@ -11,7 +11,7 @@ const settle = page => page.waitForTimeout(400)
 const RAW = 'SqliteError: database is locked（夹具原文）'
 
 export const ERRB_SCENARIOS = {
-  'errb-reference-import-failure': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ app, page, roots, shoot }) => {
+  'errb-reference-import-failure': { model: true, setup: seedStageSample, run: async ({ app, page, roots, shoot }) => {
     const file = path.join(roots.temp, 'reference-novel.txt')
     fs.writeFileSync(file, `第1章 旧港\n旧港的潮水刚退，青石上还留着一层薄薄的盐霜。\n\n第2章 北堤\n北堤上的风很大。\n`)
     assert.ok(await app.evaluate(({ dialog, ipcMain }, { selected, raw }) => {
