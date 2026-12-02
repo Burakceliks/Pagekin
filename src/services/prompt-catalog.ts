@@ -133,19 +133,20 @@ function promptLanguageFromFilename(filename: string): WritingLanguage | undefin
   return match?.[1] as WritingLanguage | undefined
 }
 
+interface ProjectLayer {
+  owner: ProjectSessionContext
+  prompts: ReadonlyMap<string, PromptTemplate>
+  diagnostics: readonly PromptLoadDiagnostic[]
+}
+
 export class PromptCatalog {
   private readonly builtins: ReadonlyMap<string, PromptTemplate>
   private globalPrompts = new Map<string, PromptTemplate>()
   private globalDiagnostics: readonly PromptLoadDiagnostic[] = []
   private globalLoad: Promise<void> | null = null
   private globalLoaded = false
-  private projectCache: {
-    key: string
-    owner: ProjectSessionContext
-    prompts: ReadonlyMap<string, PromptTemplate>
-    diagnostics: readonly PromptLoadDiagnostic[]
-  } | null = null
-  private projectLoads = new Map<string, Promise<boolean>>()
+  private projectCache: ProjectLayer | null = null
+  private projectLoads = new Map<string, Promise<void>>()
 
   constructor(
     builtins: readonly PromptTemplate[],
@@ -161,14 +162,13 @@ export class PromptCatalog {
     writingLanguage: WritingLanguage = 'zh-CN',
   ): Promise<ResolvedPrompt | undefined> {
     await this.ensureGlobalLoaded()
-    if (projectSession && !await this.ensureProjectLoaded(projectSession)) {
-      throw sessionChangedError()
-    }
-    const projectPrompts = this.projectPromptsFor(projectSession)
+    if (projectSession) await this.ensureProjectLoaded(projectSession)
+    const projectLayer = this.projectLayerFor(projectSession)
+    if (projectSession && !projectLayer) throw sessionChangedError()
     const localized = localizedKey(key, writingLanguage)
-    const project = projectPrompts?.get(localized)
+    const project = projectLayer?.prompts.get(localized)
     if (project) return { template: project, source: 'project' }
-    this.throwIfTargetDamaged(key, writingLanguage, this.projectCache?.diagnostics ?? [])
+    this.throwIfTargetDamaged(key, writingLanguage, projectLayer?.diagnostics ?? [])
 
     const global = this.globalPrompts.get(localized)
     if (global) return { template: global, source: 'global' }
@@ -183,17 +183,17 @@ export class PromptCatalog {
     writingLanguage: WritingLanguage = 'zh-CN',
   ): Promise<PromptListing> {
     const language = resolveWritingLanguage(writingLanguage)
-    const [globalError, projectError] = await Promise.all([
+    const [globalError, projectLoadError] = await Promise.all([
       this.ensureGlobalLoaded().then(
         () => diagnosticsError(this.globalDiagnostics, language),
         (error: unknown) => error,
       ),
-      projectSession && this.ensureProjectLoaded(projectSession).then(
-        loaded => loaded ? diagnosticsError(this.projectCache?.diagnostics ?? [], language) : sessionChangedError(),
-        (error: unknown) => error,
-      ),
+      projectSession && this.ensureProjectLoaded(projectSession).then(() => undefined, (error: unknown) => error),
     ])
-    const projectPrompts = this.projectPromptsFor(projectSession)
+    const projectLayer = this.projectLayerFor(projectSession)
+    const projectError = projectLoadError
+      ?? (projectSession && (projectLayer ? diagnosticsError(projectLayer.diagnostics, language) : sessionChangedError()))
+    const projectPrompts = projectLayer?.prompts
     const keys = new Set(this.builtins.keys())
     for (const template of this.globalPrompts.values()) keys.add(template.key)
     for (const template of projectPrompts?.values() ?? []) keys.add(template.key)
@@ -239,20 +239,18 @@ export class PromptCatalog {
       }
 
       const owner = freezeSession(change.projectSession)
-      if (!this.isCurrent(owner)) return false
-      if (!await this.ensureProjectLoaded(owner)) return false
+      await this.ensureProjectLoaded(owner)
+      if (!this.projectLayerFor(owner)) return false
 
       if (change.action === 'save') {
         await this.persistence.saveProject(owner, change.template)
       } else {
         await this.persistence.deleteProject(owner, change.key, resolveWritingLanguage(change.writingLanguage))
       }
-      if (!this.isCurrent(owner)) return false
 
-      const current = this.projectPromptsFor(owner)
-      const currentCache = this.projectCache
-      if (!current || !currentCache) return false
-      const next = new Map(current)
+      const current = this.projectLayerFor(owner)
+      if (!current) return false
+      const next = new Map(current.prompts)
       if (change.action === 'save') setLocalizedTemplate(next, change.template)
       else next.delete(localizedKey(change.key, resolveWritingLanguage(change.writingLanguage)))
       const changedKey = change.action === 'save' ? change.template.key : change.key
@@ -260,10 +258,9 @@ export class PromptCatalog {
         ? templateLanguage(change.template)
         : resolveWritingLanguage(change.writingLanguage)
       this.projectCache = {
-        key: sessionKey(owner),
         owner,
         prompts: next,
-        diagnostics: currentCache.diagnostics.filter(item => keepDiagnosticAfterChange(
+        diagnostics: current.diagnostics.filter(item => keepDiagnosticAfterChange(
           item,
           changedKey,
           changedLanguage,
@@ -293,44 +290,40 @@ export class PromptCatalog {
     await this.globalLoad
   }
 
-  private async ensureProjectLoaded(projectSession: ProjectSessionContext): Promise<boolean> {
+  private async ensureProjectLoaded(projectSession: ProjectSessionContext): Promise<void> {
     const owner = freezeSession(projectSession)
-    if (!this.isCurrent(owner)) return false
+    if (!this.isCurrent(owner) || this.projectLayerFor(owner)) return
     const key = sessionKey(owner)
-    if (this.projectCache?.key === key && this.isCurrent(this.projectCache.owner)) return true
 
     let loading = this.projectLoads.get(key)
     if (!loading) {
       loading = this.persistence.loadProject(owner)
         .then((receipt) => {
-          if (!this.isCurrent(owner)) return false
+          if (!this.isCurrent(owner)) return
           const prompts = new Map<string, PromptTemplate>()
           for (const template of receipt.templates) {
             if (validTemplate(template)) setLocalizedTemplate(prompts, template)
           }
-          this.projectCache = { key, owner, prompts, diagnostics: receipt.diagnostics }
-          return true
+          this.projectCache = { owner, prompts, diagnostics: receipt.diagnostics }
         })
         .finally(() => { this.projectLoads.delete(key) })
       this.projectLoads.set(key, loading)
     }
-    return loading
+    await loading
   }
 
   private isCurrent(projectSession: ProjectSessionContext): boolean {
     return sameProjectSessionContext(projectSession, this.currentProjectSession())
   }
 
-  private projectPromptsFor(
-    projectSession: ProjectSessionContext | null | undefined,
-  ): ReadonlyMap<string, PromptTemplate> | null {
+  private projectLayerFor(projectSession: ProjectSessionContext | undefined): ProjectLayer | null {
     if (
       !projectSession
       || !this.projectCache
       || !this.isCurrent(projectSession)
       || !sameProjectSessionContext(projectSession, this.projectCache.owner)
     ) return null
-    return this.projectCache.prompts
+    return this.projectCache
   }
 
   private throwIfTargetDamaged(

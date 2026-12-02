@@ -194,6 +194,7 @@ const readyRoster: CharacterRosterSnapshot = {
   factHash: 'fact-hash',
   nameOnlyFactHash: 'fact-hash',
 }
+let opened = 0
 const context: WorkflowContext = {
   runId: 'architecture-config-run',
   projectPath: projectAPath,
@@ -212,13 +213,15 @@ function project(path: string) {
     id: 'main',
     name: path,
     path,
-    sessionLease: `lease-${path === projectAPath ? 'main' : 'other'}`,
+    sessionLease: path === projectAPath ? context.projectSession.leaseId : 'lease-other',
     novelConfig: {},
   }
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
+  opened += 1
+  context.projectSession = { ...context.projectSession, leaseId: `lease-main-${opened}` }
   vi.stubGlobal('window', {
     aiNovelAPI: {
       invoke: vi.fn(async (channel: string, ...args: unknown[]) => {
@@ -736,7 +739,7 @@ describe('GenerateCharactersCommand structured roster seam', () => {
 
     await expect(new GenerateWorldBuildingCommand(snapshot, workflowRuntimeDependencies, {
       resumeWorldBuilding: true,
-      resumeHandle: { projectId: 'main', epoch: 'lease-main', rootActionId: 'fixture-root', runId: 'fixture-run' },
+      resumeHandle: { projectId: 'main', epoch: context.projectSession.leaseId, rootActionId: 'fixture-root', runId: 'fixture-run' },
     }).execute({ step: {}, context: makeContext(), callbacks })).resolves.toContain(final)
 
     expect(generateStream).toHaveBeenCalledTimes(3)
