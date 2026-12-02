@@ -5,8 +5,8 @@ import {
   type StructuredBatchContract,
   type StructuredBatchExecutor,
 } from '../structured-batch-executor'
+import { createGenerationHarness } from '../../generation/test-harness'
 import {
-  createGenerationHarness,
   GenerationAttemptError,
   PromptBudgetExceededError,
   type GenerationOutcome,

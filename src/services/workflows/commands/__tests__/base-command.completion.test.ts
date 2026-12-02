@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { ModelExecutionLeaseReceipt } from '../../../../shared/ipc-channels'
 import type { StepCallbacks, WorkflowContext } from '../../../../stores/workflow-store'
-import type { CompletionPort } from '../../../generation/generation-harness'
+import type { CompletionPort } from '../../../generation/test-harness'
 import {
   BaseWorkflowCommand,
   WORKFLOW_GENERATION_BUDGETS,
