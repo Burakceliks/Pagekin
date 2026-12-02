@@ -185,8 +185,8 @@ describe('新外壳的外观细节', () => {
   it('旧面板用旧按钮做的标签页：选中的那个除了强调色边线，底边还有一道强调色线，不只靠颜色区分', async () => {
     const container = await mount(
       <div role="tablist" aria-label="剧情编辑器视图">
-        <Button size="sm" variant="default" role="tab" aria-selected>剧情树</Button>
-        <Button size="sm" variant="outline" role="tab" aria-selected={false}>计划清单</Button>
+        <Button size="sm" variant="secondary" role="tab" aria-selected>剧情树</Button>
+        <Button size="sm" variant="secondary" role="tab" aria-selected={false}>计划清单</Button>
       </div>,
     )
     const [selected, other] = [...container.querySelectorAll<HTMLElement>('[role="tab"]')].map(tab => getComputedStyle(tab).boxShadow)
