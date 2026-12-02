@@ -15,7 +15,17 @@ describe('v3 的存储格式', () => {
     expect(serializeAppearanceProfile(profile)).toBe(stored())
   })
 
+  it.each([0, 2])('带 legacyFontDefaultsVersion=%i 的已存配置照常读回并逐字节写出', version => {
+    const raw = stored({ legacyFontDefaultsVersion: version })
+    const profile = parseAppearanceProfile(raw)
+    expect(profile.legacyFontDefaultsVersion).toBe(version)
+    expect(serializeAppearanceProfile(profile)).toBe(raw)
+  })
+
   it.each([
+    [{ legacyFontDefaultsVersion: -1 }, 'APPEARANCE_PROFILE_INVALID'],
+    [{ legacyFontDefaultsVersion: 1.5 }, 'APPEARANCE_PROFILE_INVALID'],
+    [{ legacyFontDefaultsVersion: '0' }, 'APPEARANCE_PROFILE_INVALID'],
     [{ schemaVersion: 1 }, 'APPEARANCE_PROFILE_INVALID'],
     [{ schemaVersion: 2 }, 'APPEARANCE_PROFILE_INVALID'],
     [{ colorTheme: 'paper' }, 'APPEARANCE_PROFILE_INVALID'],
