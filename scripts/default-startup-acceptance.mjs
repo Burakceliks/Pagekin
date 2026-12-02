@@ -10,10 +10,8 @@ const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url))
 const root = path.join(repositoryRoot, '.runtime', '.cache', 'default-startup-acceptance', randomUUID())
 const packageJson = JSON.parse(fs.readFileSync(path.join(repositoryRoot, 'package.json'), 'utf8'))
 const appearanceKey = 'ai-novel-writer-appearance-v3'
-const previousAppearanceKey = 'ai-novel-writer-appearance'
-const themeKey = 'ai-novel-writer-theme'
 const shellKey = 'ai-novel-writer-ui-version'
-const legacyTheme = JSON.stringify({ state: { theme: 'dark', zoom: 1.1, writingFont: 'system', uiFont: 'system' }, version: 0 })
+const oldKeys = { 'ai-novel-writer-appearance': '{"schemaVersion":1,"colorTheme":"galaxy"}', 'ai-novel-writer-theme': '{"state":{"theme":"dark","zoom":1.1}}' }
 
 function fixture(name) {
   const directory = path.join(root, name)
@@ -58,30 +56,29 @@ async function verify() {
       const receipt = JSON.parse(fs.readFileSync(path.join(roots.appData, 'ai-novel-writer-data', '.migration', 'receipt.json'), 'utf8'))
       assert.equal(receipt.generation, generation)
       if (name === 'legacy-and-restart') {
-        await session.page.evaluate(({ appearanceKey, previousAppearanceKey, themeKey, shellKey, legacyTheme }) => {
+        await session.page.evaluate(({ appearanceKey, shellKey, oldKeys }) => {
           localStorage.removeItem(appearanceKey)
-          localStorage.removeItem(previousAppearanceKey)
-          localStorage.setItem(themeKey, legacyTheme)
+          for (const [key, value] of Object.entries(oldKeys)) localStorage.setItem(key, value)
           localStorage.setItem(shellKey, 'v1')
           localStorage.setItem('startup-unrelated-selection', 'synthetic-selected-model')
-        }, { appearanceKey, previousAppearanceKey, themeKey, shellKey, legacyTheme })
+        }, { appearanceKey, shellKey, oldKeys })
       }
     } finally { await session.app.close() }
     if (name === 'legacy-and-restart') {
       session = await launch(roots)
       try {
         assert.equal(session.state.globalGeneration, generation)
-        const stored = await session.page.evaluate(({ appearanceKey, previousAppearanceKey, themeKey, shellKey }) => ({
-          profile: JSON.parse(localStorage.getItem(appearanceKey)), previous: localStorage.getItem(previousAppearanceKey),
-          theme: localStorage.getItem(themeKey), shell: localStorage.getItem(shellKey), unrelated: localStorage.getItem('startup-unrelated-selection'),
-        }), { appearanceKey, previousAppearanceKey, themeKey, shellKey })
-        assert.equal(stored.previous, null, 'migration must not write the previous appearance key')
+        const stored = await session.page.evaluate(({ appearanceKey, shellKey, oldKeys }) => ({
+          profile: JSON.parse(localStorage.getItem(appearanceKey)),
+          old: Object.fromEntries(Object.keys(oldKeys).map(key => [key, localStorage.getItem(key)])),
+          shell: localStorage.getItem(shellKey), unrelated: localStorage.getItem('startup-unrelated-selection'),
+        }), { appearanceKey, shellKey, oldKeys })
+        assert.deepEqual(stored.old, oldKeys)
         assert.equal(stored.profile.schemaVersion, 3)
-        assert.equal(stored.profile.colorTheme, 'dark')
-        assert.equal(stored.profile.zoom, 1.1)
-        assert.equal(stored.profile.writingFont, 'system')
-        assert.equal(stored.profile.uiFont, 'system')
-        assert.equal(stored.theme, legacyTheme)
+        assert.equal(stored.profile.colorTheme, 'light')
+        assert.equal(stored.profile.zoom, 1)
+        assert.equal(stored.profile.writingFont, 'lxgw-wenkai')
+        assert.equal(stored.profile.uiFont, 'noto-sans-sc')
         assert.equal(stored.shell, 'v1')
         assert.equal(stored.unrelated, 'synthetic-selected-model')
         assert.equal(fs.readFileSync(legacyConfig, 'utf8'), '{"theme":"dark"}')
