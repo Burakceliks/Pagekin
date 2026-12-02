@@ -190,7 +190,6 @@ export class ReviewRevisionRuntimeFixture {
       await main.selection.onRunOpened?.(handle)
       const runtime = await dependencies.createRuntime(options)
       return { mainOwned: true, close: () => runtime.close(), execute: operation => runtime.execute(({ session }) => operation({ session: {
-        budget: session.budget,
         complete: async (task, executionOptions) => {
           const current = await this.source()
           if (JSON.stringify(current) !== JSON.stringify(this.recovery!.context.source)) throw new Error('源草稿已变化 / source draft changed')

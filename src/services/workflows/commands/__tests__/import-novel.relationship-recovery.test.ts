@@ -445,7 +445,6 @@ describe('InferGlobalSettingsCommand relationship endpoint recovery', () => {
         return {
           ...runtime,
           execute: operation => runtime.execute(execution => operation({ ...execution, session: {
-            budget: execution.session.budget,
             async complete(task, executionOptions) {
               if (ordinal >= 32) throw new Error('GENERATION_IMPORT_ORDINAL_INVALID')
               ordinal += 1

@@ -286,7 +286,7 @@ describe('GenerationHarness', () => {
       maxRequestedOutputTokensPerAttempt: 4096,
     })
     expect(complete.mock.calls.map(([request]) => request.plan.maxOutputTokens)).toEqual([4096, 4096])
-    expect(session.budget.maxRequestedOutputTokensPerAttempt).toBe(4096)
+    expect(first.receipt.budget.maxRequestedOutputTokensPerAttempt).toBe(4096)
   })
 
   it('counts a known mixed-language sample as UTF-8 bytes and rejects it before a fake provider attempt', async () => {

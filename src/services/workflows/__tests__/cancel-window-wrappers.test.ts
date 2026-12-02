@@ -89,7 +89,6 @@ class OneCompletionCommand extends BaseWorkflowCommand<string> {
 
 function sessionThat(complete: GenerationSession['complete']): WorkflowGenerationRuntimeDependencies {
   const generation: GenerationSession = {
-    budget: { maxAttempts: 1, maxRequestedOutputTokens: 1024, maxRequestedOutputTokensPerAttempt: 1024, deadlineAt: Date.now() + 60_000 },
     complete,
   }
   return {
