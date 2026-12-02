@@ -307,8 +307,10 @@ function embeddingChunkSchema(dimension: number): ArrowSchema {
 }
 
 function normalizedIdentity(identity: KnownEmbeddingSpace): Required<EmbeddingSpaceIdentity> {
+  const modelFingerprint = identity.modelFingerprint.trim()
+  if (!modelFingerprint) throw new Error('EMBEDDING_MODEL_NOT_CONFIGURED')
   return {
-    modelFingerprint: identity.modelFingerprint.trim(),
+    modelFingerprint,
     distanceMetric: identity.distanceMetric?.trim().toLowerCase() || DEFAULT_DISTANCE_METRIC,
   }
 }
@@ -523,7 +525,6 @@ function matchingSpace(
 }
 
 function nextSpace(registry: EmbeddingSpaceRegistry, identity: Required<EmbeddingSpaceIdentity>, dimension: number): EmbeddingSpace {
-  if (!identity.modelFingerprint) throw new Error('EMBEDDING_MODEL_NOT_CONFIGURED')
   const generation = Math.max(0, ...registry.spaces.map(space => space.generation)) + 1
   return {
     generation,
@@ -830,8 +831,8 @@ export async function planEmbeddingRebuild(
     return { success: false, error: validation.error ?? 'EMBEDDING_RESPONSE_INVALID' }
   }
 
-  const identity = normalizedIdentity(embeddingSpace)
   try {
+    const identity = normalizedIdentity(embeddingSpace)
     const db = await getConnection(projectPath)
     const tableNames = await db.tableNames()
     if (!tableNames.includes(TABLE_NAME)) {
@@ -1155,6 +1156,7 @@ async function addChunksInternal(
   let chunkIds: string[] = []
   let embeddingWrite: EmbeddingWrite | undefined
   try {
+    const identity = embedding && normalizedIdentity(embedding.embeddingSpace)
     db = await getConnection(projectPath)
     const now = new Date().toISOString()
     const corpusKind = metadata?.corpusKind ?? 'unknown'
@@ -1174,8 +1176,7 @@ async function addChunksInternal(
     const tableNames = await db.tableNames()
     const registry = await loadOrRegisterLegacyRegistry(projectPath, db, tableNames)
 
-    if (embedding && validation.vectors && validation.dimension !== undefined) {
-      const identity = normalizedIdentity(embedding.embeddingSpace)
+    if (identity && validation.vectors && validation.dimension !== undefined) {
       const existingSpace = matchingSpace(registry, identity, validation.dimension)
       const canonicalHasRows = tableNames.includes(TABLE_NAME)
         && await (await db.openTable(TABLE_NAME)).countRows() > 0
@@ -1991,6 +1992,7 @@ async function updateChunkVectorsInternal(
   let db: lancedb.Connection | undefined
   let write: EmbeddingWrite | undefined
   try {
+    const identity = normalizedIdentity(embeddingSpace)
     db = await getConnection(projectPath)
     const tableNames = await db.tableNames()
     if (!tableNames.includes(TABLE_NAME)) return { success: false, count: 0, error: 'EMBEDDING_SPACE_BACKFILL_TARGET_MISSING' }
@@ -2013,7 +2015,7 @@ async function updateChunkVectorsInternal(
       registry,
       records,
       validation.dimension,
-      normalizedIdentity(embeddingSpace),
+      identity,
     )
     await finaliseEmbeddingWrite(projectPath, db, registry, write)
     return { success: true, count: updates.length }

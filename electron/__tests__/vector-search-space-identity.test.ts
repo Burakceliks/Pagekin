@@ -60,6 +60,23 @@ describe('向量检索必须带空间身份', () => {
     await expect(getEmbeddingSpaces(project)).resolves.toMatchObject({ spaces: [] })
   })
 
+  it('已有向量空间时，空白指纹的写入、补齐和重建规划都按未配置模型拒绝', async () => {
+    const project = newProject()
+    expect(await addChunks(project, 'doc-a', 'a.txt', ['红帆船靠岸'], { vectors: [storedVector], embeddingSpace: modelA }))
+      .toEqual({ success: true, chunkCount: 1 })
+    const before = await getEmbeddingSpaces(project)
+    const blank = { modelFingerprint: '  ' }
+
+    expect(await addChunks(project, 'doc-b', 'b.txt', ['灯塔守夜'], { vectors: [storedVector], embeddingSpace: blank }))
+      .toEqual({ success: false, chunkCount: 0, error: 'EMBEDDING_MODEL_NOT_CONFIGURED' })
+    await expect(planEmbeddingRebuild(project, blank, storedVector))
+      .resolves.toEqual({ success: false, error: 'EMBEDDING_MODEL_NOT_CONFIGURED' })
+    const [chunk] = await getChunksForBackfill(project, 10, { modelFingerprint: 'openai|https://b.example|emb-b' })
+    expect(await updateChunkVectors(project, [{ id: chunk.id, vector: storedVector }], blank))
+      .toEqual({ success: false, count: 0, error: 'EMBEDDING_MODEL_NOT_CONFIGURED' })
+    await expect(getEmbeddingSpaces(project)).resolves.toEqual(before)
+  })
+
   it('身份与当前空间一致时按向量命中', async () => {
     const project = newProject()
     expect(await addChunks(project, 'doc-a', 'a.txt', ['红帆船靠岸'], { vectors: [storedVector], embeddingSpace: modelA }))
