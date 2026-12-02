@@ -17,7 +17,7 @@ import { shown } from '../../../i18n/__tests__/shown-locale'
 const handle: MainGenerationRunHandle = { projectId: '项目', epoch: '会话', rootActionId: '动作', runId: '运行' }
 const task: GenerationTask = { purpose: 'chapter-draft', output: 'visible-text', messages: [{ role: 'user', content: '写第 9 章' }] }
 
-const view: MainGenerationRunView = { handle, budget: { maxAttempts: 32, maxRequestedOutputTokens: 10000, maxRequestedOutputTokensPerAttempt: 2000, deadlineAt: 50000 },
+const view: MainGenerationRunView = { handle,
   status: 'running', nonReplayable: false, artifacts: [] }
 const failedOutcome = (failureCode?: string) => ({ status: 'incomplete', content: '', finishReason: 'error', receipt: {
   model: { id: '模型', configurationRevision: 'a'.repeat(64), endpointFingerprint: 'b'.repeat(64) },

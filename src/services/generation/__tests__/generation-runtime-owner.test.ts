@@ -7,7 +7,7 @@ const handle: MainGenerationRunHandle = { projectId: '项目甲', epoch: '打开
 const task: GenerationTask = { purpose: '正文', output: 'visible-text', messages: [{ role: 'user', content: '续写铜钥匙的故事' }] }
 function fixture() {
   let listener: ((snapshot: MainGenerationSnapshot) => void) | undefined
-  const view: MainGenerationRunView = { handle, budget: { maxAttempts: 4, maxRequestedOutputTokens: 10000, maxRequestedOutputTokensPerAttempt: 2000, deadlineAt: 50000 }, status: 'running', nonReplayable: false, artifacts: [] }
+  const view: MainGenerationRunView = { handle, status: 'running', nonReplayable: false, artifacts: [] }
   const outcome: GenerationOutcome = { status: 'incomplete', content: '雨夜来信', finishReason: 'unknown', receipt: {
     model: { id: '模型甲', configurationRevision: 'a'.repeat(64), endpointFingerprint: 'b'.repeat(64) },
     capabilities: { contextWindowTokens: null, maxOutputTokens: 2000, reasoning: null, structuredOutput: null, usage: null, source: { contextWindowTokens: 'unknown', maxOutputTokens: 'legacy-profile', featureFlags: 'unknown' } },
