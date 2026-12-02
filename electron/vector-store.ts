@@ -514,7 +514,6 @@ async function getEmbeddingSpacesInternal(projectPath: string): Promise<Embeddin
 
 const SPACE_PREFERENCE: readonly EmbeddingSpaceStatus[] = ['active', 'building', 'inactive']
 
-/** 重建会留下未完成的旧代际，同一模型可能对应多份；规划、写入、启用、重建、计数都经这里挑同一份。 */
 function spaceForIdentity(
   registry: EmbeddingSpaceRegistry,
   identity: Required<EmbeddingSpaceIdentity>,
@@ -1907,8 +1906,7 @@ async function getStatsInternal(projectPath: string): Promise<KBStats> {
   }
 }
 
-/** 换回旧模型、只剩停用代际时，全部段落都算待补全。 */
-function backfillSpaceForIdentity(registry: EmbeddingSpaceRegistry, identity: KnownEmbeddingSpace): EmbeddingSpace | undefined {
+function indexedSpaceForIdentity(registry: EmbeddingSpaceRegistry, identity: KnownEmbeddingSpace): EmbeddingSpace | undefined {
   const space = spaceForIdentity(registry, normalizedIdentity(identity))
   return space?.status === 'inactive' ? undefined : space
 }
@@ -1949,7 +1947,7 @@ async function getChunksWithoutVectorsInternal(
   const tableNames = await db.tableNames()
   if (!tableNames.includes(TABLE_NAME)) return { count: 0 }
   const registry = await loadOrRegisterLegacyRegistry(projectPath, db, tableNames)
-  return { count: (await missingCanonicalRows(db, backfillSpaceForIdentity(registry, embeddingSpace))).length }
+  return { count: (await missingCanonicalRows(db, indexedSpaceForIdentity(registry, embeddingSpace))).length }
 }
 
 /** 返回当前模型需要回填的文本块；不在此处创建或删除表。 */
@@ -1965,7 +1963,7 @@ export async function getChunksForBackfill(
   // rejects this legacy source, the project needs to remain byte-for-byte as
   // it was before the attempt.
   const registry = readRegistry(projectPath) ?? await inferLegacyRegistry(db, tableNames)
-  return (await missingCanonicalRows(db, backfillSpaceForIdentity(registry, embeddingSpace))).slice(0, batchSize)
+  return (await missingCanonicalRows(db, indexedSpaceForIdentity(registry, embeddingSpace))).slice(0, batchSize)
 }
 
 /**
