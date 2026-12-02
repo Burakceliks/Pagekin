@@ -11,7 +11,7 @@ const japaneseSample = context => seedStageSample(context, { open: false, before
 } })
 
 export const JACOPYA_SCENARIOS = {
-  'jacopya-import-name-first-ja': { model: false, shell: 'stage', setup: japaneseSample, run: async ({ page, shoot }) => {
+  'jacopya-import-name-first-ja': { model: false, setup: japaneseSample, run: async ({ page, shoot }) => {
     await stage.openFromLibraryEn(page, STAGE_SAMPLE.name)
     await page.getByRole('navigation', { name: 'Writing flow' }).waitFor({ state: 'visible', timeout: 20_000 })
     assert.equal(await page.evaluate(() => document.documentElement.lang), 'ja-JP')
