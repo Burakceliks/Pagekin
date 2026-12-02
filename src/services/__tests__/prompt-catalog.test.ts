@@ -264,7 +264,7 @@ describe('PromptCatalog lifecycle', () => {
     await expect(catalog.resolve(builtin.key, next)).resolves.toMatchObject({ source: 'builtin' })
   })
 
-  it('列表读完全局前关掉作品时，项目提示词与项目诊断出自同一次读取', async () => {
+  it('列表读完全局前关掉作品时，不列旧作品的提示词，也不报它的损坏', async () => {
     let current: ProjectSessionContext | null = session
     const globalLoad = deferred<{ templates: PromptTemplate[]; diagnostics: [] }>()
     const adapter = persistence({
@@ -283,8 +283,8 @@ describe('PromptCatalog lifecycle', () => {
     globalLoad.resolve({ templates: [], diagnostics: [] })
     const result = await listing
 
-    expect(String(result.projectError)).toContain('next_chapter_draft.json')
-    expect(result.prompts).toEqual([{ template: { ...builtin, content: '项目覆盖' }, source: 'project' }])
+    expect(String(result.projectError)).toContain('项目会话已变化')
+    expect(result.prompts).toEqual([{ template: builtin, source: 'builtin' }])
   })
 
   it('does not leak project diagnostics into a global-only list', async () => {
