@@ -23,6 +23,9 @@ export const CG2_SCENARIOS = {
     await guidance(page).fill(GUIDANCE)
     await page.getByRole('button', { name: '保存到项目' }).click()
     await row(page, '故事前提').getByText('项目', { exact: true }).waitFor({ state: 'visible' })
+    await page.getByText('已保存到当前项目').waitFor({ state: 'visible' })
+    assert.equal(await guidance(page).inputValue(), GUIDANCE, '保存后编辑框仍是刚保存的指导')
+    await shoot('cg2-prompt-settings-saved')
 
     await row(page, '世界观构建').click()
     assert.equal(await guidance(page).inputValue(), '', '切到另一条内置条目，指导框为空')
