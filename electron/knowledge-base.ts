@@ -335,10 +335,9 @@ async function importTextInternal(
       docId,
       fileName,
       chunks,
-      vectors,
+      vectors ? { vectors, embeddingSpace: embeddingSpaceFor(protocol, model) } : undefined,
       `${KNOWLEDGE_COPY_MARKER}${docId}`,
       { ...(chapterMeta ?? {}), corpusKind: 'project-knowledge' },
-      embeddingSpaceFor(protocol, model),
     )
     if (!result.success) {
       return { success: false, error: result.error }
@@ -563,14 +562,13 @@ async function performReferenceTextImport(
       documentId,
       fileName,
       chunks,
-      vectors,
+      vectors ? { vectors, embeddingSpace: embeddingSpaceFor(protocol, model) } : undefined,
       undefined,
       {
         ...parseChapterMetaFromFileName(fileName),
         corpusKind: 'reference',
         replacementMode: 'stable-id',
       },
-      embeddingSpaceFor(protocol, model),
     )
     if (!result.success) return { success: false, error: result.error }
     try {

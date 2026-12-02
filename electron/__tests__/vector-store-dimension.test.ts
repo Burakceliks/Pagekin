@@ -18,6 +18,8 @@ import {
 } from '../vector-store'
 import { removeDirectoryWithWindowsRetry } from '../utils/remove-directory'
 
+const TEST_SPACE = { modelFingerprint: 'test/embedding' }
+
 type VectorConnection = Awaited<ReturnType<typeof getConnection>>
 
 beforeAll(() => { fs.mkdirSync(path.join(process.cwd(), '.runtime', '.cache'), { recursive: true }) })
@@ -86,7 +88,7 @@ describe('知识库向量维度', () => {
       'document-1',
       'chapter.txt',
       ['第一章正文'],
-      [Array.from({ length: 768 }, (_, index) => index / 768)],
+      { vectors: [Array.from({ length: 768 }, (_, index) => index / 768)], embeddingSpace: TEST_SPACE },
     )
 
     expect(result).toEqual({
@@ -105,7 +107,7 @@ describe('知识库向量维度', () => {
       'document-control',
       'control.txt',
       ['控制组正文'],
-      [Array.from({ length: 2048 }, (_, index) => index / 2048)],
+      { vectors: [Array.from({ length: 2048 }, (_, index) => index / 2048)], embeddingSpace: TEST_SPACE },
     )
 
     expect(result).toEqual({
@@ -126,10 +128,7 @@ describe('知识库向量维度', () => {
       `document-${dimension}`,
       `${dimension}.txt`,
       [`${dimension} 维正文`],
-      [vector],
-      undefined,
-      undefined,
-      space,
+      { vectors: [vector], embeddingSpace: space },
     )).toEqual({ success: true, chunkCount: 1 })
     await expect(search(projectPath, `${dimension} 维`, { queryVector: vector, embeddingSpace: space }, 5)).resolves.toEqual([
       expect.objectContaining({ fileName: `${dimension}.txt` }),
@@ -223,10 +222,7 @@ describe('知识库向量维度', () => {
       'seed-document',
       'seed.txt',
       ['seed'],
-      [vector],
-      undefined,
-      undefined,
-      space,
+      { vectors: [vector], embeddingSpace: space },
     )).resolves.toEqual({ success: true, chunkCount: 1 })
 
     const db = await getConnection(projectPath)
@@ -275,10 +271,7 @@ describe('知识库向量维度', () => {
       'indexed-document',
       'indexed.txt',
       ['first', 'second'],
-      [vector, vector],
-      undefined,
-      undefined,
-      space,
+      { vectors: [vector, vector], embeddingSpace: space },
     )).resolves.toEqual({ success: true, chunkCount: 2 })
 
     const db = await getConnection(projectPath)
@@ -315,10 +308,7 @@ describe('知识库向量维度', () => {
       'postcondition-document',
       'postcondition.txt',
       ['must be removed everywhere'],
-      [vector],
-      undefined,
-      undefined,
-      space,
+      { vectors: [vector], embeddingSpace: space },
     )).resolves.toEqual({ success: true, chunkCount: 1 })
 
     const db = await getConnection(projectPath)
@@ -359,10 +349,7 @@ describe('知识库向量维度', () => {
       'multi-generation-document',
       'multi-generation.txt',
       ['first', 'second'],
-      [oldVector, oldVector],
-      undefined,
-      undefined,
-      oldIdentity,
+      { vectors: [oldVector, oldVector], embeddingSpace: oldIdentity },
     )).resolves.toEqual({ success: true, chunkCount: 2 })
     const candidates = await getChunksForBackfill(projectPath, 10, nextIdentity)
     await expect(updateChunkVectors(
@@ -477,7 +464,7 @@ describe('知识库向量维度', () => {
       'invalid-document',
       'invalid.txt',
       ['第一块', '第二块'],
-      invalidVectors as unknown as number[][],
+      { vectors: invalidVectors as unknown as number[][], embeddingSpace: TEST_SPACE },
     )
 
     expect(invalid.success).toBe(false)
@@ -488,7 +475,7 @@ describe('知识库向量维度', () => {
       'valid-document',
       'valid.txt',
       ['合法向量'],
-      [Array.from({ length: 768 }, (_, index) => index / 768)],
+      { vectors: [Array.from({ length: 768 }, (_, index) => index / 768)], embeddingSpace: TEST_SPACE },
     )
 
     expect(valid).toEqual({ success: true, chunkCount: 1 })
@@ -508,10 +495,7 @@ describe('知识库向量维度', () => {
       'old-document',
       'old.txt',
       ['旧代际正文'],
-      [oldVector],
-      undefined,
-      undefined,
-      oldSpace,
+      { vectors: [oldVector], embeddingSpace: oldSpace },
     )).toEqual({ success: true, chunkCount: 1 })
 
     const beforeRegistry = await getEmbeddingSpaces(projectPath)
@@ -524,10 +508,7 @@ describe('知识库向量维度', () => {
       'new-document',
       'new.txt',
       ['新代际正文'],
-      [newVector],
-      undefined,
-      undefined,
-      newSpace,
+      { vectors: [newVector], embeddingSpace: newSpace },
     )
 
     expect(mismatch).toMatchObject({ success: false, chunkCount: 0, error: 'EMBEDDING_SPACE_REINDEX_REQUIRED' })
@@ -555,10 +536,7 @@ describe('知识库向量维度', () => {
       'model-a-document',
       'model-a.txt',
       ['模型 A 正文'],
-      [vector],
-      undefined,
-      undefined,
-      oldSpace,
+      { vectors: [vector], embeddingSpace: oldSpace },
     )).toEqual({ success: true, chunkCount: 1 })
     const before = await getEmbeddingSpaces(projectPath)
 
@@ -567,10 +545,7 @@ describe('知识库向量维度', () => {
       'model-b-document',
       'model-b.txt',
       ['模型 B 正文'],
-      [vector],
-      undefined,
-      undefined,
-      newSpace,
+      { vectors: [vector], embeddingSpace: newSpace },
     )).resolves.toMatchObject({ success: false, error: 'EMBEDDING_SPACE_REINDEX_REQUIRED' })
     expect(await getEmbeddingSpaces(projectPath)).toEqual(before)
     await expect(search(projectPath, '模型 A', { queryVector: vector, embeddingSpace: oldSpace }, 5)).resolves.toEqual([
@@ -591,10 +566,7 @@ describe('知识库向量维度', () => {
       'document',
       'chapter.txt',
       ['第一块正文', '第二块正文'],
-      [oldVector, oldVector],
-      undefined,
-      undefined,
-      oldSpace,
+      { vectors: [oldVector, oldVector], embeddingSpace: oldSpace },
     )).toEqual({ success: true, chunkCount: 2 })
 
     const before = await getEmbeddingSpaces(projectPath)
@@ -634,10 +606,7 @@ describe('知识库向量维度', () => {
       'old-document',
       'old.txt',
       ['旧空间正文'],
-      [oldVector],
-      undefined,
-      undefined,
-      oldSpace,
+      { vectors: [oldVector], embeddingSpace: oldSpace },
     )).toEqual({ success: true, chunkCount: 1 })
 
     const db = await getConnection(projectPath)
@@ -707,10 +676,7 @@ describe('知识库向量维度', () => {
       'old-document',
       'old.txt',
       ['旧正文'],
-      [vector],
-      undefined,
-      undefined,
-      space,
+      { vectors: [vector], embeddingSpace: space },
     )).toEqual({ success: true, chunkCount: 1 })
 
     const db = await getConnection(projectPath)
@@ -733,10 +699,7 @@ describe('知识库向量维度', () => {
       'new-document',
       'new.txt',
       ['不得遗留的新正文'],
-      [vector],
-      undefined,
-      undefined,
-      space,
+      { vectors: [vector], embeddingSpace: space },
     )).resolves.toMatchObject({ success: false, chunkCount: 0, error: 'KNOWLEDGE_BASE_OPERATION_FAILED' })
     vi.restoreAllMocks()
 
@@ -768,10 +731,7 @@ describe('知识库向量维度', () => {
       'failed-document',
       'failed.txt',
       ['不得残留的首次导入'],
-      [vector],
-      undefined,
-      undefined,
-      space,
+      { vectors: [vector], embeddingSpace: space },
     )).resolves.toMatchObject({ success: false, chunkCount: 0 })
     vi.restoreAllMocks()
 
@@ -790,10 +750,7 @@ describe('知识库向量维度', () => {
       'successful-document',
       'successful.txt',
       ['重试成功正文'],
-      [vector],
-      undefined,
-      undefined,
-      space,
+      { vectors: [vector], embeddingSpace: space },
     )).resolves.toEqual({ success: true, chunkCount: 1 })
     await expect(getEmbeddingSpaces(projectPath)).resolves.toMatchObject({
       activeGeneration: 1,
@@ -815,10 +772,7 @@ describe('知识库向量维度', () => {
       'failed-document',
       'failed.txt',
       ['不得留下孤儿代际'],
-      [vector],
-      undefined,
-      undefined,
-      space,
+      { vectors: [vector], embeddingSpace: space },
     )).resolves.toMatchObject({
       success: false,
       chunkCount: 0,
@@ -832,10 +786,7 @@ describe('知识库向量维度', () => {
       'successful-document',
       'successful.txt',
       ['重试成功正文'],
-      [vector],
-      undefined,
-      undefined,
-      space,
+      { vectors: [vector], embeddingSpace: space },
     )).resolves.toEqual({ success: true, chunkCount: 1 })
     expect((await getEmbeddingSpaces(projectPath)).spaces).toEqual([
       expect.objectContaining({ generation: 1, tableName: 'chunks__space_1', status: 'active' }),
@@ -855,10 +806,7 @@ describe('知识库向量维度', () => {
       'document',
       'document.txt',
       ['空孤儿目录后的成功正文'],
-      [vector],
-      undefined,
-      undefined,
-      { modelFingerprint: 'test/empty-orphan', distanceMetric: 'l2' },
+      { vectors: [vector], embeddingSpace: { modelFingerprint: 'test/empty-orphan', distanceMetric: 'l2' } },
     )).resolves.toEqual({ success: true, chunkCount: 1 })
 
     expect((await getEmbeddingSpaces(projectPath)).spaces).toEqual([
@@ -882,10 +830,7 @@ describe('知识库向量维度', () => {
         `document-${attempt}`,
         `document-${attempt}.txt`,
         [`不得覆盖的正文 ${attempt}`],
-        [vector],
-        undefined,
-        undefined,
-        { modelFingerprint: 'test/foreign-orphan', distanceMetric: 'l2' },
+        { vectors: [vector], embeddingSpace: { modelFingerprint: 'test/foreign-orphan', distanceMetric: 'l2' } },
       )).resolves.toMatchObject({
         success: false,
         chunkCount: 0,
@@ -921,10 +866,7 @@ describe('知识库向量维度', () => {
         `failed-document-${attempt}`,
         `failed-${attempt}.txt`,
         [`失败正文 ${attempt}`],
-        [vector],
-        undefined,
-        undefined,
-        space,
+        { vectors: [vector], embeddingSpace: space },
       )).resolves.toMatchObject({ success: false, chunkCount: 0, error: 'KNOWLEDGE_BASE_OPERATION_FAILED' })
       const tableNames = await db.tableNames()
       expect(embeddingTableNames(tableNames)).toEqual([])
@@ -944,10 +886,7 @@ describe('知识库向量维度', () => {
       'successful-document',
       'successful.txt',
       ['最终重试正文'],
-      [vector],
-      undefined,
-      undefined,
-      space,
+      { vectors: [vector], embeddingSpace: space },
     )).resolves.toEqual({ success: true, chunkCount: 1 })
     expect((await getEmbeddingSpaces(projectPath)).activeGeneration).toBe(1)
   })
@@ -965,10 +904,7 @@ describe('知识库向量维度', () => {
       'document',
       'document.txt',
       ['需要回填的正文'],
-      [oldVector],
-      undefined,
-      undefined,
-      oldSpace,
+      { vectors: [oldVector], embeddingSpace: oldSpace },
     )).toEqual({ success: true, chunkCount: 1 })
 
     const db = await getConnection(projectPath)
@@ -1024,10 +960,7 @@ describe('知识库向量维度', () => {
       'document',
       'document.txt',
       ['验证失败正文'],
-      [oldVector],
-      undefined,
-      undefined,
-      oldSpace,
+      { vectors: [oldVector], embeddingSpace: oldSpace },
     )).toEqual({ success: true, chunkCount: 1 })
 
     const db = await getConnection(projectPath)
@@ -1060,10 +993,7 @@ describe('知识库向量维度', () => {
       'document',
       'document.txt',
       ['第一块正文', '第二块正文'],
-      [oldVector, oldVector],
-      undefined,
-      undefined,
-      oldSpace,
+      { vectors: [oldVector, oldVector], embeddingSpace: oldSpace },
     )).toEqual({ success: true, chunkCount: 2 })
 
     const db = await getConnection(projectPath)

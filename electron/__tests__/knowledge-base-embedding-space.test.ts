@@ -165,30 +165,27 @@ describe('知识库嵌入空间回填', () => {
       'legacy-document',
       'legacy.txt',
       ['写作检索哨兵 legacy fact'],
-      [vector],
+      { vectors: [vector], embeddingSpace: space },
       undefined,
       { corpusKind: 'unknown' },
-      space,
     )
     await addChunks(
       projectPath,
       'project-document',
       'project.txt',
       ['写作检索哨兵 project fact'],
-      [vector],
+      { vectors: [vector], embeddingSpace: space },
       undefined,
       { corpusKind: 'project-knowledge' },
-      space,
     )
     await addChunks(
       projectPath,
       'reference-document',
       'reference.txt',
       ['写作检索哨兵 REFERENCE_SENTINEL'],
-      [vector],
+      { vectors: [vector], embeddingSpace: space },
       undefined,
       { corpusKind: 'reference' },
-      space,
     )
     generateEmbeddingsMock.mockResolvedValue([vector])
 
@@ -312,10 +309,7 @@ describe('知识库嵌入空间回填', () => {
       'old-document',
       'old.txt',
       ['第一段旧正文', '第二段旧正文'],
-      [vector768, vector768],
-      undefined,
-      undefined,
-      identity,
+      { vectors: [vector768, vector768], embeddingSpace: identity },
     )).toEqual({ success: true, chunkCount: 2 })
 
     const before = await getEmbeddingSpaces(projectPath)
@@ -359,10 +353,7 @@ describe('知识库嵌入空间回填', () => {
       'old-document',
       'old.txt',
       ['第一段旧正文', '第二段旧正文'],
-      [vector768, vector768],
-      undefined,
-      undefined,
-      identity,
+      { vectors: [vector768, vector768], embeddingSpace: identity },
     )).toEqual({ success: true, chunkCount: 2 })
 
     const beforeRegistry = await getEmbeddingSpaces(projectPath)
@@ -447,10 +438,7 @@ describe('知识库嵌入空间回填', () => {
       'old-document',
       'same-name.txt',
       ['同名旧文档必须保留'],
-      [oldVector],
-      undefined,
-      undefined,
-      oldSpace,
+      { vectors: [oldVector], embeddingSpace: oldSpace },
     )).toEqual({ success: true, chunkCount: 1 })
 
     generateEmbeddingsMock.mockResolvedValue([
@@ -565,10 +553,7 @@ describe('知识库嵌入空间回填', () => {
       'document-a',
       'a.txt',
       ['文档 A 的完整向量正文'],
-      [vector],
-      undefined,
-      undefined,
-      space,
+      { vectors: [vector], embeddingSpace: space },
     )).resolves.toEqual({ success: true, chunkCount: 1 })
     const before = await getEmbeddingSpaces(projectPath)
     expect(before.activeGeneration).not.toBeNull()
@@ -622,10 +607,7 @@ describe('知识库嵌入空间回填', () => {
       'document-a',
       'a.txt',
       ['保留的文档 A 正文'],
-      [vector],
-      undefined,
-      undefined,
-      space,
+      { vectors: [vector], embeddingSpace: space },
     )).resolves.toEqual({ success: true, chunkCount: 1 })
 
     generateEmbeddingsMock.mockRejectedValueOnce(new Error('embedding unavailable for B'))
@@ -666,10 +648,7 @@ describe('知识库嵌入空间回填', () => {
       'document-a',
       'a.txt',
       ['完整的文档 A 正文'],
-      [vector],
-      undefined,
-      undefined,
-      space,
+      { vectors: [vector], embeddingSpace: space },
     )).resolves.toEqual({ success: true, chunkCount: 1 })
 
     const db = await getConnection(projectPath)

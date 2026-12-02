@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { prepareCanonicalStorageFixture } from '../../test/helpers/canonical-project-fixture'
 import {
   addChunks, closeConnection, getChunksWithoutVectors, getConnection, getEmbeddingSpaces, getStats, planEmbeddingRebuild, search,
+  type EmbeddingVectors,
 } from '../vector-store'
 import { removeDirectoryWithWindowsRetry } from '../utils/remove-directory'
 
@@ -32,25 +33,22 @@ describe('向量检索必须带空间身份', () => {
 
   it('不带身份的查询向量不参与排序，降级全文', async () => {
     const project = newProject()
-    expect(await addChunks(project, 'doc-a', 'a.txt', ['红帆船靠岸'], [storedVector], undefined, undefined, modelA))
+    expect(await addChunks(project, 'doc-a', 'a.txt', ['红帆船靠岸'], { vectors: [storedVector], embeddingSpace: modelA }))
       .toEqual({ success: true, chunkCount: 1 })
 
     // @ts-expect-error 缺空间身份的查询向量，类型上应写不出来。
     await expect(search(project, NO_TEXT_MATCH, { queryVector }, 5)).resolves.toEqual([])
   })
 
-  it('写入和查询都不带身份时，查询向量同样不参与排序', async () => {
-    const project = newProject()
-    expect(await addChunks(project, 'doc-a', 'a.txt', ['红帆船靠岸'], [storedVector]))
-      .toEqual({ success: true, chunkCount: 1 })
-
-    // @ts-expect-error 缺空间身份的查询向量，类型上应写不出来。
-    await expect(search(project, NO_TEXT_MATCH, { queryVector }, 5)).resolves.toEqual([])
+  it('写入的向量缺空间身份，类型上写不出来', () => {
+    // @ts-expect-error 缺空间身份的写入向量。
+    const embedding: EmbeddingVectors = { vectors: [storedVector] }
+    expect(embedding.vectors).toEqual([storedVector])
   })
 
   it('身份与当前空间一致时按向量命中', async () => {
     const project = newProject()
-    expect(await addChunks(project, 'doc-a', 'a.txt', ['红帆船靠岸'], [storedVector], undefined, undefined, modelA))
+    expect(await addChunks(project, 'doc-a', 'a.txt', ['红帆船靠岸'], { vectors: [storedVector], embeddingSpace: modelA }))
       .toEqual({ success: true, chunkCount: 1 })
 
     await expect(search(project, NO_TEXT_MATCH, { queryVector, embeddingSpace: modelA }, 5))
@@ -59,7 +57,7 @@ describe('向量检索必须带空间身份', () => {
 
   it('空白指纹、别的模型的身份都不参与排序', async () => {
     const project = newProject()
-    expect(await addChunks(project, 'doc-a', 'a.txt', ['红帆船靠岸'], [storedVector], undefined, undefined, modelA))
+    expect(await addChunks(project, 'doc-a', 'a.txt', ['红帆船靠岸'], { vectors: [storedVector], embeddingSpace: modelA }))
       .toEqual({ success: true, chunkCount: 1 })
 
     const modelB = { modelFingerprint: 'openai|https://b.example|emb-b', distanceMetric: 'l2' }
@@ -67,9 +65,9 @@ describe('向量检索必须带空间身份', () => {
     await expect(search(project, NO_TEXT_MATCH, { queryVector, embeddingSpace: modelB }, 5)).resolves.toEqual([])
   })
 
-  it('照抄无身份写入的占位指纹当身份，查询向量也不参与排序', async () => {
+  it('照抄旧版无身份写入的占位指纹当身份，查询向量也不参与排序', async () => {
     const project = newProject()
-    expect(await addChunks(project, 'doc-a', 'a.txt', ['红帆船靠岸'], [storedVector]))
+    expect(await addChunks(project, 'doc-a', 'a.txt', ['红帆船靠岸'], { vectors: [storedVector], embeddingSpace: { modelFingerprint: 'legacy:dimension:8' } }))
       .toEqual({ success: true, chunkCount: 1 })
 
     await expect(search(project, NO_TEXT_MATCH, { queryVector, embeddingSpace: { modelFingerprint: 'legacy:dimension:8' } }, 5))
@@ -105,7 +103,7 @@ describe('向量检索必须带空间身份', () => {
   it('已有 legacy:dimension 空间照常可读：统计、全文检索、补齐计数和重建规划都不变', async () => {
     const project = newProject()
     const legacySpace = { modelFingerprint: 'legacy:dimension:8' }
-    expect(await addChunks(project, 'doc-a', 'a.txt', ['红帆船靠岸'], [storedVector], undefined, undefined, legacySpace))
+    expect(await addChunks(project, 'doc-a', 'a.txt', ['红帆船靠岸'], { vectors: [storedVector], embeddingSpace: legacySpace }))
       .toEqual({ success: true, chunkCount: 1 })
     await expect(getEmbeddingSpaces(project)).resolves.toMatchObject({
       spaces: [expect.objectContaining({ modelFingerprint: 'legacy:dimension:8', vectorDimension: 8, status: 'active' })],
@@ -125,7 +123,7 @@ describe('向量检索必须带空间身份', () => {
 
   it('缺身份时按全文找到正文', async () => {
     const project = newProject()
-    expect(await addChunks(project, 'doc-a', 'a.txt', ['红帆船靠岸'], [storedVector], undefined, undefined, modelA))
+    expect(await addChunks(project, 'doc-a', 'a.txt', ['红帆船靠岸'], { vectors: [storedVector], embeddingSpace: modelA }))
       .toEqual({ success: true, chunkCount: 1 })
 
     // @ts-expect-error 缺空间身份的查询向量，类型上应写不出来。
