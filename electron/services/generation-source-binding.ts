@@ -6,6 +6,7 @@ import type Database from 'better-sqlite3';
 import type { ModelExecutionLeaseReceipt } from '../../src/shared/ipc-channels';
 import type { ContextSnapshot, SourceRef } from '../../src/shared/source-ref';
 import { isContentHash } from '../../src/shared/source-ref';
+import { isValidPromptTemplate } from '../../src/shared/prompt-template-validity';
 import { inspectInstalledWritingSkill, WRITING_SKILL_STAGES, type InstalledWritingSkillBundle, type WritingSkillStage } from '../../src/shared/writing-skills';
 import { readInstalledWritingSkillBundle } from './writing-skill-package';
 import type { WritingLanguage } from '../../src/shared/writing-language';
@@ -525,7 +526,7 @@ export function buildGenerationSourceBinding(deps: GenerationSourceBindingDepend
             // 删掉的提示词在渲染端写成空文件，与没有这个文件一样，回退到下一层。
             if (bytes?.toString('utf8').trim()) {
                 const parsed = parsedPrompt(bytes);
-                if (!parsed || parsed.key !== key || parsed.writingLanguage !== facts.language)
+                if (!isValidPromptTemplate(parsed) || parsed.key !== key || parsed.writingLanguage !== facts.language)
                     throw new GenerationPromptInvalidError(path.posix.basename(relative));
                 selected = bytes;
                 scope = candidateScope + ':' + relative;

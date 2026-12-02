@@ -1,5 +1,6 @@
 import { planPromptNormalization } from '../shared/prompt-file-normalization'
 import { CANONICAL_PROJECT_DIRECTORY } from '../shared/project-format'
+import { isValidPromptTemplate } from '../shared/prompt-template-validity'
 import type { PromptLoadDiagnostic, ProjectSessionContext } from '../shared/ipc-channels'
 import { sameProjectSessionContext } from '../shared/project-session-context'
 import { ipc } from './ipc-client'
@@ -88,11 +89,6 @@ function freezeSession(projectSession: ProjectSessionContext): ProjectSessionCon
 
 function sessionKey(projectSession: ProjectSessionContext): string {
   return `${projectSession.projectId}\u0000${projectSession.leaseId}\u0000${projectSession.projectPath}`
-}
-
-function validTemplate(value: PromptTemplate): boolean {
-  return !!value && typeof value.key === 'string' && value.key.length > 0 && typeof value.content === 'string'
-    && (value.writingLanguage === 'zh-CN' || value.writingLanguage === 'en-US')
 }
 
 function localizedKey(key: string, writingLanguage: WritingLanguage): string {
@@ -274,7 +270,7 @@ export class PromptCatalog {
         .then((receipt) => {
           const loaded = new Map<string, PromptTemplate>()
           for (const template of receipt.templates) {
-            if (validTemplate(template)) setLocalizedTemplate(loaded, template)
+            if (isValidPromptTemplate(template)) setLocalizedTemplate(loaded, template)
           }
           this.globalPrompts = loaded
           this.globalDiagnostics = receipt.diagnostics
@@ -297,7 +293,7 @@ export class PromptCatalog {
           if (!this.isCurrent(owner)) return
           const prompts = new Map<string, PromptTemplate>()
           for (const template of receipt.templates) {
-            if (validTemplate(template)) setLocalizedTemplate(prompts, template)
+            if (isValidPromptTemplate(template)) setLocalizedTemplate(prompts, template)
           }
           this.projectCache = { owner, prompts, diagnostics: receipt.diagnostics }
         })
@@ -447,7 +443,7 @@ export const ipcPromptPersistence: PromptPersistence = {
         }
         if (!result.content.trim()) continue
         const parsed = JSON.parse(result.content) as PromptTemplate
-        if (!validTemplate(parsed)) throw new Error('PROMPT_TEMPLATE_INVALID')
+        if (!isValidPromptTemplate(parsed)) throw new Error('PROMPT_TEMPLATE_INVALID')
         const filenameKey = file.name.slice(0, -'.json'.length)
         const expectedFilename = `${parsed.key}.${parsed.writingLanguage}`
         if (expectedFilename !== filenameKey) throw new Error('PROMPT_FILENAME_MISMATCH')
