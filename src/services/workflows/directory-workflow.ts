@@ -31,7 +31,7 @@ import { stripThinkingTags } from './workflow-utils'
 import { requireWorkflowProjectSession, workflowMainProcessError } from './workflow-project-session'
 import { specificWriteFailure } from '../specific-write-failure'
 import { authorError, authorErrorOr, catalogNote, caughtFailure, errorCodeOf, failureText, resultFailure } from '../../i18n/app-errors'
-import { failureCode, note, type AuthorNote } from '../../shared/failure'
+import { AuthorError, failureCode, note, type AuthorNote } from '../../shared/failure'
 import { planningRecoverable } from '../../shared/planning-recovery'
 import { isWorkflowCancellation, WorkflowCancelledError } from './workflow-cancellation'
 
@@ -392,6 +392,7 @@ export function createDirectoryWorkflow(
               throw new WorkflowCancelledError(text('工作流已取消', 'Workflow was cancelled.'))
             }
             if (error instanceof TerminalProviderFailureError) throw error
+            if (error instanceof AuthorError && !context.mainGenerationRunHandle) throw error
             // 原文可能带主进程以外的内容，不转出；稳定错误码照常带上，运行记录才说得清是哪种失败。
             const code = failureCode(errorCodeOf(error))
             const retry = context.data.blueprintCommitReceipt
