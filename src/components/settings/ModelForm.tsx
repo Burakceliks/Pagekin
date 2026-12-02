@@ -54,7 +54,7 @@ const PROVIDER_OPTIONS: ReadonlyArray<{ provider: ModelProfile['provider'], labe
 type ModelUsage = 'generation' | 'embedding' | 'rerank'
 
 const modelUsage = (model: ModelProfile): ModelUsage =>
-  model.purposes?.includes('rerank') ? 'rerank' : model.purposes?.includes('embedding') ? 'embedding' : 'generation'
+  model.purposes.includes('rerank') ? 'rerank' : model.purposes.includes('embedding') ? 'embedding' : 'generation'
 
 const readsLocalWindow = (model: ModelProfile) => model.protocol === 'openai' && isLocalModelEndpoint(model)
 

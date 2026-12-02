@@ -3,7 +3,8 @@ import { handle } from '../ipc/handle'
 import { showOpenDialogInLastDirectory } from '../utils/remembered-dialog'
 import type { IpcMainInvokeEvent } from 'electron'
 import { readJsonFile, GLOBAL_CONFIG_PATH, DEFAULT_GLOBAL_CONFIG, MODELS_CONFIG_PATH } from '../utils/config-utils'
-import { GlobalConfig, ModelProfile } from '../../src/shared/ipc-channels'
+import { normalizeModelProfiles, type StoredModelProfile } from '../utils/model-profiles'
+import { GlobalConfig } from '../../src/shared/ipc-channels'
 import { isProjectSessionContext } from '../../src/shared/project-session-context'
 import { hasRequiredApiKey } from '../../src/shared/provider-presets'
 import type { EmbeddingModel } from '../../src/shared/embedding-options'
@@ -99,7 +100,7 @@ const UNCONFIGURED_EMBEDDING_MODEL: EmbeddingModel = { provider: '', baseUrl: ''
  *
  * 优先使用设置里显式配置的检索模型；没有显式配置时，只有 `purposes` 声明了
  * `embedding` 的默认模型才可以顶替（#520）——纯生成模型没有嵌入接口，顶替只会
- * 让每次写作前多发一次注定失败的请求。旧档案没有 `purposes` 字段时保持原有回退行为。
+ * 让每次写作前多发一次注定失败的请求。
  */
 export function getEmbeddingConfig(): { protocol: 'openai' | 'gemini'; model: EmbeddingModel & { modelName: string } } | null {
   const config = readJsonFile<GlobalConfig>(GLOBAL_CONFIG_PATH, DEFAULT_GLOBAL_CONFIG)
@@ -107,28 +108,25 @@ export function getEmbeddingConfig(): { protocol: 'openai' | 'gemini'; model: Em
   const targetModelId = configuredEmbeddingModelId || config.defaultModelId
   if (!targetModelId) return null
 
-  const models = readJsonFile<ModelProfile[]>(MODELS_CONFIG_PATH, [])
+  const models = normalizeModelProfiles(readJsonFile<StoredModelProfile[]>(MODELS_CONFIG_PATH, []))
   const model = models.find((m) => m.id === targetModelId)
   if (!model) return null
   // #520：没显式配置检索模型时，只有声明了 embedding 用途的模型才可以被回退选中。
   // 纯生成模型（例如 DeepSeek 官方）没有嵌入接口，回退只会让每次写作前多一次注定失败的请求。
-  // 旧档案可能没有 purposes 字段，此时保持原有回退行为，避免影响既有用户。
-  if (!configuredEmbeddingModelId && Array.isArray(model.purposes) && !model.purposes.includes('embedding')) return null
-  // Anthropic Messages 协议只有对话端点；旧档案没有 protocol 字段时仍按 OpenAI 兼容回退。
+  if (!configuredEmbeddingModelId && !model.purposes.includes('embedding')) return null
   if (model.protocol === 'anthropic') return null
   return {
     protocol: model.protocol as 'openai' | 'gemini',
-    // models.json 只经过宽松的迁移校验，旧档案可能缺这几个字段。
     model: { provider: model.provider ?? '', baseUrl: model.baseUrl ?? '', apiKey: model.apiKey ?? '', modelName: model.modelName, embeddingOptions: model.embeddingOptions },
   }
 }
 
 export function getRerankConfig(): RerankConfig {
   const config = readJsonFile<Record<string, unknown>>(GLOBAL_CONFIG_PATH, {})
-  const models = readJsonFile<ModelProfile[]>(MODELS_CONFIG_PATH, [])
+  const models = readJsonFile<StoredModelProfile[]>(MODELS_CONFIG_PATH, [])
   return resolveRerankConfig({
     defaultRerankModelId: config.defaultRerankModelId,
-    models: Array.isArray(models) ? models : [],
+    models: Array.isArray(models) ? normalizeModelProfiles(models) : [],
     embedding: getEmbeddingConfig()?.model ?? null,
   })
 }
