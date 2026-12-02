@@ -816,6 +816,19 @@ export class GenerationRunRepository {
         const retire = this.db().prepare(`UPDATE generation_runs SET binding_json=json_set(binding_json,'$."$blueprintRetirement"','blueprints-cleared') WHERE run_id=?`);
         for (const row of available) retire.run(row.run_id);
     }
+    retireImportBlueprintRunsWithinTransaction(isBatchCommitted: (slot: { runId: string; batchId: string }) => boolean): void {
+        if (!this.db().inTransaction) fail('GENERATION_DIRECTORY_TRANSACTION_REQUIRED');
+        const runs = this.recognizedRuns(click => click.operation === 'import-blueprints', binding => binding.sourceManifest?.operation === 'import-blueprints');
+        const retire = this.db().prepare(`UPDATE generation_runs SET binding_json=json_set(binding_json,'$."$importRetirement"','blueprints-cleared') WHERE run_id=?`);
+        for (const run of runs) {
+            const slot = run.binding.sourceManifest.importSlot as { runId?: unknown; batchId?: unknown } | undefined;
+            if (typeof slot?.runId !== 'string' || typeof slot.batchId !== 'string' || this.portableFrozenRoot(run.rootActionId)) continue;
+            if (!isBatchCommitted({ runId: slot.runId, batchId: slot.batchId })) retire.run(run.runId);
+        }
+    }
+    importRetired(runId: string): boolean {
+        return this.bindingAt(runId, '$."$importRetirement"')?.type != null;
+    }
     recordDirectoryProgress(progress: DirectoryGenerationProgress): void {
         if (!this.db().inTransaction) fail('GENERATION_DIRECTORY_TRANSACTION_REQUIRED');
         this.assertBlueprintRecoveryWritable(progress.sourceHandle.runId);

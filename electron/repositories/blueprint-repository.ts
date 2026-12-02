@@ -12,6 +12,7 @@ import { ensureBaselineBlueprintTables } from '../migrations/baseline-blueprint-
 import { findCharacterProposalEvidence } from '../services/character-proposal-service'
 import { proveCharacterProposal } from '../services/generation-character-proposal-proof'
 import { GenerationRunRepository } from './generation-run-repository'
+import { importBlueprintBatchCommitted, prepareImportsForBlueprintClearWithinTransaction } from './import-run-repository'
 import type { BlueprintNewCharacterCandidate } from '../../src/shared/blueprint-semantic-contract'
 
 /** 蓝图行类型（DB 蛇形命名） */
@@ -189,12 +190,17 @@ export function clearBlueprintFactsWithinTransaction(
     db: NonNullable<ReturnType<typeof getProjectDb>>,
 ): void {
     ensureBlueprintCommitSchema(db)
+    const hasImports = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='import_runs'").get()
+    const kept = hasImports ? prepareImportsForBlueprintClearWithinTransaction() : []
     if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='generation_runs'").get()) {
         const freeze = readPortableRuntimeFreeze(getCurrentProjectPath())
-        new GenerationRunRepository(() => db, Date.now, (table, recordId) => freeze.isFrozen(table, recordId)).retireBlueprintRecoveryWithinTransaction()
+        const runs = new GenerationRunRepository(() => db, Date.now, (table, recordId) => freeze.isFrozen(table, recordId))
+        runs.retireBlueprintRecoveryWithinTransaction()
+        runs.retireImportBlueprintRunsWithinTransaction(slot => hasImports && importBlueprintBatchCommitted(slot))
     }
-    db.prepare('DELETE FROM blueprint_character_sync_operations').run()
-    db.prepare('DELETE FROM blueprint_commit_operations').run()
+    const notKept = `NOT IN (SELECT value FROM json_each(?))`
+    db.prepare(`DELETE FROM blueprint_character_sync_operations WHERE blueprint_commit_operation_id ${notKept}`).run(JSON.stringify(kept))
+    db.prepare(`DELETE FROM blueprint_commit_operations WHERE operation_id ${notKept}`).run(JSON.stringify(kept))
     db.prepare('DELETE FROM blueprints').run()
 }
 

@@ -985,6 +985,53 @@ function recordPreparedEffect(row: ImportRunRow, receipt: Pick<ImportRunEffectRe
     expectedState === 'partial' ? 'EFFECT_PREPARED_NOT_COMMITTED' : '')
 }
 
+function forgetRefreshCheckpoint(runId: string): void {
+  if (hasEffectLedger()) {
+    db().prepare("DELETE FROM import_effect_ledger WHERE run_id = ? AND stage = 'refresh' AND state = 'complete'").run(runId)
+    return
+  }
+  const completed = { ...completedBatches(readRunRow(runId)!) }
+  delete completed.refresh
+  db().prepare('UPDATE import_runs SET completed_batches_json = ? WHERE id = ?').run(JSON.stringify(completed), runId)
+}
+
+/** 清空蓝图前调用，返回要保留的蓝图提交记录；有导入正在运行时抛 BLUEPRINT_CLEAR_IMPORT_RUNNING。 */
+export function prepareImportsForBlueprintClearWithinTransaction(now = Date.now()): string[] {
+  const freeze = readPortableRuntimeFreeze(getCurrentProjectPath())
+  const runs = (db().prepare(`SELECT id, purpose, stage, status, execution_owner, lease_expires_at FROM import_runs
+    WHERE stage IN ('blueprints', 'refresh') AND status <> 'completed' AND resumable = 1`).all() as Array<Pick<ImportRunRow, 'id' | 'purpose' | 'stage' | 'status' | 'execution_owner' | 'lease_expires_at'>>)
+    .filter(run => !freeze.isFrozen('import_runs', run.id))
+    .filter(run => run.stage === 'blueprints' || importStagesFor({ purpose: run.purpose, authorInference: readAuthorInference(run.id) }).includes('blueprints'))
+  const running = (row: Pick<ImportRunRow, 'status' | 'execution_owner' | 'lease_expires_at'>) => row.status === 'running' && row.execution_owner !== '' && row.lease_expires_at > now
+  if (runs.some(running)) throw new Error('BLUEPRINT_CLEAR_IMPORT_RUNNING')
+  const discardPrepared = db().prepare("DELETE FROM import_run_receipts WHERE run_id = ? AND stage = 'blueprints' AND state = 'prepared'")
+  const discardPartial = hasEffectLedger()
+    ? db().prepare("DELETE FROM import_effect_ledger WHERE run_id = ? AND stage = 'blueprints' AND state = 'partial' AND evidence_kind = 'receipt'")
+    : undefined
+  for (const id of db().prepare('SELECT id FROM import_runs').pluck().all() as string[]) {
+    if (freeze.isFrozen('import_runs', id)) continue
+    discardPrepared.run(id)
+    discardPartial?.run(id)
+  }
+  const rewind = db().prepare(`UPDATE import_runs SET stage = 'blueprints', updated_at = datetime('now') WHERE id = ? AND stage = 'refresh'`)
+  const payloads = db().prepare(`SELECT payload_json FROM import_run_receipts
+    WHERE run_id = ? AND stage = 'blueprints' AND state = 'committed'`).pluck()
+  const kept: string[] = []
+  for (const run of runs) {
+    if (run.stage === 'refresh' && rewind.run(run.id).changes === 1) forgetRefreshCheckpoint(run.id)
+    for (const payload of payloads.all(run.id) as string[]) {
+      const operationId = parseJson<{ operationId?: unknown }>(payload, {}).operationId
+      if (typeof operationId === 'string') kept.push(operationId)
+    }
+  }
+  return kept
+}
+
+export function importBlueprintBatchCommitted(slot: { runId: string; batchId: string }): boolean {
+  return !!db().prepare(`SELECT 1 FROM import_run_receipts
+    WHERE run_id = ? AND stage = 'blueprints' AND batch_id = ? AND state = 'committed'`).get(slot.runId, slot.batchId)
+}
+
 function chapterRowsForRange(
   runId: string,
   startChapter: number,
