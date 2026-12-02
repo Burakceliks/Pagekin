@@ -1,5 +1,5 @@
 import { formatResourceUri } from '../../shared/project-paths'
-import { canonicalResourceUri, parseResourceUri } from '../../shared/project-paths'
+import { parseResourceUri } from '../../shared/project-paths'
 import type { DraftMeta } from '../draft-index'
 import type { DraftStatus } from '../../shared/draft-status'
 import type { ProjectSessionContext } from '../../shared/ipc-channels'
@@ -17,7 +17,6 @@ export async function readWorkflowDraftMeta(
 ): Promise<DraftMeta | null> {
   const resource = parseResourceUri(filePath)
   if (!resource || !['draft', 'manuscript', 'chapter'].includes(resource.kind)) return null
-  filePath = canonicalResourceUri(filePath)!
   const idMatch = filePath.match(/^ai-novel:\/\/(?:draft|manuscript)\/(\d+)$/)
   if (idMatch) {
     const dbMeta = await ipc.invokeWithProjectSession(
