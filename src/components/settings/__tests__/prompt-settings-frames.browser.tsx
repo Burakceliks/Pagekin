@@ -243,7 +243,7 @@ it('另一条先保存过，本条保存未完成时回去改另一条，保存�
   await page.getByRole('button', { name: '保存到全局' }).click()
   await expect.element(page.getByText('已保存到全局配置')).toBeVisible()
   await page.getByRole('button', { name: new RegExp(ROW) }).click()
-  await page.getByRole('textbox', { name: '补充创作指导' }).fill('A 的指导')
+  await page.getByRole('textbox', { name: '补充创作指导' }).fill('A 的第二份指导')
   await page.getByRole('button', { name: '保存到全局' }).click()
   await page.getByRole('button', { name: /^故事前提/ }).click()
   await page.getByRole('textbox', { name: '补充创作指导' }).fill('B 的新草稿')
@@ -311,18 +311,93 @@ it('本条保存途中继续输入，保存完成后后输入的字仍在、仍�
   settleSettingsLeave(false)
 })
 
-it('有草稿时切换写作语言，草稿不带到另一种语言，切回来也不复现', async () => {
+it('收起再展开、或改着去改另一条再切回来，草稿都还在，并且仍算未保存', async () => {
+  const invoke = vi.fn(async (channel: string) => {
+    if (channel === 'prompt:load-global') return { templates: [], diagnostics: [] }
+    throw new Error(`Unexpected IPC channel: ${channel}`)
+  })
+  ;(window as unknown as { aiNovelAPI: { invoke: typeof invoke } }).aiNovelAPI = { invoke }
+
+  mount()
+  await page.getByRole('button', { name: new RegExp(ROW) }).click()
+  await page.getByRole('textbox', { name: '补充创作指导' }).fill('收起前的草稿')
+  await page.getByRole('button', { name: new RegExp(ROW) }).click()
+  await expect.element(page.getByRole('textbox', { name: '补充创作指导' })).not.toBeInTheDocument()
+  const left = vi.fn()
+  leaveSettings(left)
+  expect(left).not.toHaveBeenCalled()
+  expect(useSettingsLeave.getState().pending).not.toBeNull()
+  settleSettingsLeave(false)
+
+  await page.getByRole('button', { name: new RegExp(ROW) }).click()
+  await expect.element(page.getByRole('textbox', { name: '补充创作指导' })).toHaveValue('收起前的草稿')
+  await page.getByRole('button', { name: /^故事前提/ }).click()
+  await page.getByRole('textbox', { name: '补充创作指导' }).fill('另一条的草稿')
+  await page.getByRole('button', { name: new RegExp(ROW) }).click()
+  await expect.element(page.getByRole('textbox', { name: '补充创作指导' })).toHaveValue('收起前的草稿')
+  await page.getByRole('button', { name: /^故事前提/ }).click()
+  await expect.element(page.getByRole('textbox', { name: '补充创作指导' })).toHaveValue('另一条的草稿')
+})
+
+it('两条的保存都在列表刷新前完成，两条的草稿都清掉，编辑框回到仍生效的内容', async () => {
+  const root = 'C:/novels/e'
+  const projectPath = `${root}/.ai-novel/prompts/${KEY}.zh-CN.json`
+  const releases: Array<() => void> = []
+  const invoke = vi.fn(async (channel: string, target: string) => {
+    if (channel === 'prompt:load-global') return { templates: [], diagnostics: [] }
+    if (channel === 'prompt:save-global') {
+      await new Promise<void>(done => releases.push(done))
+      return { success: true }
+    }
+    if (channel === 'fs:check-exists') return true
+    if (channel === 'fs:list-dir') return [{ name: `${KEY}.zh-CN.json`, path: projectPath, isDir: false }]
+    if (channel === 'fs:read-file' && target === projectPath) return { success: true, content: JSON.stringify({ ...builtin, writingLanguage: 'zh-CN', taskGuidance: '项目E指导' }) }
+    throw new Error(`Unexpected IPC channel: ${channel}`)
+  })
+  ;(window as unknown as { aiNovelAPI: { invoke: typeof invoke } }).aiNovelAPI = { invoke }
+  useProjectStore.setState({ currentProject: { id: 'e', name: 'e', path: root, sessionLease: 'lease-e', novelConfig: {} } as never })
+
+  mount()
+  await page.getByRole('button', { name: new RegExp(ROW) }).click()
+  await vi.waitFor(() => expect(frame()).toBe('项目|项目E指导'))
+  await page.getByRole('textbox', { name: '补充创作指导' }).fill('只存到全局的A')
+  await page.getByRole('button', { name: '保存到全局' }).click()
+  await page.getByRole('button', { name: /^故事前提/ }).click()
+  await page.getByRole('textbox', { name: '补充创作指导' }).fill('B 的全局指导E')
+  await page.getByRole('button', { name: '保存到全局' }).click()
+  await vi.waitFor(() => expect(releases.length).toBe(2))
+  for (const release of releases) release()
+
+  await new Promise(done => setTimeout(done, 300))
+  for (let settle = 0; settle < 5; settle += 1) await new Promise(done => requestAnimationFrame(done))
+  await page.getByRole('button', { name: new RegExp(ROW) }).click()
+  await expect.element(page.getByRole('textbox', { name: '补充创作指导' })).toHaveValue('项目E指导')
+  const left = vi.fn()
+  leaveSettings(left)
+  expect(left).toHaveBeenCalledTimes(1)
+})
+
+it('有草稿时切换写作语言先要确认；放弃后草稿不带到另一种语言，切回来也不复现', async () => {
   const invoke = vi.fn(async (channel: string) => {
     if (channel === 'prompt:load-global') return { templates: [], diagnostics: [] }
     throw new Error(`Unexpected IPC channel: ${channel}`)
   })
   ;(window as unknown as { aiNovelAPI: { invoke: typeof invoke } }).aiNovelAPI = { invoke }
   const draftShown = () => frame().endsWith('|只属于中文的草稿')
+  const language = page.getByRole('combobox', { name: '编辑的写作语言' })
 
   mount()
   await page.getByRole('button', { name: new RegExp(ROW) }).click()
   await page.getByRole('textbox', { name: '补充创作指导' }).fill('只属于中文的草稿')
-  await page.getByRole('combobox', { name: '编辑的写作语言' }).selectOptions('en-US')
+  await language.selectOptions('en-US')
+  expect(useSettingsLeave.getState().pending).not.toBeNull()
+  settleSettingsLeave(false)
+  await expect.element(language).toHaveValue('zh-CN')
+  await expect.element(page.getByRole('textbox', { name: '补充创作指导' })).toHaveValue('只属于中文的草稿')
+
+  await language.selectOptions('en-US')
+  settleSettingsLeave(true)
+  await expect.element(language).toHaveValue('en-US')
   await vi.waitFor(() => expect(draftShown()).toBe(false))
   for (let settle = 0; settle < 5; settle += 1) await new Promise(done => requestAnimationFrame(done))
   expect(draftShown()).toBe(false)
@@ -330,8 +405,8 @@ it('有草稿时切换写作语言，草稿不带到另一种语言，切回来�
   leaveSettings(left)
   expect(left).toHaveBeenCalledTimes(1)
 
-  await page.getByRole('combobox', { name: '编辑的写作语言' }).selectOptions('zh-CN')
-  await vi.waitFor(() => expect(frame()).not.toBe('no-row'))
+  await language.selectOptions('zh-CN')
+  await expect.element(language).toHaveValue('zh-CN')
   for (let settle = 0; settle < 5; settle += 1) await new Promise(done => requestAnimationFrame(done))
   expect(draftShown()).toBe(false)
 })
