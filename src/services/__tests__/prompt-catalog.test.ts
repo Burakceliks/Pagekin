@@ -264,6 +264,29 @@ describe('PromptCatalog lifecycle', () => {
     await expect(catalog.resolve(builtin.key, next)).resolves.toMatchObject({ source: 'builtin' })
   })
 
+  it('列表读完全局前关掉作品时，项目提示词与项目诊断出自同一次读取', async () => {
+    let current: ProjectSessionContext | null = session
+    const globalLoad = deferred<{ templates: PromptTemplate[]; diagnostics: [] }>()
+    const adapter = persistence({
+      loadGlobal: vi.fn(() => globalLoad.promise),
+      loadProject: vi.fn(async () => ({
+        templates: [{ ...builtin, content: '项目覆盖' }],
+        diagnostics: [{ key: 'next_chapter_draft', path: 'project/next_chapter_draft.json', error: 'project damaged' }],
+      })),
+    })
+    const catalog = new PromptCatalog([builtin], adapter, () => current)
+
+    const listing = catalog.list(session)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(adapter.loadProject).toHaveBeenCalledTimes(1)
+    current = null
+    globalLoad.resolve({ templates: [], diagnostics: [] })
+    const result = await listing
+
+    expect(String(result.projectError)).toContain('next_chapter_draft.json')
+    expect(result.prompts).toEqual([{ template: { ...builtin, content: '项目覆盖' }, source: 'project' }])
+  })
+
   it('does not leak project diagnostics into a global-only list', async () => {
     const adapter = persistence({
       loadProject: vi.fn(async () => ({
