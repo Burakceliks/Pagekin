@@ -7,6 +7,7 @@ import type { SecureFileSystem } from '../../security/windows-safe-file-system'
 import { nodeTestSecureFileSystem } from '../../../test/helpers/node-test-secure-file-system'
 import { listTemporaryDirectory } from '../../../test/helpers/temporary-directory'
 import { normalizeProjectPrompts } from '../prompt-file-normalization'
+import { PROMPT_FILE_READ_CONCURRENCY } from '../../../src/shared/bounded-map'
 
 let projectRoot = ''
 let promptsDirectory = ''
@@ -41,14 +42,9 @@ function snapshot(directory = promptsDirectory, prefix = ''): Record<string, str
 
 function recordingFileSystem(options: { failWrite?: string, afterWrite?: (name: string) => void } = {}) {
   const writes: string[] = []
-  const calls: string[] = []
   const nameOf = (relativePath: string) => path.relative(promptsDirectory, path.join(projectRoot, relativePath)).split(path.sep).join('/')
   const fileSystem: SecureFileSystem = {
     ...nodeTestSecureFileSystem,
-    async listDirectory(capability) {
-      calls.push('list')
-      return nodeTestSecureFileSystem.listDirectory(capability)
-    },
     async writeTextAtomically(capability, content, beforeReplace) {
       const name = nameOf(capability.relativePath)
       writes.push(name)
@@ -57,7 +53,7 @@ function recordingFileSystem(options: { failWrite?: string, afterWrite?: (name: 
       options.afterWrite?.(name)
     },
   }
-  return { fileSystem, writes, calls }
+  return { fileSystem, writes }
 }
 
 describe('作品提示词规整（主进程打开时）', () => {
@@ -85,12 +81,40 @@ describe('作品提示词规整（主进程打开时）', () => {
     expect(rerun.writes).toEqual([])
   })
 
-  it('没有要规整的文件时不经安全文件层', async () => {
+  it('没有要规整的文件时不写', async () => {
     seed({ 'draft.zh-CN.json': edited, 'draft.json': '' })
-    const { fileSystem, calls, writes } = recordingFileSystem()
+    const { fileSystem, writes } = recordingFileSystem()
     await normalizeProjectPrompts(projectRoot, fileSystem)
-    expect(calls).toEqual([])
     expect(writes).toEqual([])
+  })
+
+  it('没有提示词目录时不报错、不写', async () => {
+    fs.rmSync(promptsDirectory, { recursive: true })
+    const logged = vi.spyOn(console, 'error')
+    const { fileSystem, writes } = recordingFileSystem()
+    await normalizeProjectPrompts(projectRoot, fileSystem)
+    expect(logged).not.toHaveBeenCalled()
+    expect(writes).toEqual([])
+    expect(fs.existsSync(promptsDirectory)).toBe(false)
+  })
+
+  it('同时进行的安全层读取不超过上限', async () => {
+    seed({ 'draft.json': original, ...Object.fromEntries(Array.from({ length: 20 }, (_, index) => [`key${index}.zh-CN.json`, edited])) })
+    const { fileSystem } = recordingFileSystem()
+    let inFlight = 0
+    let peak = 0
+    const counting: SecureFileSystem = { ...fileSystem, readText: async (capability, maxBytes) => {
+      peak = Math.max(peak, ++inFlight)
+      try {
+        await new Promise(resolve => setTimeout(resolve, 5))
+        return await fileSystem.readText(capability, maxBytes)
+      } finally {
+        inFlight--
+      }
+    } }
+    await normalizeProjectPrompts(projectRoot, counting)
+    expect(peak).toBeGreaterThan(1)
+    expect(peak).toBeLessThanOrEqual(PROMPT_FILE_READ_CONCURRENCY)
   })
 
   it.each([
@@ -116,6 +140,19 @@ describe('作品提示词规整（主进程打开时）', () => {
     expect(snapshot()['draft.json']).toBe(edited)
   })
 
+  it('清空旧文件提交前被外部改过时保留外部改动', async () => {
+    seed({ 'draft.json': original })
+    const { fileSystem } = recordingFileSystem()
+    const racing: SecureFileSystem = { ...fileSystem, writeTextAtomically: async (capability, content, beforeReplace) => {
+      if (capability.relativePath.endsWith('draft.json') && content === '') fs.writeFileSync(path.join(promptsDirectory, 'draft.json'), edited)
+      return fileSystem.writeTextAtomically(capability, content, beforeReplace)
+    } }
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    await normalizeProjectPrompts(projectRoot, racing)
+    expect(snapshot()['.legacy/draft.json.bak']).toBe(original)
+    expect(snapshot()['draft.json']).toBe(edited)
+  })
+
   it('一组备份失败时保留原文件，其他组照常规整', async () => {
     const next = '{"key":"next","content":"next"}'
     seed({ 'draft.json': original, 'next.json': next })
@@ -126,6 +163,24 @@ describe('作品提示词规整（主进程打开时）', () => {
     expect(after['next.json']).toBe(next)
     expect(after['draft.json']).toBe('')
     expect(after['.legacy/draft.json.bak']).toBe(original)
+  })
+
+  it('提示词目录是链接时不读链接指向的作品外文件', async () => {
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'outside-prompts-'))
+    try {
+      fs.writeFileSync(path.join(outside, 'draft.json'), original)
+      fs.rmSync(promptsDirectory, { recursive: true })
+      fs.symlinkSync(outside, promptsDirectory, 'junction')
+      const reads = vi.spyOn(fs, 'readFileSync')
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      const { fileSystem, writes } = recordingFileSystem()
+      await normalizeProjectPrompts(projectRoot, fileSystem)
+      expect(reads.mock.calls.map(([file]) => String(file)).filter(file => file.includes('draft.json'))).toEqual([])
+      expect(writes).toEqual([])
+    } finally {
+      fs.unlinkSync(promptsDirectory)
+      fs.rmSync(outside, { recursive: true, force: true })
+    }
   })
 
   it('有文件读不出时这一轮不规整', async () => {

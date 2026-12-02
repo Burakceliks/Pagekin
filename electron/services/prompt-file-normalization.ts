@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { mapBounded, PROMPT_FILE_READ_CONCURRENCY } from '../../src/shared/bounded-map'
 import { planPromptNormalization } from '../../src/shared/prompt-file-normalization'
 import { CANONICAL_PROJECT_DIRECTORY } from '../../src/shared/project-format'
 import { createSecureFileCapability, windowsSafeFileSystem, type SecureFileSystem } from '../security/windows-safe-file-system'
@@ -18,16 +19,13 @@ export function backupLegacyPrompt(promptsDirectory: string, name: string): void
   retryWhileWindowsFileBusy(() => fs.renameSync(file, backup))
 }
 
-function readPromptFiles(promptsDirectory: string): { name: string; content: string }[] {
-  if (!fs.existsSync(promptsDirectory)) return []
-  return fs.readdirSync(promptsDirectory, { withFileTypes: true })
-    .filter(entry => entry.isFile() && entry.name.endsWith('.json'))
-    .map(({ name }) => ({ name, content: fs.readFileSync(path.join(promptsDirectory, name), 'utf8') }))
-}
-
 export function normalizeGlobalPrompts(promptsDirectory: string): void {
   try {
-    for (const group of planPromptNormalization(readPromptFiles(promptsDirectory))) {
+    if (!fs.existsSync(promptsDirectory)) return
+    const files = fs.readdirSync(promptsDirectory, { withFileTypes: true })
+      .filter(entry => entry.isFile() && entry.name.endsWith('.json'))
+      .map(({ name }) => ({ name, content: fs.readFileSync(path.join(promptsDirectory, name), 'utf8') }))
+    for (const group of planPromptNormalization(files)) {
       try {
         for (const step of group) {
           if (step.kind === 'write') {
@@ -64,13 +62,17 @@ export async function normalizeProjectPrompts(
       if (await read(target) === original) break
       target = `.legacy/${name}.${n}.bak`
     }
-    if (await read(name) !== original) throw new Error('PROMPT_LEGACY_CHANGED')
-    await write(name, '')
+    await fileSystem.writeTextAtomically(at(name), '', async () => {
+      if (await read(name) !== original) throw new Error('PROMPT_LEGACY_CHANGED')
+    })
   }
   try {
-    if (planPromptNormalization(readPromptFiles(directory)).length === 0) return
-    const entries = (await fileSystem.listDirectory(at(''))).filter(entry => !entry.isDirectory && entry.name.endsWith('.json'))
-    const originals = new Map(await Promise.all(entries.map(async ({ name }) => [name, await read(name)] as const)))
+    const listed = await fileSystem.listDirectory(at('')).catch((error: unknown) => {
+      if ((error as Error).message === 'SECURE_FS_NOT_FOUND' || (error as NodeJS.ErrnoException).code === 'ENOENT') return []
+      throw error
+    })
+    const entries = listed.filter(entry => !entry.isDirectory && entry.name.endsWith('.json'))
+    const originals = new Map(await mapBounded(entries, PROMPT_FILE_READ_CONCURRENCY, async ({ name }) => [name, await read(name)] as const))
     const files = Array.from(originals, ([name, content]) => ({ name, content }))
     for (const group of planPromptNormalization(files)) {
       try {

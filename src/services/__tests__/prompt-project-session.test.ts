@@ -7,6 +7,7 @@ import type { ProjectSessionContext } from '../../shared/ipc-channels'
 import { setActiveProjectSessionContext } from '../../shared/project-session-context'
 import { ipcPromptPersistence } from '../prompt-catalog'
 import { ipc } from '../ipc-client'
+import { PROMPT_FILE_READ_CONCURRENCY } from '../../shared/bounded-map'
 import {
   BUILTIN_PROMPTS,
   deleteProjectCustomPrompt,
@@ -111,6 +112,26 @@ describe('loading project prompts', () => {
     expect(receipt.templates.map(prompt => prompt.key)).toEqual(['a', 'b'])
     expect(pending.sort()).toEqual(['a.zh-CN.json', 'b.zh-CN.json', 'c.json'])
     expect(writes).toEqual([])
+  })
+
+  it('同时进行的读取不超过上限', async () => {
+    mockPromptFiles(Object.fromEntries(Array.from({ length: 20 }, (_, index) => [`key${index}.zh-CN.json`, ''])))
+    const read = vi.mocked(ipc.invokeWithProjectSession).getMockImplementation()!
+    let inFlight = 0
+    let peak = 0
+    vi.mocked(ipc.invokeWithProjectSession).mockImplementation((async (...args: Parameters<typeof read>) => {
+      if (args[1] !== 'fs:read-file') return read(...args)
+      peak = Math.max(peak, ++inFlight)
+      try {
+        await new Promise(resolve => setTimeout(resolve, 5))
+        return await read(...args)
+      } finally {
+        inFlight--
+      }
+    }) as never)
+    await ipcPromptPersistence.loadProject(sessionA)
+    expect(peak).toBeGreaterThan(1)
+    expect(peak).toBeLessThanOrEqual(PROMPT_FILE_READ_CONCURRENCY)
   })
 })
 

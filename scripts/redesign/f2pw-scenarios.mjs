@@ -11,7 +11,7 @@ const LEGACY_OVERRIDE = {
   key: 'consistency_check',
   name: '一致性审稿（作者改过）',
   description: '升级前存下的旧覆盖',
-  content: '请逐条核对本章与设定、前文是否矛盾，列出问题与改法。',
+  content: '【旧覆盖标记 F2PW】请逐条核对本章与设定、前文是否矛盾，列出问题与改法。',
   variables: {},
 }
 
@@ -25,6 +25,7 @@ export const F2PW_SCENARIOS = {
     } })
     const { page, fake } = context
     const before = fake.requests.length
+    const chatsBefore = fake.chats.length
     await stage.openFromLibrary(page, STAGE_SAMPLE.name)
     await stage.chapterButton(page, 4).click()
     await chapterView.view(page).getByRole('button', { name: 'AI 审稿', exact: true }).click()
@@ -39,7 +40,10 @@ export const F2PW_SCENARIOS = {
     const localized = JSON.parse(await readFile(join(dir, 'consistency_check.zh-CN.json'), 'utf8'))
     assert.deepEqual(localized, { ...LEGACY_OVERRIDE, writingLanguage: 'zh-CN' }, '旧覆盖规整成带语言后缀的文件，内容不变')
     assert.ok(legacyBackups.includes('consistency_check.json.bak'), '旧文件备份进 .legacy')
+    assert.equal(await readFile(join(dir, 'consistency_check.json'), 'utf8'), '', '旧文件备份后清空')
     assert.ok(fake.requests.length > before, '审稿请求发到了模型')
+    const sent = fake.chats.slice(chatsBefore).some(chat => JSON.stringify(chat.messages).includes('【旧覆盖标记 F2PW】'))
+    assert.ok(sent, '审稿请求用的是作者的旧覆盖内容')
     return { files, legacyBackups, modelRequests: fake.requests.length - before }
   } },
 }

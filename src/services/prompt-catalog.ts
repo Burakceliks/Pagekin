@@ -1,3 +1,4 @@
+import { mapBounded, PROMPT_FILE_READ_CONCURRENCY } from '../shared/bounded-map'
 import { CANONICAL_PROJECT_DIRECTORY } from '../shared/project-format'
 import { isValidPromptTemplate } from '../shared/prompt-template-validity'
 import type { PromptLoadDiagnostic, ProjectSessionContext } from '../shared/ipc-channels'
@@ -387,7 +388,8 @@ export const ipcPromptPersistence: PromptPersistence = {
       dirPath,
       projectSession.projectPath,
     )
-    const loaded = await Promise.all(files.filter((entry) => !entry.isDir && entry.name.endsWith('.json')).map(async (file): Promise<{ prompt?: PromptTemplate, diagnostic?: PromptLoadDiagnostic }> => {
+    const jsonFiles = files.filter((entry) => !entry.isDir && entry.name.endsWith('.json'))
+    const loaded = await mapBounded(jsonFiles, PROMPT_FILE_READ_CONCURRENCY, async (file): Promise<{ prompt?: PromptTemplate, diagnostic?: PromptLoadDiagnostic }> => {
       const damaged = (failure: Failure | undefined) => ({ diagnostic: {
         key: promptKeyFromFilename(file.name),
         ...(promptLanguageFromFilename(file.name)
@@ -414,7 +416,7 @@ export const ipcPromptPersistence: PromptPersistence = {
       } catch (error) {
         return damaged(caughtFailure(error))
       }
-    }))
+    })
     const prompts = loaded.flatMap(item => item.prompt ?? [])
     const diagnostics = loaded.flatMap(item => item.diagnostic ?? [])
     return {
