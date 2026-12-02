@@ -70,5 +70,5 @@ async function openThenPeek({ page, invoke, roots }) {
 }
 
 export const ORO_SCENARIOS = {
-  'oro-open-then-peek': { model: false, shell: 'stage', setup, run: openThenPeek },
+  'oro-open-then-peek': { model: false, setup, run: openThenPeek },
 }

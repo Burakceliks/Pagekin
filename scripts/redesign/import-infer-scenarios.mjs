@@ -151,7 +151,7 @@ async function shootStagePage(page, shoot, name, stageName) {
 }
 
 export const IMPORT_INFER_SCENARIOS = {
-  'import-progress': { model: true, shell: 'stage', setup: seedEmptyBook, run: async context => {
+  'import-progress': { model: true, setup: seedEmptyBook, run: async context => {
     const { app, page, roots, fake, shoot } = context
     const dialog = await openAuthorImport(app, page, EMPTY_BOOK, manuscript(roots, [[1, '匿名信'], [2, '茶馆'], [3, '河对岸']]))
     const workload = dialog.getByTestId('author-import-workload')
@@ -188,7 +188,7 @@ export const IMPORT_INFER_SCENARIOS = {
       fake.gate.release()
     }
   } },
-  'import-infer-empty': { model: true, shell: 'stage', setup: seedEmptyBook, run: async context => {
+  'import-infer-empty': { model: true, setup: seedEmptyBook, run: async context => {
     const { app, page, roots, fake, shoot } = context
     fake.replyReview(inferenceReply)
     const dialog = await openAuthorImport(app, page, EMPTY_BOOK, manuscript(roots, [[1, '匿名信'], [2, '茶馆'], [3, '河对岸']]))
@@ -218,7 +218,7 @@ export const IMPORT_INFER_SCENARIOS = {
     return { core: { genre: core.genre, premise: core.premise, writingStyle: core.writingStyle }, blueprints: blueprints.map(item => item.title) }
   } },
 
-  'import-infer-dangling': { model: true, shell: 'stage', setup: seedEmptyBook, run: async context => {
+  'import-infer-dangling': { model: true, setup: seedEmptyBook, run: async context => {
     const { app, page, roots, fake, shoot } = context
     fake.replyReview(danglingInferenceReply)
     const dialog = await openAuthorImport(app, page, EMPTY_BOOK, manuscript(roots, [[1, '匿名信'], [2, '茶馆'], [3, '河对岸']]))
@@ -247,7 +247,70 @@ export const IMPORT_INFER_SCENARIOS = {
     return { diagnostic }
   } },
 
-  'import-infer-existing': { model: true, shell: 'stage', setup: context => seedStageSample(context, {
+  'import-infer-two-cast': { model: true, setup: seedEmptyBook, run: async context => {
+    const { app, page, roots, fake, shoot } = context
+    const twoCast = { ...INFERRED, characterCards: INFERRED.characterCards.slice(0, 2) }
+    fake.replyReview(prompt => prompt.includes('逆向推演出这部小说的完整设定体系') ? JSON.stringify(twoCast) : inferenceReply(prompt))
+    const dialog = await openAuthorImport(app, page, EMPTY_BOOK, manuscript(roots, [[1, '匿名信'], [2, '茶馆'], [3, '河对岸']]))
+    await confirmAndWait(page, dialog, 3)
+    const { core, blueprints } = await readBook(context)
+    assert.equal(core.genre, INFERRED.novelConfig.genre, '只有两位主要人物也照常写入反推的设定')
+    assert.deepEqual(blueprints.map(item => item.title), ['反推第1章', '反推第2章', '反推第3章'], '反推走完蓝图')
+    await stage.stageButton(page, '架构').click()
+    await page.getByRole('button', { name: '打开角色名单' }).click()
+    await settle(page)
+    await assertImportedCastTitle(page, 2)
+    await shoot('import-infer-two-cast-characters')
+    return { genre: core.genre, blueprints: blueprints.map(item => item.title) }
+  } },
+
+  'import-infer-invalid-continue': { model: true, setup: seedEmptyBook, run: async context => {
+    const { app, page, roots, fake, shoot } = context
+    let broken = true
+    const noProtagonist = { ...INFERRED, characterCards: INFERRED.characterCards.map(card => ({ ...card, role: 'supporting' })) }
+    fake.replyReview(prompt => prompt.includes('逆向推演出这部小说的完整设定体系') && broken ? JSON.stringify(noProtagonist) : inferenceReply(prompt))
+    const dialog = await openAuthorImport(app, page, EMPTY_BOOK, manuscript(roots, [[1, '匿名信'], [2, '茶馆'], [3, '河对岸']]))
+    await dialog.getByRole('button', { name: '确认导入（3 章）', disabled: false }).click()
+    await dialog.waitFor({ state: 'hidden' })
+    await runSheet.waitUntilOpen(page)
+    const failedStep = runSheet.sheet(page).locator('.run-step[data-status="failed"] .run-step-row').first()
+    await failedStep.waitFor({ state: 'visible', timeout: 120_000 })
+    if (await failedStep.getAttribute('aria-expanded') !== 'true') await failedStep.click()
+    const stepError = await runSheet.sheet(page).locator('.run-step[data-status="failed"] .run-step-error').first().innerText()
+    await settle(page)
+    await shoot('import-infer-invalid-card')
+    assert.match(stepError, /原稿正文已保存，AI 反推的结果不合要求，没有写入。在导入对话框里点「继续导入」重新反推，或在设定页和蓝图页手动补齐。/u, stepError)
+    assert.doesNotMatch(stepError, /code=|path=|field=/u, '运行卡片不露诊断')
+    await runSheet.tab(page, '诊断').click()
+    const logLine = runSheet.sheet(page).locator('.run-log-line').filter({ hasText: 'AI 推演结果没通过校验' }).first()
+    const diagnostic = await logLine.innerText()
+    assert.match(diagnostic, /code=missing_item path=characterCards\.protagonist/u, '诊断留在日志里')
+    await logLine.scrollIntoViewIfNeeded()
+    await settle(page)
+    await shoot('import-infer-invalid-diagnostics')
+
+    broken = false
+    await stage.openWorkMenuItem(page, EMPTY_BOOK, '小说拆解与仿写…')
+    const resumeDialog = page.getByRole('dialog', { name: '导入作者原稿' })
+    const resume = resumeDialog.getByRole('button', { name: '继续导入', disabled: false })
+    await resume.waitFor({ state: 'visible' })
+    await settle(page)
+    await shoot('import-infer-invalid-resume-dialog')
+    await resume.click()
+    await resumeDialog.waitFor({ state: 'hidden' })
+    await runSheet.waitUntilOpen(page)
+    await runSheet.waitForRunDone(page, 120_000)
+    const { core, blueprints } = await readBook(context)
+    assert.equal(core.genre, INFERRED.novelConfig.genre, '继续导入重新反推并写入设定')
+    assert.deepEqual(blueprints.map(item => item.title), ['反推第1章', '反推第2章', '反推第3章'], '继续导入走完蓝图')
+    const globalRequests = fake.chats.filter(chat => chat.messages.some(message => message.content.includes('逆向推演出这部小说的完整设定体系'))).length
+    assert.equal(globalRequests, 2, '继续导入重新请求了一次反推，没有重放被拒的结果')
+    await settle(page)
+    await shoot('import-infer-invalid-continued')
+    return { stepError, diagnostic, globalRequests }
+  } },
+
+  'import-infer-existing': { model: true, setup: context => seedStageSample(context, {
     landOnChapter3: false, beforeReload: async ({ page, invoke, path, session }) => {
       for (const chapterNumber of [4, 5]) {
         assert.equal((await invoke(page, 'db:blueprint-delete', chapterNumber, path, session)).success, true)

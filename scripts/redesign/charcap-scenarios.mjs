@@ -263,11 +263,11 @@ export const CHARCAP_SCENARIOS = {
     return { file, ...measured }
   } },
 
-  'charcap-arch-forty': { model: true, shell: 'stage', setup: seedFortyBook(), run: context => confirmFortyCast(context, 'charcap-arch-forty-confirm') },
+  'charcap-arch-forty': { model: true, setup: seedFortyBook(), run: context => confirmFortyCast(context, 'charcap-arch-forty-confirm') },
 
-  'charcap-arch-forty-4096': { model: true, shell: 'stage', setup: seedFortyBook(FAKE_MODEL), run: context => confirmFortyCast(context, 'charcap-arch-forty-4096-confirm') },
+  'charcap-arch-forty-4096': { model: true, setup: seedFortyBook(FAKE_MODEL), run: context => confirmFortyCast(context, 'charcap-arch-forty-4096-confirm') },
 
-  'charcap-arch-truncated': { model: true, shell: 'stage', setup: seedFortyBook(), run: async context => {
+  'charcap-arch-truncated': { model: true, setup: seedFortyBook(), run: async context => {
     const { page, fake } = context
     const manifest = prompt => prompt.includes('【身份清单合同】')
     fake.replyReview(prompt => manifest(prompt) ? JSON.stringify({ slots: FORTY.map((_, index) => fortySlot(index)) }).slice(0, 900) : null)
@@ -291,7 +291,7 @@ export const CHARCAP_SCENARIOS = {
     return measured
   } },
 
-  'charcap-oldbook-entries': { model: true, shell: 'stage', setup: seedArch({ characters: OLD_BOOK_CAST }), run: async context => {
+  'charcap-oldbook-entries': { model: true, setup: seedArch({ characters: OLD_BOOK_CAST }), run: async context => {
     const { page, fake, invoke } = context
     const session = await context.app.evaluate(() => globalThis.__driveOpened)
     const blueprints = await invoke(page, 'db:blueprint-get-all', context.samplePath, session)

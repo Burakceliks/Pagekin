@@ -1841,6 +1841,12 @@ describe('main-process stop codes reach the failure', () => {
     expect(result.ok ? undefined : result.failure.failure.note).toBeUndefined()
   })
 
+  it('shows the damaged prompt file name in the batch failure', async () => {
+    const result = await execute(async () => { throw new Error('GENERATION_PROMPT_INVALID:blueprint.zh-CN.json') })
+    expect(result.ok).toBe(false)
+    expect(shownText(result)).toContain('blueprint.zh-CN.json')
+  })
+
   it('keeps an unregistered main-process code for diagnostics but not as the displayed message', async () => {
     const result = await execute(async () => { throw new Error('GENERATION_IMPORT_ORDINAL_GAP') })
     expect(result).toMatchObject({ ok: false, failure: { code: 'generation_failed', failure: { code: 'GENERATION_IMPORT_ORDINAL_GAP' } } })

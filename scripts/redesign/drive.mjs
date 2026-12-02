@@ -50,7 +50,6 @@ const OFFSCREEN_WINDOW = fileURLToPath(new URL('./offscreen-window.cjs', import.
 const TIMEOUT = 60_000
 const VIEWPORT = { width: 1440, height: 900 }
 const THEMES = ['light', 'dark']
-const SHELLS = ['writer', 'stage']
 const NOT_RUN = 3
 const ROOT_NAMES = ['legacy', 'canonical', 'userData', 'home', 'appData', 'localAppData', 'temp', 'projects']
 const TIMED_SESSIONS = new Set(['startup-timing', 'library-timing'])
@@ -61,12 +60,12 @@ const IDLE_SAMPLES = 5
 const IDLE_SAMPLE_INTERVAL_MS = 1_000
 export const SHELF_BOOKS = 20
 const ALL_SCENARIOS = [...Object.keys(SCENARIOS), 'baseline-all', ...PREPARED_SESSIONS]
-const USAGE = `用法: node scripts/redesign/drive.mjs --scenario <名称> [--theme light|dark] [--shell writer|stage] [--out <目录>] [--dump-dom] [--console] [--video] [--app-root <目录>] [--real-model]
+const USAGE = `用法: node scripts/redesign/drive.mjs --scenario <名称> [--theme light|dark] [--out <目录>] [--dump-dom] [--console] [--video] [--app-root <目录>] [--real-model]
 --real-model 只用于 real-* 场景，密钥从环境变量 ${REAL_KEY_ENV} 读；生成模型默认 ${REAL_GENERATION_MODEL}，可用环境变量 ${REAL_MODEL_ENV} 换
 场景: ${ALL_SCENARIOS.join(', ')}`
 
 export function parseArgs(argv) {
-  const options = { scenario: null, theme: 'light', shell: null, out: path.join(repository, '.runtime', 'redesign-baseline'),
+  const options = { scenario: null, theme: 'light', out: path.join(repository, '.runtime', 'redesign-baseline'),
     dumpDom: false, console: false, video: false, appRoot: repository, realModel: false }
   const valueOf = (flag, index) => {
     const value = argv[index + 1]
@@ -78,7 +77,6 @@ export function parseArgs(argv) {
     if (arg === '--') continue
     else if (arg === '--scenario') options.scenario = valueOf(arg, index++)
     else if (arg === '--theme') options.theme = valueOf(arg, index++)
-    else if (arg === '--shell') options.shell = valueOf(arg, index++)
     else if (arg === '--out') options.out = path.resolve(valueOf(arg, index++))
     else if (arg === '--app-root') options.appRoot = path.resolve(valueOf(arg, index++))
     else if (arg === '--dump-dom') options.dumpDom = true
@@ -89,7 +87,6 @@ export function parseArgs(argv) {
   }
   if (!ALL_SCENARIOS.includes(options.scenario)) throw new Error(`未知或缺少场景 ${options.scenario}\n${USAGE}`)
   if (!THEMES.includes(options.theme)) throw new Error(`--theme 只接受 ${THEMES.join('|')}`)
-  if (options.shell !== null && !SHELLS.includes(options.shell)) throw new Error(`--shell 只接受 ${SHELLS.join('|')}`)
   if (Boolean(SCENARIOS[options.scenario]?.real) !== options.realModel) {
     throw new Error(options.realModel ? `--real-model 只用于真实模型场景，${options.scenario} 不是` : `${options.scenario} 是真实模型场景，要带 --real-model`)
   }
@@ -299,20 +296,11 @@ async function launch({ roots, appRoot, fetchPolicy = { fakePort: null, realOrig
 const invoke = (page, channel, ...args) =>
   page.evaluate(({ channel, args }) => window.aiNovelAPI.invoke(channel, ...args), { channel, args })
 
-const APPEARANCE_V3_KEY = 'ai-novel-writer-appearance-v3'
-const APPEARANCE_PREVIOUS_KEY = 'ai-novel-writer-appearance'
+const APPEARANCE_KEY = 'ai-novel-writer-appearance-v3'
 
-export function appearanceWrite(stored, { theme, shell }) {
-  if (stored.v3 !== null) {
-    if (shell === 'writer') throw new Error('被测构建只有纸墨外壳，不能选 --shell writer')
-    const current = JSON.parse(stored.v3)
-    return { key: APPEARANCE_V3_KEY, value: { ...current, colorTheme: theme, revision: current.revision + 1, origin: 'author' } }
-  }
-  if (stored.previous === null) return null
-  const current = JSON.parse(stored.previous)
-  const value = { ...current, colorTheme: theme, ...(shell ? { shellPreference: shell } : {}), revision: current.revision + 1, origin: 'author' }
-  value.schemaVersion = value.shellPreference === 'stage' ? 2 : 1
-  return { key: APPEARANCE_PREVIOUS_KEY, value }
+export function appearanceWrite(stored, theme) {
+  const current = JSON.parse(stored)
+  return { ...current, colorTheme: theme, revision: current.revision + 1, origin: 'author' }
 }
 
 const median = values => {
@@ -344,20 +332,18 @@ async function sampleIdleMemory(app) {
   return idleMemory(samples)
 }
 
-async function applyAppearance(page, appearance) {
-  const keys = { v3: APPEARANCE_V3_KEY, previous: APPEARANCE_PREVIOUS_KEY }
-  await page.waitForFunction(({ v3, previous }) => localStorage.getItem(v3) !== null || localStorage.getItem(previous) !== null, keys, { timeout: TIMEOUT })
-  const stored = await page.evaluate(({ v3, previous }) => ({ v3: localStorage.getItem(v3), previous: localStorage.getItem(previous) }), keys)
-  const write = appearanceWrite(stored, appearance)
-  await page.evaluate(({ key, value }) => localStorage.setItem(key, JSON.stringify(value)), write)
+async function applyAppearance(page, theme) {
+  await page.waitForFunction(key => localStorage.getItem(key) !== null, APPEARANCE_KEY, { timeout: TIMEOUT })
+  const stored = await page.evaluate(key => localStorage.getItem(key), APPEARANCE_KEY)
+  await page.evaluate(({ key, value }) => localStorage.setItem(key, JSON.stringify(value)), { key: APPEARANCE_KEY, value: appearanceWrite(stored, theme) })
   await page.reload()
   await waitForShell(page, TIMEOUT)
 }
 
-async function prepareProfile({ roots, appRoot, diagnostics, failureBase }, appearance, shelfBooks = 0) {
+async function prepareProfile({ roots, appRoot, diagnostics, failureBase }, theme, shelfBooks = 0) {
   const prepared = await launch({ roots, appRoot, diagnostics, failureBase })
   try {
-    await applyAppearance(prepared.page, appearance)
+    await applyAppearance(prepared.page, theme)
     if (shelfBooks > 0) await seedShelf(prepared, roots, shelfBooks)
   } finally { await quit(prepared.app) }
 }
@@ -488,11 +474,10 @@ async function runSession(sessionName, names, options, realKey = null, roots = c
   const cleanups = []
   const fetchPolicy = () => ({ fakePort: fake?.port ?? null, realOrigin: realKey ? REAL_ORIGIN : null })
   let currentAppRoot = options.appRoot
-  const shell = names.map(name => SCENARIOS[name]?.shell).find(Boolean) ?? options.shell
   try {
     const shelfBooks = sessionName === 'library-timing' ? SHELF_BOOKS : 0
     const failureBase = base(sessionName)
-    if (PREPARED_SESSIONS.has(sessionName)) await prepareProfile({ roots, appRoot: options.appRoot, diagnostics, failureBase }, { theme: options.theme, shell }, shelfBooks)
+    if (PREPARED_SESSIONS.has(sessionName)) await prepareProfile({ roots, appRoot: options.appRoot, diagnostics, failureBase }, options.theme, shelfBooks)
     launched = await launch({ roots, appRoot: options.appRoot, fetchPolicy: fetchPolicy(), diagnostics, failureBase, shelfBooks, renderTiming: TIMED_SESSIONS.has(sessionName) })
     shared.timing = launched.timing
     const shellShown = page => page.locator('[data-shell-presentation]').first().getAttribute('data-shell-presentation')
@@ -500,7 +485,7 @@ async function runSession(sessionName, names, options, realKey = null, roots = c
       shared.shell = await shellShown(launched.page)
       if (IDLE_SESSIONS.has(sessionName)) shared.memory = await sampleIdleMemory(launched.app)
     } else {
-      await applyAppearance(launched.page, { theme: options.theme, shell })
+      await applyAppearance(launched.page, options.theme)
       shared.shell = await shellShown(launched.page)
       const context = {
         ...launched, roots, invoke, fake, diagnostics,

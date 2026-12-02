@@ -22,16 +22,15 @@ pnpm build
 ## 命令
 
 ```bash
-pnpm verify:drive -- --scenario <名称> [--theme light|dark] [--shell writer|stage] [--out <目录>] [--dump-dom] [--console] [--video] [--app-root <目录>]
+pnpm verify:drive -- --scenario <名称> [--theme light|dark] [--out <目录>] [--dump-dom] [--console] [--video] [--app-root <目录>]
 # 等价于
 node scripts/redesign/drive.mjs --scenario <名称> ...
 ```
 
 - `--theme` 默认 `light`，即外观里的「浅色」；`dark` 为「深色」。
-- `--shell` 只对 RD-10 之前的构建（`--app-root` 指向的 trunk）有意义：不给时不碰外观里的外壳偏好（旧外壳），`stage` 选 RD-3 起的流程脊外壳，与主题在同一次写入里改，只重载一次；RD-2 及更早的 trunk 不认识 `stage`，不要传。RD-10 起的构建只有纸墨外壳，外观写在 v3 键里，没有外壳偏好：`--shell` 不必传，传 `writer` 直接报错。
 - `--video` 在每个截图点的 `run` 期间录屏：CDP `Page.startScreencast` 收帧，按帧时间戳交给本机 `ffmpeg` 编成 H.264 mp4，写到 `<场景>-<主题>.mp4`。不需要 Playwright 自带的 ffmpeg。
 - `--out` 默认 `.runtime/redesign-baseline/`（已被 git 忽略）。
-- `--app-root` 默认当前工作树。性能对照时指向 trunk 的工作树，用同一个驱动测两边；目标工作树也要先跑完上面两条命令，它加载的是自己的 `dist-electron/` 和 `better-sqlite3`。
+- `--app-root` 默认当前工作树。性能对照时指向 trunk 的工作树，用同一个驱动测两边，trunk 也要是 RD-10 起的构建（见下文）；目标工作树也要先跑完上面两条命令，它加载的是自己的 `dist-electron/` 和 `better-sqlite3`。
 - 退出码：0 全部通过；1 有场景失败、残留进程或隔离目录外写入；2 参数错误；3 未跑（场景声明的前置不齐，没有启动应用）。
 - 场景可以用 `requires` 声明前置：`env` 是要设的环境变量（值是设置方法），`theme` 是要用的主题，`platform` 是只能跑的平台（`process.platform` 的值）。缺了驱动不启动应用，stderr 逐项写「缺 X，设置方法：…」，结果 JSON 只有一项 `notRun`。批跑时把退出码 3 记成「未跑」，不算失败也不算通过。目前声明了前置的场景：
   - `PERF702_FIXTURE`（112 章夹具，当前构建造的也行）：`perf702-export`、`-export-phases`、`-export-close`、`-export-writing`、`-split-export`、`-reuse`、`-contention`。
@@ -41,11 +40,7 @@ node scripts/redesign/drive.mjs --scenario <名称> ...
   - `--theme dark`：`arch-dark`。
   - `win32`（macOS 上替换被打开的文件会成功）：`perf702-export-held`。
 
-RD-10 删除旧外壳之后，场景分三类：
-
-- 只走旧外壳的场景只剩 `write-latency`：它共用 `baseline-all` 的预置，#940 起这份预置从纸墨书房打开作品，所以 head 与 trunk 上都跑不通。
-- 两种外壳都能跑的场景运行时按页面上有没有纸墨外壳选页面对象，head 与 trunk 用同一条命令：`startup-timing`、`idle-memory`、`chapter-switch`、`chapter-open`、`typing-latency`、`chapter-regression`、`blueprint-regression`、`blueprint-timing`、`refs-regression`、`refs-timing`、`new-project-files`。
-- 其余声明了 `shell: 'stage'` 的场景只对 RD-3 及以后的构建跑，`baseline-all` 的 8 个基线场景也在这一类（#940 起）。
+驱动、场景和页面对象只走纸墨外壳（#1020 删掉了旧外壳分支）：启动时等的就绪标记是纸墨外壳的 `data-shell-presentation="stage"`，所以只能对 RD-10（#422）起的构建跑，`--app-root` 也只能指向这些构建。RD-10 之前的构建启动时停在旧外壳，驱动等不到就绪，不再支持与它们对照。
 
 ## 输出
 
@@ -53,7 +48,7 @@ RD-10 删除旧外壳之后，场景分三类：
 
 - `<场景>-<主题>.png`：场景截图，1440×900（`stage-1280` 为 1280×900）。
 - `--video` 时另有 `<场景>-<主题>.mp4`，结果项的 `video` 字段指向它。
-- `<场景>-<主题>.json`：本次运行的结果数组，每个截图点一项。`scenario`、`screenshot` 属于这个截图点；`session`（会话名，单跑时等于场景名）、`timing`、`shell`（外壳的 `data-shell-presentation`，`writer` 或 `stage`：`startup-timing` 取计时那次启动显示的外壳，其余场景取写好外观、重载之后的外壳，用来确认测的就是要测的外壳）、`externalRequests`、`residualProcesses`、`externalWrites`、`externalWritesIgnored`、`quit`、`isolationRoot` 属于整个会话，会话里每一项都抄一份；会话用了夹具模型时另含 `modelRequests`（整个会话里假服务收到的全部请求数，嵌入请求也计入，与 `--console` 里的 `[fake-model]` 行一一对应）。失败时含 `error`：截图点自己的失败写在该项；同一会话里排在失败点之后的截图点不再运行，`error` 写明是被哪个场景拖住；会话级失败（启动、外部请求、退出、进程枚举）写进该会话的每一项。
+- `<场景>-<主题>.json`：本次运行的结果数组，每个截图点一项。`scenario`、`screenshot` 属于这个截图点；`session`（会话名，单跑时等于场景名）、`timing`、`shell`（外壳的 `data-shell-presentation`，只会是 `stage`：`startup-timing` 取计时那次启动显示的外壳，其余场景取写好外观、重载之后的外壳，用来确认测的就是要测的外壳）、`externalRequests`、`residualProcesses`、`externalWrites`、`externalWritesIgnored`、`quit`、`isolationRoot` 属于整个会话，会话里每一项都抄一份；会话用了夹具模型时另含 `modelRequests`（整个会话里假服务收到的全部请求数，嵌入请求也计入，与 `--console` 里的 `[fake-model]` 行一一对应）。失败时含 `error`：截图点自己的失败写在该项；同一会话里排在失败点之后的截图点不再运行，`error` 写明是被哪个场景拖住；会话级失败（启动、外部请求、退出、进程枚举）写进该会话的每一项。
 - 失败时额外写 `<失败场景>-<主题>.failure.png`、`.dom.html`、`.aria.yml` 和 `<会话>-<主题>.console.log`，隔离目录保留以便排查。
 
 每个会话结束后，驱动检查三件事，任一不满足即退出码 1：
@@ -79,7 +74,7 @@ node scripts/redesign/drive.mjs --scenario stage-open-sample --dump-dom --consol
 
 ## 改外壳时
 
-类名选择器只出现在 `scripts/redesign/pages/`，按任务域分文件：`shell`（启动、外壳就绪、完成提示、关窗、旧外壳左栏与 AI 输出开关）、`bookshelf`（旧外壳书房与两种外壳的新建作品）、`project`（项目树）、`chapter`（单章写作、审稿、修稿合并、定稿）、`run-panel`（运行面板）、`materials`（角色卡导入）、`stage`（新外壳：流程脊、章节列表、标签条、Ctrl K 与 Ctrl P、保存状态、沉浸写作、书房）、`run-sheet`（新外壳的运行侧页）。`shell.waitForShell` 对两种外壳都成立。外壳替换后只改这些页面对象，场景 `scripts/redesign/scenarios.mjs` 不动。
+类名选择器只出现在 `scripts/redesign/pages/`，按任务域分文件：`shell`（启动、外壳就绪、完成提示、关窗）、`bookshelf`（新建作品）、`chapter-view`（单章视图）、`materials`（角色卡导入）、`stage`（流程脊、章节列表、标签条、Ctrl K 与 Ctrl P、保存状态、沉浸写作、书房）、`run-sheet`（运行侧页），其余按页面各一个文件。外壳替换后只改这些页面对象，场景 `scripts/redesign/scenarios.mjs` 不动。
 
 假模型在 `scripts/redesign/fake-model.mjs`，按提示词特征返回正文、短细纲（与正文同一段文字，但不参与定速流出）、审稿 JSON、修稿正文、角色状态 JSON 或角色提取 JSON。
 

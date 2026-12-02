@@ -9,7 +9,7 @@ import { STAGE_SAMPLE } from './stage-sample.mjs'
 // handle() 会把主进程原文换成 IPC_HANDLER_FAILED，这里直接回这个码，复现作者实际收到的失败。
 
 export const I897_SCENARIOS = {
-  'i897-export-write-fallback-en': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ app, page, roots, shoot }) => {
+  'i897-export-write-fallback-en': { model: false, setup: seedStageSample, run: async ({ app, page, roots, shoot }) => {
     const target = path.join(roots.projects, 'i897-export')
     fs.mkdirSync(target, { recursive: true })
     await app.evaluate(({ dialog, ipcMain }, directory) => {

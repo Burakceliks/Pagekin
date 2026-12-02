@@ -71,7 +71,7 @@ const settle = page => page.evaluate(() => new Promise(resolve => requestAnimati
 const bottomOf = locator => locator.evaluate(element => Math.round(element.getBoundingClientRect().bottom))
 
 export const I668_SCENARIOS = {
-  'i668-long-chapter': { model: false, shell: 'stage', setup: seed, run: async ({ page, shoot }) => {
+  'i668-long-chapter': { model: false, setup: seed, run: async ({ page, shoot }) => {
     const revise = chapterView.reviseButton(page)
     await chapterView.reviewSheet(page).waitFor({ state: 'visible' })
     await revise.waitFor({ state: 'visible' })
@@ -143,7 +143,7 @@ export const I668_SCENARIOS = {
 
     return { reviewEnd, reviewHit, revisedEnd, revisedHit, afterTab, afterClick, searchMatch, finalizeAfterSearch, focusHit }
   } },
-  'i668-review-1280': { model: false, shell: 'stage', setup: async context => {
+  'i668-review-1280': { model: false, setup: async context => {
     await context.page.setViewportSize({ width: 1280, height: 900 })
     await seed(context)
   }, run: async ({ page, shoot }) => {
@@ -158,7 +158,7 @@ export const I668_SCENARIOS = {
     assert.equal(reviewHit, true, '1280 宽、审稿报告开着、滚到中段时，修稿主按钮仍可点')
     return { reviewHit, barHeight }
   } },
-  'i668-merge-search': { model: false, shell: 'stage', setup: seedMerge, run: async ({ page, shoot }) => {
+  'i668-merge-search': { model: false, setup: seedMerge, run: async ({ page, shoot }) => {
     await chapterView.open(page, 3)
     const merge = chapterView.merge(page)
     const finish = merge.getByRole('button', { name: '完成合并' })

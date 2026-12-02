@@ -22,7 +22,7 @@ async function trackOpenedSession(app) {
 }
 
 export const PP702_SCENARIOS = {
-  'pp702-unlisted-step-error': { model: true, shell: 'stage', setup: async context => {
+  'pp702-unlisted-step-error': { model: true, setup: async context => {
     await trackOpenedSession(context.app)
     await seedStageSample(context)
   }, run: async context => {

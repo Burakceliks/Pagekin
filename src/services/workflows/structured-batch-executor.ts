@@ -10,7 +10,7 @@ import {
 import { structuredContractDiagnostic } from '../../shared/structured-contract-diagnostic'
 import type { WritingLanguage } from '../../shared/writing-language'
 import { errorCodeOf, isRegisteredErrorCode } from '../../i18n/app-errors'
-import { failureCode, note, type Failure } from '../../shared/failure'
+import { failureCode, failureOf, note, type Failure } from '../../shared/failure'
 import { isWorkflowCancellation, WorkflowCancelledError } from './workflow-cancellation'
 import {
   buildStructuredSyntaxRepairTask,
@@ -594,8 +594,10 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
         } else {
           // 只保留稳定错误码，不转出主进程以外的原文（可能带凭据或提示词）；没登记说明的码配通用说明显示。
           const code = failureCode(errorCodeOf(error))
+          const named = code === 'GENERATION_PROMPT_INVALID' ? failureOf(error) : undefined
           failure = { code: 'generation_failed', reason: 'server_error',
-            failure: code && isRegisteredErrorCode(code) ? { code } : code ? { code, note: GENERATION_FAILED } : { note: GENERATION_FAILED } }
+            failure: named?.note ? named
+              : code && isRegisteredErrorCode(code) ? { code } : code ? { code, note: GENERATION_FAILED } : { note: GENERATION_FAILED } }
         }
         // 取消造成的中止经 terminal 原样交给消费方抛出，各命令的失败包装不能把取消身份丢掉。
         if (failure.code === 'cancelled' || isWorkflowCancellation(error)) {

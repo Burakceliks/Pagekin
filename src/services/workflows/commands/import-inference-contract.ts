@@ -46,7 +46,7 @@ export const IMPORT_INFERENCE_JSON_CONTRACT = `
   }],
   "otherCharacters": [{"name":"非空角色显示名","role":"protagonist | antagonist | supporting | minor","note":"一句话身份"}]
 }
-characterCards 写最重要的 3–8 位，至少一个 protagonist；原文里其余有名有姓、参与情节的人物全部列进 otherCharacters（没有就给空数组），不得遗漏，也不得与 characterCards 重复。不同人物可以同名，不得按名字合并。name 和关系 target 只是待作者确认的原始称呼，不是角色身份；同名关系保留为待确认提议。唯一名称不得自指，target 必须是 characterCards 或 otherCharacters 里的 name。不得省略字段、使用中文枚举或以近义字段替代。`
+characterCards 写最重要的人物，最多 8 位，原文只有一两位就照实写，不要凑数；至少一个 protagonist。原文里其余有名有姓、参与情节的人物全部列进 otherCharacters（没有就给空数组），不得遗漏，也不得与 characterCards 重复。不同人物可以同名，不得按名字合并。name 和关系 target 只是待作者确认的原始称呼，不是角色身份；同名关系保留为待确认提议。唯一名称不得自指，target 必须是 characterCards 或 otherCharacters 里的 name。不得省略字段、使用中文枚举或以近义字段替代。`
 
 const EN_US_IMPORT_INFERENCE_JSON_CONTRACT = `
 [Immutable import-inference JSON contract]
@@ -72,7 +72,7 @@ Output one direct JSON object only, with no Markdown fence or explanation. It mu
   }],
   "otherCharacters": [{"name":"non-empty character display name","role":"protagonist | antagonist | supporting | minor","note":"one-line identity"}]
 }
-characterCards holds the 3–8 most important characters, with at least one protagonist. List every other named character who takes part in the plot in otherCharacters (an empty array when there are none); leave no one out and do not repeat anyone from characterCards. Different people may share a name; never merge them by name. Names and relationship targets are original labels awaiting author confirmation, not character identities. Preserve ambiguous same-name relationships as proposals. A unique name may not self-reference, and every target must be a name in characterCards or otherCharacters. Do not omit fields, translate enum values, or substitute synonym field names.`
+characterCards holds the most important characters, at most 8; if the manuscript has only one or two, list just those and do not pad. Include at least one protagonist. List every other named character who takes part in the plot in otherCharacters (an empty array when there are none); leave no one out and do not repeat anyone from characterCards. Different people may share a name; never merge them by name. Names and relationship targets are original labels awaiting author confirmation, not character identities. Preserve ambiguous same-name relationships as proposals. A unique name may not self-reference, and every target must be a name in characterCards or otherCharacters. Do not omit fields, translate enum values, or substitute synonym field names.`
 
 export function importInferenceJsonContract(writingLanguage: WritingLanguage): string {
   return promptLanguageText(
@@ -202,7 +202,6 @@ function currentState(value: unknown, path: string): NonNullable<CharacterRoster
 
 function decodeCards(value: unknown, occurrences: ReadonlyMap<string, number>): CharacterRosterEntry[] {
   if (!Array.isArray(value)) throw new StructuredContractDiagnostic('invalid_type', 'characterCards')
-  if (value.length < 3) throw new StructuredContractDiagnostic('invalid_value', 'characterCards')
   const cards = value.map((raw, index): CharacterRosterEntry => {
     const path = `characterCards[${index}]`
     const card = record(raw, path)

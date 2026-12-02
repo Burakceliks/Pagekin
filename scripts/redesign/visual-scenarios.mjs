@@ -133,7 +133,7 @@ async function selbarOffset(page, line) {
 }
 
 export const VISUAL_SCENARIOS = {
-  'rdv-selbar-anchor': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page, shoot }) => {
+  'rdv-selbar-anchor': { model: false, setup: seedStageSample, run: async ({ page, shoot }) => {
     const measured = {}
     const failures = []
     const check = async (name, line) => {
@@ -159,7 +159,7 @@ export const VISUAL_SCENARIOS = {
     return measured
   } },
 
-  'rdv-sheet-squeeze': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page, shoot }) => {
+  'rdv-sheet-squeeze': { model: false, setup: seedStageSample, run: async ({ page, shoot }) => {
     await runSheet.openFromPalette(page)
     await runSheet.tab(page, '诊断').click()
     const measured = {}
@@ -220,7 +220,7 @@ export const VISUAL_SCENARIOS = {
     assert.deepEqual(failures, [], '诊断侧页开着时没有一字一行的文字，浮起的侧页不被内容区的浮层压住，1280 下架构页页头不换行')
     return measured
   } },
-  'rdv-clear': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'rdv-clear': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await openWorkMenuItem(page, '清除生成内容…')
     const dialog = page.getByRole('dialog', { name: '清除项目生成内容' })
     await dialog.waitFor({ state: 'visible' })
@@ -235,7 +235,7 @@ export const VISUAL_SCENARIOS = {
     await page.getByRole('dialog', { name: '清除项目生成内容' }).waitFor({ state: 'hidden' })
   } },
 
-  'rdv-alert': { model: false, shell: 'stage', run: async ({ app, page, roots }) => {
+  'rdv-alert': { model: false, run: async ({ app, page, roots }) => {
     await app.evaluate(({ dialog }, selected) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selected] })
     }, roots.projects)
@@ -258,7 +258,7 @@ export const VISUAL_SCENARIOS = {
     await page.getByRole('alertdialog').waitFor({ state: 'hidden' })
   } },
 
-  'project-errors-en': { model: false, shell: 'stage', run: async context => {
+  'project-errors-en': { model: false, run: async context => {
     const { app, roots, invoke, shoot } = context
     let { page } = context
     await app.evaluate(({ dialog }, selected) => {
@@ -313,7 +313,7 @@ export const VISUAL_SCENARIOS = {
     await page.getByRole('alertdialog').waitFor({ state: 'hidden' })
   } },
 
-  'import-run-error-en': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ app, page, roots, invoke, shoot }) => {
+  'import-run-error-en': { model: true, setup: seedStageSample, run: async ({ app, page, roots, invoke, shoot }) => {
     await stage.openSettings(page)
     await stage.showSettingsPage(page, '外观')
     await page.getByLabel('界面语言').selectOption('en-US')
@@ -364,7 +364,7 @@ export const VISUAL_SCENARIOS = {
     return observed
   } },
 
-  'import-run-cancel-zh': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ app, page, roots, shoot }) => {
+  'import-run-cancel-zh': { model: true, setup: seedStageSample, run: async ({ app, page, roots, shoot }) => {
     const file = path.join(roots.temp, 'reference-novel.txt')
     fs.writeFileSync(file, `第1章 旧港\n旧港的潮水刚退，青石上还留着一层薄薄的盐霜。\n\n第2章 北堤\n北堤上的风很大。\n`)
     assert.ok(await app.evaluate(({ dialog, ipcMain }, selected) => {
@@ -420,7 +420,7 @@ export const VISUAL_SCENARIOS = {
     return observed
   } },
 
-  'import-run-start-refused-zh': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ app, page, roots, shoot }) => {
+  'import-run-start-refused-zh': { model: true, setup: seedStageSample, run: async ({ app, page, roots, shoot }) => {
     const file = path.join(roots.temp, 'reference-novel.txt')
     fs.writeFileSync(file, `第1章 旧港\n旧港的潮水刚退，青石上还留着一层薄薄的盐霜。\n\n第2章 北堤\n北堤上的风很大。\n`)
     assert.ok(await app.evaluate(({ dialog, ipcMain }, selected) => {
@@ -458,7 +458,7 @@ export const VISUAL_SCENARIOS = {
     return observed
   } },
 
-  'rdv-toasts': { model: true, shell: 'stage', setup: context => seedStageSample(context, { beforeReload: seedCalls }), run: async ({ page }) => {
+  'rdv-toasts': { model: true, setup: context => seedStageSample(context, { beforeReload: seedCalls }), run: async ({ page }) => {
     const copy = await diagnosticsCopyButton(page)
     await stubClipboard(page, true)
     for (let i = 0; i < 3; i++) await copy.dispatchEvent('click')
@@ -476,7 +476,7 @@ export const VISUAL_SCENARIOS = {
     return { toasts: boxes.length }
   } },
 
-  'rdv-toast-flood': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ app, page, shoot }) => {
+  'rdv-toast-flood': { model: false, setup: seedStageSample, run: async ({ app, page, shoot }) => {
     const appPath = await app.evaluate(({ app: electronApp }) => electronApp.getAppPath())
     const chunk = fs.readdirSync(path.join(appPath, 'dist', 'assets')).find(name => /^ToastStack-.*\.js$/.test(name))
     assert.ok(chunk, '构建产物里有提示栈模块')
@@ -515,7 +515,7 @@ export const VISUAL_SCENARIOS = {
     return flooded
   } },
 
-  'rdv-toast-error': { model: true, shell: 'stage', setup: context => seedStageSample(context, { beforeReload: seedCalls }), run: async ({ page }) => {
+  'rdv-toast-error': { model: true, setup: context => seedStageSample(context, { beforeReload: seedCalls }), run: async ({ page }) => {
     const copy = await (await diagnosticsCopyButton(page)).elementHandle()
     await stubClipboard(page, true)
     await copy.dispatchEvent('click')
@@ -537,7 +537,7 @@ export const VISUAL_SCENARIOS = {
     await page.keyboard.press('Escape')
   } },
 
-  'rdv-clear-busy': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ app, page }) => {
+  'rdv-clear-busy': { model: false, setup: seedStageSample, run: async ({ app, page }) => {
     assert.ok(await app.evaluate(({ ipcMain }) => {
       const handlers = ipcMain._invokeHandlers
       globalThis.__rdvClearHandler = handlers.get('db:project-clear-generated-data')
@@ -566,7 +566,7 @@ export const VISUAL_SCENARIOS = {
     })
   } },
 
-  'rdv-run-failure': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'rdv-run-failure': { model: true, setup: seedStageSample, run: async ({ page }) => {
     await page.keyboard.press('ControlOrMeta+K')
     await stage.paletteInput(page).fill('角色')
     await stage.palette(page).getByRole('option', { name: /^角色/ }).first().click()
@@ -579,7 +579,7 @@ export const VISUAL_SCENARIOS = {
     assert.equal(await failure.evaluate(element => getComputedStyle(element).backgroundColor), 'rgba(0, 0, 0, 0)', '失败提示没有底色')
   } },
 
-  'rdv-export': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'rdv-export': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await openWorkMenuItem(page, '导出…')
     const dialog = page.getByRole('dialog', { name: '导出项目' })
     await dialog.waitFor({ state: 'visible' })
@@ -591,7 +591,7 @@ export const VISUAL_SCENARIOS = {
     await page.getByRole('dialog', { name: '导出项目' }).waitFor({ state: 'hidden' })
   } },
 
-  'rdv-import-novel': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'rdv-import-novel': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await openWorkMenuItem(page, '小说拆解与仿写…')
     const dialog = page.getByRole('dialog').first()
     await dialog.waitFor({ state: 'visible' })
@@ -602,7 +602,7 @@ export const VISUAL_SCENARIOS = {
     await page.getByRole('dialog').first().waitFor({ state: 'hidden' })
   } },
 
-  'rdv-settings': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page, shoot }) => {
+  'rdv-settings': { model: false, setup: seedStageSample, run: async ({ page, shoot }) => {
     await stage.openSettings(page)
     await page.getByRole('button', { name: '提示词模板' }).click()
     await settle(page)
@@ -612,7 +612,7 @@ export const VISUAL_SCENARIOS = {
   }, after: async ({ page }) => {
     await page.getByRole('button', { name: '返回作品' }).click()
   } },
-  'rdv-tour': { model: true, shell: 'stage', setup: context => seedStageSample(context, { beforeReload: seedCalls }), run: async ({ page }) => {
+  'rdv-tour': { model: true, setup: context => seedStageSample(context, { beforeReload: seedCalls }), run: async ({ page }) => {
     const pause = () => page.waitForTimeout(2600)
     await page.evaluate(() => { navigator.clipboard.writeText = async () => {} })
     await pause()

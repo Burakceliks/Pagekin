@@ -98,11 +98,11 @@ async function resumeNewBookImport(context, button, shotName) {
 }
 
 export const I855_SCENARIOS = {
-  'i855-new-book-continue': { model: true, shell: 'stage', setup: seedEmptyBook,
+  'i855-new-book-continue': { model: true, setup: seedEmptyBook,
     run: context => resumeNewBookImport(context, '继续导入', 'i855-new-book-continue-done') },
-  'i855-new-book-restart': { model: true, shell: 'stage', setup: seedEmptyBook,
+  'i855-new-book-restart': { model: true, setup: seedEmptyBook,
     run: context => resumeNewBookImport(context, '重新开始', 'i855-new-book-restart-done') },
-  'i855-reference-into-existing': { model: true, shell: 'stage', setup: context => seedStageSample(context, {
+  'i855-reference-into-existing': { model: true, setup: context => seedStageSample(context, {
     landOnChapter3: false, beforeReload: async ({ page, invoke, path: projectPath, session }) => {
       assert.equal((await invoke(page, 'db:blueprint-delete', 2, projectPath, session)).success, true)
       await trackOpenedSession(context.app)

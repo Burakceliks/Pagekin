@@ -24,7 +24,7 @@ async function switchToEnglish(context) {
 }
 
 export const PRH1_SCENARIOS = {
-  'prh1-merge-failure-en': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
+  'prh1-merge-failure-en': { model: true, setup: seedStageSample, run: async context => {
     const { app, page, fake, shoot } = context
     fake.replyReview(prompt => prompt.includes('【已确认纳入本次修稿的审稿项】') ? REVISED : null)
     await chapterView.open(page, 4)
@@ -63,7 +63,7 @@ export const PRH1_SCENARIOS = {
   } },
 
   // 夹具用缺字段而非坏 JSON：坏 JSON 在主进程先失败，到不了渲染端诊断。
-  'prh1-prompt-unreadable-en': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
+  'prh1-prompt-unreadable-en': { model: true, setup: seedStageSample, run: async context => {
     const dir = join(context.samplePath, '.ai-novel', 'prompts')
     await mkdir(dir, { recursive: true })
     await writeFile(join(dir, 'consistency_check.json'), JSON.stringify({ key: 'consistency_check' }))
@@ -82,7 +82,7 @@ export const PRH1_SCENARIOS = {
     return { notice }
   } },
 
-  'prh1-prompt-bad-json-en': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
+  'prh1-prompt-bad-json-en': { model: true, setup: seedStageSample, run: async context => {
     const dir = join(context.samplePath, '.ai-novel', 'prompts')
     await mkdir(dir, { recursive: true })
     await writeFile(join(dir, 'consistency_check.json'), '{"key": "consistency_check",')
@@ -104,7 +104,7 @@ export const PRH1_SCENARIOS = {
   } },
 
   // 同一提示词的旧文件名与带语言的文件名都只有 key：主进程放行，渲染端两条都判坏，说明列出两个文件名（#998）。
-  'prh1-prompt-two-files-en': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
+  'prh1-prompt-two-files-en': { model: true, setup: seedStageSample, run: async context => {
     const dir = join(context.samplePath, '.ai-novel', 'prompts')
     await mkdir(dir, { recursive: true })
     await writeFile(join(dir, 'consistency_check.json'), JSON.stringify({ key: 'consistency_check' }))

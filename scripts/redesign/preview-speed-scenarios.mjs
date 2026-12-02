@@ -117,7 +117,7 @@ function segments(nodeTimes, renderer, main, index) {
 }
 
 export const PREVIEW_SPEED_SCENARIOS = {
-  'preview-speed': { model: false, shell: 'stage', requires: { env: { PERF702_FIXTURE: `指向库版本 10 的 112 章夹具目录（里面有 projects/${BOOK}）` } }, setup: async context => {
+  'preview-speed': { model: false, requires: { env: { PERF702_FIXTURE: `指向库版本 10 的 112 章夹具目录（里面有 projects/${BOOK}）` } }, setup: async context => {
     await seedStageSample(context, { open: false })
     const { app, page, roots, invoke } = context
     const target = path.join(roots.projects, BOOK)
@@ -176,7 +176,7 @@ function breakSample(databasePath, mode) {
   try { fs.writeSync(fd, Buffer.alloc(16, 0xff), 0, 16, pageSize * (rootPage - 1)) } finally { fs.closeSync(fd) }
 }
 
-const brokenPreview = (mode, reason) => ({ model: false, shell: 'stage', setup: async context => {
+const brokenPreview = (mode, reason) => ({ model: false, setup: async context => {
   await seedStageSample(context, { open: false })
   const databasePath = path.join(context.samplePath, '.ai-novel', 'project.db')
   await context.restart({ beforeLaunch: () => breakSample(databasePath, mode) })
