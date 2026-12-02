@@ -184,6 +184,10 @@ describe('single global generation cutover using synthetic roots only', () => {
     expect(fs.existsSync(roots.canonicalTarget)).toBe(false)
     expect(fs.readFileSync(path.join(roots.legacySource, name), 'utf8')).toBe('{broken')
   })
+  it('starts with malformed retired prompt backups kept in prompts/.legacy', () => {
+    const roots = fixture(); populate(roots.legacySource); put(roots.legacySource, 'prompts/.legacy/author.json.bak', '{broken')
+    expect(runGlobalDataMigration(roots).state).toBe('ready')
+  })
   it('blocks missing default model references and duplicate IDs', () => {
     for (const mode of ['reference', 'duplicate']) {
       const roots = fixture(); populate(roots.legacySource)

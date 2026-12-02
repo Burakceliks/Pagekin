@@ -9,9 +9,9 @@ export function backupLegacyPrompt(promptsDirectory: string, name: string): void
   if (!fs.existsSync(file) || !fs.readFileSync(file, 'utf8').trim()) return
   const legacyDirectory = path.join(promptsDirectory, '.legacy')
   fs.mkdirSync(legacyDirectory, { recursive: true })
-  let backup = path.join(legacyDirectory, name)
+  let backup = path.join(legacyDirectory, `${name}.bak`)
   for (let n = 1; fs.existsSync(backup); n++) {
-    backup = path.join(legacyDirectory, `${path.basename(name, '.json')}.${n}.json`)
+    backup = path.join(legacyDirectory, `${name}.${n}.bak`)
   }
   retryWhileWindowsFileBusy(() => fs.renameSync(file, backup))
 }
@@ -21,15 +21,7 @@ export function normalizeGlobalPrompts(promptsDirectory: string): void {
     if (!fs.existsSync(promptsDirectory)) return
     const files = fs.readdirSync(promptsDirectory, { withFileTypes: true })
       .filter(entry => entry.isFile() && entry.name.endsWith('.json'))
-      .map(({ name }) => {
-        const file = path.join(promptsDirectory, name)
-        try {
-          return { name, content: fs.readFileSync(file, 'utf8') }
-        } catch {
-          console.error('[prompts] 读不出提示词文件:', file)
-          return { name, content: '' }
-        }
-      })
+      .map(({ name }) => ({ name, content: fs.readFileSync(path.join(promptsDirectory, name), 'utf8') }))
     for (const group of planPromptNormalization(files)) {
       try {
         for (const step of group) {

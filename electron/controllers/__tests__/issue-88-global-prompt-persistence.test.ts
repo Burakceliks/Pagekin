@@ -133,7 +133,7 @@ describe('global prompt app-data persistence', () => {
     })).resolves.toEqual({ success: true })
 
     expect(fs.existsSync(legacyPath)).toBe(false)
-    const backup = path.join(promptsDirectory, '.legacy', 'premise.json')
+    const backup = path.join(promptsDirectory, '.legacy', 'premise.json.bak')
     expect(fs.readFileSync(backup)).toEqual(original)
     await expect(handler('prompt:load-global')({})).resolves.toMatchObject({
       templates: [expect.objectContaining({ writingLanguage: 'zh-CN', content: '迁移后的中文提示词' })],
@@ -145,7 +145,7 @@ describe('global prompt app-data persistence', () => {
     expect(fs.existsSync(legacyPath)).toBe(false)
     expect(fs.existsSync(path.join(promptsDirectory, 'premise.zh-CN.json'))).toBe(false)
     expect(fs.readFileSync(backup)).toEqual(original)
-    expect(fs.readFileSync(path.join(promptsDirectory, '.legacy', 'premise.1.json'))).toEqual(changed)
+    expect(fs.readFileSync(path.join(promptsDirectory, '.legacy', 'premise.json.1.bak'))).toEqual(changed)
   })
 
   it('does not touch a damaged untagged Chinese prompt when saving English', async () => {
@@ -187,7 +187,7 @@ describe('global prompt app-data persistence', () => {
         .map(entry => [path.relative(dir, path.join(folder, entry.name)), fs.readFileSync(path.join(folder, entry.name))])))
     const expectedFiles = {
       'draft.zh-CN.json': Buffer.from(expected),
-      ...(legacy && { [path.join('.legacy', 'draft.json')]: Buffer.from(legacy) }),
+      ...(legacy && { [path.join('.legacy', 'draft.json.bak')]: Buffer.from(legacy) }),
     }
     normalizeGlobalPrompts(dir)
     expect(snapshot()).toEqual(expectedFiles)
@@ -195,16 +195,34 @@ describe('global prompt app-data persistence', () => {
     expect(snapshot()).toEqual(expectedFiles)
   })
 
+  it('changes nothing when a prompt file cannot be read', async () => {
+    const { normalizeGlobalPrompts } = await import('../../services/prompt-file-normalization')
+    const dir = path.join(velaHome, 'prompts')
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'draft.json'), original)
+    fs.writeFileSync(path.join(dir, 'draft.zh-CN.json'), edited)
+    const read = fs.readFileSync
+    const spy = vi.spyOn(fs, 'readFileSync').mockImplementation(((file: fs.PathOrFileDescriptor, ...rest: unknown[]) => {
+      if (String(file).endsWith('draft.zh-CN.json')) throw new Error('EBUSY')
+      return (read as (...args: unknown[]) => unknown)(file, ...rest)
+    }) as typeof fs.readFileSync)
+    normalizeGlobalPrompts(dir)
+    spy.mockRestore()
+    expect(fs.readFileSync(path.join(dir, 'draft.json'))).toEqual(Buffer.from(original))
+    expect(fs.readFileSync(path.join(dir, 'draft.zh-CN.json'), 'utf8')).toBe(edited)
+    expect(fs.existsSync(path.join(dir, '.legacy'))).toBe(false)
+  })
+
   it('moves a conflicting backup to the first free name and tolerates a failed directory read', async () => {
     const { normalizeGlobalPrompts } = await import('../../services/prompt-file-normalization')
     const dir = path.join(velaHome, 'prompts')
-    const previous = path.join(dir, '.legacy', 'draft.json')
+    const previous = path.join(dir, '.legacy', 'draft.json.bak')
     fs.mkdirSync(path.dirname(previous), { recursive: true })
     fs.writeFileSync(previous, 'previous')
     fs.writeFileSync(path.join(dir, 'draft.json'), original)
     normalizeGlobalPrompts(dir)
     expect(fs.readFileSync(previous, 'utf8')).toBe('previous')
-    expect(fs.readFileSync(path.join(dir, '.legacy', 'draft.1.json'))).toEqual(Buffer.from(original))
+    expect(fs.readFileSync(path.join(dir, '.legacy', 'draft.json.1.bak'))).toEqual(Buffer.from(original))
     expect(() => normalizeGlobalPrompts(previous)).not.toThrow()
   })
 })

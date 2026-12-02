@@ -110,7 +110,7 @@ describe('project prompt file normalization', () => {
     await expect(ipcPromptPersistence.loadProject(sessionA)).resolves.toEqual(receipt)
     const snapshot = Object.fromEntries(files)
     expect(snapshot).toEqual({
-      ...(legacy && { 'draft.json': '', '.legacy/draft.json': legacy }),
+      ...(legacy && { 'draft.json': '', '.legacy/draft.json.bak': legacy }),
       'draft.zh-CN.json': expected,
     })
     writes.length = 0
@@ -121,17 +121,17 @@ describe('project prompt file normalization', () => {
 
   it.each([
     [original, ['draft.json']],
-    ['older', ['.legacy/draft.1.json', 'draft.json']],
+    ['older', ['.legacy/draft.json.1.bak', 'draft.json']],
   ] as const)('reuses identical backups and numbers different ones', async (previous, expectedWrites) => {
-    const { files, writes } = mockPromptFiles({ 'draft.json': original, 'draft.zh-CN.json': edited, '.legacy/draft.json': previous })
+    const { files, writes } = mockPromptFiles({ 'draft.json': original, 'draft.zh-CN.json': edited, '.legacy/draft.json.bak': previous })
     await ipcPromptPersistence.loadProject(sessionA)
     expect(writes).toEqual(expectedWrites)
-    expect(files.get('.legacy/draft.json')).toBe(previous)
-    expect(files.get(expectedWrites[0] === 'draft.json' ? '.legacy/draft.json' : '.legacy/draft.1.json')).toBe(original)
+    expect(files.get('.legacy/draft.json.bak')).toBe(previous)
+    expect(files.get(expectedWrites[0] === 'draft.json' ? '.legacy/draft.json.bak' : '.legacy/draft.json.1.bak')).toBe(original)
   })
 
   it('keeps the original and loads other prompts if the backup write fails', async () => {
-    const { files, writes } = mockPromptFiles({ 'draft.json': original, 'next.json': '{"key":"next","content":"next"}' }, '.legacy/draft.json')
+    const { files, writes } = mockPromptFiles({ 'draft.json': original, 'next.json': '{"key":"next","content":"next"}' }, '.legacy/draft.json.bak')
     const receipt = await ipcPromptPersistence.loadProject(sessionA)
     expect(files.get('draft.json')).toBe(original)
     expect(writes).not.toContain('draft.json')
@@ -153,7 +153,7 @@ describe('project custom prompt session ownership', () => {
 
     expect(files.get(localizedPath)).toContain('saved prompt')
     expect(files.get(legacyPath)).toBe(writingLanguage === 'zh-CN' ? '' : original)
-    expect(files.get(`.legacy/${legacyPath}`)).toBe(writingLanguage === 'zh-CN' ? original : undefined)
+    expect(files.get(`.legacy/${legacyPath}.bak`)).toBe(writingLanguage === 'zh-CN' ? original : undefined)
     setActiveProjectSessionContext(replacementSessionA)
     const reopened = await promptCatalog.list(replacementSessionA, 'zh-CN')
     if (writingLanguage === 'zh-CN') {
@@ -169,12 +169,12 @@ describe('project custom prompt session ownership', () => {
     const { files } = mockPromptFiles({ [name]: original })
     await expect(deleteProjectCustomPrompt(sessionA, 'first_chapter_draft', writingLanguage)).resolves.toBe(true)
     expect(files.get(name)).toBe(writingLanguage === 'zh-CN' ? '' : original)
-    expect(files.get(`.legacy/${name}`)).toBe(writingLanguage === 'zh-CN' ? original : undefined)
+    expect(files.get(`.legacy/${name}.bak`)).toBe(writingLanguage === 'zh-CN' ? original : undefined)
   })
 
   it('reports a failed Chinese save and keeps the damaged original when backup fails', async () => {
     const name = 'first_chapter_draft.json'
-    const { files } = mockPromptFiles({ [name]: '{作者原文' }, `.legacy/${name}`)
+    const { files } = mockPromptFiles({ [name]: '{作者原文' }, `.legacy/${name}.bak`)
     await expect(saveProjectCustomPrompt(sessionA, customTemplate('saved prompt'))).resolves.toBe(false)
     expect(files.get(name)).toBe('{作者原文')
   })

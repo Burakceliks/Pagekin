@@ -357,14 +357,14 @@ function projectPromptFiles(session: ProjectSessionContext, dirPath: string) {
       const result = await ipc.invokeWithProjectSession(session, 'fs:mkdir', legacyDir, session.projectPath)
       if (!result.success) throw result.failure
     }
-    let target = `${legacyDir}/${name}`
+    let target = `${legacyDir}/${name}.bak`
     for (let n = 1; ; n++) {
       if (!await exists(target)) {
         await write(target, original)
         break
       }
       if (await read(target) === original) break
-      target = `${legacyDir}/${name.slice(0, -5)}.${n}.json`
+      target = `${legacyDir}/${name}.${n}.bak`
     }
     await write(file, '')
   }
@@ -378,12 +378,7 @@ async function normalizeProjectPrompts(session: ProjectSessionContext, dirPath: 
     const originals = new Map<string, string>()
     for (const entry of entries) {
       if (entry.isDir || !entry.name.endsWith('.json')) continue
-      try {
-        originals.set(entry.name, await read(entry.path))
-      } catch {
-        console.error('[prompts] 读不出提示词文件:', entry.path)
-        originals.set(entry.name, '')
-      }
+      originals.set(entry.name, await read(entry.path))
     }
     const files = Array.from(originals, ([name, content]) => ({ name, content }))
     for (const group of planPromptNormalization(files)) {
