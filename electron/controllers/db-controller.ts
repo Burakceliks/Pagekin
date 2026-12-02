@@ -111,8 +111,6 @@ const MUTATING_DATABASE_CHANNELS = new Set([
   'db:recovery-candidate-update',
   'db:recovery-candidate-resolve',
   'db:finalization-link-knowledge-document',
-  'db:revision-create',
-  'db:revision-replace-pending',
   'db:revision-merge',
   'db:revision-mark-discarded',
   'db:review-create',
@@ -122,7 +120,6 @@ const MUTATING_DATABASE_CHANNELS = new Set([
   'db:post-process-create-run',
   'db:post-process-mark-step-ok',
   'db:post-process-mark-step-failed',
-  'db:log-llm-call',
   'db:narrative-thread-plan-create',
   'db:narrative-thread-plan-update',
   'db:narrative-thread-plan-delete',
@@ -1045,34 +1042,6 @@ export function registerDatabaseController() {
     }),
   }
 
-  revisions.handle('db:revision-create', async (_event, params: {
-    baseDraftId: number
-    revisionType: 'refine' | 'review-fix'
-    userPrompt?: string
-    reviewSourceId?: number
-    content: string
-    wordCount: number
-    expectedSource?: ExpectedDraftSource
-  }, expectedProjectPath: string) => {
-    assertRequiredExpectedProjectPath(getCurrentProjectPath(), expectedProjectPath)
-    const created = RevisionRepository.create(params)
-    return { success: true, id: created.id, revisionIndex: created.revisionIndex }
-  })
-
-  revisions.handle('db:revision-replace-pending', async (_event, params: {
-    baseDraftId: number
-    revisionType: 'refine' | 'review-fix'
-    userPrompt?: string
-    reviewSourceId?: number
-    content: string
-    wordCount: number
-    expectedSource?: ExpectedDraftSource
-  }, expectedProjectPath: string) => {
-    assertRequiredExpectedProjectPath(getCurrentProjectPath(), expectedProjectPath)
-    const created = RevisionRepository.replacePending(params)
-    return { success: true, id: created.id, revisionIndex: created.revisionIndex }
-  })
-
   revisions.handle('db:revision-list', async (_event, baseDraftId: number, expectedProjectPath: string) => {
     assertRequiredExpectedProjectPath(getCurrentProjectPath(), expectedProjectPath)
     return RevisionRepository.listByDraft(baseDraftId)
@@ -1199,16 +1168,9 @@ export function registerDatabaseController() {
   // ============================================================
   // 沿用旧表
   // ============================================================
-  // 只有脚本与场景写调用记录，没有作者看得到的调用点，写失败只回通用码。
   const llmCalls = {
     handle: (channel: string, handler: ProjectDatabaseHandler) => registerMigratedDatabaseHandler(channel, handler, { code: IPC_HANDLER_FAILED }),
   }
-
-  llmCalls.handle('db:log-llm-call', async (_event, call, expectedProjectPath: string) => {
-    assertRequiredExpectedProjectPath(getCurrentProjectPath(), expectedProjectPath)
-    LLMHistoryRepository.logCall(call)
-    return { success: true }
-  })
 
   llmCalls.handle('db:get-llm-stats', async (_event, expectedProjectPath: string) => {
     assertRequiredExpectedProjectPath(getCurrentProjectPath(), expectedProjectPath)

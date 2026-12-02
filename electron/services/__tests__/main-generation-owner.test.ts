@@ -2913,7 +2913,7 @@ describe('main draft persistence and batch lineage', () => {
     const receipts = f.db.prepare('SELECT usage_receipt_json FROM generation_attempts WHERE run_id=?').all(generated.run.handle.runId)
     const artifacts = f.owner.read(generated.run.handle).artifacts
     const mergedContent = '清晨的街道渐渐苏醒，林岚停在城门前，确认昨日的线索仍藏在信封里。'
-    const revision = RevisionRepository.create({ baseDraftId: saved.id, revisionType: 'refine', content: mergedContent,
+    const revision = RevisionRepository.replacePending({ baseDraftId: saved.id, revisionType: 'refine', content: mergedContent,
       wordCount: mergedContent.length, expectedSource: { id: saved.id, chapterNumber: 1, version: saved.version,
         status: 'draft', content: saved.content } })
     RevisionRepository.mergeIntoDraft({ revisionId: revision.id, targetDraftId: saved.id,
@@ -2979,7 +2979,7 @@ describe('main draft persistence and batch lineage', () => {
     const receipts = f.db.prepare('SELECT usage_receipt_json FROM generation_attempts WHERE run_id=?').all(generated.run.handle.runId)
     const edited = '清晨的街道渐渐苏醒，林岚停在城门前，确认昨日的线索仍藏在信封里。'
     if (change === 'revision merge') {
-      const revision = RevisionRepository.create({ baseDraftId: saved.id, revisionType: 'refine', content: edited,
+      const revision = RevisionRepository.replacePending({ baseDraftId: saved.id, revisionType: 'refine', content: edited,
         wordCount: edited.length, expectedSource: { id: saved.id, chapterNumber: 1, version: saved.version,
           status: 'draft', content: saved.content } })
       RevisionRepository.mergeIntoDraft({ revisionId: revision.id, targetDraftId: saved.id,

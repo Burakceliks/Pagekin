@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
+import { writeDb } from './f537-scenarios.mjs'
 import { FAKE_MODEL, FIXTURE_PROSE, streamingProse } from './fake-model.mjs'
 import * as blueprint from './pages/blueprint.mjs'
 import * as materials from './pages/materials.mjs'
@@ -122,6 +123,17 @@ async function writingChapters(page) {
 }
 
 
+export function insertLlmCalls(projectPath, calls) {
+  writeDb({ samplePath: projectPath }, db => {
+    const insert = db.prepare(`INSERT INTO llm_calls (model_id, model_name, purpose, prompt_tokens, completion_tokens, total_tokens, duration_ms, success)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+    for (const [purpose, promptTokens, completionTokens, durationMs, success] of calls) {
+      insert.run(FAKE_MODEL.id, FAKE_MODEL.name, purpose, promptTokens, completionTokens,
+        completionTokens === null ? null : promptTokens + completionTokens, durationMs, success ? 1 : 0)
+    }
+  })
+}
+
 export const RUN_SCENARIOS = {
   'run-live': { model: true, setup: seedStageSample, run: async ({ page, fake }) => {
     fake.streamProse({ chunks: streamingProse(40, 50), intervalMs: 150 })
@@ -227,13 +239,9 @@ export const RUN_SCENARIOS = {
     assert.equal(await card.count(), 0, '重新读取后候选不再列出')
   } },
 
-  'run-diagnostics': { model: true, setup: context => seedStageSample(context, { beforeReload: async ({ page, invoke, path: projectPath, session }) => {
-    for (const [purpose, promptTokens, completionTokens, durationMs, success] of [
-      ['chapter-draft', 8420, 1236, 41_000, true], ['review-chapter', 4880, 1320, 27_000, true], ['character-state', 5310, null, 120_000, false]]) {
-      assert.equal((await invoke(page, 'db:log-llm-call', { modelId: FAKE_MODEL.id, modelName: FAKE_MODEL.name, purpose, promptTokens, completionTokens,
-        totalTokens: completionTokens === null ? null : promptTokens + completionTokens, durationMs, success }, projectPath, session)).success, true)
-    }
-  } }), run: async ({ page }) => {
+  'run-diagnostics': { model: true, setup: context => seedStageSample(context, { beforeReload: ({ path: projectPath }) => insertLlmCalls(projectPath, [
+    ['chapter-draft', 8420, 1236, 41_000, true], ['review-chapter', 4880, 1320, 27_000, true], ['character-state', 5310, null, 120_000, false]]) }),
+  run: async ({ page }) => {
     const copied = await recordClipboard(page)
     await writeNextFromBlueprint(page)
     await runSheet.waitForRunDone(page)
