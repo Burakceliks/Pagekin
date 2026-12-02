@@ -167,8 +167,11 @@ describe('global prompt app-data persistence', () => {
     fs.writeFileSync(path.join(dir, '.legacy'), '')
     fs.writeFileSync(path.join(dir, 'draft.json'), original)
     const template = JSON.parse(edited)
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
 
     await expect(handler('prompt:save-global')({}, template)).resolves.toEqual({ success: true })
+    expect(logged).toHaveBeenCalledWith(expect.any(String), path.join(dir, 'draft.json'), expect.any(Error))
+    logged.mockRestore()
     expect(JSON.parse(fs.readFileSync(path.join(dir, 'draft.zh-CN.json'), 'utf8'))).toEqual(template)
     expect(fs.readFileSync(path.join(dir, 'draft.json'), 'utf8')).toBe(original)
     await expect(handler('prompt:load-global')({})).resolves.toEqual({ templates: [template], diagnostics: [] })

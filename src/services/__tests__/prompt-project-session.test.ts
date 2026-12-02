@@ -83,7 +83,7 @@ function mockPromptFiles(initial: Record<string, string>, failWrite?: string, af
     if (channel === 'fs:mkdir') directories.add(name)
     else if (channel === 'fs:write-file') {
       writes.push(name)
-      if (name === failWrite) return { success: false }
+      if (name === failWrite) return { success: false, failure: { code: 'FS_WRITE_FAILED' } }
       files.set(name, content)
       afterWrite?.(name)
     } else throw new Error(`unexpected channel: ${channel}`)
@@ -194,11 +194,27 @@ describe('project custom prompt session ownership', () => {
     await expect(draftContent(replacementSessionA)).resolves.toBe('current prompt')
   })
 
+  it('keeps the Chinese project override when the original changes while deletion backs it up', async () => {
+    const name = 'first_chapter_draft.json'
+    const localized = 'first_chapter_draft.zh-CN.json'
+    const override = JSON.stringify(customTemplate('current prompt'))
+    const { files } = mockPromptFiles({ [name]: JSON.stringify(customTemplate('old prompt')), [localized]: override }, undefined, written => {
+      if (written === `.legacy/${name}.bak`) files.set(name, JSON.stringify(customTemplate('external edit')))
+    })
+    await expect(deleteProjectCustomPrompt(sessionA, 'first_chapter_draft', 'zh-CN')).resolves.toBe(false)
+    expect(files.get(localized)).toBe(override)
+    setActiveProjectSessionContext(replacementSessionA)
+    await expect(draftContent(replacementSessionA)).resolves.toBe('current prompt')
+  })
+
   it('saves the Chinese project override and keeps the damaged original when backup fails', async () => {
     const name = 'first_chapter_draft.json'
     const { files } = mockPromptFiles({ [name]: '{作者原文' }, `.legacy/${name}.bak`)
     const template = customTemplate('saved prompt')
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     await expect(saveProjectCustomPrompt(sessionA, template)).resolves.toBe(true)
+    expect(logged).toHaveBeenCalledWith(expect.any(String), `${sessionA.projectPath}/.ai-novel/prompts/${name}`, expect.anything())
+    logged.mockRestore()
     expect(JSON.parse(files.get('first_chapter_draft.zh-CN.json')!)).toEqual(template)
     expect(files.get(name)).toBe('{作者原文')
     setActiveProjectSessionContext(replacementSessionA)
