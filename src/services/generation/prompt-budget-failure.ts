@@ -151,15 +151,15 @@ export function reviewTransportNote(diagnostics: GenerationTransportDiagnostics 
   if (diagnostics?.endReason !== 'failed') return undefined
   if (diagnostics.errorCode === 'PROXY_UNREACHABLE') return catalogNote('error.proxyUnreachable')
   const code = diagnostics.causeCode ?? diagnostics.errorCode ?? ''
-  if (code === 'UND_ERR_BODY_TIMEOUT') return note('读取响应流超时。上游为何停止响应尚未确认。', 'Reading the response stream timed out. Why the upstream stopped responding is not confirmed.')
-  if (TIMED_OUT.has(code)) return note('等待服务响应超时。具体原因尚未确认。', 'Waiting for the service timed out. The underlying cause is not confirmed.')
-  if (code === 'STREAM_INCOMPLETE') return note('响应流在完整报告返回前结束。具体原因尚未确认。', 'The response stream ended before a complete report arrived. The underlying cause is not confirmed.')
-  if (code === 'STREAM_INVALID' || code === 'RESPONSE_BODY_MISSING') return note('服务响应缺少有效的生成数据。', 'The service response did not contain valid generation data.')
-  if (INTERRUPTED.has(code)) return note('响应连接中断。具体原因尚未确认。', 'The response connection was interrupted. The underlying cause is not confirmed.')
+  if (code === 'UND_ERR_BODY_TIMEOUT') return note('读取响应流超时。上游为何停止响应尚未确认。', 'Reading the response stream timed out. Why the upstream stopped responding is not confirmed.', '応答の読み取りがタイムアウトしました。サービスからの応答が途絶えた原因は不明です。')
+  if (TIMED_OUT.has(code)) return note('等待服务响应超时。具体原因尚未确认。', 'Waiting for the service timed out. The underlying cause is not confirmed.', 'サービスからの応答を待つ間にタイムアウトしました。原因は不明です。')
+  if (code === 'STREAM_INCOMPLETE') return note('响应流在完整报告返回前结束。具体原因尚未确认。', 'The response stream ended before a complete report arrived. The underlying cause is not confirmed.', 'レポートの受信が完了する前に応答が途切れました。原因は不明です。')
+  if (code === 'STREAM_INVALID' || code === 'RESPONSE_BODY_MISSING') return note('服务响应缺少有效的生成数据。', 'The service response did not contain valid generation data.', 'サービスの応答に有効な生成データがありません。')
+  if (INTERRUPTED.has(code)) return note('响应连接中断。具体原因尚未确认。', 'The response connection was interrupted. The underlying cause is not confirmed.', '応答の受信中に接続が切れました。原因は不明です。')
   if (diagnostics.httpStatus && diagnostics.httpStatus >= 400) {
-    return note('服务返回 HTTP {status}，请求未完成。', 'The service returned HTTP {status}; the request did not complete.', { status: diagnostics.httpStatus })
+    return note('服务返回 HTTP {status}，请求未完成。', 'The service returned HTTP {status}; the request did not complete.', 'サービスが HTTP {status} を返したため、リクエストは完了しませんでした。', { status: diagnostics.httpStatus })
   }
-  return note('审稿请求未完成，具体原因未知。', 'The review request did not complete; the specific cause is unknown.')
+  return note('审稿请求未完成，具体原因未知。', 'The review request did not complete; the specific cause is unknown.', 'レビューのリクエストは完了しませんでした。原因は不明です。')
 }
 
 export function networkFailureText(

@@ -218,7 +218,7 @@ async function runOneBatchChapter(
     : chapterNumber
   const guard = await guardChapterWriting(guardedChapterNumber, projectPath, projectSession, uiLocale)
   if (!guard.ok) {
-    throw guardStop(errorLocaleForRun(uiLocale, currentInterfaceLocale()), guard, note('第{chapterNumber}章不满足创作前置条件', 'Chapter {chapterNumber} does not meet the writing prerequisites.', { chapterNumber }))
+    throw guardStop(errorLocaleForRun(uiLocale, currentInterfaceLocale()), guard, note('第{chapterNumber}章不满足创作前置条件', 'Chapter {chapterNumber} does not meet the writing prerequisites.', '第{chapterNumber}章の執筆に必要な条件が揃っていません。', { chapterNumber }))
   }
 
   const [blueprint, existingDraft] = await Promise.all([
@@ -226,10 +226,10 @@ async function runOneBatchChapter(
     ipc.invokeWithProjectSession(projectSession, 'db:draft-get-latest', chapterNumber, projectPath),
   ])
   if (!blueprint) {
-    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note(`未找到第{chapterNumber}章蓝图，批量创作已停止`, `No blueprint was found for Chapter {chapterNumber}. Batch writing stopped.`, { chapterNumber }) })
+    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note(`未找到第{chapterNumber}章蓝图，批量创作已停止`, `No blueprint was found for Chapter {chapterNumber}. Batch writing stopped.`, `第{chapterNumber}章のブループリントが見つからなかったため、一括執筆を停止しました。`, { chapterNumber }) })
   }
   if (existingDraft && (!saved || existingDraft.id !== saved.draftId)) {
-    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note(`第{chapterNumber}章已有草稿，批量创作不会覆盖既有内容`, `Chapter {chapterNumber} already has a draft. Batch writing will not overwrite it.`, { chapterNumber }) })
+    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note(`第{chapterNumber}章已有草稿，批量创作不会覆盖既有内容`, `Chapter {chapterNumber} already has a draft. Batch writing will not overwrite it.`, `第{chapterNumber}章にはすでに草稿があるため、一括執筆では上書きしません。`, { chapterNumber }) })
   }
 
   const chapterInfo = toChapterInfo(blueprint as ChapterBlueprint, projectPath, chapterWordsTarget)
@@ -263,7 +263,7 @@ async function runOneBatchChapter(
     const draftId = Number(context.data.draftId)
     const version = Number(context.data.draftVersion)
     if (!Number.isSafeInteger(draftId) || !Number.isSafeInteger(version)) {
-      throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note(`第{chapterNumber}章草稿已保存，但缺少可冻结的草稿身份，批量创作已停止`, `Chapter {chapterNumber} was saved, but its draft identity could not be frozen. Batch writing stopped.`, { chapterNumber }) })
+      throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note(`第{chapterNumber}章草稿已保存，但缺少可冻结的草稿身份，批量创作已停止`, `Chapter {chapterNumber} was saved, but its draft identity could not be frozen. Batch writing stopped.`, `第{chapterNumber}章の草稿は保存済みです。保存した草稿を特定できないため、一括執筆を停止しました。`, { chapterNumber }) })
     }
     const committed = await ipc.invokeWithProjectSession(projectSession, 'generation:read-batch', { batchId: progress.batchId })
     if (!committed.completedChapters.some(item => item.chapterNumber === chapterNumber && item.draftId === draftId && item.version === version))
@@ -280,7 +280,7 @@ async function runOneBatchChapter(
 
   const draftPath = String(context.data.draftPath || '')
   if (!draftPath) {
-    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note(`第{chapterNumber}章草稿已生成，但未取得草稿路径`, `Chapter {chapterNumber} was generated, but its draft path is unavailable.`, { chapterNumber }) })
+    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note(`第{chapterNumber}章草稿已生成，但未取得草稿路径`, `Chapter {chapterNumber} was generated, but its draft path is unavailable.`, `第{chapterNumber}章の草稿は生成されましたが、保存先のパスを取得できませんでした。`, { chapterNumber }) })
   }
 
   const existingFinalizationId = saved?.pendingFinalizationId ?? saved?.finalizationId
@@ -300,8 +300,8 @@ async function runOneBatchChapter(
       if (!publication.success) {
         // committed 为 false 时重试根本没执行（定稿记录已不在、会话不对），不能说定稿已提交。
         throw publication.committed
-          ? workflowMainProcessError(context.interfaceLocale, finalizationFailure(publication), '定稿已提交、实体稿待发布', 'Finalization was committed, but manuscript publication is still pending.')
-          : workflowMainProcessError(context.interfaceLocale, finalizationFailure(publication), '实体稿没有重新发布', 'The manuscript was not published again.')
+          ? workflowMainProcessError(context.interfaceLocale, finalizationFailure(publication), '定稿已提交、实体稿待发布', 'Finalization was committed, but manuscript publication is still pending.', '定稿は確定しましたが、原稿ファイルへの反映は保留中です。')
+          : workflowMainProcessError(context.interfaceLocale, finalizationFailure(publication), '实体稿没有重新发布', 'The manuscript was not published again.', '原稿ファイルは再公開されませんでした。')
       }
     }
     if (!saved?.postProcessComplete) {
@@ -348,14 +348,14 @@ async function runOneBatchChapter(
 export function createBatchChapterWorkflow(params: BatchChapterWorkflowParams): BatchChapterWorkflowDefinition {
   const uiLocale: Locale = params.locale === 'en-US' ? 'en-US' : 'zh-CN'
   if (!sameProjectPathKey(params.projectSession.projectPath, params.projectPath)) {
-    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('批量创作项目会话与目标路径不匹配', 'The batch-writing project session does not match the target path.') })
+    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('批量创作项目会话与目标路径不匹配', 'The batch-writing project session does not match the target path.', '一括執筆のプロジェクトのセッションと対象のパスが一致しません。') })
   }
   const projectPath = params.projectPath
   const startChapterNumber = Math.max(1, Math.trunc(Number(params.startChapterNumber) || 1))
   const chapterCount = normalizeBatchChapterCount(params.chapterCount)
   const generationModelId = normalizeGenerationModelId(params.generationModelId)
   if (!generationModelId) {
-    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('批量创作必须冻结一项可用的生成模型。', 'Batch writing requires a frozen generation model.') })
+    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('批量创作必须冻结一项可用的生成模型。', 'Batch writing requires a frozen generation model.', '一括執筆には、使用する生成モデルを 1 つ確定する必要があります。') })
   }
   const completionMode = normalizeCompletionMode(params.completionMode)
   const chapterWordsTarget = normalizeChapterWordsTarget(params.chapterWordsTarget)

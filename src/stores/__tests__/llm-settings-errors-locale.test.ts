@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { Locale } from '../../i18n/types'
+import { copyLocale } from '../../i18n/core'
+import type { InterfaceLocale } from '../../i18n/types'
 import { useLocaleStore } from '../locale-store'
 import { useLLMStore } from '../llm-store'
 
@@ -12,14 +13,14 @@ vi.mock('../../services/ipc-client', () => ({
 
 vi.mock('../../components/ui/AlertDialog', () => ({ alertError }))
 
-const originalLocale = useLocaleStore.getState().locale
+const { locale, interfaceLocale } = useLocaleStore.getState()
 
 afterEach(() => {
-  useLocaleStore.setState({ locale: originalLocale })
+  useLocaleStore.setState({ locale, interfaceLocale })
 })
 
-async function shownError(locale: Locale, run: () => Promise<unknown>): Promise<string> {
-  useLocaleStore.setState({ locale })
+async function shownError(language: InterfaceLocale, run: () => Promise<unknown>): Promise<string> {
+  useLocaleStore.setState({ interfaceLocale: language, locale: copyLocale(language) })
   alertError.mockClear()
   await run()
   expect(alertError).toHaveBeenCalledOnce()
@@ -42,6 +43,11 @@ describe('model settings refusals from the main process (#474 B6)', () => {
     const chinese = await shownError('zh-CN', () => useLLMStore.getState()[action]('model-1'))
     expect(chinese).toContain('模型设置文件已损坏')
     expect(chinese).not.toContain('LLM_')
+  })
+
+  it('shows the model deletion failure in Japanese', async () => {
+    invoke.mockResolvedValueOnce({ success: false, failure: { code: 'IPC_HANDLER_FAILED' } })
+    await expect(shownError('ja-JP', () => useLLMStore.getState().deleteModel('model-1'))).resolves.toBe('モデルを削除できませんでした。')
   })
 
   it.each([

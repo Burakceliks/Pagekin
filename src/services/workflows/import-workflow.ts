@@ -49,6 +49,7 @@ function incompleteAuthorManifestError(run: ImportRunSnapshot): Error {
   return authorError(errorLocaleForRun(run.locale, currentInterfaceLocale()), { note: note(
     '作者原稿的持久化章节清单不完整，无法安全启动导入。',
     'The persisted author-manuscript chapter manifest is incomplete, so the import cannot start safely.',
+    '原稿の章一覧が完全に保存されていないため、インポートを開始できません。',
   ) })
 }
 
@@ -134,7 +135,7 @@ function productionDependencies(
     startOrResume: async (runId, owner) => {
       const start = required(
         await ipc.invokeWithProjectSession(session, 'db:import-run-start-resume', runId, owner, projectPath),
-        note('无法开始或继续这次导入。', 'Could not start or resume the import run.'),
+        note('无法开始或继续这次导入。', 'Could not start or resume the import run.', '今回のインポートを開始または再開できませんでした。'),
       ).start!
       context.data.importRunExecution = start.execution
       return start
@@ -144,7 +145,7 @@ function productionDependencies(
         await ipc.invokeWithProjectSession(
           session, 'db:import-run-renew-execution', runId, execution, projectPath,
         ),
-        note('无法延长这次导入的写入时限。', 'Could not renew the import execution lease.'),
+        note('无法延长这次导入的写入时限。', 'Could not renew the import execution lease.', '今回のインポートの書き込み期限を延長できませんでした。'),
       ).execution!
       context.data.importRunExecution = renewed
       return renewed
@@ -411,7 +412,7 @@ function productionDependencies(
       await ipc.invokeWithProjectSession(
         session, 'db:import-run-cancel-at-boundary', runId, execution, projectPath,
       ),
-      note('无法保存导入取消状态。', 'Could not save import cancellation.'),
+      note('无法保存导入取消状态。', 'Could not save import cancellation.', 'インポートのキャンセル状態を保存できませんでした。'),
     ).run!,
     complete: async (runId, execution) => required(
       await ipc.invokeWithProjectSession(session, 'db:import-run-complete', runId, execution, projectPath),
@@ -442,6 +443,7 @@ export function createImportWorkflow(params: ImportWorkflowParams): WorkflowDefi
     throw authorError(errorLocaleForRun(params.run.locale, currentInterfaceLocale()), { note: note(
       '当前项目已切换，无法启动导入工作流',
       'The project changed, so the import workflow cannot start.',
+      'プロジェクトが切り替わったため、インポートのワークフローを開始できませんでした。',
     ) })
   }
   const session = Object.freeze({ ...params.projectSession })
@@ -463,7 +465,7 @@ export function createImportWorkflow(params: ImportWorkflowParams): WorkflowDefi
         execution,
         params.projectPath,
       )
-      if (!result.success) throw authorError(context.interfaceLocale, resultFailure(result) ?? { note: note('无法保存导入取消请求', 'Could not persist the import cancellation request.') })
+      if (!result.success) throw authorError(context.interfaceLocale, resultFailure(result) ?? { note: note('无法保存导入取消请求', 'Could not persist the import cancellation request.', 'インポートのキャンセル要求を保存できませんでした。') })
     },
   }
   const fillEmptyInferenceSteps = [

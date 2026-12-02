@@ -28,7 +28,7 @@ export async function commitFinalizationSnapshot(
 ): Promise<FinalizationIpcResult> {
   const currentSession = getActiveProjectSessionContext()
   if (!sameProjectSessionContext(snapshot.projectSession, currentSession)) {
-    throw authorError(currentInterfaceLocale(), { note: note('项目会话已变化，已拒绝提交旧定稿快照', 'The book session changed, so the earlier finalization was not submitted.') })
+    throw authorError(currentInterfaceLocale(), { note: note('项目会话已变化，已拒绝提交旧定稿快照', 'The book session changed, so the earlier finalization was not submitted.', 'プロジェクトのセッションが切り替わったため、以前の定稿データを送信しませんでした。') })
   }
   return receivedIpcResult(await getAiNovelApi().invoke(
     'finalization:commit',
@@ -43,7 +43,7 @@ export async function retryFinalizationPublication(
 ): Promise<FinalizationIpcResult> {
   const currentSession = getActiveProjectSessionContext()
   if (!sameProjectSessionContext(projectSession, currentSession)) {
-    throw authorError(currentInterfaceLocale(), { note: note('项目会话已变化，已拒绝实体稿重试', 'The book session changed, so the manuscript file was not written again.') })
+    throw authorError(currentInterfaceLocale(), { note: note('项目会话已变化，已拒绝实体稿重试', 'The book session changed, so the manuscript file was not written again.', 'プロジェクトのセッションが切り替わったため、原稿ファイルへの反映を再試行できませんでした。') })
   }
   return receivedIpcResult(await getAiNovelApi().invoke(
     'finalization:retry',

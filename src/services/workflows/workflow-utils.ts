@@ -276,7 +276,7 @@ export async function runPostProcessPipeline(
 
   assertNotCancelled()
   if (!projectSession) {
-    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('后处理缺少冻结项目会话，已拒绝项目数据访问', 'Post-processing is missing a frozen project session, so project data access was denied.') })
+    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('后处理缺少冻结项目会话，已拒绝项目数据访问', 'Post-processing is missing a frozen project session, so project data access was denied.', '開始時のプロジェクトのセッションが記録されていないため、後処理でプロジェクトデータにアクセスできませんでした。') })
   }
   const { sourceType, sourceId } = parseScope(scope)
 
@@ -298,7 +298,7 @@ export async function runPostProcessPipeline(
       ...(options?.finalizedSource ? { finalizedSource: options.finalizedSource } : {})
     }, projectPath)
     if (!createRes.success || !createRes.id) {
-      throw workflowMainProcessError(interfaceLocale, resultFailure(createRes), '创建跑批失败', 'Failed to create the post-processing run.')
+      throw workflowMainProcessError(interfaceLocale, resultFailure(createRes), '创建跑批失败', 'Failed to create the post-processing run.', '後処理の一括実行を開始できませんでした。')
     }
     // createRes.id 是本次跑批的唯一身份。禁止再以“最新一条”反查：
     // SQLite 时间精度为秒，并发创建时反查可能拿到同秒内的另一条 Run。
@@ -346,7 +346,7 @@ export async function runPostProcessPipeline(
         assertNotCancelled()
         const markResult = await invokeForProjectSession(projectSession, 'db:post-process-mark-step-ok', runId, step.key, projectPath)
         if (!markResult.success) {
-          throw workflowMainProcessError(interfaceLocale, resultFailure(markResult), '记录后处理成功状态失败', 'Failed to record the successful post-processing state.')
+          throw workflowMainProcessError(interfaceLocale, resultFailure(markResult), '记录后处理成功状态失败', 'Failed to record the successful post-processing state.', '後処理が成功したことを記録できませんでした。')
         }
       } else {
         // 真实失败先记进后处理状态，再看取消：取消只决定后面不再跑，不能盖掉已经发生的失败。
@@ -360,11 +360,11 @@ export async function runPostProcessPipeline(
           projectPath,
         )
         if (!markResult.success) {
-          throw workflowMainProcessError(interfaceLocale, resultFailure(markResult), '记录后处理失败状态失败', 'Failed to record the failed post-processing state.')
+          throw workflowMainProcessError(interfaceLocale, resultFailure(markResult), '记录后处理失败状态失败', 'Failed to record the failed post-processing state.', '後処理が失敗したことを記録できませんでした。')
         }
         if (stopOnFailure) {
           const reason = describeFinalizationStepError(stepError, text) ?? failureText(interfaceLocale, result.failure)
-          throw authorError(interfaceLocale, { note: note('后处理步骤失败：{label} — {reason}', 'Post-processing step failed: {label} — {reason}', { label: authorOwned(step.label), reason: authorOwned(reason) }) })
+          throw authorError(interfaceLocale, { note: note('后处理步骤失败：{label} — {reason}', 'Post-processing step failed: {label} — {reason}', '後処理の「{label}」に失敗しました。理由は「{reason}」です。', { label: authorOwned(step.label), reason: authorOwned(reason) }) })
         }
       }
     }

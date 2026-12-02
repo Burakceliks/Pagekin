@@ -84,7 +84,7 @@ export function redactVisibleCompletionText(text: string): string {
 }
 
 function noVisibleContinuationProgressError(uiLocale: Locale): Error {
-  return authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('AI 续写未增加新的可见正文，结果未被保存。请重试或缩短本次修改范围。', 'The AI continuation added no new visible prose, so the result was not saved. Try again or shorten the requested edit.') })
+  return authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('AI 续写未增加新的可见正文，结果未被保存。请重试或缩短本次修改范围。', 'The AI continuation added no new visible prose, so the result was not saved. Try again or shorten the requested edit.', 'AI が続きを書いても本文が増えなかったため、結果を保存しませんでした。もう一度試すか、修正範囲を狭めてください。') })
 }
 
 /**
@@ -110,14 +110,15 @@ function incompleteCompletionNote(finishReason: LLMFinishReason, receipt: Bounde
       return note(
         'AI 输出达到本次请求长度限制，尚未完整生成。请缩短本次任务或拆分为更小批次后重试。',
         'AI output reached this request length limit and is not yet complete. Shorten the task or split it into smaller batches, then try again.',
+        'AI の出力が長さの上限に達し、生成が途中で止まりました。今回の作業を短くするか、小分けにしてから、もう一度お試しください。',
       )
     case 'content_filter':
-      return note('AI 输出因内容限制而未完成，结果未被保存。', 'AI output was stopped by content restrictions, so the result was not saved.')
+      return note('AI 输出因内容限制而未完成，结果未被保存。', 'AI output was stopped by content restrictions, so the result was not saved.', '内容の制限により AI の生成が途中で止まったため、結果を保存しませんでした。')
     case 'cancelled':
-      return note('AI 生成已取消，结果未被保存。', 'AI generation was cancelled, so the result was not saved.')
+      return note('AI 生成已取消，结果未被保存。', 'AI generation was cancelled, so the result was not saved.', 'AI の生成をキャンセルしたため、結果を保存しませんでした。')
     default:
       return networkFailureNote(receipt)
-        ?? note('AI 未正常完成生成，结果未被保存。', 'AI generation did not complete normally, so the result was not saved.')
+        ?? note('AI 未正常完成生成，结果未被保存。', 'AI generation did not complete normally, so the result was not saved.', 'AI の生成が正常に完了しなかったため、結果を保存しませんでした。')
   }
 }
 
@@ -149,9 +150,11 @@ function continuationLimitExceededError(maxContinuations: number, uiLocale: Loca
   const locale = errorLocaleForRun(uiLocale, currentInterfaceLocale())
   return authorError(locale, { note: maxContinuations === 1
     ? note('AI 输出连续达到本次请求长度限制，已自动续写 {count} 次，尚未完整生成。请缩短本次任务，或拆分为更小批次后重试。',
-      'AI output repeatedly reached this request length limit. Automatic continuation ran {count} time, but the output is not yet complete. Shorten the task or split it into smaller batches, then try again.', { count: maxContinuations })
+      'AI output repeatedly reached this request length limit. Automatic continuation ran {count} time, but the output is not yet complete. Shorten the task or split it into smaller batches, then try again.',
+      '出力の長さが上限に達し、AI が自動で {count} 回続きを書きましたが、まだ未完成です。今回の作業を短くするか、小分けにしてから、もう一度お試しください。', { count: maxContinuations })
     : note('AI 输出连续达到本次请求长度限制，已自动续写 {count} 次，尚未完整生成。请缩短本次任务，或拆分为更小批次后重试。',
-      'AI output repeatedly reached this request length limit. Automatic continuation ran {count} times, but the output is not yet complete. Shorten the task or split it into smaller batches, then try again.', { count: maxContinuations }) })
+      'AI output repeatedly reached this request length limit. Automatic continuation ran {count} times, but the output is not yet complete. Shorten the task or split it into smaller batches, then try again.',
+      '出力の長さが上限に達し、AI が自動で {count} 回続きを書きましたが、まだ未完成です。今回の作業を短くするか、小分けにしてから、もう一度お試しください。', { count: maxContinuations }) })
 }
 
 function assertNotCancelled(uiLocale: Locale, isCancelled?: () => boolean): void {
@@ -174,13 +177,14 @@ function assertValidContinuationLimit(
     || maxContinuations < 0
     || maxContinuations > MAX_BOUNDED_CONTINUATIONS
   ) {
-    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note(`自动续写次数必须是 0 到 {MAX_BOUNDED_CONTINUATIONS} 的整数。请缩短任务或提高模型最大输出 Tokens 后重试。`, `The automatic-continuation limit must be an integer from 0 to {MAX_BOUNDED_CONTINUATIONS}. Shorten the task or increase the maximum output tokens, then try again.`, { MAX_BOUNDED_CONTINUATIONS }) })
+    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note(`自动续写次数必须是 0 到 {MAX_BOUNDED_CONTINUATIONS} 的整数。请缩短任务或提高模型最大输出 Tokens 后重试。`, `The automatic-continuation limit must be an integer from 0 to {MAX_BOUNDED_CONTINUATIONS}. Shorten the task or increase the maximum output tokens, then try again.`, `自動で続きを書く回数は 0 から {MAX_BOUNDED_CONTINUATIONS} までの整数で指定してください。作業を短くするか、モデルの「Max output tokens」を増やしてから、もう一度お試しください。`, { MAX_BOUNDED_CONTINUATIONS }) })
   }
   const modeLimit = modeContinuationLimit(mode)
   if (maxContinuations > modeLimit) {
     throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note(
       '当前输出类型最多自动续写 {modeLimit} 次。请缩短本次任务、提高模型最大输出 Tokens，或拆分为更小批次后重试。',
       'This output type allows at most {modeLimit} automatic continuations. Shorten the task, increase the maximum output tokens, or split it into smaller batches and try again.',
+      'この出力形式で自動で続きを書けるのは {modeLimit} 回までです。作業を短くするか、モデルの「Max output tokens」を増やすか、作業を小分けにしてから、もう一度お試しください。',
       { modeLimit },
     ) })
   }

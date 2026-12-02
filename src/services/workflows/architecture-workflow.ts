@@ -90,7 +90,7 @@ export function createArchitectureWorkflow(
   const resumingSynopsis = params.resumeSynopsis === true
   const resumingWorldBuilding = params.resumeWorldBuilding === true
   if (resumingSynopsis && resumingWorldBuilding || params.restartFrom && (resumingSynopsis || resumingWorldBuilding)) {
-    throw authorError(errorLocale, { note: note('一次只能恢复一个故事架构步骤', 'Only one story-architecture step can be resumed at a time.') })
+    throw authorError(errorLocale, { note: note('一次只能恢复一个故事架构步骤', 'Only one story-architecture step can be resumed at a time.', '物語の構成は一度に 1 ステップだけ再開できます。') })
   }
   const sel = resumingSynopsis || params.restartFrom
     ? ['synopsis' as const]
@@ -106,7 +106,7 @@ export function createArchitectureWorkflow(
     || !sameProjectPathKey(project.path, expectedProjectPath)
     || !sameProjectSessionContext(params.projectSession, currentProjectSession)
   ) {
-    throw authorError(errorLocale, { note: note('当前项目已切换，无法启动架构生成', 'The project changed, so architecture generation cannot start.') })
+    throw authorError(errorLocale, { note: note('当前项目已切换，无法启动架构生成', 'The project changed, so architecture generation cannot start.', 'プロジェクトが切り替わったため、物語の構成の生成を開始できませんでした。') })
   }
   // 工厂在捕获配置快照的同一时刻绑定 lease，防止同路径重新打开后复用旧快照。
   const projectSession = Object.freeze({ ...params.projectSession })
@@ -137,9 +137,9 @@ export function createArchitectureWorkflow(
       `${expectedProjectPath}/${CANONICAL_PROJECT_DIRECTORY}/partial_arch.json`, expectedProjectPath)
     const partial = result.success ? result.data : undefined
     const handle = architectureRecoveryHandle(partial, kind, session.projectId)
-    if (!handle) throw authorError(errorLocale, { note: note('此候选缺少可恢复的运行记录，请保留或复制候选后重新生成。', 'This candidate has no recoverable run record. Keep or copy it before generating again.') })
+    if (!handle) throw authorError(errorLocale, { note: note('此候选缺少可恢复的运行记录，请保留或复制候选后重新生成。', 'This candidate has no recoverable run record. Keep or copy it before generating again.', 'この候補には再開できる実行記録がありません。候補を残すかコピーしてから、生成し直してください。') })
     if (expectedRecoveryHandle && (['projectId', 'epoch', 'rootActionId', 'runId'] as const)
-      .some(key => handle[key] !== expectedRecoveryHandle[key])) throw authorError(errorLocale, { note: note('恢复记录已变化，已拒绝改用另一运行；请重新查看候选后再继续。', 'The recovery record changed. A different run was not substituted; review the candidate again before continuing.') })
+      .some(key => handle[key] !== expectedRecoveryHandle[key])) throw authorError(errorLocale, { note: note('恢复记录已变化，已拒绝改用另一运行；请重新查看候选后再继续。', 'The recovery record changed. A different run was not substituted; review the candidate again before continuing.', '復元記録が変わったため、別の実行には切り替えませんでした。候補を確認し直してから続けてください。') })
     context.data.partial = partial
     return handle
   }
@@ -240,7 +240,7 @@ export function createConfigGenerationWorkflow(params: ConfigGenerationWorkflowP
     || !sameProjectPathKey(project.path, params.projectPath)
     || !sameProjectSessionContext(params.projectSession, currentProjectSession)
   ) {
-    throw authorError(currentInterfaceLocale(), { note: note('当前项目已切换，无法启动配置生成', 'The project changed, so configuration generation cannot start.') })
+    throw authorError(currentInterfaceLocale(), { note: note('当前项目已切换，无法启动配置生成', 'The project changed, so configuration generation cannot start.', 'プロジェクトが切り替わったため、作品設定の生成を開始できませんでした。') })
   }
   const projectSession = Object.freeze({ ...params.projectSession })
   return {
@@ -364,7 +364,7 @@ export async function migrateLegacyCharacterRoster(projectPath: string, options:
   const text = useLocaleStore.getState().text
   const project = useProjectStore.getState().currentProject
   const projectSession = projectSessionContextFromProject(project)
-  const projectChanged = () => authorError(currentInterfaceLocale(), { note: note('当前项目已切换，请在原项目中重试', 'The project changed. Return to the original project and try again.') })
+  const projectChanged = () => authorError(currentInterfaceLocale(), { note: note('当前项目已切换，请在原项目中重试', 'The project changed. Return to the original project and try again.', 'プロジェクトが切り替わりました。元のプロジェクトでもう一度お試しください。') })
   if (!project || !projectSession || !sameProjectPathKey(project.path, projectPath)) throw projectChanged()
   if (!sameProjectSessionContext(
     projectSession,
@@ -413,6 +413,7 @@ export async function migrateLegacyCharacterRoster(projectPath: string, options:
     throw authorError(currentInterfaceLocale(), completedRun?.failure ?? { note: note(
       '旧版角色名单修复未完成；原文和已有角色卡均未被覆盖。',
       'Legacy cast repair did not complete; the original text and existing cards were not overwritten.',
+      '旧版の登場人物一覧の修復は完了しませんでした。元の文章と既存のキャラクターカードはそのまま残っています。',
     ) })
   }
 }

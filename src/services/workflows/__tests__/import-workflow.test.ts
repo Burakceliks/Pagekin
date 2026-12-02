@@ -595,7 +595,7 @@ describe('import workflow failure copy follows the import run locale (#484)', ()
     expect(failure.message).toMatch(expected)
   })
 
-  it('日文界面、英文运行：登记过的报错用日文目录，没有原因时的兜底仍是英文', async () => {
+  it('日文界面、英文运行：登记过的报错和没有原因时的说明都是日文', async () => {
     const snapshot = run({ locale: 'en-US', stage: 'global' })
     const stale = await stepFailure(snapshot, 1, {
       'db:import-run-effect-receipt-get': () => null,
@@ -607,7 +607,7 @@ describe('import workflow failure copy follows the import run locale (#484)', ()
 
     expect(appErrorMessage(shown('ja-JP'), 'IMPORT_RUN_EXECUTION_STALE')).not.toBe(appErrorMessage(shown('en-US'), 'IMPORT_RUN_EXECUTION_STALE'))
     expect(stale.message).toBe(appErrorMessage(shown('ja-JP'), 'IMPORT_RUN_EXECUTION_STALE'))
-    expect(refused.message).toBe('Could not start or resume the import run.')
+    expect(refused.message).toBe('今回のインポートを開始または再開できませんでした。')
   })
 })
 
