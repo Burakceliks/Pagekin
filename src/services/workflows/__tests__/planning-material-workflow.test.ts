@@ -43,9 +43,9 @@ describe('planning material import failures', () => {
     expect(message).not.toMatch(/[A-Z]{3,}_/u)
   })
 
-  it('日文界面看英文冻结的运行：概述是英文，登记的原因按日文说明', async () => {
+  it('日文界面看英文冻结的运行：概述和登记的原因都是日文', async () => {
     const message = await importFailure('en-US', { success: false, error: 'KNOWLEDGE_BASE_TEXT_EMPTY' }, 'ja-JP')
-    expect(message).toContain('Could not import 设定.md')
+    expect(message).toContain('「设定.md」をインポートできませんでした。')
     expect(message).toContain(knownAppErrorMessage(shown('ja-JP'), 'KNOWLEDGE_BASE_TEXT_EMPTY')!)
   })
 
@@ -66,5 +66,5 @@ it('旧向量迁移阻断时导入创作资料按界面语言说明', async () =
   const reason = (locale: InterfaceLocale) => knownAppErrorMessage(shown(locale), 'LEGACY_VECTOR_MIGRATION_BLOCKED')!
   expect(await importFailure('zh-CN', blocked)).toBe(`无法导入 设定.md：${reason('zh-CN')}`)
   expect(await importFailure('en-US', blocked)).toBe(`Could not import 设定.md ${reason('en-US')}`)
-  expect(await importFailure('en-US', blocked, 'ja-JP')).toBe(`Could not import 设定.md ${reason('ja-JP')}`)
+  expect(await importFailure('en-US', blocked, 'ja-JP')).toBe(`「设定.md」をインポートできませんでした。${reason('ja-JP')}`)
 })

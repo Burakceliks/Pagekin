@@ -78,7 +78,7 @@ export interface CreativeWorkflowLaunchOptions {
 
 function requireGuardAccepted(result: GuardResult, uiLocale: Locale): void {
   if (!result.ok) {
-    throw guardStop(errorLocaleForRun(uiLocale, currentInterfaceLocale()), result, note('创作工作流前置条件未满足', 'Creative workflow prerequisites are not satisfied'))
+    throw guardStop(errorLocaleForRun(uiLocale, currentInterfaceLocale()), result, note('创作工作流前置条件未满足', 'Creative workflow prerequisites are not satisfied', '執筆ワークフローを開始する条件が揃っていません。'))
   }
 }
 
@@ -112,7 +112,7 @@ async function guardIntent(
 function currentProjectFor(projectSession: ProjectSessionContext, uiLocale: Locale) {
   const project = useProjectStore.getState().currentProject
   if (!project || !sameProjectSessionContext(projectSession, projectSessionContextFromProject(project))) {
-    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('当前项目会话已切换，工作流未启动', 'The project session changed, so the workflow did not start.') })
+    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('当前项目会话已切换，工作流未启动', 'The project session changed, so the workflow did not start.', 'プロジェクトのセッションが切り替わったため、ワークフローを開始しませんでした。') })
   }
   return project
 }
@@ -143,7 +143,7 @@ async function definitionFor(
   }
   if (intent.workflow === 'generate_draft') {
     if (!Number.isInteger(intent.chapterNumber) || intent.chapterNumber < 1) {
-      throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('写稿需要有效的 chapter_number（从 1 开始）', 'Drafting needs a valid chapter_number (starting from 1).') })
+      throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('写稿需要有效的 chapter_number（从 1 开始）', 'Drafting needs a valid chapter_number (starting from 1).', '草稿を書くには、chapter_number に 1 以上の有効な章番号を指定してください。') })
     }
     const blueprint = await ipc.invokeWithProjectSession(
       projectSession,
@@ -153,7 +153,7 @@ async function definitionFor(
     )
     currentProjectFor(projectSession, uiLocale)
     if (!blueprint) {
-      throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note(`第 {chapterNumber} 章蓝图不存在；请先运行 generate_blueprint 工作流`, `Chapter {chapterNumber} has no blueprint. Run the generate_blueprint workflow first.`, { chapterNumber: intent.chapterNumber }) })
+      throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note(`第 {chapterNumber} 章蓝图不存在；请先运行 generate_blueprint 工作流`, `Chapter {chapterNumber} has no blueprint. Run the generate_blueprint workflow first.`, `第 {chapterNumber} 章のブループリントがありません。先に generate_blueprint ワークフローを実行してください。`, { chapterNumber: intent.chapterNumber }) })
     }
     return createChapterWorkflow({
       projectPath: project.path,
@@ -169,7 +169,7 @@ async function definitionFor(
     }, projectSession, { generationModelId, uiLocale })
   }
 
-  throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note(`{workflow} 需要明确的草稿 ID 和不可变正文快照；请先打开目标草稿后从编辑器启动`, `{workflow} needs an explicit draft ID and a fixed snapshot of its text. Open the target draft and start it from the editor.`, { workflow: authorOwned(intent.workflow) }) })
+  throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note(`{workflow} 需要明确的草稿 ID 和不可变正文快照；请先打开目标草稿后从编辑器启动`, `{workflow} needs an explicit draft ID and a fixed snapshot of its text. Open the target draft and start it from the editor.`, `{workflow} には草稿 ID とその時点の本文が必要です。対象の草稿を開き、エディターから開始してください。`, { workflow: authorOwned(intent.workflow) }) })
 }
 
 /** The sole seam for turning a creative intent into an observable workflow run. */
@@ -247,6 +247,7 @@ export async function launchCreativeWorkflow(
     throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), registered?.failure ?? { note: note(
       '工作流未能注册到任务中心，已拒绝报告启动成功',
       'The workflow was not registered in the task center, so its launch was not reported as successful.',
+      '「Run」にワークフローを登録できず、開始を確認できませんでした。',
     ) })
   }
   options.onRegistered?.()

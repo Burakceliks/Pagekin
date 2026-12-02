@@ -43,11 +43,11 @@ export async function retryDirectoryCharacterSync(
     expectedProjectPath,
   )
   if (!operation) {
-    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('待重试的蓝图角色提议操作不存在', 'The pending blueprint character-proposal operation no longer exists.') })
+    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('待重试的蓝图角色提议操作不存在', 'The pending blueprint character-proposal operation no longer exists.', '再試行するブループリントの人物提案が見つかりません。') })
   }
   if (operation.status === 'completed') {
     if (!operation.completionReceipt) {
-      throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('蓝图角色提议完成操作缺少回执', 'The completed blueprint character-proposal operation has no receipt.') })
+      throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('蓝图角色提议完成操作缺少回执', 'The completed blueprint character-proposal operation has no receipt.', 'ブループリントの人物提案は処理済みですが、完了記録がありません。') })
     }
     return operation.completionReceipt
   }
@@ -74,10 +74,11 @@ export async function retryDirectoryCharacterSync(
       claimsRosterUnchanged ? undefined : failure,
       '蓝图角色提议已保存，但回执未能持久化',
       'The blueprint character proposals were saved, but their receipt could not be stored.',
+      'ブループリントの人物提案は保存済みですが、完了記録を保存できませんでした。',
     )
   }
   if (!completed.operation.completionReceipt) {
-    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('蓝图角色提议回执回读失败', 'Could not read back the blueprint character-proposal receipt.') })
+    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('蓝图角色提议回执回读失败', 'Could not read back the blueprint character-proposal receipt.', 'ブループリントの人物提案の完了記録を読み込めませんでした。') })
   }
   return completed.operation.completionReceipt
 }

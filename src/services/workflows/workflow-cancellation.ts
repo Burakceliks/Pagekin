@@ -1,7 +1,7 @@
 import { errorCodeOf } from '../../i18n/app-errors'
 import { AuthorError, note, type AuthorNote } from '../../shared/failure'
 
-const WORKFLOW_CANCELLED = note('工作流已取消', 'Workflow was cancelled.')
+const WORKFLOW_CANCELLED = note('工作流已取消', 'Workflow was cancelled.', 'ワークフローをキャンセルしました。')
 
 /**
  * 执行器看到作者取消后停下时抛出。作者看到的说明按显示语言渲染，message 只写给日志，不带错误码。

@@ -42,13 +42,13 @@ export function captureFinalizationSnapshot(input: {
 }): FinalizationSnapshot {
   const { tab, projectSession, chapterTitle } = input
   if (!tab.projectKey || !sameProjectPathKey(tab.projectKey, projectSession.projectPath)) {
-    throw authorError(currentInterfaceLocale(), { note: note('定稿目标不属于当前项目会话', 'This chapter does not belong to the open book session.') })
+    throw authorError(currentInterfaceLocale(), { note: note('定稿目标不属于当前项目会话', 'This chapter does not belong to the open book session.', '定稿の対象は現在のプロジェクトのセッションに属していません。') })
   }
   if (!Number.isInteger(tab.draftId) || tab.draftId === undefined) {
-    throw authorError(currentInterfaceLocale(), { note: note('定稿目标缺少草稿身份', 'This chapter tab is not linked to a saved draft.') })
+    throw authorError(currentInterfaceLocale(), { note: note('定稿目标缺少草稿身份', 'This chapter tab is not linked to a saved draft.', '定稿する草稿の ID がありません。') })
   }
   if (!Number.isInteger(tab.chapterNumber) || tab.chapterNumber === undefined) {
-    throw authorError(currentInterfaceLocale(), { note: note('定稿目标缺少章节身份', 'This chapter tab has no chapter number.') })
+    throw authorError(currentInterfaceLocale(), { note: note('定稿目标缺少章节身份', 'This chapter tab has no chapter number.', '定稿する章の番号がありません。') })
   }
 
   const frozenSession = Object.freeze({ ...projectSession })

@@ -192,7 +192,8 @@ describe('导入失败的英文说明不含中文原因或裸码', () => {
     expect(lines.length).toBeGreaterThan(0)
     for (const line of lines) {
       expect(line).toMatch(/^Blueprint inference failed/u)
-      expect(line).not.toMatch(HAN)
+      if (interfaceLocale === 'ja-JP') expect(line).toBe('Blueprint inference failed. 今回の生成でリクエスト回数の上限に達しました。')
+      else expect(line).not.toMatch(HAN)
       expect(line).not.toMatch(BARE_CODE)
     }
   })
