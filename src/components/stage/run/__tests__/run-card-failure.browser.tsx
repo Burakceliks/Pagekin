@@ -4,6 +4,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { StoreApi } from 'zustand'
 
+import { AuthorError, authorOwned, note } from '../../../../shared/failure'
 import { setActiveProjectSessionContext } from '../../../../shared/project-session-context'
 import { useLocaleStore } from '../../../../stores/locale-store'
 import { useProjectStore } from '../../../../stores/project-store'
@@ -101,11 +102,16 @@ describe('没登记的码不显示给作者，只进日志（#859）', () => {
 it('失败说明里的长文件路径可折行不撑出卡片（#936）', async () => {
   host.style.width = '320px'
   const longPath = 'C:/Users/author/Documents/very-long-novel-workspace/chapters/volume-01/chapter-003-draft-backup-20261130.md'
-  await failedCard(Object.assign(new Error(longPath), {
-    failure: { code: 'STORAGE_FAILED', note: { zh: `无法写入 ${longPath}`, en: `Failed to write ${longPath}` } },
-  }))
+  await failedCard(new AuthorError(
+    {
+      code: 'STORAGE_FAILED',
+      note: note('无法写入 {path}', 'Failed to write {path}', { path: authorOwned(longPath) }),
+    },
+    `无法写入 ${longPath}`,
+  ))
   const noticeText = host.querySelector<HTMLElement>('.pi-notice-text')
   expect(noticeText).not.toBeNull()
+  expect(noticeText!.textContent).toContain(longPath)
   expect(getComputedStyle(noticeText!).overflowWrap).toBe('anywhere')
   expect(noticeText!.scrollWidth).toBeLessThanOrEqual(noticeText!.clientWidth + 1)
 })
