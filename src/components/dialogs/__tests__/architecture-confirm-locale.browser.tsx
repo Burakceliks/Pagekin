@@ -79,6 +79,14 @@ afterEach(async () => {
 })
 
 describe('架构确认表单的前置说明按界面语言显示（#939）', () => {
+  it('三章作品选第 1–5 章时，范围说明的上限是三章', async () => {
+    useInterface('zh-CN')
+    openProject({ totalChapters: 3 })
+    await renderDialog({ synopsisSource: { ...NO_OUTLINE, totalChapters: 3 }, initialSynopsisRange: { from: 1, to: 5 } })
+
+    expect(page.getByRole('alert').element().textContent).toBe('情节大纲范围无效。请选择第 1–3 章内连续的 1–3 章。')
+  })
+
   it.each([
     ['zh-CN', '请先填写「小说配置」中的核心大纲或主角人设，AI 才能据此生成故事架构。\n\n当前类型：奇幻'],
     ['en-US', 'Fill in the core outline or protagonist profile in Novel Configuration before generating the story architecture.\n\nCurrent genre: 奇幻'],
