@@ -476,6 +476,7 @@ describe('import-run durable effect receipt', () => {
     expect(() => BlueprintRepository.clearAll()).toThrow('BLUEPRINT_CLEAR_IMPORT_RUNNING')
     expect(BlueprintRepository.getAll()).toEqual([blueprint])
     expect(BlueprintRepository.getCommittedRangeOperation('import-blueprints-receipt-run-1-1')).not.toBeNull()
+    expect(verifyM04ImportEffectLedger(getProjectDb()!)).toBe(true)
   })
 
   it('refuses to clear all blueprints while that import is still refreshing', () => {
@@ -486,6 +487,7 @@ describe('import-run durable effect receipt', () => {
     expect(BlueprintRepository.getAll()).toEqual([blueprint])
     expect(BlueprintRepository.getCommittedRangeOperation('import-blueprints-receipt-run-1-1')).not.toBeNull()
     expect(ImportRunRepository.get('receipt-run')).toMatchObject({ stage: 'refresh', status: 'running' })
+    expect(verifyM04ImportEffectLedger(getProjectDb()!)).toBe(true)
   })
 
   it('neither blocks on nor rewinds a refreshing import whose plan has no blueprint stage', () => {
@@ -494,6 +496,7 @@ describe('import-run durable effect receipt', () => {
 
     expect(() => BlueprintRepository.clearAll()).not.toThrow()
     expect(getProjectDb()!.prepare("SELECT stage FROM import_runs WHERE id = 'receipt-run'").pluck().get()).toBe('refresh')
+    expect(verifyM04ImportEffectLedger(getProjectDb()!)).toBe(true)
   })
 
   it('keeps a committed batch and its ledger through clear-all, so replaying it fills the blueprints back without a new commit', () => {
@@ -504,6 +507,7 @@ describe('import-run durable effect receipt', () => {
 
     expect(BlueprintRepository.getAll()).toEqual([])
     expect(ImportRunRepository.getEffectReceipt('receipt-run', 'blueprints', '1-1-52367a66')).toMatchObject({ state: 'committed' })
+    expect(verifyM04ImportEffectLedger(getProjectDb()!)).toBe(true)
     const sourcesChecked = vi.fn()
     const replayed = ImportRunRepository.commitEffectReceipt('receipt-run', 'blueprints', '1-1-52367a66', execution, Date.now(), sourcesChecked)
 
@@ -518,6 +522,7 @@ describe('import-run durable effect receipt', () => {
     BlueprintRepository.clearAll()
 
     expect(BlueprintRepository.getCommittedRangeOperation('import-blueprints-receipt-run-1-1')).toBeNull()
+    expect(verifyM04ImportEffectLedger(getProjectDb()!)).toBe(true)
   })
 
   it('still clears the ledger of an import that already finished', () => {
@@ -527,6 +532,7 @@ describe('import-run durable effect receipt', () => {
 
     expect(BlueprintRepository.getCommittedRangeOperation('import-blueprints-receipt-run-1-1')).toBeNull()
     expect(BlueprintRepository.listPendingCharacterSyncOperations()).toEqual([])
+    expect(verifyM04ImportEffectLedger(getProjectDb()!)).toBe(true)
   })
 
   it('keeps the batch committed when clearing all blueprints fails', () => {
@@ -537,6 +543,7 @@ describe('import-run durable effect receipt', () => {
     expect(() => BlueprintRepository.clearAll()).toThrow('CLEAR_DISK_FAILURE')
     expect(ImportRunRepository.getEffectReceipt('receipt-run', 'blueprints', '1-1-52367a66')).toMatchObject({ state: 'committed' })
     expect(ImportRunRepository.get('receipt-run')!.completedBatches.blueprints).toEqual(['1-1-52367a66'])
+    expect(verifyM04ImportEffectLedger(getProjectDb()!)).toBe(true)
   })
 
   it('drops a batch prepared but not committed when clearing all blueprints, so resuming infers that batch again', () => {
