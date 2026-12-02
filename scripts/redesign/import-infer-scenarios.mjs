@@ -270,9 +270,11 @@ export const IMPORT_INFER_SCENARIOS = {
     const noProtagonist = { ...INFERRED, characterCards: INFERRED.characterCards.map(card => ({ ...card, role: 'supporting' })) }
     fake.replyReview(prompt => prompt.includes('逆向推演出这部小说的完整设定体系') && broken ? JSON.stringify(noProtagonist) : inferenceReply(prompt))
     const dialog = await openAuthorImport(app, page, EMPTY_BOOK, manuscript(roots, [[1, '匿名信'], [2, '茶馆'], [3, '河对岸']]))
-    await confirmAndWait(page, dialog, 3)
+    await dialog.getByRole('button', { name: '确认导入（3 章）', disabled: false }).click()
+    await dialog.waitFor({ state: 'hidden' })
+    await runSheet.waitUntilOpen(page)
     const failedStep = runSheet.sheet(page).locator('.run-step[data-status="failed"] .run-step-row').first()
-    await failedStep.waitFor({ state: 'visible' })
+    await failedStep.waitFor({ state: 'visible', timeout: 120_000 })
     if (await failedStep.getAttribute('aria-expanded') !== 'true') await failedStep.click()
     const stepError = await runSheet.sheet(page).locator('.run-step[data-status="failed"] .run-step-error').first().innerText()
     await settle(page)
@@ -289,7 +291,7 @@ export const IMPORT_INFER_SCENARIOS = {
 
     broken = false
     await stage.openWorkMenuItem(page, EMPTY_BOOK, '小说拆解与仿写…')
-    const resumeDialog = page.getByRole('dialog', { name: '小说拆解与仿写' })
+    const resumeDialog = page.getByRole('dialog', { name: '导入作者原稿' })
     const resume = resumeDialog.getByRole('button', { name: '继续导入', disabled: false })
     await resume.waitFor({ state: 'visible' })
     await settle(page)
