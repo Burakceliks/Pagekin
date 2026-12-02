@@ -11,9 +11,7 @@ import { installWritingSkillTool } from '../tools/install-writing-skill.tool'
 import { createAgentExecutionContext } from '../tools/project-context'
 import { builtinTools } from '../tools'
 import {
-  clearProjectCustomPrompts,
   getBuiltinPromptTemplate,
-  loadProjectCustomPrompts,
   saveProjectCustomPrompt,
 } from '../../prompt-templates'
 import { shown } from '../../../i18n/__tests__/shown-locale'
@@ -31,7 +29,6 @@ afterEach(() => {
   toolRegistry.unregister('inspect_writing_skill')
   toolRegistry.unregister('install_writing_skill')
   for (const tool of builtinTools) toolRegistry.unregister(tool.name)
-  clearProjectCustomPrompts()
 })
 
 describe('agent context project isolation', () => {
@@ -233,7 +230,6 @@ describe('agent context project isolation', () => {
         }),
       },
     })
-    await loadProjectCustomPrompts(projectSession)
     const builtin = getBuiltinPromptTemplate('assistant_writing_identity', 'en-US')
     expect(builtin).toBeDefined()
     await expect(saveProjectCustomPrompt(projectSession, {

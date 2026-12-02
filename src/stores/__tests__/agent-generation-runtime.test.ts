@@ -6,7 +6,6 @@ import { useProjectStore } from '../project-store'
 import { useEditorStore } from '../editor-store'
 import { toolRegistry } from '../../services/agent/tool-registry'
 import { skillRegistry } from '../../services/agent/skill-registry'
-import { promptCatalog } from '../../services/prompt-templates'
 import { ipcPromptPersistence } from '../../services/prompt-catalog'
 import { useAgentStore } from '../agent-store'
 import { translate } from '../../i18n/core'
@@ -31,7 +30,6 @@ describe('Agent GenerationRuntime boundary', () => {
   })
   afterEach(() => {
     useProjectStore.setState({ currentProject: null })
-    promptCatalog.clearProject()
     vi.unstubAllGlobals(); vi.restoreAllMocks()
   })
 
