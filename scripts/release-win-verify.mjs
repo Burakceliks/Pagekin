@@ -472,7 +472,7 @@ async function waitForFinalQuietPeriod() {
   }
   const step = 'final:quiet'
   sendMonitorControl({ state: 'quiet', step, quietSeconds: 5 })
-  await waitForMonitorState(['monitoring'], 10_000, step)
+  await waitForMonitorState(['monitoring'], 40_000, step)
   return await waitForMonitorState(['step-completed'], MONITOR_STEP_COMPLETION_TIMEOUT_MS, step)
 }
 
@@ -571,7 +571,7 @@ async function main() {
           'electron-builder',
           ...WINDOWS_PROCESS_TARGET_NAMES,
       ])
-      await waitForMonitorState(['monitoring'], 10_000, step)
+      await waitForMonitorState(['monitoring'], 40_000, step)
       await releaseArmedNodeProcess(step, launch)
       result = await waitForStep(step, child)
     } catch (error) {

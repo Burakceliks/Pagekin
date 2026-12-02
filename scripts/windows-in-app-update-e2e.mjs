@@ -573,7 +573,7 @@ async function runWindowsInAppUpdateE2e(plan, evidenceRoot) {
       ],
       legacyBridge,
     })
-    await waitForMonitorState(statusPath, ['monitoring'], 15_000, 'monitoring')
+    await waitForMonitorState(statusPath, ['monitoring'], 40_000, 'monitoring')
     writeFileSync(releasePath, 'release\n', 'utf8')
     const result = await waitForChild(launch)
     record.launch.exitCode = result.code
