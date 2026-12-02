@@ -185,15 +185,19 @@ describe('导入取消判定不变', () => {
 })
 
 describe('导入失败的英文说明不含中文原因或裸码', () => {
-  it.each(['en-US', 'ja-JP'] as const)('英文运行、界面 %s：蓝图推演用尽请求次数', async interfaceLocale => {
+  it.each([
+    ['en-US', 'Blueprint inference failed'],
+    ['ja-JP', 'ブループリントの推定に失敗しました。'],
+  ] as const)('英文运行、界面 %s：蓝图推演用尽请求次数', async (interfaceLocale, summary) => {
     const thrown = await blueprintFailure(() => new GenerationHarnessError('ATTEMPT_BUDGET_EXHAUSTED', '生成会话已用尽请求次数。'), blueprintContext('en-US', interfaceLocale))
 
     const lines = await onRunCard(thrown, 'en-US', interfaceLocale)
     expect(lines.length).toBeGreaterThan(0)
     for (const line of lines) {
-      expect(line).toMatch(/^Blueprint inference failed/u)
-      expect(line).not.toMatch(HAN)
-      expect(line).not.toMatch(BARE_CODE)
+      expect(line.startsWith(summary)).toBe(true)
+      const reason = line.slice(summary.length)
+      expect(reason).not.toMatch(HAN)
+      expect(reason).not.toMatch(BARE_CODE)
     }
   })
 
