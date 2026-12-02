@@ -47,4 +47,28 @@ export const CG2_SCENARIOS = {
   }, after: async ({ page }) => {
     await page.getByRole('button', { name: '返回作品' }).click()
   } },
+  'cg2-prompt-draft-kept': { model: false, setup: seedStageSample, run: async ({ page, shoot }) => {
+    const draft = '实机核对：收起再展开、切换语言前草稿都还在。'
+    const language = page.getByRole('combobox', { name: '编辑的写作语言' })
+    await openPromptTemplates(page)
+    await row(page, '故事前提').click()
+    await guidance(page).fill(draft)
+    await row(page, '故事前提').click()
+    await row(page, '世界观构建').click()
+    await row(page, '故事前提').click()
+    assert.equal(await guidance(page).inputValue(), draft, '收起、换条再切回来，草稿还在')
+
+    await language.selectOption('en-US')
+    const confirm = page.getByRole('dialog', { name: '放弃未保存的修改？' })
+    await confirm.waitFor({ state: 'visible' })
+    await shoot('cg2-prompt-draft-language-confirm')
+    await confirm.getByRole('button', { name: '继续编辑', exact: true }).click()
+    await confirm.waitFor({ state: 'hidden' })
+    assert.equal(await language.inputValue(), 'zh-CN', '选继续编辑后仍是中文')
+    assert.equal(await guidance(page).inputValue(), draft, '选继续编辑后草稿还在')
+    return { language: await language.inputValue(), guidance: await guidance(page).inputValue() }
+  }, after: async ({ page }) => {
+    await page.getByRole('button', { name: '返回作品' }).click()
+    await page.getByRole('button', { name: '放弃修改' }).click()
+  } },
 }
