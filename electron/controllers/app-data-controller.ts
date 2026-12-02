@@ -27,6 +27,7 @@ import { mainText } from '../i18n'
 import { VELA_HOME, writeJsonFile } from '../utils/config-utils'
 import { assertGlobalDataReady } from '../services/app-data-locator'
 import { backupLegacyPrompt } from '../services/prompt-file-normalization'
+import { isValidPromptTemplate } from '../../src/shared/prompt-template-validity'
 import { handle } from '../ipc/handle'
 import {
   loadLocalWritingSkill,
@@ -97,17 +98,6 @@ function promptKeyPath(key: string, writingLanguage: WritingLanguage): string {
     throw new Error(text('提示词目标超出应用目录', 'The prompt target is outside the app directory'))
   }
   return candidatePath
-}
-
-function isPromptTemplate(value: unknown): value is AppPromptTemplate {
-  return !!value
-    && typeof value === 'object'
-    && !Array.isArray(value)
-    && typeof (value as AppPromptTemplate).key === 'string'
-    && (
-      (value as AppPromptTemplate).writingLanguage === 'zh-CN'
-      || (value as AppPromptTemplate).writingLanguage === 'en-US'
-    )
 }
 
 function validSender(event: SkillEvent): boolean {
@@ -389,7 +379,7 @@ export function registerAppDataController(): void {
         const canonicalPath = fs.realpathSync.native(candidatePath)
         if (!isContainedPath(fs.realpathSync.native(promptsDirectory), canonicalPath)) continue
         const parsed = JSON.parse(fs.readFileSync(canonicalPath, 'utf8')) as unknown
-        if (!isPromptTemplate(parsed)) throw new Error('PROMPT_TEMPLATE_INVALID')
+        if (!isValidPromptTemplate(parsed)) throw new Error('PROMPT_TEMPLATE_INVALID')
         const filenameKey = path.basename(entry.name, '.json')
         if (promptFilename(parsed) !== filenameKey) throw new Error('PROMPT_FILENAME_MISMATCH')
         prompts.push(parsed)
@@ -404,17 +394,29 @@ export function registerAppDataController(): void {
         })
       }
     }
-    return { templates: prompts, diagnostics }
+    return {
+      templates: prompts,
+      diagnostics: diagnostics.filter(item => item.writingLanguage || !prompts.some(
+        prompt => prompt.key === item.key && prompt.writingLanguage === 'zh-CN',
+      )),
+    }
   })
 
   handle('prompt:save-global', async (_event, template: AppPromptTemplate) => {
     try {
-      if (!isPromptTemplate(template)) {
+      if (!isValidPromptTemplate(template)) {
         throw new Error(text('提示词内容无效', 'The prompt content is invalid'))
       }
       const filePath = promptKeyPath(template.key, template.writingLanguage)
       writeJsonFile(filePath, template)
-      if (template.writingLanguage === 'zh-CN') backupLegacyPrompt(path.dirname(filePath), `${template.key}.json`)
+      if (template.writingLanguage === 'zh-CN') {
+        const legacyName = `${template.key}.json`
+        try {
+          backupLegacyPrompt(path.dirname(filePath), legacyName)
+        } catch (error) {
+          console.error('[prompts] 规整提示词失败:', path.join(path.dirname(filePath), legacyName), error)
+        }
+      }
       return { success: true }
     } catch (error) {
       return { success: false, failure: appDataFailure(error) }
@@ -424,8 +426,8 @@ export function registerAppDataController(): void {
   handle('prompt:delete-global', async (_event, key: string, writingLanguage: WritingLanguage) => {
     try {
       const filePath = promptKeyPath(key, writingLanguage)
-      if (fs.existsSync(filePath)) fs.unlinkSync(filePath)
       if (writingLanguage === 'zh-CN') backupLegacyPrompt(path.dirname(filePath), `${key}.json`)
+      if (fs.existsSync(filePath)) fs.unlinkSync(filePath)
       return { success: true }
     } catch (error) {
       return { success: false, failure: appDataFailure(error) }
