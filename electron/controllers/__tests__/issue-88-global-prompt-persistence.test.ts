@@ -148,6 +148,32 @@ describe('global prompt app-data persistence', () => {
     expect(fs.readFileSync(path.join(promptsDirectory, '.legacy', 'premise.json.1.bak'))).toEqual(changed)
   })
 
+  it('keeps the global override when deleting it cannot back up the legacy file', async () => {
+    const dir = path.join(velaHome, 'prompts')
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, '.legacy'), '')
+    fs.writeFileSync(path.join(dir, 'draft.json'), original)
+    const localized = path.join(dir, 'draft.zh-CN.json')
+    fs.writeFileSync(localized, edited)
+
+    await expect(handler('prompt:delete-global')({}, 'draft', 'zh-CN')).resolves.toMatchObject({ success: false })
+    expect(fs.readFileSync(localized, 'utf8')).toBe(edited)
+    expect(fs.readFileSync(path.join(dir, 'draft.json'), 'utf8')).toBe(original)
+  })
+
+  it('saves and loads the global override when the legacy backup fails', async () => {
+    const dir = path.join(velaHome, 'prompts')
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, '.legacy'), '')
+    fs.writeFileSync(path.join(dir, 'draft.json'), original)
+    const template = JSON.parse(edited)
+
+    await expect(handler('prompt:save-global')({}, template)).resolves.toEqual({ success: true })
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'draft.zh-CN.json'), 'utf8'))).toEqual(template)
+    expect(fs.readFileSync(path.join(dir, 'draft.json'), 'utf8')).toBe(original)
+    await expect(handler('prompt:load-global')({})).resolves.toEqual({ templates: [template], diagnostics: [] })
+  })
+
   it('does not touch a damaged untagged Chinese prompt when saving English', async () => {
     const promptsDirectory = path.join(velaHome, 'prompts')
     fs.mkdirSync(promptsDirectory, { recursive: true })

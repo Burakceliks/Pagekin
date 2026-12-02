@@ -431,6 +431,15 @@ describe('main rebuilt generation sources', () => {
         put(f.deps.projectStorageRoot, `prompts/${name}`, JSON.stringify({ key: 'draft', content: 'custom' }));
         expect(f.build).toThrow(GenerationPromptInvalidError);
     });
+    it('binds the saved global Chinese override while its legacy file is still present', () => {
+        const f = fixture();
+        const builtinHash = f.build().binding.fingerprint.templateHash;
+        put(f.deps.globalDataRoot, 'prompts/draft.zh-CN.json', JSON.stringify({ key: 'draft', writingLanguage: 'zh-CN', content: 'global' }));
+        const overrideHash = f.build().binding.fingerprint.templateHash;
+        expect(overrideHash).not.toBe(builtinHash);
+        put(f.deps.globalDataRoot, 'prompts/draft.json', '{作者原文');
+        expect(f.build().binding.fingerprint.templateHash).toBe(overrideHash);
+    });
     it('binds the saved global Chinese override after its damaged legacy file is backed up', () => {
         const f = fixture();
         const root = f.deps.globalDataRoot;
