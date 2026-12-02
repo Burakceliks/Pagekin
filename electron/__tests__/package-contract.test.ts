@@ -126,7 +126,7 @@ describe('release dependency contract', () => {
     const monitorStartDefinition = releaseGate.indexOf('async function startReleaseMonitor()')
     const monitorStartCall = releaseGate.lastIndexOf('await startReleaseMonitor()')
     const finalizationFlagSet = releaseGate.indexOf('releaseFinalizationRequired = true')
-    const monitorReadyWait = releaseGate.indexOf("await waitForMonitorState(['ready'], 10_000)")
+    const monitorReadyWait = releaseGate.indexOf("await waitForMonitorState(['ready'], 30_000)")
     const monitorSpawn = releaseGate.indexOf('monitor = spawn(', monitorStartDefinition)
     const monitorPidValidation = releaseGate.indexOf('!Number.isInteger(monitor.pid) || monitor.pid <= 0')
     const monitorMarkerPublish = releaseGate.indexOf(
