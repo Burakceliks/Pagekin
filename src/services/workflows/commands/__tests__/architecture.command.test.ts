@@ -1416,7 +1416,7 @@ describe('GenerateCharactersCommand structured roster seam', () => {
       novelConfig: { genre: '玄幻', totalChapters: 100, wordsPerChapter: 3000 } as never,
     })
 
-    await expect(command.execute({ step: {}, context, callbacks })).rejects.toThrow('结构化输出项不符合合同')
+    await expect(command.execute({ step: {}, context, callbacks })).rejects.toThrow(/^已有角色没有变动，角色详情没有生成出来：模型返回的内容格式不对$/u)
     expect(vi.mocked(callbacks.log).mock.calls.map(([line]) => line)).toContainEqual(expect.stringContaining('角色详情 slotId=slot-1 字段 relationships 不得出现'))
     expect(domainIpcChannels(invoke)).toEqual(['db:project-core-get'])
   })
@@ -2376,7 +2376,7 @@ describe('GenerateCharactersCommand structured roster seam', () => {
       })
 
       await expect(command.execute({ step: {}, context, callbacks }))
-        .rejects.toThrow('结构化输出项不符合合同')
+        .rejects.toThrow(/^已有角色没有变动，角色详情没有生成出来：模型返回的内容格式不对$/u)
         expect(vi.mocked(callbacks.log).mock.calls.map(([line]) => line)).toContainEqual(expect.stringContaining('角色详情 slotId=slot-1 字段 age 必须是非空文本'))
       expect(domainIpcChannels(invoke)).toEqual(['db:project-core-get'])
     }
@@ -2408,7 +2408,7 @@ describe('GenerateCharactersCommand structured roster seam', () => {
         })
 
         await expect(command.execute({ step: {}, context, callbacks }))
-          .rejects.toThrow('结构化输出项不符合合同')
+          .rejects.toThrow(/^已有角色没有变动，角色详情没有生成出来：模型返回的内容格式不对$/u)
           expect(vi.mocked(callbacks.log).mock.calls.map(([line]) => line)).toContainEqual(expect.stringContaining(`角色详情 slotId=slot-1 字段 currentState.${field} 必须是非空文本`))
         expect(domainIpcChannels(invoke)).toEqual(['db:project-core-get'])
       }
@@ -2437,7 +2437,7 @@ describe('GenerateCharactersCommand structured roster seam', () => {
       novelConfig: { genre: '玄幻', totalChapters: 100, wordsPerChapter: 3000 } as never,
     })
 
-    await expect(command.execute({ step: {}, context, callbacks })).rejects.toThrow('结构化输出项不符合合同')
+    await expect(command.execute({ step: {}, context, callbacks })).rejects.toThrow(/^已有角色没有变动，角色详情没有生成出来：模型返回的内容格式不对$/u)
     expect(vi.mocked(callbacks.log).mock.calls.map(([line]) => line)).toContainEqual(expect.stringContaining('角色详情 slotId=slot-1 字段 currentState 必填'))
     expect(domainIpcChannels(invoke)).toEqual(['db:project-core-get'])
   })
@@ -2500,7 +2500,7 @@ describe('GenerateCharactersCommand structured roster seam', () => {
       novelConfig: { genre: '玄幻', totalChapters: 100, wordsPerChapter: 3000 } as never,
     })
     await expect(command.execute({ step: {}, context, callbacks }))
-      .rejects.toThrow('结构化输出无法按合同解码')
+      .rejects.toThrow(/^已有角色没有变动，角色详情没有生成出来：模型返回的内容读不出$/u)
     expect(vi.mocked(callbacks.log).mock.calls.map(([line]) => line))
       .toContainEqual(expect.stringContaining('code=invalid_output reason=invalid_item'))
 
