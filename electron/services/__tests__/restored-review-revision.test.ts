@@ -410,8 +410,11 @@ describe('升级前写下的 v1 审修证明，升级后只读不写（#870）',
     const entries = buildRecoveryEntries({ ...EMPTY_RECOVERY_SOURCES, reviews: list.reviews }, 'zh-CN') as ReviewEntry[]
     for (const [runId, text] of [[review.handle.runId, report], [revision.handle.runId, revised]] as const) {
       const recovery = list.reviews.find(item => item.view.handle.runId === runId)?.recovery
-      expect(recovery, `${runId} 列在可恢复区`).toMatchObject({ canResume: false, context: { version: 1 } })
+      expect(recovery, `${runId} 列在可恢复区`).toMatchObject({ canResume: false, sourceStatus: 'conflict', context: { version: 1 } })
       expect(recovery!.contextId).toBeUndefined()
+      const binding = JSON.parse(upgraded.db.prepare('SELECT binding_json FROM generation_runs WHERE run_id=?').pluck().get(runId) as string)
+      expect(() => rebuildGenerationSourceBinding({ db: upgraded.db, projectStorageRoot: path.join(projectRoot, CANONICAL_PROJECT_DIRECTORY),
+        globalDataRoot: base, readBuiltinPrompt: () => '冻结的合成提示词' }, binding, 'epoch-upgraded')).toThrow('GENERATION_REVIEW_CONTEXT_CHANGED')
       expect(entries.find(entry => entry.key === runId)).toMatchObject({ canAct: false, saved: false,
         artifacts: [expect.objectContaining({ text })] })
     }
