@@ -1,4 +1,4 @@
-import { useState, useLayoutEffect, useRef, useCallback } from 'react'
+import { useState, useLayoutEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { ChevronDown, ChevronRight, Globe, FolderOpen, RotateCcw, AlertTriangle, CheckCircle2, XCircle } from 'lucide-react'
 import {
@@ -28,6 +28,11 @@ const SOURCE_CONFIG = {
   global: { label: '全局', labelEn: 'Global', color: 'var(--color-info)', bg: 'color-mix(in srgb, var(--color-info) 10%, transparent)' },
   project: { label: '项目', labelEn: 'Project', color: 'var(--color-success-text)', bg: 'color-mix(in srgb, var(--color-success) 10%, transparent)' },
 } as const
+
+type PromptDraft = { systemRole: string; taskGuidance: string }
+type SaveNotice = { type: 'success' | 'error'; msg: string }
+type OpenPrompt = { scope: string; key: string; draft: PromptDraft | null; notice: SaveNotice | null }
+type UpdateOpenPrompt = (change: (open: OpenPrompt) => OpenPrompt) => void
 
 const PROMPT_META_EN: Record<string, { name: string; description: string }> = {
   planning_material_character_extraction: { name: 'Planning material character extraction', description: 'Extract character candidates from explicit author material' },
@@ -72,8 +77,9 @@ export default function PromptSettings() {
   const editingLanguage = languageSelection.projectId === (projectId ?? null)
     ? languageSelection.writingLanguage
     : projectWritingLanguage
-  const [expandedKey, setExpandedKey] = useState<string | null>(null)
-  const [refreshKey, setRefreshKey] = useState(0)
+  const scope = `${projectSession?.projectId ?? 'no-project'}:${projectSession?.leaseId ?? 'no-lease'}:${editingLanguage}`
+  const [open, setOpen] = useState<OpenPrompt | null>(null)
+  if (open && open.scope !== scope) setOpen({ ...open, scope, draft: null, notice: null })
   const [globalLoadError, setGlobalLoadError] = useState<string | null>(null)
   const [projectLoadError, setProjectLoadError] = useState<{
     projectId: string
@@ -81,7 +87,7 @@ export default function PromptSettings() {
     message: string
   } | null>(null)
 
-  const [reloads, setReloads] = useState(0)
+  const [reloads, setReloads] = useState<{ settled: PromptDraft | null }>({ settled: null })
   const [view, setView] = useState<{
     projectId: string | null
     leaseId: string | null
@@ -113,7 +119,8 @@ export default function PromptSettings() {
           writingLanguage: editingLanguage,
           prompts: new Map(listing.prompts.map((resolved) => [resolved.template.key, resolved])),
         })
-        setRefreshKey((key) => key + 1)
+        const { settled } = reloads
+        if (settled) setOpen((prev) => (prev?.draft === settled ? { ...prev, draft: null } : prev))
       })
     })
     return () => { disposed = true }
@@ -128,13 +135,11 @@ export default function PromptSettings() {
     .map((template) => getBuiltinPromptTemplate(template.key, editingLanguage) ?? template)
 
   const handleToggle = (key: string) => {
-    setExpandedKey((prev) => (prev === key ? null : key))
+    setOpen((prev) => (prev?.key === key ? null : { scope, key, draft: null, notice: null }))
   }
 
-  const reload = useCallback(() => setReloads((count) => count + 1), [])
-
   return (
-    <div className="space-y-2" key={refreshKey}>
+    <div className="space-y-2">
       {globalLoadError && (
         <div className="px-3 py-2 rounded-lg text-xs bg-red-500/10 text-[var(--color-error-text)] border border-red-500/20">
           <AlertTriangle size={13} className="inline mr-1" />
@@ -186,19 +191,20 @@ export default function PromptSettings() {
         const resolved = prompts?.get(builtinTemplate.key)
         const source = resolved?.source
         const currentTemplate = resolved && resolved.source !== 'builtin' ? resolved.template : builtinTemplate
-        const isExpanded = expandedKey === builtinTemplate.key
+        const key = builtinTemplate.key
 
         return (
           <TemplateItem
-            key={`${projectSession?.projectId ?? 'no-project'}:${projectSession?.leaseId ?? 'no-lease'}:${editingLanguage}:${builtinTemplate.key}`}
+            key={`${scope}:${key}`}
             builtinTemplate={builtinTemplate}
             currentTemplate={currentTemplate}
             source={source}
-            isExpanded={isExpanded}
-            onToggle={() => handleToggle(builtinTemplate.key)}
+            open={open?.key === key ? open : null}
+            updateOpen={(change) => setOpen((prev) => (prev?.scope === scope && prev.key === key ? change(prev) : prev))}
+            onToggle={() => handleToggle(key)}
             projectSession={projectSession}
             writingLanguage={editingLanguage}
-            onSaved={reload}
+            onSaved={(settled) => setReloads({ settled })}
           />
         )
       })}
@@ -210,7 +216,8 @@ function TemplateItem({
   builtinTemplate,
   currentTemplate,
   source,
-  isExpanded,
+  open,
+  updateOpen,
   onToggle,
   projectSession,
   writingLanguage,
@@ -219,38 +226,34 @@ function TemplateItem({
   builtinTemplate: PromptTemplate
   currentTemplate: PromptTemplate
   source: PromptSource | undefined
-  isExpanded: boolean
+  open: OpenPrompt | null
+  updateOpen: UpdateOpenPrompt
   onToggle: () => void
   projectSession: ProjectSessionContext | null
   writingLanguage: WritingLanguage
-  onSaved: () => void
+  onSaved: (settled: PromptDraft | null) => void
 }) {
   const text = useLocaleStore(s => s.text)
-  const [editRole, setEditRole] = useState(currentTemplate.systemRole ?? '')
-  const [editGuidance, setEditGuidance] = useState(
-    currentTemplate.taskGuidance ?? (source === 'builtin' ? '' : currentTemplate.content),
-  )
   const [saving, setSaving] = useState(false)
-  const [saveResult, setSaveResult] = useState<{ type: 'success' | 'error'; msg: string } | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-
-  const [prevExpanded, setPrevExpanded] = useState(isExpanded)
-  const [prevContent, setPrevContent] = useState(currentTemplate.content)
-
-  if (isExpanded !== prevExpanded || currentTemplate.content !== prevContent) {
-    if (isExpanded) {
-      setEditRole(currentTemplate.systemRole ?? '')
-      setEditGuidance(currentTemplate.taskGuidance ?? (source === 'builtin' ? '' : currentTemplate.content))
-      setSaveResult(null)
-    }
-    setPrevExpanded(isExpanded)
-    setPrevContent(currentTemplate.content)
+  const isExpanded = open !== null
+  const effective: PromptDraft = {
+    systemRole: currentTemplate.systemRole ?? '',
+    taskGuidance: currentTemplate.taskGuidance ?? (source === 'builtin' ? '' : currentTemplate.content),
   }
+  const draft = open?.draft ?? null
+  const editRole = draft?.systemRole ?? effective.systemRole
+  const editGuidance = draft?.taskGuidance ?? effective.taskGuidance
+  const saveResult = open?.notice ?? null
 
-  useUnsavedSettings(isExpanded && (
-    editRole !== (currentTemplate.systemRole ?? '')
-    || editGuidance !== (currentTemplate.taskGuidance ?? (source === 'builtin' ? '' : currentTemplate.content))
-  ))
+  useUnsavedSettings(editRole !== effective.systemRole || editGuidance !== effective.taskGuidance)
+
+  const edit = (change: Partial<PromptDraft>) => updateOpen((prev) => ({ ...prev, draft: { ...(prev.draft ?? effective), ...change } }))
+
+  const setSaveResult = (notice: SaveNotice | null) => {
+    updateOpen((prev) => ({ ...prev, notice }))
+    if (notice) setTimeout(() => updateOpen((prev) => (prev.notice === notice ? { ...prev, notice: null } : prev)), 3000)
+  }
 
   const sourceConf = source && SOURCE_CONFIG[source]
 
@@ -261,7 +264,7 @@ function TemplateItem({
     const end = textarea.selectionEnd
     const text = `{{${varName}}}`
     const newContent = editGuidance.slice(0, start) + text + editGuidance.slice(end)
-    setEditGuidance(newContent)
+    edit({ taskGuidance: newContent })
     requestAnimationFrame(() => {
       textarea.focus()
       textarea.setSelectionRange(start + text.length, start + text.length)
@@ -269,6 +272,7 @@ function TemplateItem({
   }
 
   const handleSaveGlobal = async () => {
+    const submitted = draft
     setSaving(true)
     setSaveResult(null)
     const template: PromptTemplate = {
@@ -281,13 +285,13 @@ function TemplateItem({
     const ok = await saveCustomPrompt(template)
     setSaving(false)
     setSaveResult(ok ? { type: 'success', msg: text('已保存到全局配置', 'Saved to global settings') } : { type: 'error', msg: text('保存失败', 'Save failed') })
-    if (ok) onSaved()
-    setTimeout(() => setSaveResult(null), 3000)
+    if (ok) onSaved(submitted)
   }
 
   const handleSaveProject = async () => {
     if (!projectSession || !isProjectSessionCurrent(projectSession)) return
     const operationSession = projectSession
+    const submitted = draft
     setSaving(true)
     setSaveResult(null)
     const template: PromptTemplate = {
@@ -301,12 +305,12 @@ function TemplateItem({
     if (!isProjectSessionCurrent(operationSession)) return
     setSaving(false)
     setSaveResult(ok ? { type: 'success', msg: text('已保存到当前项目', 'Saved to this project') } : { type: 'error', msg: text('保存失败', 'Save failed') })
-    if (ok) onSaved()
-    setTimeout(() => setSaveResult(null), 3000)
+    if (ok) onSaved(submitted)
   }
 
   const handleReset = async () => {
     const operationSession = projectSession
+    const submitted = draft
     setSaving(true)
     setSaveResult(null)
     if (operationSession) {
@@ -324,14 +328,12 @@ function TemplateItem({
     if (!globalDeleted) {
       setSaving(false)
       setSaveResult({ type: 'error', msg: text('恢复默认失败', 'Could not restore the default') })
+      if (operationSession) onSaved(null)
       return
     }
-    setEditRole(builtinTemplate.systemRole ?? '')
-    setEditGuidance('')
     setSaving(false)
     setSaveResult({ type: 'success', msg: text('已恢复为内置默认', 'Restored built-in default') })
-    onSaved()
-    setTimeout(() => setSaveResult(null), 3000)
+    onSaved(submitted)
   }
 
   return (
@@ -406,7 +408,7 @@ function TemplateItem({
             </span>
             <textarea
               value={editRole}
-              onChange={(event) => setEditRole(event.target.value)}
+              onChange={(event) => edit({ systemRole: event.target.value })}
               className="w-full rounded-lg px-3 py-2.5 text-xs resize-y outline-none focus:border-[var(--color-accent)]"
               style={{
                 backgroundColor: 'var(--color-editor-bg)',
@@ -427,7 +429,7 @@ function TemplateItem({
               ref={textareaRef}
               aria-label={text('补充创作指导', 'Additional creative guidance')}
               value={editGuidance}
-              onChange={(e) => setEditGuidance(e.target.value)}
+              onChange={(e) => edit({ taskGuidance: e.target.value })}
               placeholder={text('例如：优先通过角色行动体现冲突，避免概括式说明。', 'For example: reveal conflict through character action instead of summary.')}
               className="w-full rounded-lg px-3 py-2.5 text-xs font-mono resize-y outline-none focus:outline-none"
               style={{

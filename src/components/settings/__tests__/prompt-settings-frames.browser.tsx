@@ -310,3 +310,28 @@ it('本条保存途中继续输入，保存完成后后输入的字仍在、仍�
   expect(useSettingsLeave.getState().pending).not.toBeNull()
   settleSettingsLeave(false)
 })
+
+it('有草稿时切换写作语言，草稿不带到另一种语言，切回来也不复现', async () => {
+  const invoke = vi.fn(async (channel: string) => {
+    if (channel === 'prompt:load-global') return { templates: [], diagnostics: [] }
+    throw new Error(`Unexpected IPC channel: ${channel}`)
+  })
+  ;(window as unknown as { aiNovelAPI: { invoke: typeof invoke } }).aiNovelAPI = { invoke }
+  const draftShown = () => frame().endsWith('|只属于中文的草稿')
+
+  mount()
+  await page.getByRole('button', { name: new RegExp(ROW) }).click()
+  await page.getByRole('textbox', { name: '补充创作指导' }).fill('只属于中文的草稿')
+  await page.getByRole('combobox', { name: '编辑的写作语言' }).selectOptions('en-US')
+  await vi.waitFor(() => expect(draftShown()).toBe(false))
+  for (let settle = 0; settle < 5; settle += 1) await new Promise(done => requestAnimationFrame(done))
+  expect(draftShown()).toBe(false)
+  const left = vi.fn()
+  leaveSettings(left)
+  expect(left).toHaveBeenCalledTimes(1)
+
+  await page.getByRole('combobox', { name: '编辑的写作语言' }).selectOptions('zh-CN')
+  await vi.waitFor(() => expect(frame()).not.toBe('no-row'))
+  for (let settle = 0; settle < 5; settle += 1) await new Promise(done => requestAnimationFrame(done))
+  expect(draftShown()).toBe(false)
+})
