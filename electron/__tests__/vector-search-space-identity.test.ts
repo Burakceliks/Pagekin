@@ -41,7 +41,7 @@ describe('向量检索必须带空间身份', () => {
   })
 
   it('写入的向量缺空间身份，类型上写不出来', () => {
-    // @ts-expect-error 缺空间身份的写入向量。
+    // @ts-expect-error 缺 embeddingSpace
     const embedding: EmbeddingVectors = { vectors: [storedVector] }
     expect(embedding.vectors).toEqual([storedVector])
   })
