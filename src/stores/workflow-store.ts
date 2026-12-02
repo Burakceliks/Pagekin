@@ -247,12 +247,7 @@ interface WorkflowState {
   history: WorkflowRun[]
   globalLogs: Array<{ time: string; level: 'info' | 'warn' | 'error'; message: string }>
 
-  currentRun: WorkflowRun | null
-
   waitingRuns: Record<string, { waitingForConfirm: boolean; waitingAfterStepIndex: number }>
-
-  waitingForConfirm: boolean
-  waitingAfterStepIndex: number
 
   isTypeRunning: (type: WorkflowType) => boolean
   getResourceConflict: (definition: Pick<
@@ -292,17 +287,6 @@ function stoppedByCancellation(context: WorkflowContext, error: unknown): boolea
   return isCancellationPending(context) && isWorkflowCancellation(error)
 }
 
-function computeCompat(activeRuns: WorkflowRun[], waitingRuns: Record<string, { waitingForConfirm: boolean; waitingAfterStepIndex: number }>) {
-  const currentRun = activeRuns.length > 0 ? activeRuns[0] : null
-  const firstRunId = currentRun?.id ?? ''
-  const firstWaiting = waitingRuns[firstRunId]
-  return {
-    currentRun,
-    waitingForConfirm: firstWaiting?.waitingForConfirm ?? false,
-    waitingAfterStepIndex: firstWaiting?.waitingAfterStepIndex ?? -1,
-  }
-}
-
 function prependRunHistory(history: WorkflowRun[], run: WorkflowRun): WorkflowRun[] {
   return [run, ...history.filter(previous => previous.id !== run.id)].slice(0, 50)
 }
@@ -312,10 +296,6 @@ export const useWorkflowStore = create<WorkflowState>()((set, get) => ({
   history: [],
   globalLogs: [],
   waitingRuns: {},
-
-  currentRun: null,
-  waitingForConfirm: false,
-  waitingAfterStepIndex: -1,
 
   isTypeRunning: (type) => get().activeRuns.some(r =>
     r.type === type
@@ -354,8 +334,7 @@ export const useWorkflowStore = create<WorkflowState>()((set, get) => ({
     set(s => {
       const newWaiting = { ...s.waitingRuns }
       delete newWaiting[targetId]
-      const compat = computeCompat(s.activeRuns, newWaiting)
-      return { waitingRuns: newWaiting, ...compat }
+      return { waitingRuns: newWaiting }
     })
   },
 
@@ -499,7 +478,6 @@ export const useWorkflowStore = create<WorkflowState>()((set, get) => ({
       return {
         activeRuns: newRuns,
         history: newHistory,
-        ...computeCompat(newRuns, s.waitingRuns),
       }
     })
 
@@ -514,7 +492,6 @@ export const useWorkflowStore = create<WorkflowState>()((set, get) => ({
         return {
           activeRuns: newRuns,
           history: endedRun ? prependRunHistory(s.history, endedRun) : s.history,
-          ...computeCompat(newRuns, s.waitingRuns),
         }
       })
       activeContexts.delete(run.id)
@@ -609,7 +586,7 @@ export const useWorkflowStore = create<WorkflowState>()((set, get) => ({
         updateRunById(set, run.id, { status: 'waiting', ...(batch ? { characterProposalBatch: structuredClone(batch), characterProposalChoices: undefined } : {}) })
         set(s => {
           const newWaiting = { ...s.waitingRuns, [run.id]: { waitingForConfirm: true, waitingAfterStepIndex: i - 1 } }
-          return { waitingRuns: newWaiting, ...computeCompat(s.activeRuns, newWaiting) }
+          return { waitingRuns: newWaiting }
         })
         get().addLog('info', uiText(
           context.uiLocale,
@@ -848,7 +825,6 @@ export const useWorkflowStore = create<WorkflowState>()((set, get) => ({
         activeRuns: newRuns,
         history: newHistory,
         waitingRuns: newWaiting,
-        ...computeCompat(newRuns, newWaiting),
       }
     })
 
@@ -903,7 +879,6 @@ export const useWorkflowStore = create<WorkflowState>()((set, get) => ({
         return {
           activeRuns: newRuns,
           waitingRuns: newWaiting,
-          ...computeCompat(newRuns, newWaiting),
         }
       })
       get().addLog('warn', uiText(
@@ -950,7 +925,6 @@ export const useWorkflowStore = create<WorkflowState>()((set, get) => ({
         return {
           activeRuns: cancellingRuns,
           waitingRuns: {},
-          ...computeCompat(cancellingRuns, {}),
         }
       })
       for (const targetRun of targetRuns) {
@@ -1034,7 +1008,7 @@ function updateRunById(
     const newRuns = s.activeRuns.map(r =>
       r.id === runId ? { ...r, ...updates } : r
     )
-    return { activeRuns: newRuns, ...computeCompat(newRuns, s.waitingRuns) }
+    return { activeRuns: newRuns }
   })
 }
 
@@ -1062,7 +1036,7 @@ function updateStepById(
       steps[stepIndex] = { ...step, ...updates, ...(advancesStep(step, updates) ? { lastProgressAt: new Date().toISOString() } : {}) }
       return { ...r, steps }
     })
-    return { activeRuns: newRuns, ...computeCompat(newRuns, s.waitingRuns) }
+    return { activeRuns: newRuns }
   })
 }
 
@@ -1082,6 +1056,6 @@ function appendStepLogById(
       }
       return { ...r, steps }
     })
-    return { activeRuns: newRuns, ...computeCompat(newRuns, s.waitingRuns) }
+    return { activeRuns: newRuns }
   })
 }

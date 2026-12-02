@@ -23,7 +23,7 @@ beforeEach(() => {
   useProjectStore.setState({
     currentProject: { id: projectSession.projectId, sessionLease: projectSession.leaseId, name: 'Lighthouse', path: projectSession.projectPath, novelConfig: {} } as never,
   })
-  useWorkflowStore.setState({ activeRuns: [], history: [], globalLogs: [], waitingRuns: {}, currentRun: null, waitingForConfirm: false, waitingAfterStepIndex: -1 })
+  useWorkflowStore.setState({ activeRuns: [], history: [], globalLogs: [], waitingRuns: {} })
 })
 
 it('日文界面下步骤因登记错误失败，日志里的原因是日文，运行记录的语言仍是 en-US', async () => {
