@@ -67,7 +67,7 @@ function assertCovered(edge, scrim, message) {
   assert.ok(edge.hit.split(' ').includes(scrim) && edge.edgeLuma <= edge.paperLuma - 10, `${message}：${JSON.stringify(edge)}`)
 }
 
-const promptAndExit = ({ promptFirst }) => ({ model: false, shell: 'stage', setup: seedStageSample, run: async ({ app, page, shoot }) => {
+const promptAndExit = ({ promptFirst }) => ({ model: false, setup: seedStageSample, run: async ({ app, page, shoot }) => {
   await stage.stageButton(page, '设定').click()
   await stage.dirtySetup(page)
   await gateClear(app)
@@ -125,7 +125,7 @@ async function setViewport(page, width, height) {
   await page.waitForFunction(size => innerWidth === size.width && innerHeight === size.height, { width, height })
 }
 
-const popoverIn = (width, height) => ({ model: true, shell: 'stage', setup: withThreeFindings, run: async ({ app, page, shoot }) => {
+const popoverIn = (width, height) => ({ model: true, setup: withThreeFindings, run: async ({ app, page, shoot }) => {
   await setViewport(page, width, height)
   await injectThreeDead(app, DEAD)
   await blueprint.open(page)
@@ -246,7 +246,7 @@ export const RDX3_SCENARIOS = {
   'rdx3-popover-1280': popoverIn(1280, 720),
   'rdx3-popover-1024': popoverIn(1024, 640),
 
-  'rdx3-keyboard': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page, shoot }) => {
+  'rdx3-keyboard': { model: false, setup: seedStageSample, run: async ({ page, shoot }) => {
     const accent = await stage.root(page).evaluate(root => {
       const probe = document.createElement('span')
       probe.style.color = 'var(--accent)'
@@ -271,7 +271,7 @@ export const RDX3_SCENARIOS = {
     return rings
   } },
 
-  'rdx3-plan-ring': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page, shoot }) => {
+  'rdx3-plan-ring': { model: false, setup: seedStageSample, run: async ({ page, shoot }) => {
     const accent = await accentColor(page)
     await blueprint.open(page)
     await blueprint.planItem(page, 5).click()
@@ -302,7 +302,7 @@ export const RDX3_SCENARIOS = {
     return results
   } },
 
-  'rdx3-hover-focus': { model: false, shell: 'stage', setup: context => seedStageSample(context, { open: false }), run: async ({ page, shoot }) => {
+  'rdx3-hover-focus': { model: false, setup: context => seedStageSample(context, { open: false }), run: async ({ page, shoot }) => {
     const accent = (await accentColor(page)).join(', ')
     const ringOf = locator => locator.evaluate(element => ({ focused: element === document.activeElement, focusVisible: element.matches(':focus-visible'), boxShadow: getComputedStyle(element).boxShadow }))
     const start = stage.root(page).getByRole('button', { name: '新建作品', exact: true })
@@ -335,7 +335,7 @@ export const RDX3_SCENARIOS = {
     return result
   } },
 
-  'rdx3-import-dialog': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'rdx3-import-dialog': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await stage.root(page).getByRole('banner').getByRole('button', { name: `《${STAGE_SAMPLE.name}》作品菜单` }).click()
     await page.getByRole('menuitem', { name: '小说拆解与仿写…', exact: true }).click()
     const dialog = page.getByRole('dialog').first()
@@ -353,7 +353,7 @@ export const RDX3_SCENARIOS = {
     await page.getByRole('dialog').first().waitFor({ state: 'hidden' })
   } },
 
-  'rdx3-toast-resize': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ app, page, shoot }) => {
+  'rdx3-toast-resize': { model: false, setup: seedStageSample, run: async ({ app, page, shoot }) => {
     const appPath = await app.evaluate(({ app: electronApp }) => electronApp.getAppPath())
     const chunk = fs.readdirSync(path.join(appPath, 'dist', 'assets')).find(name => /^ToastStack-.*\.js$/.test(name))
     assert.ok(chunk, '构建产物里有提示栈模块')
@@ -396,7 +396,7 @@ export const RDX3_SCENARIOS = {
     return { before, after, shiftWithoutCompensation: shift }
   } },
 
-  'rdx3-long-title': { model: false, shell: 'stage', setup: async context => {
+  'rdx3-long-title': { model: false, setup: async context => {
     await seedStageSample(context, { open: false })
     await context.app.evaluate(({ ipcMain }, name) => {
       const handlers = ipcMain._invokeHandlers
@@ -420,7 +420,7 @@ export const RDX3_SCENARIOS = {
     return layout
   } },
 
-  'rdx3-work-menu-focus': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page, shoot }) => {
+  'rdx3-work-menu-focus': { model: false, setup: seedStageSample, run: async ({ page, shoot }) => {
     const trigger = stage.root(page).getByRole('banner').getByRole('button', { name: `《${STAGE_SAMPLE.name}》作品菜单` })
     const landed = () => trigger.evaluate(element => element === document.activeElement)
     const dialog = page.getByRole('dialog').first()
@@ -440,7 +440,7 @@ export const RDX3_SCENARIOS = {
     return results
   } },
 
-  'rdx3-toast-wheel': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ app, page, shoot }) => {
+  'rdx3-toast-wheel': { model: false, setup: seedStageSample, run: async ({ app, page, shoot }) => {
     const appPath = await app.evaluate(({ app: electronApp }) => electronApp.getAppPath())
     const chunk = fs.readdirSync(path.join(appPath, 'dist', 'assets')).find(name => /^ToastStack-.*\.js$/.test(name))
     await stage.openWorkMenuItem(page, STAGE_SAMPLE.name, '清除生成内容…')
@@ -470,7 +470,7 @@ export const RDX3_SCENARIOS = {
     await page.keyboard.press('Escape')
   } },
 
-  'rdx3-inline-confirm-focus': { model: true, shell: 'stage', setup: seedWithCandidate, run: async ({ page, shoot }) => {
+  'rdx3-inline-confirm-focus': { model: true, setup: seedWithCandidate, run: async ({ page, shoot }) => {
     await recordFocusMoves(page)
     await blueprint.open(page)
     await blueprint.writeNext(page)
@@ -567,7 +567,7 @@ export const RDX3_SCENARIOS = {
   'rdx3-write-after-discard-sheet': writeAfterDiscard({ focusBefore: page => runSheet.tab(page, '历史').click() }),
   'rdx3-prompt-over-exit': promptAndExit({ promptFirst: false }),
   'rdx3-exit-over-prompt': promptAndExit({ promptFirst: true }),
-  'rdx3-candidates-en': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, fake, shoot }) => {
+  'rdx3-candidates-en': { model: true, setup: seedStageSample, run: async ({ page, fake, shoot }) => {
     fake.replyCharacterCards(1)
     await page.keyboard.press('ControlOrMeta+K')
     await stage.paletteInput(page).fill('角色')
@@ -607,7 +607,7 @@ export const RDX3_SCENARIOS = {
 }
 
 function writeAfterDiscard({ focusBefore } = {}) {
-  return { model: true, shell: 'stage', setup: context => seedStageSample(context, { beforeReload: async ({ page, invoke, path: projectPath, session }) => {
+  return { model: true, setup: context => seedStageSample(context, { beforeReload: async ({ page, invoke, path: projectPath, session }) => {
     assert.equal((await invoke(page, 'config:set', { autoOpenNextChapterAfterFinalize: true })).success, true)
     for (const draft of await invoke(page, 'db:draft-list', 4, projectPath, session)) {
       assert.equal((await invoke(page, 'db:draft-delete', draft.id, projectPath, session)).success, true)

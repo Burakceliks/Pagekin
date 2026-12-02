@@ -198,7 +198,7 @@ async function saveOnExitWithoutClosing(app, page) {
 }
 
 export const BLUEPRINT_SCENARIOS = {
-  'blueprint-null-field': { model: false, shell: 'stage', setup: withFilledChapter, run: async context => {
+  'blueprint-null-field': { model: false, setup: withFilledChapter, run: async context => {
     const { app, page, samplePath, shoot } = context
     const empty = { userGuidance: '', suspenseHook: '', notes: '' }
     const raw = () => rawBlueprintRow(samplePath, NULL_CHAPTER)
@@ -255,7 +255,7 @@ export const BLUEPRINT_SCENARIOS = {
     return measured
   } },
 
-  'blueprint-finalize-next': { model: true, shell: 'stage', setup: context => seedStageSample(context, { beforeReload: async ({ page, invoke, path, session }) => {
+  'blueprint-finalize-next': { model: true, setup: context => seedStageSample(context, { beforeReload: async ({ page, invoke, path, session }) => {
     for (const draft of await invoke(page, 'db:draft-list', 4, path, session)) {
       assert.equal((await invoke(page, 'db:draft-delete', draft.id, path, session)).success, true)
     }
@@ -287,7 +287,7 @@ export const BLUEPRINT_SCENARIOS = {
     }
   } },
 
-  'blueprint-page': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'blueprint-page': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await blueprint.open(page)
     await blueprint.planItem(page, 5).click()
     await blueprint.titleInput(page).waitFor({ state: 'visible' })
@@ -300,7 +300,7 @@ export const BLUEPRINT_SCENARIOS = {
     assert.deepEqual(await contrastFailures(page, PAGE_CONTRAST), [], '蓝图页文字对比度不足')
   } },
 
-  'blueprint-popover': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'blueprint-popover': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await blueprint.open(page)
     await blueprint.openWriteOptions(page)
     const popover = blueprint.popover(page)
@@ -310,7 +310,7 @@ export const BLUEPRINT_SCENARIOS = {
     assert.match(await popover.getByRole('combobox').inputValue(), new RegExp(FAKE_MODEL.id))
   } },
 
-  'blueprint-relation-conflict': { model: false, shell: 'stage', setup: withRelationConflict, run: async ({ page }) => {
+  'blueprint-relation-conflict': { model: false, setup: withRelationConflict, run: async ({ page }) => {
     await saveChapter(page, 5)
     await page.getByText(RELATION_NOTICE).waitFor({ state: 'visible' })
     await page.getByText(RELATION_BASIS).waitFor({ state: 'visible' })
@@ -318,13 +318,13 @@ export const BLUEPRINT_SCENARIOS = {
     await stage.saveStatus(page).getByText('已保存').waitFor({ state: 'visible' })
   } },
 
-  'blueprint-relation-jump': { model: false, shell: 'stage', setup: withRelationConflict, run: async ({ page }) => {
+  'blueprint-relation-jump': { model: false, setup: withRelationConflict, run: async ({ page }) => {
     await saveChapter(page, 5)
     await page.getByRole('button', { name: '去看这个角色' }).click()
     await page.getByRole('region', { name: '角色档案' }).getByRole('heading', { level: 1, name: '守塔人' }).waitFor({ state: 'visible' })
   } },
 
-  'blueprint-relation-edited': { model: false, shell: 'stage', setup: withRelationConflict, run: async ({ app, page }) => {
+  'blueprint-relation-edited': { model: false, setup: withRelationConflict, run: async ({ app, page }) => {
     await saveChapter(page, 5)
     await page.getByText(RELATION_BASIS).waitFor({ state: 'visible' })
     await chapterCard(page, 5).getByRole('textbox', { name: /^作者微操指导/ }).fill('这一章作者自己改过。')
@@ -334,14 +334,14 @@ export const BLUEPRINT_SCENARIOS = {
     assert.equal(await page.getByText(RELATION_BASIS).count(), 0, '作者改过这一章后回执不再代表作者的安排，不提示')
   } },
 
-  'blueprint-relation-write': { model: true, shell: 'stage', setup: withRelationConflict, run: async ({ page }) => {
+  'blueprint-relation-write': { model: true, setup: withRelationConflict, run: async ({ page }) => {
     await blueprint.open(page)
     await blueprint.writeNext(page)
     await blueprint.preflight(page).waitFor({ state: 'visible' })
     await blueprint.preflight(page).getByText('第 3 章蓝图把 林岚 和 守塔人 写成「亲密同伴」，但第 3 章起两人是「决裂」。').waitFor({ state: 'visible' })
   } },
 
-  'blueprint-death-notice': { model: false, shell: 'stage', setup: withKeeperInChapter3, run: async ({ app, page }) => {
+  'blueprint-death-notice': { model: false, setup: withKeeperInChapter3, run: async ({ app, page }) => {
     await injectDeadKeeper(app)
     await saveChapter(page, 3)
     await page.getByText(/“守塔人”处于死亡终态/).waitFor({ state: 'visible' })
@@ -353,7 +353,7 @@ export const BLUEPRINT_SCENARIOS = {
     await restoreContinuity(app)
   } },
 
-  'blueprint-relation-exempted': { model: false, shell: 'stage', setup: withRelationConflict, run: async ({ app, page }) => {
+  'blueprint-relation-exempted': { model: false, setup: withRelationConflict, run: async ({ app, page }) => {
     await saveChapter(page, 5)
     await page.getByText(RELATION_BASIS).waitFor({ state: 'visible' })
     await page.getByRole('button', { name: '这是有意安排' }).click()
@@ -364,7 +364,7 @@ export const BLUEPRINT_SCENARIOS = {
     assert.equal(await page.getByText(RELATION_BASIS).count(), 0, '再次保存也不提示：豁免已写进库')
   } },
 
-  'blueprint-preflight': { model: true, shell: 'stage', setup: withKeeperInChapter3, run: async ({ app, page, fake }) => {
+  'blueprint-preflight': { model: true, setup: withKeeperInChapter3, run: async ({ app, page, fake }) => {
     await injectDeadKeeper(app)
     await blueprint.open(page)
     await blueprint.writeNext(page)
@@ -380,7 +380,7 @@ export const BLUEPRINT_SCENARIOS = {
     await runSheet.waitForRunDone(page)
   } },
 
-  'blueprint-clear': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'blueprint-clear': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await blueprint.open(page)
     await blueprint.pageMenu(page, '清空全部蓝图…')
     const confirm = blueprint.confirmDialog(page, '清空全部蓝图？')
@@ -391,7 +391,7 @@ export const BLUEPRINT_SCENARIOS = {
     await page.getByRole('button', { name: 'AI 生成蓝图' }).waitFor({ state: 'visible' })
   } },
 
-  'blueprint-save': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'blueprint-save': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await blueprint.open(page)
     await blueprint.planItem(page, 6).click()
     await blueprint.titleInput(page).fill('第二盏灯亮起')
@@ -403,7 +403,7 @@ export const BLUEPRINT_SCENARIOS = {
     await blueprint.planItem(page, 6).getByText('第二盏灯亮起').waitFor({ state: 'visible' })
   } },
 
-  'blueprint-overwrite': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'blueprint-overwrite': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await blueprint.open(page)
     await blueprint.openGenerate(page)
     const dialog = blueprint.generateDialog(page)
@@ -421,7 +421,7 @@ export const BLUEPRINT_SCENARIOS = {
     assert.equal(await blueprint.plan(page).getByRole('listitem').count(), STAGE_SAMPLE.titles.length, '取消覆盖后蓝图不变')
   } },
 
-  'blueprint-batch': { model: true, shell: 'stage', setup: context => seedStageSample(context, { landOnChapter3: false, beforeReload: async ({ page, invoke, path, session }) => {
+  'blueprint-batch': { model: true, setup: context => seedStageSample(context, { landOnChapter3: false, beforeReload: async ({ page, invoke, path, session }) => {
     for (const chapterNumber of [3, 4]) {
       for (const draft of await invoke(page, 'db:draft-list', chapterNumber, path, session)) {
         assert.equal((await invoke(page, 'db:draft-delete', draft.id, path, session)).success, true)
@@ -443,7 +443,7 @@ export const BLUEPRINT_SCENARIOS = {
     await runSheet.anyCard(page).filter({ hasText: /^上一次运行/ }).waitFor({ state: 'visible', timeout: 60_000 })
   } },
 
-  'blueprint-recover': { model: true, shell: 'stage', setup: context => seedStageSample(context, { totalChapters: 16 }), run: async ({ page, shoot }) => {
+  'blueprint-recover': { model: true, setup: context => seedStageSample(context, { totalChapters: 16 }), run: async ({ page, shoot }) => {
     await blueprint.open(page)
     await blueprint.generateRange(page, 13, 16)
     await runSheet.waitUntilOpen(page)
@@ -469,7 +469,7 @@ export const BLUEPRINT_SCENARIOS = {
     }
   } },
 
-  'blueprint-recover-error-en': { model: true, shell: 'stage', setup: context => seedStageSample(context, { totalChapters: 16 }), run: async ({ page, shoot }) => {
+  'blueprint-recover-error-en': { model: true, setup: context => seedStageSample(context, { totalChapters: 16 }), run: async ({ page, shoot }) => {
     await blueprint.open(page)
     await blueprint.generateRange(page, 13, 16)
     await runSheet.waitUntilOpen(page)
@@ -498,7 +498,7 @@ export const BLUEPRINT_SCENARIOS = {
     return observed
   } },
 
-  'blueprint-tour': { model: true, shell: 'stage', setup: withKeeperInChapter3, run: async ({ app, page }) => {
+  'blueprint-tour': { model: true, setup: withKeeperInChapter3, run: async ({ app, page }) => {
     const pause = ms => page.waitForTimeout(ms)
     await pause(1200)
     await blueprint.open(page)

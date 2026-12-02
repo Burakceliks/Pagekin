@@ -146,6 +146,6 @@ async function cancelThenClearAllThenContinue(context) {
 }
 
 export const I974_SCENARIOS = {
-  'i974-clear-all-continue': { model: true, shell: 'stage', setup: seedEmptyBook, run: clearAllBlueprintsThenContinue },
-  'i974-cancel-clear-all-continue': { model: true, shell: 'stage', setup: seedEmptyBook, run: cancelThenClearAllThenContinue },
+  'i974-clear-all-continue': { model: true, setup: seedEmptyBook, run: clearAllBlueprintsThenContinue },
+  'i974-cancel-clear-all-continue': { model: true, setup: seedEmptyBook, run: cancelThenClearAllThenContinue },
 }

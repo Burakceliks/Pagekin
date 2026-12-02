@@ -31,7 +31,7 @@ async function setInterfaceLocale(page, locale) {
 }
 
 export const M33DBR_SCENARIOS = {
-  'm33dbr-review-confirm-write-failed-en': { model: true, shell: 'stage', setup: async context => {
+  'm33dbr-review-confirm-write-failed-en': { model: true, setup: async context => {
     await seedStageSample(context)
     withBook(context.samplePath, database => database.exec(`CREATE TRIGGER m33dbr_fail BEFORE INSERT ON reviews
       BEGIN SELECT RAISE(ABORT, 'database disk image is malformed'); END;`))

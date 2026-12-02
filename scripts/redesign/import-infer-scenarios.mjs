@@ -151,7 +151,7 @@ async function shootStagePage(page, shoot, name, stageName) {
 }
 
 export const IMPORT_INFER_SCENARIOS = {
-  'import-progress': { model: true, shell: 'stage', setup: seedEmptyBook, run: async context => {
+  'import-progress': { model: true, setup: seedEmptyBook, run: async context => {
     const { app, page, roots, fake, shoot } = context
     const dialog = await openAuthorImport(app, page, EMPTY_BOOK, manuscript(roots, [[1, '匿名信'], [2, '茶馆'], [3, '河对岸']]))
     const workload = dialog.getByTestId('author-import-workload')
@@ -188,7 +188,7 @@ export const IMPORT_INFER_SCENARIOS = {
       fake.gate.release()
     }
   } },
-  'import-infer-empty': { model: true, shell: 'stage', setup: seedEmptyBook, run: async context => {
+  'import-infer-empty': { model: true, setup: seedEmptyBook, run: async context => {
     const { app, page, roots, fake, shoot } = context
     fake.replyReview(inferenceReply)
     const dialog = await openAuthorImport(app, page, EMPTY_BOOK, manuscript(roots, [[1, '匿名信'], [2, '茶馆'], [3, '河对岸']]))
@@ -218,7 +218,7 @@ export const IMPORT_INFER_SCENARIOS = {
     return { core: { genre: core.genre, premise: core.premise, writingStyle: core.writingStyle }, blueprints: blueprints.map(item => item.title) }
   } },
 
-  'import-infer-dangling': { model: true, shell: 'stage', setup: seedEmptyBook, run: async context => {
+  'import-infer-dangling': { model: true, setup: seedEmptyBook, run: async context => {
     const { app, page, roots, fake, shoot } = context
     fake.replyReview(danglingInferenceReply)
     const dialog = await openAuthorImport(app, page, EMPTY_BOOK, manuscript(roots, [[1, '匿名信'], [2, '茶馆'], [3, '河对岸']]))
@@ -247,7 +247,7 @@ export const IMPORT_INFER_SCENARIOS = {
     return { diagnostic }
   } },
 
-  'import-infer-existing': { model: true, shell: 'stage', setup: context => seedStageSample(context, {
+  'import-infer-existing': { model: true, setup: context => seedStageSample(context, {
     landOnChapter3: false, beforeReload: async ({ page, invoke, path, session }) => {
       for (const chapterNumber of [4, 5]) {
         assert.equal((await invoke(page, 'db:blueprint-delete', chapterNumber, path, session)).success, true)

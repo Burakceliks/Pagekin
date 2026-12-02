@@ -55,7 +55,7 @@ async function generateOutline(page, trigger) {
 const WHOLE_BOOK = '# 全书情节大纲\n\n## 第一阶段：建置（第1–24章）\n林岚抵达旧港。\n\n## 第二阶段：对抗（第25–90章）\n档案断线。'
 
 export const I764_SCENARIOS = {
-  'i764-outline-stopped': { model: true, shell: 'stage', setup: seedArch({ clear: ['synopsis'], totalChapters: 24 }), run: async context => {
+  'i764-outline-stopped': { model: true, setup: seedArch({ clear: ['synopsis'], totalChapters: 24 }), run: async context => {
     const { page, fake } = context
     fake.replyReview(prompt => prompt.includes('本次只写第 3 章') ? WHOLE_BOOK : null)
     await arch.open(page)

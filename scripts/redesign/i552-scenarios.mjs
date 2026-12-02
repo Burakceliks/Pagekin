@@ -71,7 +71,7 @@ async function lastRunMeta(page) {
   return (await card.locator('.run-card-meta').innerText()).trim()
 }
 
-const scenario = variant => ({ model: true, shell: 'stage', setup: context => seedStageSample(context, { beforeReload: async ({ page, invoke }) => {
+const scenario = variant => ({ model: true, setup: context => seedStageSample(context, { beforeReload: async ({ page, invoke }) => {
   const saved = await invoke(page, 'llm:save-model', MINI)
   assert.equal(saved.success, true, saved.error)
 } }), run: async context => {

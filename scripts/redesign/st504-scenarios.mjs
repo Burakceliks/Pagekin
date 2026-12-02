@@ -127,10 +127,10 @@ ${JSON.stringify(measured)}`
 }
 
 export const ST504_SCENARIOS = {
-  'st504-finalize-refreshes-cast': { model: true, shell: 'stage', setup: seedStageSample, run: async context => (
+  'st504-finalize-refreshes-cast': { model: true, setup: seedStageSample, run: async context => (
     expectRefreshed(await finalizeAndReadCast(context, { authorDraft: true, prefix: 'st504-draft' }), { authorDraft: true })
   ) },
-  'st504-finalize-refreshes-cast-nodraft': { model: true, shell: 'stage', setup: seedStageSample, run: async context => (
+  'st504-finalize-refreshes-cast-nodraft': { model: true, setup: seedStageSample, run: async context => (
     expectRefreshed(await finalizeAndReadCast(context, { authorDraft: false, prefix: 'st504-nodraft' }), { authorDraft: false })
   ) },
 }

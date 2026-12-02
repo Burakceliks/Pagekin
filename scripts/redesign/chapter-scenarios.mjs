@@ -312,7 +312,7 @@ export const CHAPTER_SCENARIOS = {
     return facts
   } },
 
-  'chapter-draft': { model: false, shell: 'stage', setup: seed(), run: async ({ page }) => {
+  'chapter-draft': { model: false, setup: seed(), run: async ({ page }) => {
     await chapterView.open(page, 4)
     await chapterView.prose(page).getByText(firstLine(STAGE_SAMPLE.drafts[4].text)).waitFor({ state: 'visible' })
     assert.equal(await chapterView.primary(page).innerText(), 'AI 审稿')
@@ -321,7 +321,7 @@ export const CHAPTER_SCENARIOS = {
     await assertContrast(page, CONTRAST.page, '单章视图')
   } },
 
-  'chapter-review': { model: true, shell: 'stage', setup: seed(), run: async ({ page }) => {
+  'chapter-review': { model: true, setup: seed(), run: async ({ page }) => {
     await chapterView.open(page, 4)
     const started = await runsStarted(page)
     await chapterView.review(page)
@@ -344,7 +344,7 @@ export const CHAPTER_SCENARIOS = {
     await assertContrast(page, CONTRAST.sheet, '审稿侧页')
   } },
 
-  'chapter-write-after-edited-chain': { model: true, shell: 'stage', setup: seed({ extra: async ({ page, invoke, path, session }) => {
+  'chapter-write-after-edited-chain': { model: true, setup: seed({ extra: async ({ page, invoke, path, session }) => {
     const [third] = await invoke(page, 'db:draft-list', 3, path, session)
     assert.ok(third, '示例作品有第 3 章稿')
     const original = (await invoke(page, 'db:draft-get-full', third.id, path, session))?.content
@@ -383,7 +383,7 @@ export const CHAPTER_SCENARIOS = {
     return after
   } },
 
-  'chapter-rereview-legacy': { model: true, shell: 'stage', setup: seed(), run: async context => {
+  'chapter-rereview-legacy': { model: true, setup: seed(), run: async context => {
     const saved = await rereviewChapter3(context)
     assert.deepEqual(saved, { reviewRequests: 1, reportShown: true, rawIpcError: 0 },
       '重新审稿请求了模型并写回审稿报告，运行侧页没有原始 IPC 错误')
@@ -396,7 +396,7 @@ export const CHAPTER_SCENARIOS = {
     return { saved, recovery }
   } },
 
-  'chapter-rereview-legacy-en': { model: true, shell: 'stage', setup: seed(), run: async context => {
+  'chapter-rereview-legacy-en': { model: true, setup: seed(), run: async context => {
     const { page } = context
     await rereviewChapter3(context, { unsaved: true })
     await reopenRunSheetEn(context)
@@ -407,7 +407,7 @@ export const CHAPTER_SCENARIOS = {
     return after
   } },
 
-  'chapter-recheck-digest': { model: true, shell: 'stage', setup: seed(), run: async context => {
+  'chapter-recheck-digest': { model: true, setup: seed(), run: async context => {
     const { app, page, fake, shoot } = context
     const summary = '复验：铺垫已压缩，仍需作者核对。'
     const firstReview = JSON.stringify({ summary: '本章目标还没落地。', items: [
@@ -453,7 +453,7 @@ export const CHAPTER_SCENARIOS = {
     return { zh, en }
   } },
 
-  'run-usage-en': { model: true, shell: 'stage', setup: seed(), run: async context => {
+  'run-usage-en': { model: true, setup: seed(), run: async context => {
     const { page } = context
     await rereviewChapter3(context, { unsaved: true })
     await reopenRunSheetEn(context)
@@ -465,7 +465,7 @@ export const CHAPTER_SCENARIOS = {
     return after
   } },
 
-  'chapter-manual': { model: true, shell: 'stage', setup: seed(), run: async ({ page, fake }) => {
+  'chapter-manual': { model: true, setup: seed(), run: async ({ page, fake }) => {
     await chapterView.open(page, 4)
     const reviewing = await runsStarted(page)
     await chapterView.review(page)
@@ -481,7 +481,7 @@ export const CHAPTER_SCENARIOS = {
     assert.ok(JSON.stringify(revision.messages).includes(note), '人工意见进入了修稿输入')
   } },
 
-  'chapter-merge': { model: true, shell: 'stage', setup: seed(), run: async context => {
+  'chapter-merge': { model: true, setup: seed(), run: async context => {
     const { page } = context
     await chapterView.open(page, 4)
     await reviewAndRevise(page)
@@ -506,7 +506,7 @@ export const CHAPTER_SCENARIOS = {
     if (manual) assert.ok(merged.includes(manual), '合并结果含手动编辑的文字')
   } },
 
-  'chapter-finalize': { model: true, shell: 'stage', setup: seed(), run: async ({ page }) => {
+  'chapter-finalize': { model: true, setup: seed(), run: async ({ page }) => {
     await chapterView.open(page, 3)
     await chapterView.more(page, '定稿…')
     await chapterView.finalizeDialog(page, 3).waitFor({ state: 'visible' })
@@ -520,7 +520,7 @@ export const CHAPTER_SCENARIOS = {
     return { steps: await chapterView.postProcessSteps(page) }
   } },
 
-  'chapter-retry': { model: true, shell: 'stage', setup: seed(), run: async ({ page, fake }) => {
+  'chapter-retry': { model: true, setup: seed(), run: async ({ page, fake }) => {
     fake.breakCharacterState()
     await chapterView.open(page, 3)
     const finalizing = await runsStarted(page)
@@ -540,7 +540,7 @@ export const CHAPTER_SCENARIOS = {
     return { before, after: await chapterView.postProcessSteps(page), retried }
   } },
 
-  'chapter-retry-stream': { model: true, shell: 'stage', setup: async context => { await trackOpenedSession(context.app); await seed()(context) }, run: async context => {
+  'chapter-retry-stream': { model: true, setup: async context => { await trackOpenedSession(context.app); await seed()(context) }, run: async context => {
     const { fake } = context
     const characterRequests = () => fake.requests.filter(kind => kind === 'character-state').length
     const detail = () => chapterView.postProcess(context.page).locator('li[data-state="failed"] .stage-ch-post-detail').first()
@@ -585,7 +585,7 @@ export const CHAPTER_SCENARIOS = {
     return { firstError, secondError, characterRequests: characterRequests(), steps: await chapterView.postProcessSteps(context.page) }
   } },
 
-  'chapter-selection': { model: true, shell: 'stage', setup: seed(), run: async ({ page }) => {
+  'chapter-selection': { model: true, setup: seed(), run: async ({ page }) => {
     await chapterView.open(page, 4)
     const prose = chapterView.prose(page)
     const line = prose.getByText(firstLine(STAGE_SAMPLE.drafts[4].text)).first()
@@ -609,7 +609,7 @@ export const CHAPTER_SCENARIOS = {
     await toolbar.waitFor({ state: 'visible' })
   } },
 
-  'chapter-delete': { model: false, shell: 'stage', setup: seed({ extra: args => createDraft(args, 4, 2, `${STAGE_SAMPLE.drafts[4].text}\n\n这是改写的第二稿，林岚决定先不问钟的事。`) }), run: async ({ page }) => {
+  'chapter-delete': { model: false, setup: seed({ extra: args => createDraft(args, 4, 2, `${STAGE_SAMPLE.drafts[4].text}\n\n这是改写的第二稿，林岚决定先不问钟的事。`) }), run: async ({ page }) => {
     await chapterView.open(page, 4)
     assert.deepEqual(await chapterView.versions(page), ['草稿 v2 · 当前', '草稿 v1'])
     await chapterView.more(page, '删除这一稿…')
@@ -622,7 +622,7 @@ export const CHAPTER_SCENARIOS = {
     assert.deepEqual(await chapterView.versions(page), ['草稿 v1 · 当前'], '版本切换器不再列出删掉的那一稿')
   } },
 
-  'chapter-1280': { model: false, shell: 'stage', setup: seed(), run: async ({ page }) => {
+  'chapter-1280': { model: false, setup: seed(), run: async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
     await chapterView.reviewSheet(page).waitFor({ state: 'visible' })
     await page.getByRole('button', { name: '关闭审稿报告' }).click()
@@ -640,7 +640,7 @@ export const CHAPTER_SCENARIOS = {
     return { charsPerLine: alone, charsPerLineWithRunSheet: withSheet }
   } },
 
-  'chapter-sheet-landing': { model: false, shell: 'stage', setup: seed({ extra: async ({ page, invoke, path, session }) => {
+  'chapter-sheet-landing': { model: false, setup: seed({ extra: async ({ page, invoke, path, session }) => {
     const [finalized] = (await invoke(page, 'db:draft-list', 2, path, session)).filter(draft => draft.status === 'finalized')
     const full = await invoke(page, 'db:draft-get-full', finalized.id, path, session)
     const expectedSource = { id: full.id, chapterNumber: 2, version: full.version, status: full.status, content: full.content }
@@ -669,10 +669,10 @@ export const CHAPTER_SCENARIOS = {
     return { landing0s, landing4s, finalChapter, backToReviewed }
   } },
 
-  'chapter-sheets-1280': { model: false, shell: 'stage', setup: seed(), run: ({ page }) => sheetsAt(page, 1280) },
-  'chapter-sheets-1440': { model: false, shell: 'stage', setup: seed(), run: ({ page }) => sheetsAt(page, 1440) },
+  'chapter-sheets-1280': { model: false, setup: seed(), run: ({ page }) => sheetsAt(page, 1280) },
+  'chapter-sheets-1440': { model: false, setup: seed(), run: ({ page }) => sheetsAt(page, 1440) },
 
-  'chapter-focus': { model: false, shell: 'stage', setup: seed(), run: async ({ page }) => {
+  'chapter-focus': { model: false, setup: seed(), run: async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await chapterView.open(page, 4)
     await chapterView.prose(page).getByText(firstLine(STAGE_SAMPLE.drafts[4].text)).waitFor({ state: 'visible' })
@@ -693,7 +693,7 @@ export const CHAPTER_SCENARIOS = {
     return { words, target: STAGE_SAMPLE.wordsPerChapter }
   } },
 
-  'chapter-tour': { model: true, shell: 'stage', setup: seed(), run: async ({ page }) => {
+  'chapter-tour': { model: true, setup: seed(), run: async ({ page }) => {
     const pause = ms => page.waitForTimeout(ms)
     await pause(1200)
     await chapterView.open(page, 4)
@@ -731,7 +731,7 @@ export const CHAPTER_SCENARIOS = {
     await pause(3000)
   } },
 
-  'chapter-finalize-gone-en': { model: true, shell: 'stage', setup: seed(), run: async ({ app, page, invoke, shoot }) => {
+  'chapter-finalize-gone-en': { model: true, setup: seed(), run: async ({ app, page, invoke, shoot }) => {
     await stage.openSettings(page)
     await stage.showSettingsPage(page, '外观')
     await page.getByLabel('界面语言').selectOption('en-US')
@@ -803,7 +803,7 @@ const MERGE_AWAY = {
   },
 }
 const mergeHint = page => chapterView.merge(page).locator('.stage-ch-hint')
-const mergePickScenario = away => ({ model: true, shell: 'stage', setup: seed(), run: async context => {
+const mergePickScenario = away => ({ model: true, setup: seed(), run: async context => {
   const { page, fake, invoke, projectPath, shoot } = context
   const flat = text => text.replace(/\s+/g, '')
   fake.replyReview(prompt => prompt.includes('【已确认纳入本次修稿的审稿项】') ? [MERGE_PICK.p1r, MERGE_PICK.p2r, MERGE_PICK.p3r].join('\n\n') : null)

@@ -172,7 +172,7 @@ async function stopAuthorInference(context) {
 }
 
 export const F537_SCENARIOS = {
-  'f537-import-252': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
+  'f537-import-252': { model: true, setup: seedStageSample, run: async context => {
     const { app, page, roots, fake, shoot } = context
     fake.replyImport()
     await startImport(app, page, referenceNovel(roots, 252), 252)
@@ -205,7 +205,7 @@ export const F537_SCENARIOS = {
     assert.equal(measured.blueprints, 252)
     return measured
   } },
-  'f537-stop-time': { model: true, shell: 'stage', setup: seedStageSample, run: stopOnActiveTime },
-  'f537-stop-before-send': { model: true, shell: 'stage', setup: seedStageSample, run: stopBeforeSend },
-  'f537-author-stop': { model: true, shell: 'stage', setup: seedEmptyBook, run: stopAuthorInference },
+  'f537-stop-time': { model: true, setup: seedStageSample, run: stopOnActiveTime },
+  'f537-stop-before-send': { model: true, setup: seedStageSample, run: stopBeforeSend },
+  'f537-author-stop': { model: true, setup: seedEmptyBook, run: stopAuthorInference },
 }
