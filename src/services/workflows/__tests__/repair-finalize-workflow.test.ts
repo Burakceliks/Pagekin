@@ -109,8 +109,7 @@ afterEach(() => {
   postProcess.params.length = 0
   postProcess.execute.mockReset()
   useWorkflowStore.setState({
-    activeRuns: [], history: [], globalLogs: [], waitingRuns: {}, currentRun: null,
-    waitingForConfirm: false, waitingAfterStepIndex: -1,
+    activeRuns: [], history: [], globalLogs: [], waitingRuns: {},
   })
   vi.unstubAllGlobals()
   useLocaleStore.setState({ locale: originalLocale, interfaceLocale: originalLocale })

@@ -61,7 +61,7 @@ const CASES = CODES.flatMap(code => (['zh-CN', 'en-US'] as const).flatMap(locale
 beforeEach(() => {
   useProjectStore.setState({ currentProject: { id: session.projectId, path: projectPath, name: 'Synthetic', sessionLease: session.leaseId,
     novelConfig: { wordsPerChapter: 300, globalGuidance: '冻结项目指导', writingLanguage: 'zh-CN' } } as never })
-  useWorkflowStore.setState({ activeRuns: [], history: [], globalLogs: [], waitingRuns: {}, currentRun: null, waitingForConfirm: false, waitingAfterStepIndex: -1 })
+  useWorkflowStore.setState({ activeRuns: [], history: [], globalLogs: [], waitingRuns: {} })
   useLLMStore.setState({ defaultModelId: 'model-a' })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })

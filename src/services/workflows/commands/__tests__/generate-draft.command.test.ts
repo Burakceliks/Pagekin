@@ -5025,7 +5025,7 @@ ${headingPrefix}第3章：潮门
           once: vi.fn(),
         } })
         useLocaleStore.setState({ interfaceLocale: locale, locale })
-        useWorkflowStore.setState({ activeRuns: [], history: [], globalLogs: [], waitingRuns: {}, currentRun: null, waitingForConfirm: false, waitingAfterStepIndex: -1 })
+        useWorkflowStore.setState({ activeRuns: [], history: [], globalLogs: [], waitingRuns: {} })
         const runId = await useWorkflowStore.getState().startWorkflow({
           type: 'chapter_creation', title: '第 1 章', projectPath, projectSession: f.context.projectSession,
           steps: [{ name: { key: 'chapter.draft' }, description: '写稿', executor: async () => { throw thrown } }],

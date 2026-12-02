@@ -1698,7 +1698,6 @@ describe('GenerateDirectoryCommand：作者点了取消，批次随后失败（�
   beforeEach(() => {
     useWorkflowStore.setState({
       activeRuns: [], history: [], globalLogs: [], waitingRuns: {},
-      currentRun: null, waitingForConfirm: false, waitingAfterStepIndex: -1,
     })
     useLocaleStore.setState({ locale: 'zh-CN', initialized: true })
   })

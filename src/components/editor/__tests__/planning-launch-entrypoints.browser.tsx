@@ -38,7 +38,7 @@ beforeEach(() => {
   useProjectStore.setState({ currentProject: project })
   useLocaleStore.setState({ locale: 'zh-CN' })
   useLLMStore.setState({ models: [{ id: 'boundary-probe-model', purposes: ['generation'] }] as never, defaultModelId: 'boundary-probe-model' })
-  useWorkflowStore.setState({ activeRuns: [], history: [], globalLogs: [], waitingRuns: {}, currentRun: null })
+  useWorkflowStore.setState({ activeRuns: [], history: [], globalLogs: [], waitingRuns: {} })
   setActiveProjectSessionContext({ projectId: project.id, projectPath: project.path, leaseId: project.sessionLease! })
   invoke = vi.fn(async (channel: string) => {
       if (channel === 'config:get') return { outlineTargetUnits: 650 }
