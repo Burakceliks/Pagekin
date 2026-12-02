@@ -366,6 +366,7 @@ function projectPromptFiles(session: ProjectSessionContext, dirPath: string) {
       if (await read(target) === original) break
       target = `${legacyDir}/${name}.${n}.bak`
     }
+    if (await read(file) !== original) return
     await write(file, '')
   }
   return { read, write, backup }
@@ -455,7 +456,12 @@ export const ipcPromptPersistence: PromptPersistence = {
         damaged(caughtFailure(error))
       }
     }
-    return { templates: prompts, diagnostics }
+    return {
+      templates: prompts,
+      diagnostics: diagnostics.filter(item => item.writingLanguage || !prompts.some(
+        prompt => prompt.key === item.key && prompt.writingLanguage === 'zh-CN',
+      )),
+    }
   },
 
   async saveGlobal(template) {
@@ -495,7 +501,12 @@ export const ipcPromptPersistence: PromptPersistence = {
       projectSession.projectPath,
     ), ['保存项目提示词', 'save the project prompt', 'プロジェクトのプロンプトの保存'])
     if (template.writingLanguage === 'zh-CN') {
-      await projectPromptFiles(projectSession, dirPath).backup(`${template.key}.json`)
+      const legacyName = `${template.key}.json`
+      try {
+        await projectPromptFiles(projectSession, dirPath).backup(legacyName)
+      } catch {
+        console.error('[prompts] 规整提示词失败:', `${dirPath}/${legacyName}`)
+      }
     }
   },
 
@@ -509,6 +520,7 @@ export const ipcPromptPersistence: PromptPersistence = {
   async deleteProject(projectSession, key, writingLanguage = 'zh-CN') {
     const dirPath = `${projectSession.projectPath}/${CANONICAL_PROJECT_DIRECTORY}/prompts`
     const filePath = `${dirPath}/${key}.${writingLanguage}.json`
+    if (writingLanguage === 'zh-CN') await projectPromptFiles(projectSession, dirPath).backup(`${key}.json`)
     const exists = await ipc.invokeWithProjectSession(
       projectSession,
       'fs:check-exists',
@@ -524,6 +536,5 @@ export const ipcPromptPersistence: PromptPersistence = {
         projectSession.projectPath,
       ), ['删除项目提示词', 'delete the project prompt', 'プロジェクトのプロンプトの削除'])
     }
-    if (writingLanguage === 'zh-CN') await projectPromptFiles(projectSession, dirPath).backup(`${key}.json`)
   },
 }

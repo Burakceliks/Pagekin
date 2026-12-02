@@ -404,7 +404,12 @@ export function registerAppDataController(): void {
         })
       }
     }
-    return { templates: prompts, diagnostics }
+    return {
+      templates: prompts,
+      diagnostics: diagnostics.filter(item => item.writingLanguage || !prompts.some(
+        prompt => prompt.key === item.key && prompt.writingLanguage === 'zh-CN',
+      )),
+    }
   })
 
   handle('prompt:save-global', async (_event, template: AppPromptTemplate) => {
@@ -414,7 +419,14 @@ export function registerAppDataController(): void {
       }
       const filePath = promptKeyPath(template.key, template.writingLanguage)
       writeJsonFile(filePath, template)
-      if (template.writingLanguage === 'zh-CN') backupLegacyPrompt(path.dirname(filePath), `${template.key}.json`)
+      if (template.writingLanguage === 'zh-CN') {
+        const legacyName = `${template.key}.json`
+        try {
+          backupLegacyPrompt(path.dirname(filePath), legacyName)
+        } catch {
+          console.error('[prompts] 规整提示词失败:', path.join(path.dirname(filePath), legacyName))
+        }
+      }
       return { success: true }
     } catch (error) {
       return { success: false, failure: appDataFailure(error) }
@@ -424,8 +436,8 @@ export function registerAppDataController(): void {
   handle('prompt:delete-global', async (_event, key: string, writingLanguage: WritingLanguage) => {
     try {
       const filePath = promptKeyPath(key, writingLanguage)
-      if (fs.existsSync(filePath)) fs.unlinkSync(filePath)
       if (writingLanguage === 'zh-CN') backupLegacyPrompt(path.dirname(filePath), `${key}.json`)
+      if (fs.existsSync(filePath)) fs.unlinkSync(filePath)
       return { success: true }
     } catch (error) {
       return { success: false, failure: appDataFailure(error) }

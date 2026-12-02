@@ -530,13 +530,13 @@ export function buildGenerationSourceBinding(deps: GenerationSourceBindingDepend
                 selected = bytes;
                 scope = candidateScope + ':' + relative;
             }
+            if (selected)
+                break;
             if (facts.language === 'zh-CN') {
                 const legacy = `prompts/${key}.json`;
                 if (observe(root, legacy, true)?.toString('utf8').trim())
                     throw new GenerationPromptInvalidError(path.posix.basename(legacy));
             }
-            if (selected)
-                break;
         }
         if (selected)
             assets.push({ scope, identity: `prompt:${key}:${facts.language}`, hash: hash(selected) });
