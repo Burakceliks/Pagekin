@@ -177,6 +177,17 @@ describe('global prompt app-data persistence', () => {
     await expect(handler('prompt:load-global')({})).resolves.toEqual({ templates: [template], diagnostics: [] })
   })
 
+  it('reports a Chinese override without content and the legacy file it does not replace', async () => {
+    const dir = path.join(velaHome, 'prompts')
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'draft.json'), original)
+    fs.writeFileSync(path.join(dir, 'draft.zh-CN.json'), JSON.stringify({ key: 'draft', writingLanguage: 'zh-CN' }))
+
+    const receipt = await handler('prompt:load-global')({}) as { templates: unknown[]; diagnostics: { path: string }[] }
+    expect(receipt.templates).toEqual([])
+    expect(receipt.diagnostics.map(item => item.path).sort()).toEqual(['draft.json', 'draft.zh-CN.json'])
+  })
+
   it('does not touch a damaged untagged Chinese prompt when saving English', async () => {
     const promptsDirectory = path.join(velaHome, 'prompts')
     fs.mkdirSync(promptsDirectory, { recursive: true })
