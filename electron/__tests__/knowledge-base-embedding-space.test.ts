@@ -16,6 +16,7 @@ vi.mock('../embedding', () => ({
 
 import {
   backfillVectors,
+  getVectorlessCount,
   importText,
   searchKnowledge,
   searchKnowledgeFTS,
@@ -292,6 +293,21 @@ describe('知识库嵌入空间回填', () => {
     await expect(search(projectPath, '待回填', { queryVector: vector, embeddingSpace: identity }, 5)).resolves.toEqual([
       expect.objectContaining({ fileName: 'fts.txt', text: '待回填的全文正文' }),
     ])
+  })
+
+  it('换了检索模型还没重建时，缺索引段数按当前模型算，换回原模型回到 0', async () => {
+    const projectPath = fs.mkdtempSync(path.join(path.resolve('.runtime/.cache'), 'ai-novel-kb-vectorless-model-'))
+    projects.push(projectPath)
+    prepareCanonicalStorageFixture(projectPath)
+    expect(await addChunks(projectPath, 'doc', 'doc.txt', ['第一段', '第二段', '第三段']))
+      .toEqual({ success: true, chunkCount: 3 })
+    const modelA = { provider: 'openai', baseUrl: 'https://embedding.example/v1', apiKey: 'test-key-not-persisted', modelName: 'model-a' }
+    const modelB = { ...modelA, modelName: 'model-b' }
+    generateEmbeddingsMock.mockImplementation(async (texts: string[]) => texts.map(() => [0.1, 0.2, 0.3]))
+    await expect(backfillVectors(projectPath, 'openai', modelA)).resolves.toEqual({ success: true, processed: 3, failed: 0 })
+
+    await expect(getVectorlessCount(projectPath, 'openai', modelB)).resolves.toEqual({ count: 3 })
+    await expect(getVectorlessCount(projectPath, 'openai', modelA)).resolves.toEqual({ count: 0 })
   })
 
   it('同一模型指纹从满 768 维空间变为 1536 维时，探测实际响应并完整建立新代际', async () => {
