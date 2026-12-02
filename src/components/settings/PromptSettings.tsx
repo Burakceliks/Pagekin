@@ -85,6 +85,7 @@ export default function PromptSettings() {
     projectId: string | null
     leaseId: string | null
     writingLanguage: WritingLanguage
+    reloads: number
     prompts: ReadonlyMap<string, ResolvedPrompt>
   } | null>(null)
 
@@ -111,6 +112,7 @@ export default function PromptSettings() {
           projectId,
           leaseId: projectLease,
           writingLanguage: editingLanguage,
+          reloads,
           prompts: new Map(listing.prompts.map((resolved) => [resolved.template.key, resolved])),
         })
       })
@@ -193,6 +195,7 @@ export default function PromptSettings() {
             builtinTemplate={builtinTemplate}
             currentTemplate={currentTemplate}
             source={source}
+            listed={view?.reloads ?? 0}
             isExpanded={isExpanded}
             onToggle={() => handleToggle(builtinTemplate.key)}
             projectSession={projectSession}
@@ -209,6 +212,7 @@ function TemplateItem({
   builtinTemplate,
   currentTemplate,
   source,
+  listed,
   isExpanded,
   onToggle,
   projectSession,
@@ -218,6 +222,7 @@ function TemplateItem({
   builtinTemplate: PromptTemplate
   currentTemplate: PromptTemplate
   source: PromptSource | undefined
+  listed: number
   isExpanded: boolean
   onToggle: () => void
   projectSession: ProjectSessionContext | null
@@ -234,7 +239,7 @@ function TemplateItem({
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   const [prevExpanded, setPrevExpanded] = useState(isExpanded)
-  const shown = [source, currentTemplate.systemRole, currentTemplate.taskGuidance, currentTemplate.content].join(' ')
+  const shown = [listed, source, currentTemplate.systemRole, currentTemplate.taskGuidance, currentTemplate.content].join(' ')
   const [prevShown, setPrevShown] = useState(shown)
 
   if (isExpanded !== prevExpanded || shown !== prevShown) {

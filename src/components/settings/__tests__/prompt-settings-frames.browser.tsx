@@ -169,3 +169,27 @@ it('恢复默认只删掉项目覆盖、全局删除失败时（用前面用例�
   await vi.waitFor(() => expect(frame()).toBe('全局|English guidance'))
   await expect.element(page.getByText('恢复默认失败')).toBeVisible()
 })
+
+it('有项目覆盖时保存到全局，编辑框回到仍生效的项目覆盖', async () => {
+  const root = 'C:/novels/d'
+  const projectPath = `${root}/.ai-novel/prompts/${KEY}.zh-CN.json`
+  const invoke = vi.fn(async (channel: string, target: string) => {
+    if (channel === 'prompt:load-global') return { templates: globalOverrides, diagnostics: [] }
+    if (channel === 'prompt:save-global') return { success: true }
+    if (channel === 'fs:check-exists') return true
+    if (channel === 'fs:list-dir') return [{ name: `${KEY}.zh-CN.json`, path: projectPath, isDir: false }]
+    if (channel === 'fs:read-file' && target === projectPath) return { success: true, content: JSON.stringify({ ...builtin, writingLanguage: 'zh-CN', taskGuidance: '项目指导' }) }
+    throw new Error(`Unexpected IPC channel: ${channel}`)
+  })
+  ;(window as unknown as { aiNovelAPI: { invoke: typeof invoke } }).aiNovelAPI = { invoke }
+  useProjectStore.setState({ currentProject: { id: 'd', name: 'd', path: root, sessionLease: 'lease-d', novelConfig: {} } as never })
+
+  mount()
+  await page.getByRole('button', { name: new RegExp(ROW) }).click()
+  await vi.waitFor(() => expect(frame()).toBe('项目|项目指导'))
+  await page.getByRole('textbox', { name: '补充创作指导' }).fill('只存到全局的指导')
+  await page.getByRole('button', { name: '保存到全局' }).click()
+
+  await expect.element(page.getByText('已保存到全局配置')).toBeVisible()
+  await vi.waitFor(() => expect(frame()).toBe('项目|项目指导'))
+})
