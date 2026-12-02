@@ -172,7 +172,6 @@ export async function createWorkflowMainGenerationRuntime(request: WorkflowMainG
     await inner?.close()
   }
   const session: GenerationSession = {
-    get budget() { return view.budget },
     async complete(task, options) {
       if (closed || busy) throw new Error('GENERATION_WORKFLOW_SESSION_BUSY')
       if (context.cancelled || options?.signal?.aborted) { await cancel(); throw new Error('GENERATION_WORKFLOW_CANCELLED') }

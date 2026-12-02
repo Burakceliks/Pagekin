@@ -201,15 +201,7 @@ export interface GenerationExecutionOptions {
   onChunk?: (chunk: string) => void
 }
 
-export interface GenerationSessionBudget {
-  maxAttempts: number
-  maxRequestedOutputTokens: number
-  maxRequestedOutputTokensPerAttempt: number
-  deadlineAt: number
-}
-
 export interface GenerationSession {
-  readonly budget: Readonly<GenerationSessionBudget>
   complete(task: GenerationTask, options?: GenerationExecutionOptions): Promise<GenerationOutcome>
 }
 
@@ -537,7 +529,6 @@ export function createGenerationHarness(dependencies: {
       })
 
       return {
-        budget: sessionBudget,
         async complete(
           task: GenerationTask,
           options?: GenerationExecutionOptions,

@@ -160,12 +160,6 @@ function generationSession(
   complete: GenerationSession['complete'],
 ): GenerationSession {
   return {
-    budget: Object.freeze({
-      maxAttempts: 20,
-      maxRequestedOutputTokens: 100_000,
-      maxRequestedOutputTokensPerAttempt: 4096,
-      deadlineAt: Number.MAX_SAFE_INTEGER,
-    }),
     complete,
   }
 }

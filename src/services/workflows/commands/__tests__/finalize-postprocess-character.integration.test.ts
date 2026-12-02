@@ -533,7 +533,7 @@ describe('RunFinalizePostProcessCommand character-state persistence', () => {
     useLLMStore.setState({ stageModelIds: { finalization: 'test-model', planning: 'plan-model' } })
     await command('Chapter 3 finalized content', {}, { draftId: 8, chapterNumber: 3 }).execute({ step: {}, context: importContext, callbacks: callbacks() })
     const handle = { projectId: 'test', epoch: 'lease-test', rootActionId: 'import-root', runId: 'import-generation' }
-    const view: MainGenerationRunView = { handle, budget: { maxAttempts: 1, maxRequestedOutputTokens: 100, maxRequestedOutputTokensPerAttempt: 100, deadlineAt: 1000 }, status: 'running', nonReplayable: false, artifacts: [] }
+    const view: MainGenerationRunView = { handle, status: 'running', nonReplayable: false, artifacts: [] }
     const begin = vi.fn<(session: unknown, request: { modelId: string }) => Promise<MainGenerationRunView>>(async () => view)
     const transport = { begin, pause: vi.fn(async () => view), read: vi.fn(async () => view), subscribe: vi.fn(() => () => {}) } as unknown as Parameters<typeof createWorkflowMainGenerationRuntime>[1]
     for (const operation of ['import-global-facts', 'analyze-writing-style', 'import-blueprints'] as const) {

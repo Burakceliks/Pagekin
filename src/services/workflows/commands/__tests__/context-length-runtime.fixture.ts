@@ -42,7 +42,6 @@ export function contextLengthRejectingDependencies(
       const runtime = await base.createRuntime(options, main)
       return {
         execute: operation => runtime.execute(scope => operation({ ...scope, session: {
-          budget: scope.session.budget,
           complete: async (task, executionOptions) => rejects(task) ? reject(task) : scope.session.complete(task, executionOptions),
         } })),
         close: () => runtime.close(),

@@ -96,7 +96,6 @@ export function injectWritingSkillIntoTask(
 export function keepReceiptFailuresOnCancel(session: GenerationSession, context: WorkflowContext,
   failureNote?: (receipt: GenerationAttemptReceipt) => AuthorNote | undefined): GenerationSession {
   return {
-    budget: session.budget,
     complete: async (task, options) => {
       const outcome = await session.complete(task, options)
       const failureCode = outcome.receipt.failureCode
@@ -114,7 +113,6 @@ export function injectWritingSkillIntoSession(
   stage: WritingSkillStage,
 ): GenerationSession {
   return {
-    budget: session.budget,
     complete: (task, options) => session.complete(
       injectWritingSkillIntoTask(task, context, stage).task,
       options,
