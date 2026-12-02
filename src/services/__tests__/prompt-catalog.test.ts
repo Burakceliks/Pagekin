@@ -244,6 +244,26 @@ describe('PromptCatalog lifecycle', () => {
     expect(String((await catalog.list(session, 'en-US')).projectError)).toContain('「first_chapter_draft.en-US.json」')
   })
 
+  it('旧会话的项目保存不写盘，保存途中换了作品时不发布到新作品', async () => {
+    let current: ProjectSessionContext | null = null
+    const saving = deferred<void>()
+    const adapter = persistence({ saveProject: vi.fn(() => saving.promise) })
+    const catalog = new PromptCatalog([builtin], adapter, () => current)
+    const change = { action: 'save' as const, scope: 'project' as const, projectSession: session, template: { ...builtin, content: '项目覆盖' } }
+
+    await expect(catalog.commit(change)).resolves.toBe(false)
+    expect(adapter.saveProject).not.toHaveBeenCalled()
+
+    current = session
+    const committed = catalog.commit(change)
+    await vi.waitFor(() => expect(adapter.saveProject).toHaveBeenCalledTimes(1))
+    const next = { ...session, leaseId: 'lease-2' }
+    current = next
+    saving.resolve()
+    await expect(committed).resolves.toBe(false)
+    await expect(catalog.resolve(builtin.key, next)).resolves.toMatchObject({ source: 'builtin' })
+  })
+
   it('does not leak project diagnostics into a global-only list', async () => {
     const adapter = persistence({
       loadProject: vi.fn(async () => ({
