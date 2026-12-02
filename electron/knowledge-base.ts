@@ -335,10 +335,9 @@ async function importTextInternal(
       docId,
       fileName,
       chunks,
-      vectors,
+      vectors ? { vectors, embeddingSpace: embeddingSpaceFor(protocol, model) } : undefined,
       `${KNOWLEDGE_COPY_MARKER}${docId}`,
       { ...(chapterMeta ?? {}), corpusKind: 'project-knowledge' },
-      embeddingSpaceFor(protocol, model),
     )
     if (!result.success) {
       return { success: false, error: result.error }
@@ -563,14 +562,13 @@ async function performReferenceTextImport(
       documentId,
       fileName,
       chunks,
-      vectors,
+      vectors ? { vectors, embeddingSpace: embeddingSpaceFor(protocol, model) } : undefined,
       undefined,
       {
         ...parseChapterMetaFromFileName(fileName),
         corpusKind: 'reference',
         replacementMode: 'stable-id',
       },
-      embeddingSpaceFor(protocol, model),
     )
     if (!result.success) return { success: false, error: result.error }
     try {
@@ -666,9 +664,13 @@ export async function importReferenceText(
 /**
  * 获取缺少向量的块数量
  */
-export async function getVectorlessCount(projectPath: string): Promise<{ count: number }> {
+export async function getVectorlessCount(
+  projectPath: string,
+  protocol: 'openai' | 'gemini',
+  model: EmbeddingModel,
+): Promise<{ count: number }> {
   await ensureMigration(projectPath)
-  return storeGetChunksWithoutVectors(projectPath)
+  return storeGetChunksWithoutVectors(projectPath, embeddingSpaceFor(protocol, model))
 }
 
 /**

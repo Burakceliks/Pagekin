@@ -396,10 +396,9 @@ describe('stable reference knowledge receipt', () => {
       documentId,
       'Chapter 1.txt',
       chunks,
-      chunks.map(() => vector),
+      { vectors: chunks.map(() => vector), embeddingSpace: { modelFingerprint: 'test/embedding-only-replay', distanceMetric: 'l2' } },
       undefined,
       { corpusKind: 'reference', replacementMode: 'stable-id' },
-      { modelFingerprint: 'test/embedding-only-replay', distanceMetric: 'l2' },
     )).resolves.toEqual({ success: true, chunkCount: chunks.length })
     const connection = await getConnection(projectPath)
     await (await connection.openTable('chunks')).delete(`\`docId\` = '${documentId}'`)

@@ -84,7 +84,7 @@ describe('what the author is told after a failure that already changed the knowl
   })
 
   it('does not claim nothing changed when a text-only import fails after the vector index was switched off', async () => {
-    expect(await addChunks(projectPath, 'old-document', 'old.txt', ['旧港潮位表'], [vector], undefined, undefined, space)).toEqual({ success: true, chunkCount: 1 })
+    expect(await addChunks(projectPath, 'old-document', 'old.txt', ['旧港潮位表'], { vectors: [vector], embeddingSpace: space })).toEqual({ success: true, chunkCount: 1 })
     expect((await getEmbeddingSpaces(projectPath)).activeGeneration).toBe(1)
     const lance = await getConnection(projectPath)
     const openTable = lance.openTable
@@ -93,7 +93,7 @@ describe('what the author is told after a failure that already changed the knowl
       return await Reflect.apply(openTable, lance, args)
     })
 
-    const result = await addChunks(projectPath, 'new-document', 'new.txt', ['新资料'], undefined, undefined, undefined, space)
+    const result = await addChunks(projectPath, 'new-document', 'new.txt', ['新资料'])
     vi.restoreAllMocks()
     vi.spyOn(console, 'warn').mockImplementation(() => {})
 
