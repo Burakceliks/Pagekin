@@ -9,10 +9,7 @@ import type {
 import type { AuthorManuscriptImportPreview } from '../../src/shared/author-manuscript-import'
 import { chapterSequenceFrom, type AuthoritativeChapterSequence } from '../../src/shared/chapter-sequence'
 import { getProjectDb } from '../database'
-import {
-  countDraftUnits,
-  countLegacyDraftUnitsV1,
-} from '../../src/shared/draft-units'
+import { countDraftUnits } from '../../src/shared/draft-units'
 import { resolveManuscriptTarget } from '../services/manuscript-publisher'
 import { ChapterDeletionRepository } from './chapter-deletion-repository'
 import { isReceiptedDraftStatus } from '../../src/shared/draft-status'
@@ -110,24 +107,6 @@ function requestPayloadHash(request: FinalizedDraftImportRequest, chapters: Fina
     expectedCommitManifestFingerprint: request.expectedCommitManifestFingerprint ?? null,
     chapters,
   }))
-}
-
-function requestPayloadHashCandidates(
-  request: FinalizedDraftImportRequest,
-  chapters: FinalizedDraftImportChapter[],
-): ReadonlySet<string> {
-  const candidates = new Set<string>([requestPayloadHash(request, chapters)])
-  const legacyCounters = [
-    countLegacyDraftUnitsV1,
-    (content: string) => content.length,
-  ] as const
-  for (const count of legacyCounters) {
-    candidates.add(requestPayloadHash(request, chapters.map(chapter => ({
-      ...chapter,
-      wordCount: count(chapter.content),
-    }))))
-  }
-  return candidates
 }
 
 function manifestFingerprint(chapters: FinalizedDraftImportChapter[]): string {
@@ -364,7 +343,6 @@ export class FinalizedDraftImportRepository {
     const chapters = normalizeChapters(request.chapters)
     const normalizedRequest = { ...request, operationId }
     const payloadHash = requestPayloadHash(normalizedRequest, chapters)
-    const acceptedPayloadHashes = requestPayloadHashCandidates(normalizedRequest, chapters)
 
     const transaction = db.transaction(() => {
       const existing = db.prepare(`
@@ -373,7 +351,7 @@ export class FinalizedDraftImportRepository {
         WHERE operation_id = ?
       `).get(operationId) as ImportOperationRow | undefined
       if (existing) {
-        if (!acceptedPayloadHashes.has(existing.payload_hash)) {
+        if (existing.payload_hash !== payloadHash) {
           throw new Error('FINALIZED_IMPORT_OPERATION_CONFLICT')
         }
         const receipt = parseStoredReceipt(existing)
