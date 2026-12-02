@@ -785,7 +785,7 @@ function classifyJaCopyCall(node, sourceFile) {
   const { ja, unknown } = copyArguments(node, englishIndex)
   if (ja) return { callee, locale, status: isStringCopy(ja) && !ts.isTemplateExpression(ja) && ja.text.trim() === '' ? 'empty' : 'translated' }
   if (unknown) return { callee, locale, status: 'undetermined' }
-  return { callee, locale, status: locale && frozenCopyLocale.test(locale) ? 'copy-locale' : 'missing' }
+  return { callee, locale, status: !noteCallees.has(callee) && locale && frozenCopyLocale.test(locale) ? 'copy-locale' : 'missing' }
 }
 
 const isNoteCall = call => noteCallees.has(call.callee)

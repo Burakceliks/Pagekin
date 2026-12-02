@@ -77,6 +77,14 @@ describe('日文界面的说明（#722）', () => {
     expect(failureText(ja, failure, { join: 'colon' })).toBe(`保存されませんでした：${translate(ja, 'error.projectNotOpen')}`)
   })
 
+  it('日文句末是全角问号或引号时同样直接相接', () => {
+    const cause = { code: 'PROJECT_NOT_OPEN' } as const
+    expect(failureText(ja, { note: note('能保存吗？', 'Saved?', '保存できましたか？'), because: cause }))
+      .toBe(`保存できましたか？${translate(ja, 'error.projectNotOpen')}`)
+    expect(failureText(ja, { note: note('「甲」', '"A"', '「甲」'), because: cause }, { join: 'colon' }))
+      .toBe(`「甲」：${translate(ja, 'error.projectNotOpen')}`)
+  })
+
   it('英文界面的句间空格不受句末标点影响', () => {
     const failure: Failure = { note: note('{name} 未保存', '{name}', { name: authorOwned('第一章。') }), because: { code: 'PROJECT_NOT_OPEN' } }
     expect(failureText(en, failure)).toBe(`第一章。 ${translate(en, 'error.projectNotOpen')}`)

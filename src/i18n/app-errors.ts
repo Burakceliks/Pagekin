@@ -801,7 +801,7 @@ export type FailureJoin = 'sentence' | 'colon' | 'paragraph'
 function joinerAfter(locale: ErrorDisplayLocale, text: string, join: FailureJoin): string {
   if (join === 'paragraph') return '\n\n'
   if (locale === 'zh-CN') return '：'
-  if (locale === 'ja-JP' && text.endsWith('。')) return join === 'colon' ? '：' : ''
+  if (locale === 'ja-JP' && /[。！？」）]$/u.test(text)) return join === 'colon' ? '：' : ''
   return join === 'colon' ? ': ' : ' '
 }
 

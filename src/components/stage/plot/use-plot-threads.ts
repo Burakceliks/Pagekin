@@ -29,7 +29,6 @@ import { captureProjectSession, isProjectSessionCurrent, isProjectSessionPath } 
 import { toast } from '../../ui/Toast'
 import { pluralEn } from '../../../shared/plural-en'
 import { authorError, errorCodeOf, failureText, knownAppErrorMessage, resultFailure } from '../../../i18n/app-errors'
-import { errorLocaleForRun } from '../../../i18n/core'
 import { AuthorError, note } from '../../../shared/failure'
 import { providerContextFailureText } from '../../../services/generation/prompt-budget-failure'
 import { plotWriteFailureText } from './plot-write-failure'
@@ -410,7 +409,6 @@ export function usePlotThreads(projectKey: string, {
 
   const refreshPlotTree = async () => {
     const session = captureProjectSession(useProjectStore.getState().currentProject)
-    const uiLocale = useLocaleStore.getState().locale
     const frozenModelId = selectedPlotModel?.id
     if (!session || !isProjectSessionPath(session, projectKey) || !plotSources
       || !frozenModelId || plotBusy || aiBusy) return
@@ -422,7 +420,7 @@ export function usePlotThreads(projectKey: string, {
     try {
       const { value } = await startGraph({ kind: 'plot' }, frozenModelId)
       if (value.result?.kind !== 'plot') throw new Error('GRAPH_GENERATION_KIND_MISMATCH')
-      if (value.sourceStatus !== 'current') throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: PLOT_SOURCES_CHANGED })
+      if (value.sourceStatus !== 'current') throw authorError(currentInterfaceLocale(), { note: PLOT_SOURCES_CHANGED })
       const effect = await confirmGraph(0, value.view.handle)
       if (effect.kind === 'plot' && isProjectSessionCurrent(session)) setPlotSources(previous => previous ? { ...previous, snapshot: effect.snapshot } : previous)
     } catch (error) {
