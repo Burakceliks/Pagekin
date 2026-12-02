@@ -15,7 +15,7 @@ import { ipc } from '../../../services/ipc-client'
 let host: HTMLDivElement
 let root: Root
 const noticeStorageKey = 'ai-novel-writer-dismissed-migration-generation'
-const keys = [APPEARANCE_STORAGE_KEY, noticeStorageKey]
+const keys = [APPEARANCE_STORAGE_KEY, noticeStorageKey, 'startup-unrelated-model']
 const dependencies = (overrides: Partial<AppearanceBootstrapDependencies> = {}): AppearanceBootstrapDependencies => ({
   waitForMainReady: async () => ({ state: 'ready', globalGeneration: '启动世代' }),
   acknowledgeReadback: async () => true,
@@ -56,6 +56,29 @@ it('写入后 main 拒绝确认也不加载工作台或删除写入值', async (
   await vi.waitFor(() => expect(useAppearanceStore.getState().phase).toBe('blocked'))
   expect(load).not.toHaveBeenCalled()
   expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).not.toBeNull()
+})
+
+it('损坏外观受阻后由作者重置，仍等待主进程确认才加载工作台，并保留无关配置', async () => {
+  localStorage.setItem(APPEARANCE_STORAGE_KEY, '{损坏的偏好')
+  localStorage.setItem('startup-unrelated-model', '合成模型选择')
+  let release!: (accepted: boolean) => void
+  const confirmation = new Promise<boolean>(resolve => { release = resolve })
+  const acknowledgeReadback = vi.fn(() => confirmation)
+  const load = vi.fn(async () => ({ default: () => <p>恢复后的工作台</p> }))
+  await act(async () => root.render(<RendererStartup dependencies={dependencies({ acknowledgeReadback })} loadWorkspace={load} />))
+  await vi.waitFor(() => expect(useAppearanceStore.getState().phase).toBe('blocked'))
+  expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBe('{损坏的偏好')
+  expect(acknowledgeReadback).not.toHaveBeenCalled()
+  expect(load).not.toHaveBeenCalled()
+  await act(async () => page.getByRole('button', { name: '重置外观偏好为默认（不影响其它配置）', exact: true }).click())
+  await vi.waitFor(() => expect(acknowledgeReadback).toHaveBeenCalledOnce())
+  expect(useAppearanceStore.getState().phase).toBe('pending')
+  expect(load).not.toHaveBeenCalled()
+  expect(host.textContent).not.toContain('恢复后的工作台')
+  await act(async () => { release(true); await confirmation })
+  await vi.waitFor(() => expect(host.textContent).toContain('恢复后的工作台'))
+  expect(useAppearanceStore.getState().profile).toMatchObject({ colorTheme: 'light', writingFont: 'lxgw-wenkai', uiFont: 'noto-sans-sc', origin: 'author' })
+  expect(localStorage.getItem('startup-unrelated-model')).toBe('合成模型选择')
 })
 
 it.each(['saved', 'newer', 'newer-dark', 'corrupt', 'removed'])('已确认高版本后工作台加载失败，重置 %s 外观可在同窗口恢复', async stored => {

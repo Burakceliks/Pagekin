@@ -47,6 +47,17 @@ describe('theme projection through the single appearance writer', () => {
     expect(localStorage.getItem('ai-novel-writer-appearance')).toBe('{bad appearance')
     expect(localStorage.getItem('ai-novel-writer-theme')).toBe('{bad theme')
   })
+  it('blocks a corrupt profile; setTheme neither rewrites storage nor changes the projected theme', async () => {
+    localStorage.setItem(APPEARANCE_STORAGE_KEY, '{bad-json')
+    localStorage.setItem('fixture-unrelated', 'preserved')
+    const { appearance, theme, bootstrap } = await stores()
+    expect(await bootstrap()).toBe(false)
+    theme.getState().setTheme('dark')
+    expect(appearance.getState().phase).toBe('blocked')
+    expect(theme.getState().theme).toBe('light')
+    expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBe('{bad-json')
+    expect(localStorage.getItem('fixture-unrelated')).toBe('preserved')
+  })
   it('writes canonical preferences', async () => {
     const { theme, bootstrap } = await stores()
     await bootstrap()

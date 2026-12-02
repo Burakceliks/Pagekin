@@ -267,6 +267,7 @@ async function main() {
       assert.deepEqual(state.appearance, { schemaVersion: 3, revision: 1, colorTheme: 'light', zoom: 1, writingFont: 'lxgw-wenkai',
         uiFont: 'noto-sans-sc', origin: 'legacy-import', legacyImportCompleted: true })
       assert.equal(state.shell, null)
+      assert.deepEqual(state.old, Object.fromEntries(Object.keys(oldKeys).map(key => [key, null])))
       await assertOpenStage(fresh.page, 'light')
       await stage.root(fresh.page).getByText('书架还是空的', { exact: true }).waitFor({ state: 'visible' })
       await stage.modelMissingNotice(fresh.page).waitFor({ state: 'visible' })
