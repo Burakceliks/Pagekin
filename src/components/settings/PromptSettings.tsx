@@ -73,7 +73,6 @@ export default function PromptSettings() {
     ? languageSelection.writingLanguage
     : projectWritingLanguage
   const [expandedKey, setExpandedKey] = useState<string | null>(null)
-  const [refreshKey, setRefreshKey] = useState(0)
   const [globalLoadError, setGlobalLoadError] = useState<string | null>(null)
   const [projectLoadError, setProjectLoadError] = useState<{
     projectId: string
@@ -114,7 +113,6 @@ export default function PromptSettings() {
           writingLanguage: editingLanguage,
           prompts: new Map(listing.prompts.map((resolved) => [resolved.template.key, resolved])),
         })
-        setRefreshKey((key) => key + 1)
       })
     })
     return () => { disposed = true }
@@ -135,7 +133,7 @@ export default function PromptSettings() {
   const reload = useCallback(() => setReloads((count) => count + 1), [])
 
   return (
-    <div className="space-y-2" key={refreshKey}>
+    <div className="space-y-2">
       {globalLoadError && (
         <div className="px-3 py-2 rounded-lg text-xs bg-red-500/10 text-[var(--color-error-text)] border border-red-500/20">
           <AlertTriangle size={13} className="inline mr-1" />
@@ -236,16 +234,17 @@ function TemplateItem({
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   const [prevExpanded, setPrevExpanded] = useState(isExpanded)
-  const [prevContent, setPrevContent] = useState(currentTemplate.content)
+  const shown = [source, currentTemplate.systemRole, currentTemplate.taskGuidance, currentTemplate.content].join(' ')
+  const [prevShown, setPrevShown] = useState(shown)
 
-  if (isExpanded !== prevExpanded || currentTemplate.content !== prevContent) {
+  if (isExpanded !== prevExpanded || shown !== prevShown) {
     if (isExpanded) {
       setEditRole(currentTemplate.systemRole ?? '')
       setEditGuidance(currentTemplate.taskGuidance ?? (source === 'builtin' ? '' : currentTemplate.content))
-      setSaveResult(null)
+      if (isExpanded !== prevExpanded) setSaveResult(null)
     }
     setPrevExpanded(isExpanded)
-    setPrevContent(currentTemplate.content)
+    setPrevShown(shown)
   }
 
   useUnsavedSettings(isExpanded && (
@@ -325,6 +324,7 @@ function TemplateItem({
     if (!globalDeleted) {
       setSaving(false)
       setSaveResult({ type: 'error', msg: text('恢复默认失败', 'Could not restore the default') })
+      if (operationSession) onSaved()
       return
     }
     setEditRole(builtinTemplate.systemRole ?? '')

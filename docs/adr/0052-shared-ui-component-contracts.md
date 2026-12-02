@@ -71,7 +71,7 @@
 
 ### `src/components/settings/PromptSettings.tsx`
 
-- 强制刷新用（保存/恢复后 getPromptSource 的结果会变）
+- 保存、恢复默认后重新调用 `promptCatalog.list`，条目按新结果同步编辑框；读取在布局阶段发起并同步提交，缓存已热时首帧就是最终内容（#883）。
 
 ### `src/components/stage/InkDialog.tsx`
 

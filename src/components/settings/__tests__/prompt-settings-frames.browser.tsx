@@ -141,3 +141,31 @@ it('换项目时只显示新项目的覆盖，旧项目迟到的读取结果不�
   expect(frame()).toBe('项目|项目B指导')
   expect(frames.filter(value => value.includes('项目A指导'))).toEqual([])
 })
+
+it('恢复默认只删掉项目覆盖、全局删除失败时（用前面用例没动过的英文覆盖），条目显示仍生效的全局覆盖，失败提示留着', async () => {
+  const root = 'C:/novels/c'
+  const projectPath = `${root}/.ai-novel/prompts/${KEY}.en-US.json`
+  let projectContent = JSON.stringify({ ...builtin, writingLanguage: 'en-US', taskGuidance: '项目指导' })
+  const invoke = vi.fn(async (channel: string, target: string, content?: string) => {
+    if (channel === 'prompt:load-global') return { templates: globalOverrides, diagnostics: [] }
+    if (channel === 'prompt:delete-global') return { success: false }
+    if (channel === 'fs:check-exists') return target.endsWith('/prompts') || (target === projectPath && projectContent !== '')
+    if (channel === 'fs:list-dir') return [{ name: `${KEY}.en-US.json`, path: projectPath, isDir: false }]
+    if (channel === 'fs:read-file') return { success: true, content: projectContent }
+    if (channel === 'fs:write-file') {
+      projectContent = content ?? ''
+      return { success: true }
+    }
+    throw new Error(`Unexpected IPC channel: ${channel}`)
+  })
+  ;(window as unknown as { aiNovelAPI: { invoke: typeof invoke } }).aiNovelAPI = { invoke }
+  useProjectStore.setState({ currentProject: { id: 'c', name: 'c', path: root, sessionLease: 'lease-c', novelConfig: { writingLanguage: 'en-US' } } as never })
+
+  mount()
+  await page.getByRole('button', { name: new RegExp(ROW) }).click()
+  await vi.waitFor(() => expect(frame()).toBe('项目|项目指导'))
+  await page.getByRole('button', { name: '恢复默认' }).click()
+
+  await vi.waitFor(() => expect(frame()).toBe('全局|English guidance'))
+  await expect.element(page.getByText('恢复默认失败')).toBeVisible()
+})
