@@ -89,7 +89,6 @@ export default function PromptSettings() {
     prompts: ReadonlyMap<string, ResolvedPrompt>
   } | null>(null)
 
-  // 缓存已热时 list 只隔几个微任务就返回；布局阶段发起并同步提交，绘制前就是最终内容，不闪空。
   useLayoutEffect(() => {
     const session = projectId && projectPath && projectLease
       ? captureProjectSession({ id: projectId, path: projectPath, sessionLease: projectLease })

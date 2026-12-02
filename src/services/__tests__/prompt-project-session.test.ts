@@ -24,7 +24,6 @@ vi.mock('../ipc-client', () => ({
   },
 }))
 
-// 生产里每次打开项目都发新租约；测试照做，每条用例的会话互不共用目录缓存。
 let opened = 0
 let sessionA: ProjectSessionContext
 let sessionB: ProjectSessionContext

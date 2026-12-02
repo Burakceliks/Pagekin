@@ -20,7 +20,6 @@ afterEach(async () => {
   useLocaleStore.setState({ locale: 'zh-CN' })
 })
 
-// 单独成文件：目录是模块级单例，同文件里先成功读过全局就不会再失败。
 it('全局提示词读不出时，项目覆盖的条目仍显示项目来源和内容', async () => {
   const builtin = BUILTIN_PROMPTS.find(template => template.key === 'generate_global_config')!
   const file = 'C:/novels/project-g/.ai-novel/prompts/generate_global_config.zh-CN.json'

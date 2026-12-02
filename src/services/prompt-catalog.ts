@@ -178,7 +178,6 @@ export class PromptCatalog {
     return builtin ? { template: builtin, source: 'builtin' } : undefined
   }
 
-  /** 每层读取失败各自报告，条目照常返回；改坏的覆盖回落到下一层。 */
   async list(
     projectSession?: ProjectSessionContext,
     writingLanguage: WritingLanguage = 'zh-CN',

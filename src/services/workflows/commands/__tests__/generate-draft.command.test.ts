@@ -445,7 +445,6 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
     sourceDraft?: { id: number; version: number }
     customDraftTemplate?: typeof BUILTIN_PROMPTS[number]
   }) {
-    // 带项目覆盖的用例按另一次打开项目处理：同一租约下目录沿用先前读到的项目提示词。
     const leaseId = options.customDraftTemplate ? 'lease-custom-draft-template' : 'lease-generation-runtime'
     let recoveryCandidateSequence = 0
     const invoke = vi.fn(async (channel: string, ...args: unknown[]): Promise<unknown> => {
