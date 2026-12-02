@@ -5037,7 +5037,7 @@ ${headingPrefix}第3章：潮门
       const cases = [
         [{ uiLocale: 'zh-CN' }, 'AI 输出达到本次请求长度限制，尚未完整生成。请缩短本次任务或拆分为更小批次后重试。'],
         [{ uiLocale: 'en-US' }, 'AI output reached the model maximum length and is incomplete. Increase the maximum output tokens or shorten the task, then try again.'],
-        [{ uiLocale: 'en-US', interfaceLocale: 'ja-JP' }, 'AI output reached the model maximum length and is incomplete. Increase the maximum output tokens or shorten the task, then try again.'],
+        [{ uiLocale: 'en-US', interfaceLocale: 'ja-JP' }, 'AI の出力が長さの上限に達し、生成が途中で止まりました。今回の作業を短くするか、小分けにしてから、もう一度お試しください。'],
       ] as const
       for (const [locales, expected] of cases) {
         const results = [outcome('初'.repeat(1000), 'length', 1)]

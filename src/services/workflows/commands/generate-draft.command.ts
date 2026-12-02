@@ -407,6 +407,7 @@ function draftTooShortError(
   return authorError(context.interfaceLocale, { note: note(
     '模型已声明生成结束，但正文仅约 {units}/{targetUnits} 字，明显未达到章节目标，结果未保存。请提高最大输出 Tokens、降低本章目标字数，或改用输出能力更强的模型后重试。',
     'The model reported completion, but the draft is only about {units}/{targetUnits} units and clearly misses the chapter target, so it was not saved. Increase the maximum output tokens, lower the chapter target, or use a model with greater output capacity and try again.',
+    'モデルは生成を終了しましたが、本文は目標（{targetUnits}）に対して約 {units} と短いため、保存しませんでした。「Max output tokens」を増やすか、章の目標の長さを減らすか、より長い本文を出力できるモデルでやり直してください。',
     { units, targetUnits },
   ) })
 }
@@ -597,7 +598,7 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
       projectSession,
       projectSessionContextFromProject(project),
     )) {
-      throw authorError(context.interfaceLocale, { note: note('当前项目已切换，章节生成已停止', 'The project changed, so chapter generation was stopped.') })
+      throw authorError(context.interfaceLocale, { note: note('当前项目已切换，章节生成已停止', 'The project changed, so chapter generation was stopped.', 'プロジェクトが切り替わったため、章の生成を停止しました。') })
     }
     const novelConfig = Object.freeze({ ...project.novelConfig })
     const writingLanguage = workflowWritingLanguage(context)
@@ -730,7 +731,7 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
     })
 
     const template = await resolvePromptTemplate(templateKey, projectSession, writingLanguage)
-    if (!template) throw authorError(context.interfaceLocale, { note: note('未找到模板: {templateKey}', 'Template not found: {templateKey}', { templateKey: authorOwned(templateKey) }) })
+    if (!template) throw authorError(context.interfaceLocale, { note: note('未找到模板: {templateKey}', 'Template not found: {templateKey}', 'テンプレート「{templateKey}」が見つかりません。', { templateKey: authorOwned(templateKey) }) })
 
     // ==========================================
     // Prompt 构建——按「稳定前缀 → 可变后缀」排列
@@ -849,7 +850,7 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
       && Boolean(source.content.trim())
     ))
     if (!isFirstChapter && !hasRequiredPreviousCandidate && !requiredFinalizedSource) {
-      throw authorError(context.interfaceLocale, { note: note('无法固定第 {previousChapterNumber} 章的必需定稿来源，已停止生成。请修复或重新定稿该章后再试。', 'The required finalized source for Chapter {previousChapterNumber} could not be fixed, so generation stopped. Repair or re-finalize that chapter and try again.', { previousChapterNumber }) })
+      throw authorError(context.interfaceLocale, { note: note('无法固定第 {previousChapterNumber} 章的必需定稿来源，已停止生成。请修复或重新定稿该章后再试。', 'The required finalized source for Chapter {previousChapterNumber} could not be fixed, so generation stopped. Repair or re-finalize that chapter and try again.', '参照する第 {previousChapterNumber} 章の定稿を特定できなかったため、生成を停止しました。その章を修復するか、もう一度定稿してからお試しください。', { previousChapterNumber }) })
     }
     const chapterExecutionContract = chapterExecutionContractText(writingLanguage, writerChapterInfo)
     const systemRole = `${promptBuilder.getSystemRole()}\n\n${chapterExecutionContract.rules}`
@@ -894,7 +895,7 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
         `  必需材料超出上下文容量（${error.decision.decision}）：${blocked}`,
         `  Required material exceeds the context capacity (${error.decision.decision}): ${blocked}`,
       ))
-      throw authorError(context.interfaceLocale, { note: note('本章必需材料（作者资料、角色档案、后续计划、上一章正文）超出上下文容量，已停止生成。请精简这些内容后重试。', 'The required material for this chapter (author facts, character profiles, future plans, previous chapter prose) exceeds the context capacity, so generation stopped. Trim it and try again.') })
+      throw authorError(context.interfaceLocale, { note: note('本章必需材料（作者资料、角色档案、后续计划、上一章正文）超出上下文容量，已停止生成。请精简这些内容后重试。', 'The required material for this chapter (author facts, character profiles, future plans, previous chapter prose) exceeds the context capacity, so generation stopped. Trim it and try again.', 'この章の執筆に必要な作者の資料、人物プロフィール、今後の計画、前章の本文がモデルの入力上限を超えたため、生成を停止しました。これらの内容を短くしてから、もう一度お試しください。') })
     }
     const admittedCandidateSourceIds = new Set(chapterMaterials.selection.included
       .map(material => material.ref.sourceId)
@@ -1104,10 +1105,10 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
             if (network) throw authorError(context.interfaceLocale, { note: network })
             callbacks.log(`  GENERATION_DRAFT_SHORT_OUTLINE_FAILED; status=${outlined.status}; finishReason=${outlined.finishReason}`)
             throw authorError(context.interfaceLocale, { note: outlined.finishReason === 'length'
-              ? note('短细纲生成失败：模型输出被截断。正文尚未开始。', 'The short chapter outline failed: the model output was truncated. Drafting has not started.')
+              ? note('短细纲生成失败：模型输出被截断。正文尚未开始。', 'The short chapter outline failed: the model output was truncated. Drafting has not started.', 'モデルの出力が途中で切れたため、章の短いアウトラインを生成できませんでした。本文の執筆はまだ始まっていません。')
               : !outlined.content.trim()
-                ? note('短细纲生成失败：模型未返回可见内容。正文尚未开始。', 'The short chapter outline failed: the model returned no visible content. Drafting has not started.')
-                : note('短细纲生成失败：模型未正常完成输出。正文尚未开始。', 'The short chapter outline failed: the model did not complete the output normally. Drafting has not started.') })
+                ? note('短细纲生成失败：模型未返回可见内容。正文尚未开始。', 'The short chapter outline failed: the model returned no visible content. Drafting has not started.', 'モデルの応答に表示できる内容がなく、章の短いアウトラインを生成できませんでした。本文の執筆はまだ始まっていません。')
+                : note('短细纲生成失败：模型未正常完成输出。正文尚未开始。', 'The short chapter outline failed: the model did not complete the output normally. Drafting has not started.', 'モデルの出力が正常に終了せず、章の短いアウトラインを生成できませんでした。本文の執筆はまだ始まっていません。') })
           }
           if (recovery?.draftShortOutline && !shortOutline) throw new Error('GENERATION_DRAFT_SHORT_OUTLINE_FAILED')
           const reconciliationBlock = [recordedReconciliation ? draftReconciliationBlock(writingLanguage, recordedReconciliation) : '',
@@ -1252,7 +1253,7 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
         if (units < range.minimum) throw draftTooShortError(context, units, targetChars)
       }
       if (!alreadySaved && hasSubstantialPreviousChapterReuse(previousEnding, cleanDraftText, writingLanguage)) {
-        throw authorError(context.interfaceLocale, { note: note('新章节开头与上一章结尾存在大段重演，结果未保存。请重新生成，并让本章从上一章已完成事件之后继续。', 'The new chapter substantially replays the previous ending, so it was not saved. Regenerate it and continue after the events already completed in the previous chapter.') })
+        throw authorError(context.interfaceLocale, { note: note('新章节开头与上一章结尾存在大段重演，结果未保存。请重新生成，并让本章从上一章已完成事件之后继续。', 'The new chapter substantially replays the previous ending, so it was not saved. Regenerate it and continue after the events already completed in the previous chapter.', 'この章の冒頭で前章の結末を長く繰り返しているため、保存しませんでした。前章で終わった出来事の続きから書くように指示して、生成し直してください。') })
       }
 
       // 落于数据库
@@ -1260,7 +1261,7 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
         projectSession,
         projectSessionContextFromProject(useProjectStore.getState().currentProject),
       )) {
-        throw authorError(context.interfaceLocale, { note: note('当前项目已切换，已拒绝保存章节草稿', 'The project changed, so saving the chapter draft was refused.') })
+        throw authorError(context.interfaceLocale, { note: note('当前项目已切换，已拒绝保存章节草稿', 'The project changed, so saving the chapter draft was refused.', 'プロジェクトが切り替わったため、章の草稿を保存しませんでした。') })
       }
       this.assertNotCancelled(context)
       if (mainOwned && !alreadySaved
@@ -1323,7 +1324,7 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
       })()
       const nextVersion = createResult.version
       if (!createResult.success || !createResult.id) {
-        throw workflowMainProcessError(context.interfaceLocale, 'failure' in createResult ? draftWriteFailure(createResult) : undefined, '章节草稿保存失败', 'Failed to save the chapter draft.')
+        throw workflowMainProcessError(context.interfaceLocale, 'failure' in createResult ? draftWriteFailure(createResult) : undefined, '章节草稿保存失败', 'Failed to save the chapter draft.', '章の草稿を保存できませんでした。')
       }
       this.assertNotCancelled(context)
       draftPersisted = true
@@ -1352,7 +1353,7 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
             expectedProjectPath,
           )
           if (!result.success || !result.candidate) {
-            throw workflowMainProcessError(context.interfaceLocale, resultFailure(result), '存储层拒绝写入', 'Storage rejected the write.')
+            throw workflowMainProcessError(context.interfaceLocale, resultFailure(result), '存储层拒绝写入', 'Storage rejected the write.', 'データの書き込みが拒否されました。')
           }
           callbacks.log(uiText(
             '生成未能安全完成；已收到的可见正文已保存为项目恢复候选，未进入草稿库。',
@@ -1369,6 +1370,7 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
           throw authorError(context.interfaceLocale, { note: note(
             '{failure}；恢复候选保存失败：{persistence}',
             '{failure}; saving the recovery candidate failed: {persistence}',
+            '{failure}（復元候補の保存にも失敗しました：{persistence}）。',
             { failure: authorOwned(failureDetail), persistence: authorOwned(persistenceDetail) },
           ) })
         }
@@ -1497,6 +1499,7 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
       throw authorError(params.context.interfaceLocale, { note: note(
         '模型的输出预算主要消耗在推理阶段，尚未产生足够正文。无法安全续接隐藏推理过程；请关闭模型思考模式、提高最大输出 Tokens，或改用更适合正文创作的非推理模型。',
         'The model spent most of its output budget on reasoning and did not produce enough prose. Hidden reasoning cannot be continued safely. Disable reasoning mode, increase the maximum output tokens, or use a non-reasoning model better suited to drafting.',
+        'モデルが出力枠の大半を推論に使い、十分な本文を生成できませんでした。思考モードをオフにするか、「Max output tokens」を増やすか、執筆に適した非推論モデルでお試しください。',
       ) })
     }
 
@@ -1637,7 +1640,7 @@ ${visibleDraft}`,
       if (addition.finishReason === 'length' && mergedDelta < 300) {
         params.callbacks.replaceText?.(draft)
         if (noProgressRecoveryUsed) {
-          throw authorError(params.context.interfaceLocale, { note: note('唯一一次无进展恢复请求仍未增加足够的新正文，结果未保存。请缩短章节目标后重试。', 'The single no-progress recovery request still did not add enough new prose, so the result was not saved. Shorten the chapter target and try again.') })
+          throw authorError(params.context.interfaceLocale, { note: note('唯一一次无进展恢复请求仍未增加足够的新正文，结果未保存。请缩短章节目标后重试。', 'The single no-progress recovery request still did not add enough new prose, so the result was not saved. Shorten the chapter target and try again.', '一度再開しても十分な本文が追加されなかったため、保存しませんでした。章の目標字数を減らしてから、もう一度お試しください。') })
         }
         noProgressRecoveryUsed = true
         recoveryPending = true
@@ -1667,6 +1670,7 @@ ${visibleDraft}`,
         ...(lastFinishReason === 'length' ? { note: note(
           'AI 输出达到本次请求长度限制，尚未完整生成。请缩短本次任务或拆分为更小批次后重试。',
           'AI output reached the model maximum length and is incomplete. Increase the maximum output tokens or shorten the task, then try again.',
+          'AI の出力が長さの上限に達し、生成が途中で止まりました。今回の作業を短くするか、小分けにしてから、もう一度お試しください。',
         ) } : {}),
       })
     }
