@@ -3,6 +3,8 @@ import type { Locale } from '../../i18n/types'
 import { isProjectSessionCurrent } from '../../components/project-session-gate'
 import { useLLMStore } from '../../stores/llm-store'
 import { currentInterfaceLocale, useLocaleStore } from '../../stores/locale-store'
+import { note } from '../../shared/failure'
+import { failureOr } from '../failure-reason'
 import { failureText, reasonOf } from '../../i18n/app-errors'
 import { useWorkflowStore, workflowResourceConflictMessage } from '../../stores/workflow-store'
 import { readWritableChapters, type WritableChapters } from '../authoritative-chapter-sequence'
@@ -17,6 +19,12 @@ import {
   DEFAULT_CHAPTER_WORDS_TARGET,
   normalizeChapterWordsTarget,
 } from './chapter-creation-parameters'
+
+const READ_FAILED = note(
+  '没能读取已定稿章节，这次没有开始写作。请再试一次。',
+  "Couldn't read the finalized chapters, so writing didn't start. Try again.",
+  '確定済みの章を読み込めなかったため、執筆を開始していません。もう一度お試しください。',
+)
 
 /** 写作一章的表单值：写作弹层只改指导与检索关键词，其余取自蓝图。 */
 export interface ChapterWriteForm {
@@ -147,7 +155,7 @@ export async function launchChapterWrite({
     chapters = await readWritableChapters(session, locale)
   } catch (error) {
     if (!isProjectSessionCurrent(session)) return { kind: 'stale' }
-    return { kind: 'authority-error', message: failureText(currentInterfaceLocale(), reasonOf(error)) }
+    return { kind: 'authority-error', message: failureText(currentInterfaceLocale(), failureOr(READ_FAILED, reasonOf(error))) }
   }
   if (!isProjectSessionCurrent(session)) return { kind: 'stale' }
   if (!chapters.writable.includes(targetChapter)) {
