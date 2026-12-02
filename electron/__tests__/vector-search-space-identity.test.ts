@@ -4,7 +4,8 @@ import { Field, FixedSizeList, Float32, Int32, Schema, Utf8 } from 'apache-arrow
 import { afterEach, describe, expect, it } from 'vitest'
 import { prepareCanonicalStorageFixture } from '../../test/helpers/canonical-project-fixture'
 import {
-  addChunks, closeConnection, getChunksWithoutVectors, getConnection, getEmbeddingSpaces, getStats, planEmbeddingRebuild, search,
+  addChunks, closeConnection, getChunksForBackfill, getChunksWithoutVectors, getConnection, getEmbeddingSpaces, getStats,
+  planEmbeddingRebuild, search, updateChunkVectors,
   type EmbeddingVectors,
 } from '../vector-store'
 import { removeDirectoryWithWindowsRetry } from '../utils/remove-directory'
@@ -44,6 +45,19 @@ describe('向量检索必须带空间身份', () => {
     // @ts-expect-error 缺 embeddingSpace
     const embedding: EmbeddingVectors = { vectors: [storedVector] }
     expect(embedding.vectors).toEqual([storedVector])
+  })
+
+  it('空白指纹的向量不登记新空间，注册表保持可读', async () => {
+    const project = newProject()
+    expect(await addChunks(project, 'doc-a', 'a.txt', ['红帆船靠岸'], { vectors: [storedVector], embeddingSpace: { modelFingerprint: '  ' } }))
+      .toEqual({ success: false, chunkCount: 0, error: 'EMBEDDING_MODEL_NOT_CONFIGURED' })
+    expect(await addChunks(project, 'doc-b', 'b.txt', ['灯塔守夜']))
+      .toEqual({ success: true, chunkCount: 1 })
+    const [chunk] = await getChunksForBackfill(project, 10, modelA)
+    expect(await updateChunkVectors(project, [{ id: chunk.id, vector: storedVector }], { modelFingerprint: '' }))
+      .toEqual({ success: false, count: 0, error: 'EMBEDDING_MODEL_NOT_CONFIGURED' })
+
+    await expect(getEmbeddingSpaces(project)).resolves.toMatchObject({ spaces: [] })
   })
 
   it('身份与当前空间一致时按向量命中', async () => {

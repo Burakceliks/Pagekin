@@ -523,6 +523,7 @@ function matchingSpace(
 }
 
 function nextSpace(registry: EmbeddingSpaceRegistry, identity: Required<EmbeddingSpaceIdentity>, dimension: number): EmbeddingSpace {
+  if (!identity.modelFingerprint) throw new Error('EMBEDDING_MODEL_NOT_CONFIGURED')
   const generation = Math.max(0, ...registry.spaces.map(space => space.generation)) + 1
   return {
     generation,
