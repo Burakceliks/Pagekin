@@ -314,3 +314,14 @@ it('#1008 清空后旧请求先结束、再点「继续导入」：晚到的结�
 
   expect(resumed.handle.rootActionId).not.toBe(old.handle.rootActionId)
 }, 60_000)
+
+it('#1008 清空后指名沿用旧根：拒绝，不在已退役的根下开新运行', async () => {
+  const f = importGenerationFixture(cleanup, 10)
+  const old = await clearedWhileSecondBatchInFlight(f)
+  const execution = ImportRunRepository.startOrResume(RUN, '继续导入的执行者').execution
+  const runs = f.db.prepare('SELECT COUNT(*) FROM generation_runs').pluck().get()
+
+  expect(() => openSlot(f, old.slot, execution, f.owner, old.handle.rootActionId)).toThrow('GENERATION_IMPORT_ROOT_CHANGED')
+  expect(f.db.prepare('SELECT COUNT(*) FROM generation_runs').pluck().get()).toBe(runs)
+  await old.land()
+}, 60_000)
