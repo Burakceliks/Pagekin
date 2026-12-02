@@ -56,7 +56,7 @@ export function useModelSection(purposes: ModelProfile['purposes']) {
   }, [loadModels])
 
   const filtered = models.filter((m) =>
-    m.purposes?.some((p) => purposes.includes(p as ModelProfile['purposes'][number]))
+    m.purposes.some((p) => purposes.includes(p as ModelProfile['purposes'][number]))
   )
   const isEmbeddingSection = purposes.includes('embedding')
   const [defaultId, setDefault] = purposes.includes('rerank') ? [defaultRerankModelId, setDefaultRerankModel] as const

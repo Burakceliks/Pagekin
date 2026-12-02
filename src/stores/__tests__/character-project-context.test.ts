@@ -120,10 +120,18 @@ beforeEach(() => {
 })
 
 describe('character store project context', () => {
-  it('normalizes a legacy draft role before rebasing it into renderer state', async () => {
+  it('preserves the canonical roles from the roster read when loading characters', async () => {
+    const roles: CharacterCard['role'][] = ['protagonist', 'supporting', 'antagonist', 'minor']
+    invoke.mockResolvedValueOnce(rosterReadFromCards(roles.map(role => ({ ...character(role), role }))))
+
+    await useCharacterStore.getState().load(PROJECT_A)
+
+    expect(invoke).toHaveBeenCalledWith('db:character-roster-read', PROJECT_A)
+    expect(useCharacterStore.getState().characters.map(card => card.role)).toEqual(roles)
+  })
+
+  it('clears a draft that matches the persisted character on load', async () => {
     const persistedCharacter = { ...character('旧角色'), role: 'supporting' as const }
-    const legacyDraftCharacter = { ...persistedCharacter } as Partial<CharacterCard>
-    delete legacyDraftCharacter.role
     useEditorStore.setState({
       draftLedgers: {
         [CHARACTER_DRAFT_TAB.id]: JSON.stringify({
@@ -131,7 +139,7 @@ describe('character store project context', () => {
           projects: [{
             projectKey: PROJECT_A,
             baseValue: [persistedCharacter],
-            draftValue: [legacyDraftCharacter],
+            draftValue: [persistedCharacter],
           }],
         }),
       },
@@ -159,7 +167,7 @@ describe('character store project context', () => {
             {
               projectKey: PROJECT_A,
               baseValue: [{ name: 'A 草稿', role: 'supporting' }],
-              draftValue: [{ name: 'A 草稿', notes: '本地修改' }],
+              draftValue: [{ name: 'A 草稿', role: 'supporting', notes: '本地修改' }],
             },
             projectBOpaqueDraft,
           ],

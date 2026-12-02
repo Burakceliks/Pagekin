@@ -28,7 +28,7 @@ export function createPlanningMaterialWorkflow(
   if (!sameProjectSessionContext(
     params.projectSession,
     projectSessionContextFromProject(useProjectStore.getState().currentProject),
-  )) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('当前项目已切换，无法导入创作资料', 'The project changed, so the planning material cannot be imported.') })
+  )) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('当前项目已切换，无法导入创作资料', 'The project changed, so the planning material cannot be imported.', 'プロジェクトが切り替わったため、執筆資料をインポートできませんでした。') })
   const projectSession = Object.freeze({ ...params.projectSession })
   const materials = params.materials.map(material => Object.freeze({ ...material }))
 
@@ -50,6 +50,7 @@ export function createPlanningMaterialWorkflow(
               resultFailure(result),
               '无法导入 {fileName}',
               'Could not import {fileName}',
+              '「{fileName}」をインポートできませんでした。',
               { fileName: authorOwned(material.fileName) },
             )
             callbacks.log(text(
@@ -81,9 +82,9 @@ export function createPlanningMaterialCharacterExtractionWorkflow(
   if (!sameProjectSessionContext(
     params.projectSession,
     projectSessionContextFromProject(useProjectStore.getState().currentProject),
-  )) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('当前项目已切换，无法提取角色卡', 'The project changed, so character cards cannot be extracted.') })
+  )) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('当前项目已切换，无法提取角色卡', 'The project changed, so character cards cannot be extracted.', 'プロジェクトが切り替わったため、キャラクターカードを抽出できませんでした。') })
   const generationModelId = params.generationModelId.trim()
-  if (!generationModelId) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('缺少已确认的生成模型', 'No confirmed generation model is available.') })
+  if (!generationModelId) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('缺少已确认的生成模型', 'No confirmed generation model is available.', '使用する生成モデルが確定していません。') })
   const projectSession = Object.freeze({ ...params.projectSession })
   const materials = params.materials.map(material => Object.freeze({ ...material }))
 

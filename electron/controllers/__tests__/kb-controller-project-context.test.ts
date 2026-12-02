@@ -447,11 +447,11 @@ describe('knowledge-base controller project context guard', () => {
     })
   })
 
-  it('keeps the legacy fallback for profiles saved without a purposes field (#520)', async () => {
+  it('reports embeddings as unconfigured for a default profile saved without purposes', async () => {
     useDefaultGenerationModel()
 
     await expect(handler('kb:get-vector-rebuild-status')({}, 'C:/projects/A')).resolves.toMatchObject({
-      embeddingConfigured: true,
+      embeddingConfigured: false,
     })
   })
 
@@ -536,13 +536,26 @@ describe('embedding config fallback by protocol', () => {
   const withModel = (model: Record<string, unknown>) => mocks.readJsonFile.mockImplementation((file: string, fallback: unknown) =>
     file === 'global.json' ? { defaultModelId: 'default' } : file === 'models.json' ? [model] : fallback)
 
-  it('keeps the OpenAI-compatible fallback for a legacy profile without a protocol field', () => {
+  it('uses OpenAI for an embedding profile without a protocol field', () => {
+    withModel({ ...generationModel, purposes: ['embedding'] })
+    expect(getEmbeddingConfig()).toMatchObject({ protocol: 'openai', model: { modelName: 'm', baseUrl: 'https://gateway.example/v1' } })
+  })
+
+  it('passes the same embedding space inputs for missing and explicit OpenAI protocols', () => {
+    const model = { ...generationModel, purposes: ['embedding'] }
+    withModel(model)
+    const implicit = getEmbeddingConfig()
+    withModel({ ...model, protocol: 'openai' })
+    expect(getEmbeddingConfig()).toEqual(implicit)
+  })
+
+  it('does not fall back to a default profile without purposes', () => {
     withModel(generationModel)
-    expect(getEmbeddingConfig()).toMatchObject({ model: { modelName: 'm', baseUrl: 'https://gateway.example/v1' } })
+    expect(getEmbeddingConfig()).toBeNull()
   })
 
   it('never falls back to an Anthropic-protocol profile, which has no embedding endpoint', () => {
-    withModel({ ...generationModel, protocol: 'anthropic' })
+    withModel({ ...generationModel, protocol: 'anthropic', purposes: ['embedding'] })
     expect(getEmbeddingConfig()).toBeNull()
   })
 })

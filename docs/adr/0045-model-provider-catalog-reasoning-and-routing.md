@@ -149,7 +149,7 @@
 
 - `REASONING_STAGES`：受控语义阶段，产品调用方使用，绝不从诊断名推断（原文：Controlled semantic stage used by product callers; never inferred from a diagnostic name.）
 - `GEMINI_THINKING_LEVELS`：generateContent 的 thinkingConfig.thinkingLevel 取值。minimal 是官方给的「不思考」档，但不保证完全不思考， 所以只用来承接产品里的「关闭」。https://ai.google.dev/gemini-api/docs/generate-content/thinking
-- 没写协议的旧配置按 OpenAI 兼容处理；anthropic 协议暂无经验证的推理参数映射。
+- 没写协议的旧配置由 `electron/utils/model-profiles.ts` 的 `normalizeModelProfiles` 在读取 models.json 时补成 openai；anthropic 协议暂无经验证的推理参数映射。
 - `adapter`：Gemini 3 起用 thinkingLevel 代替 thinkingBudget。
 - `thinkingBudget`：0 关闭思考，正数与回答分开预算思考（原文：Zero disables thinking; positive values budget thinking separately from the answer.）
 - `requestAliases`：文档记载的从请求产品强度到服务商实际强度的兼容别名（原文：Documented compatibility aliases from a requested product effort to the provider's actual effort.）

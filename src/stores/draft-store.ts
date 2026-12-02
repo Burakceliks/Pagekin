@@ -356,7 +356,7 @@ export const useDraftStore = create<DraftState>()((set, get) => ({
         definition.onStarted = started
         await Promise.race([admission, useWorkflowStore.getState().startWorkflow(definition, false).then(runId => {
           const run = useWorkflowStore.getState().history.find(item => item.id === runId)
-          if (run?.status === 'failed') throw authorError(currentInterfaceLocale(), run.failure ?? { note: note('合并后复验没有启动。', 'The post-merge recheck did not start.') })
+          if (run?.status === 'failed') throw authorError(currentInterfaceLocale(), run.failure ?? { note: note('合并后复验没有启动。', 'The post-merge recheck did not start.', 'マージ後の再検証を開始できませんでした。') })
         })])
       }
 
@@ -374,7 +374,7 @@ export async function readDraftBody(
   expectedProjectSession?: ProjectSessionContext,
 ): Promise<string> {
   const projectSession = currentDraftProjectSession(expectedProjectPath, expectedProjectSession)
-  if (!projectSession) throw authorError(currentInterfaceLocale(), { note: note('读取草稿时缺少匹配的冻结项目会话', 'The draft was not read because the book session changed.') })
+  if (!projectSession) throw authorError(currentInterfaceLocale(), { note: note('读取草稿时缺少匹配的冻结项目会话', 'The draft was not read because the book session changed.', 'プロジェクトのセッションが一致しないため、草稿を読み込めませんでした。') })
 
   const content = await readResourceContent(filePath, projectSession)
   return isDraftProjectSessionCurrent(projectSession) ? content : ''

@@ -6,6 +6,7 @@ import {
   GLOBAL_CONFIG_PATH,
   DEFAULT_GLOBAL_CONFIG,
 } from '../utils/config-utils'
+import { normalizeModelProfiles, type StoredModelProfile } from '../utils/model-profiles'
 import type { GlobalConfig, LLMRequest, LLMResponse, LocalContextWindowRequest, ModelDiscoveryRequest, ModelProfile } from '../../src/shared/ipc-channels'
 import { IPC_HANDLER_FAILED, registeredErrorCode, wireNote } from '../../src/i18n/app-errors'
 import type { MessageKey } from '../../src/i18n/messages/en-US'
@@ -63,15 +64,15 @@ async function testRerankConnection({ baseUrl, apiKey, modelName }: ModelProfile
 }
 
 function loadModelConfigs(): ModelProfile[] {
-  return readJsonFile<ModelProfile[]>(MODELS_CONFIG_PATH, [])
+  return normalizeModelProfiles(readJsonFile<StoredModelProfile[]>(MODELS_CONFIG_PATH, []))
 }
 
 function loadModelConfigsForUpdate(): ModelProfile[] {
-  const result = tryReadJsonFile<ModelProfile[]>(MODELS_CONFIG_PATH)
+  const result = tryReadJsonFile<StoredModelProfile[]>(MODELS_CONFIG_PATH)
   if (result.status === 'error') {
     throw new Error('LLM_MODEL_CONFIG_CORRUPT', { cause: result.error })
   }
-  return result.status === 'ok' ? result.value : []
+  return result.status === 'ok' ? normalizeModelProfiles(result.value) : []
 }
 
 function loadGlobalConfigForUpdate(): GlobalConfig {
@@ -181,9 +182,9 @@ export function registerLLMController() {
     let originalConfig: GlobalConfig | undefined
     let configChanged = false
     try {
-      const modelsRead = tryReadJsonFile<ModelProfile[]>(MODELS_CONFIG_PATH)
+      const modelsRead = tryReadJsonFile<StoredModelProfile[]>(MODELS_CONFIG_PATH)
       if (modelsRead.status === 'error') throw new Error('LLM_MODEL_CONFIG_CORRUPT', { cause: modelsRead.error })
-      const originalModels = modelsRead.status === 'ok' ? modelsRead.value : []
+      const originalModels = modelsRead.status === 'ok' ? normalizeModelProfiles(modelsRead.value) : []
       const configRead = tryReadJsonFile<GlobalConfig>(GLOBAL_CONFIG_PATH)
       if (configRead.status === 'error') throw new Error('LLM_GLOBAL_CONFIG_CORRUPT', { cause: configRead.error })
       originalConfig = configRead.status === 'ok'
