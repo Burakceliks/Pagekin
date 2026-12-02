@@ -4,8 +4,8 @@ import { Field, FixedSizeList, Float32, Int32, Schema, Utf8 } from 'apache-arrow
 import { afterEach, describe, expect, it } from 'vitest'
 import { prepareCanonicalStorageFixture } from '../../test/helpers/canonical-project-fixture'
 import {
-  addChunks, closeConnection, getChunksForBackfill, getChunksWithoutVectors, getConnection, getEmbeddingSpaces, getStats,
-  planEmbeddingRebuild, search, updateChunkVectors,
+  addChunks, closeConnection, getChunksWithoutVectors, getConnection, getEmbeddingSpaces, getStats,
+  planEmbeddingRebuild, search,
   type EmbeddingVectors,
 } from '../vector-store'
 import { removeDirectoryWithWindowsRetry } from '../utils/remove-directory'
@@ -53,14 +53,13 @@ describe('向量检索必须带空间身份', () => {
       .toEqual({ success: false, chunkCount: 0, error: 'EMBEDDING_MODEL_NOT_CONFIGURED' })
     expect(await addChunks(project, 'doc-b', 'b.txt', ['灯塔守夜']))
       .toEqual({ success: true, chunkCount: 1 })
-    const [chunk] = await getChunksForBackfill(project, 10, modelA)
-    expect(await updateChunkVectors(project, [{ id: chunk.id, vector: storedVector }], { modelFingerprint: '' }))
-      .toEqual({ success: false, count: 0, error: 'EMBEDDING_MODEL_NOT_CONFIGURED' })
+    await expect(planEmbeddingRebuild(project, { modelFingerprint: '' }, storedVector))
+      .resolves.toEqual({ success: false, error: 'EMBEDDING_MODEL_NOT_CONFIGURED' })
 
     await expect(getEmbeddingSpaces(project)).resolves.toMatchObject({ spaces: [] })
   })
 
-  it('已有向量空间时，空白指纹的写入、补齐和重建规划都按未配置模型拒绝', async () => {
+  it('已有向量空间时，空白指纹的写入和重建规划都按未配置模型拒绝', async () => {
     const project = newProject()
     expect(await addChunks(project, 'doc-a', 'a.txt', ['红帆船靠岸'], { vectors: [storedVector], embeddingSpace: modelA }))
       .toEqual({ success: true, chunkCount: 1 })
@@ -71,9 +70,6 @@ describe('向量检索必须带空间身份', () => {
       .toEqual({ success: false, chunkCount: 0, error: 'EMBEDDING_MODEL_NOT_CONFIGURED' })
     await expect(planEmbeddingRebuild(project, blank, storedVector))
       .resolves.toEqual({ success: false, error: 'EMBEDDING_MODEL_NOT_CONFIGURED' })
-    const [chunk] = await getChunksForBackfill(project, 10, { modelFingerprint: 'openai|https://b.example|emb-b' })
-    expect(await updateChunkVectors(project, [{ id: chunk.id, vector: storedVector }], blank))
-      .toEqual({ success: false, count: 0, error: 'EMBEDDING_MODEL_NOT_CONFIGURED' })
     await expect(getEmbeddingSpaces(project)).resolves.toEqual(before)
   })
 
