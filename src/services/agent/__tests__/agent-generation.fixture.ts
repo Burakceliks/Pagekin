@@ -103,8 +103,7 @@ export class AgentHostFixture {
     this.recovery = { handle, modelId, context: { version: 1, input: structuredClone(input), writingLanguage: this.writingLanguage,
       initialMessages: [{ role: 'system', content: this.writingLanguage === 'zh-CN' ? '主进程冻结的系统指令' : 'Main-frozen system instructions' }, ...input.historyMessages, { role: 'user', content: input.userMessage }] },
       rounds: [{ index: 0, handle, status: 'not-started', visibleText: '', protocolText: '', actions: [] }], sourceStatus: 'current', nextRound: 0,
-      run: { handle, status: 'running', nonReplayable: false, artifacts: [], budget: { maxAttempts: 8, maxRequestedOutputTokens: 65_536,
-        maxRequestedOutputTokensPerAttempt: 8192, deadlineAt: Date.now() + 60_000 } } }
+      run: { handle, status: 'running', nonReplayable: false, artifacts: [] } }
   }
 
   action(ref: AgentToolActionRef): AgentToolAction {

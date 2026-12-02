@@ -289,12 +289,6 @@ function fakeRuntime(
     ? reconcile(task) : task.purpose === 'chapter-draft-short-outline' ? outline(task) : complete(task, options)
   const execute = vi.fn(async (operation: (scope: GenerationRuntimeScope) => Promise<unknown>) => operation({
     session: {
-      budget: {
-        maxAttempts: DRAFT_GENERATION_BUDGET.maxAttempts,
-        maxRequestedOutputTokens: DRAFT_GENERATION_BUDGET.maxRequestedOutputTokens,
-        maxRequestedOutputTokensPerAttempt: DRAFT_GENERATION_BUDGET.maxRequestedOutputTokensPerAttempt,
-        deadlineAt: Date.now() + DRAFT_GENERATION_BUDGET.deadlineMs,
-      },
       complete: routed,
     },
   }))
@@ -692,8 +686,7 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
         knowledgeResults: [{ fileName: '资料', score: 0.9, text: OPTIONAL_REFERENCE, documentId: 'doc', rank: 1 }] as never })
       f.context.generationModelId = '合成模型'
       const handleOf = (runId: string): MainGenerationRunHandle => ({ projectId: f.context.projectSession.projectId, epoch: f.context.projectSession.leaseId, rootActionId: `根-${runId}`, runId })
-      const viewOf = (handle: MainGenerationRunHandle): MainGenerationRunView => ({ handle, status: 'running', nonReplayable: false, artifacts: [],
-        budget: { maxAttempts: 32, maxRequestedOutputTokens: 2000000, maxRequestedOutputTokensPerAttempt: 32768, deadlineAt: Date.now() + 3600000 } })
+      const viewOf = (handle: MainGenerationRunHandle): MainGenerationRunView => ({ handle, status: 'running', nonReplayable: false, artifacts: [] })
       const prompts: { runId: string; purpose: string; prompt: string }[] = []
       const budgets: unknown[] = []
       let rejections = options.rejections ?? 1
@@ -810,8 +803,7 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
     const raw = `<think>推理不可成为正文</think>${'潮'.repeat(target)}。`
     const text = sanitizeDraftText(raw)
     const hash = (value: string) => createHash('sha256').update(value).digest('hex')
-    const view: MainGenerationRunView = { handle, status: 'running', nonReplayable: false, artifacts: [],
-      budget: { maxAttempts: 32, maxRequestedOutputTokens: 2000000, maxRequestedOutputTokensPerAttempt: 32768, deadlineAt: Date.now() + 3600000 } }
+    const view: MainGenerationRunView = { handle, status: 'running', nonReplayable: false, artifacts: [] }
     const original = f.invoke.getMockImplementation()!
     f.invoke.mockImplementation(async (channel, ...args) => {
       if (channel === 'generation:begin' || channel === 'generation:read') return view
@@ -942,8 +934,7 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
     const draft = `${'长'.repeat(1400)}。`
     const condensed = `${'缩'.repeat(1350)}。`
     const hash = (value: string) => createHash('sha256').update(value).digest('hex')
-    const view: MainGenerationRunView = { handle, status: 'running', nonReplayable: false, artifacts: [],
-      budget: { maxAttempts: 32, maxRequestedOutputTokens: 2000000, maxRequestedOutputTokensPerAttempt: 32768, deadlineAt: Date.now() + 3600000 } }
+    const view: MainGenerationRunView = { handle, status: 'running', nonReplayable: false, artifacts: [] }
     const original = f.invoke.getMockImplementation()!
     f.invoke.mockImplementation(async (channel, ...args) => {
       if (channel === 'generation:begin' || channel === 'generation:read') return view
@@ -1012,12 +1003,6 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
       status: 'running',
       nonReplayable: false,
       artifacts: [],
-      budget: {
-        maxAttempts: 32,
-        maxRequestedOutputTokens: 2000000,
-        maxRequestedOutputTokensPerAttempt: 32768,
-        deadlineAt: Date.now() + 3600000,
-      },
     }
     const original = f.invoke.getMockImplementation()!
     f.invoke.mockImplementation(async (channel, ...args) => {
@@ -1075,8 +1060,7 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
     const expected = finishReason === 'stop' ? seed : composeDraftVisibleContinuation(seed, addition, algorithm)
     const frozenAdmission = { kind: 'budget', budget: materialBudgetFrom({ contextWindowTokens: 20_000, contextWindowSource: 'endpoint', reservedOutputTokens: 4_096, safetyMarginTokens: 512 }) } as const
     const hash = (text: string) => createHash('sha256').update(text).digest('hex')
-    const view: MainGenerationRunView = { handle, status: 'running', nonReplayable: false, artifacts: [],
-      budget: { maxAttempts: 32, maxRequestedOutputTokens: 2000000, maxRequestedOutputTokensPerAttempt: 32768, deadlineAt: Date.now() + 3600000 } }
+    const view: MainGenerationRunView = { handle, status: 'running', nonReplayable: false, artifacts: [] }
     const original = f.invoke.getMockImplementation()!
     f.invoke.mockImplementation(async (channel, ...args) => {
       if (channel === 'generation:read') return view
@@ -1122,8 +1106,7 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
     const handle: MainGenerationRunHandle = { projectId: 'generation-runtime', epoch: 'lease-generation-runtime', rootActionId: '原根', runId: '原正文' }
     const f = setup({ runtime: fakeOutcomes(), mainDefault: true, resumeHandle: handle, wordsTarget: 900 })
     f.context.generationModelId = '合成模型'
-    const view: MainGenerationRunView = { handle, status: 'running', nonReplayable: false, artifacts: [],
-      budget: { maxAttempts: 32, maxRequestedOutputTokens: 2000000, maxRequestedOutputTokensPerAttempt: 32768, deadlineAt: Date.now() + 3600000 } }
+    const view: MainGenerationRunView = { handle, status: 'running', nonReplayable: false, artifacts: [] }
     let reads = 0
     const original = f.invoke.getMockImplementation()!
     f.invoke.mockImplementation(async (channel, ...args) => {
@@ -1162,8 +1145,7 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
     const initial = `${'潮'.repeat(900)}。`
     const expected = draftPending ? initial : composeDraftVisibleContinuation(seed, addition)
     const hash = (text: string) => createHash('sha256').update(text).digest('hex')
-    const view: MainGenerationRunView = { handle, status: 'running', nonReplayable: false, artifacts: [],
-      budget: { maxAttempts: 32, maxRequestedOutputTokens: 2000000, maxRequestedOutputTokensPerAttempt: 32768, deadlineAt: Date.now() + 3600000 } }
+    const view: MainGenerationRunView = { handle, status: 'running', nonReplayable: false, artifacts: [] }
     const original = f.invoke.getMockImplementation()!
     const executed: GenerationTask[] = []
     f.invoke.mockImplementation(async (channel, ...args) => {
@@ -1218,8 +1200,7 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
     const seed = `${'潮'.repeat(1300)}。`
     const condensed = `${'缩'.repeat(880)}。`
     const hash = (text: string) => createHash('sha256').update(text).digest('hex')
-    const view: MainGenerationRunView = { handle, status: 'running', nonReplayable: false, artifacts: [],
-      budget: { maxAttempts: 32, maxRequestedOutputTokens: 2000000, maxRequestedOutputTokensPerAttempt: 32768, deadlineAt: Date.now() + 3600000 } }
+    const view: MainGenerationRunView = { handle, status: 'running', nonReplayable: false, artifacts: [] }
     const original = f.invoke.getMockImplementation()!
     f.invoke.mockImplementation(async (channel, ...args) => {
       if (channel === 'generation:read') return view
@@ -1287,9 +1268,7 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
         actualState: 'unknown', actual: null, finishReason: scenario.finishReason,
         failureCode: scenario.failureCode, reasons: [] }],
       ledger: { policy: DRAFT_GENERATION_BUDGET as never, tokenLiability: 2048, physicalRequests: 1,
-        activeElapsedMs: 100, blockedCode: null },
-      budget: { maxAttempts: 32, maxRequestedOutputTokens: 2000000, maxRequestedOutputTokensPerAttempt: 32768,
-        deadlineAt: Date.now() + 3600000 } }
+        activeElapsedMs: 100, blockedCode: null } }
     const original = f.invoke.getMockImplementation()!
     f.invoke.mockImplementation(async (channel, ...args) => {
       if (channel === 'generation:read-context') return { draftSave: { kind: 'absent' }, handle, modelId: '合成模型', operation: 'chapter-draft', chapterNumber: 1,
@@ -1330,8 +1309,7 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
     f.context.generationModelId = '合成模型'
     const handle: MainGenerationRunHandle = { projectId: f.context.projectSession.projectId, epoch: f.context.projectSession.leaseId,
       rootActionId: '唯一根', runId: '正文运行' }
-    const view: MainGenerationRunView = { handle, status: 'running', nonReplayable: false, artifacts: [],
-      budget: { maxAttempts: 32, maxRequestedOutputTokens: 2000000, maxRequestedOutputTokensPerAttempt: 32768, deadlineAt: Date.now() + 3600000 } }
+    const view: MainGenerationRunView = { handle, status: 'running', nonReplayable: false, artifacts: [] }
     const fragments = ['潮'.repeat(1500), '灯'.repeat(100), '钟'.repeat(2000) + '。']
     const hash = (text: string) => createHash('sha256').update(text).digest('hex')
     let attempt = 0, composed = ''
@@ -2878,8 +2856,7 @@ ${headingPrefix}第3章：潮门
         f.context.generationModelId = '合成模型'
         const outline = '目标：读信；前驱：信已送到；行动与结果：本章读完信；结尾：保留原约束。'
         const expected = '潮'.repeat(900)
-        const view: MainGenerationRunView = { handle, status: 'running', nonReplayable: false, artifacts: [],
-          budget: { maxAttempts: 32, maxRequestedOutputTokens: 2000000, maxRequestedOutputTokensPerAttempt: 32768, deadlineAt: Date.now() + 3600000 } }
+        const view: MainGenerationRunView = { handle, status: 'running', nonReplayable: false, artifacts: [] }
         let resumed = start !== 'resume', retried = false
         let cancelRetry: (() => void) | undefined
         const original = f.invoke.getMockImplementation()!
@@ -2969,8 +2946,7 @@ ${headingPrefix}第3章：潮门
       const before = state === 'before-prose'
       const seed = '潮'.repeat(500), addition = '灯'.repeat(400)
       const expected = before ? '潮'.repeat(900) : composeDraftVisibleContinuation(seed, addition)
-      const view: MainGenerationRunView = { handle, status: 'running', nonReplayable: false, artifacts: [],
-        budget: { maxAttempts: 32, maxRequestedOutputTokens: 2000000, maxRequestedOutputTokensPerAttempt: 32768, deadlineAt: Date.now() + 3600000 } }
+      const view: MainGenerationRunView = { handle, status: 'running', nonReplayable: false, artifacts: [] }
       const original = f.invoke.getMockImplementation()!
       const executed: GenerationTask[] = []
       f.invoke.mockImplementation(async (channel, ...args) => {
@@ -3985,8 +3961,7 @@ ${headingPrefix}第3章：潮门
       const seed = '潮'.repeat(500)
       const addition = `${'灯'.repeat(500)}。`
       const expected = composeDraftVisibleContinuation(seed, addition, DRAFT_VISIBLE_TEXT_VERSION)
-      const view: MainGenerationRunView = { handle, status: 'running', nonReplayable: false, artifacts: [],
-        budget: { maxAttempts: 32, maxRequestedOutputTokens: 2000000, maxRequestedOutputTokensPerAttempt: 32768, deadlineAt: Date.now() + 3600000 } }
+      const view: MainGenerationRunView = { handle, status: 'running', nonReplayable: false, artifacts: [] }
       const continuationPrompts: string[] = []
       const original = f.invoke.getMockImplementation()!
       f.invoke.mockImplementation(async (channel, ...args) => {

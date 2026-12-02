@@ -1310,7 +1310,7 @@ describe('GenerateCharactersCommand structured roster seam', () => {
     // 主进程在根预算用完时让 generation:execute 抛出 ROOT_BUDGET_EXHAUSTED；第三次请求起照此模拟。
     const rootBudgetAfterTwo: WorkflowGenerationRuntimeDependencies = { createRuntime: async options => {
       const runtime = await proposalRuntimeFixture().createRuntime(options)
-      return { ...runtime, execute: operation => runtime.execute(({ session }) => operation({ session: { budget: session.budget,
+      return { ...runtime, execute: operation => runtime.execute(({ session }) => operation({ session: {
         complete: (task, completeOptions) => (++requests > 2) ? Promise.reject(new Error('ROOT_BUDGET_EXHAUSTED')) : session.complete(task, completeOptions) } })) }
     } }
     useLLMStore.setState({ defaultModelId: 'model-1' })

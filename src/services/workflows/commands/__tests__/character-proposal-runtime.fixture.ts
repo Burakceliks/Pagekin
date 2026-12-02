@@ -18,7 +18,7 @@ export function proposalRuntimeFixture(base = workflowRuntimeDependencies): Work
     await main.selection.onRunOpened?.(handle)
     return { ...runtime, async execute(operation) {
       return runtime.execute(({ session }) => operation({ session: {
-        ...session, budget: session.budget,
+        ...session,
         async complete(task, executionOptions) {
           const outcome = await session.complete(task, executionOptions)
           const artifactId = `fixture-artifact-${proposalFixtureArtifacts.size + 1}`

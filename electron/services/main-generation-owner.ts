@@ -377,9 +377,6 @@ export function createMainGenerationOwner(deps: MainGenerationOwnerDependencies)
       nonReplayable: run.binding.epoch !== deps.epoch || run.status !== 'running' || !!budget.blockedCode
         || repository.isPrivatePlanningHistory(run.runId) || !!repository.readPlanningContinuation(run.runId)
         || !!(plotOutline && repository.readPlotOutlineAuthorEdit(run.runId)),
-      budget: { maxAttempts: budget.policy.maxPhysicalRequests, maxRequestedOutputTokens: budget.policy.maxTokenLiability,
-        maxRequestedOutputTokensPerAttempt: budget.policy.maxOutputPerRequest,
-        deadlineAt: Date.now() + Math.max(0, budget.policy.maxActiveElapsedMs - budget.activeElapsedMs) },
       ledger: { policy: budget.policy, tokenLiability: budget.attempts.reduce((sum, attempt) => sum + tokenLiability(attempt), 0),
         physicalRequests: budget.attempts.filter(attempt => attempt.status !== 'cancelled-before-dispatch').length,
         activeElapsedMs: budget.activeElapsedMs, blockedCode: budget.blockedCode }, artifacts, candidates,
