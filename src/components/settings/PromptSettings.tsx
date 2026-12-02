@@ -80,12 +80,12 @@ export default function PromptSettings() {
     message: string
   } | null>(null)
 
-  const [saved, setSaved] = useState<{ key: string | null; count: number }>({ key: null, count: 0 })
+  const [saved, setSaved] = useState<Readonly<Record<string, number>>>({})
   const [view, setView] = useState<{
     projectId: string | null
     leaseId: string | null
     writingLanguage: WritingLanguage
-    saved: { key: string | null; count: number }
+    saved: Readonly<Record<string, number>>
     prompts: ReadonlyMap<string, ResolvedPrompt>
   } | null>(null)
 
@@ -131,7 +131,7 @@ export default function PromptSettings() {
     setExpandedKey((prev) => (prev === key ? null : key))
   }
 
-  const reload = useCallback((key: string) => setSaved((prev) => ({ key, count: prev.count + 1 })), [])
+  const reload = useCallback((key: string) => setSaved((prev) => ({ ...prev, [key]: (prev[key] ?? 0) + 1 })), [])
 
   return (
     <div className="space-y-2">
@@ -194,7 +194,7 @@ export default function PromptSettings() {
             builtinTemplate={builtinTemplate}
             currentTemplate={currentTemplate}
             source={source}
-            listed={view?.saved.key === builtinTemplate.key ? view.saved.count : 0}
+            listed={view?.saved[builtinTemplate.key] ?? 0}
             isExpanded={isExpanded}
             onToggle={() => handleToggle(builtinTemplate.key)}
             projectSession={projectSession}
