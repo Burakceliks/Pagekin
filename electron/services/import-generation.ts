@@ -156,9 +156,11 @@ export class ImportGeneration {
       if (receipt?.state !== 'committed') throw new Error('GENERATION_IMPORT_PREVIOUS_EFFECT_REQUIRED')
     }
     const latest = records.at(-1)
-    if (selection.parentRootActionId && selection.parentRootActionId !== latest?.rootActionId) throw new Error('GENERATION_IMPORT_ROOT_CHANGED')
+    // 清空蓝图退役了最新的运行，这条根就到头了：重新导入另开一条根，不等旧根上还在途的请求。
+    const lineage = latest && !this.runs.importRetired(latest.runId) ? latest : undefined
+    if (selection.parentRootActionId && selection.parentRootActionId !== lineage?.rootActionId) throw new Error('GENERATION_IMPORT_ROOT_CHANGED')
     const parentRootActionId = selection.parentRootActionId
-      ?? (latest && this.rootCanDispatch(latest.rootActionId) ? latest.rootActionId : undefined)
+      ?? (lineage && this.rootCanDispatch(lineage.rootActionId) ? lineage.rootActionId : undefined)
     return { retryOf: existing, parentRootActionId, modelId: latest && modelOf(latest),
       chapterCount: parentRootActionId ? undefined : totalChapters }
   }

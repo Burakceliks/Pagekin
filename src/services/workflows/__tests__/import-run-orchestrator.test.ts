@@ -1053,7 +1053,7 @@ describe('ImportRunOrchestrator failure copy follows the import run locale', () 
   })
 
   it.each([
-    ['zh-CN', 'blueprints', "Error invoking remote method 'generation:begin': Error: GENERATION_DIRECTORY_CONTINUATION_BLOCKED", 'GENERATION_DIRECTORY_CONTINUATION_BLOCKED'],
+    ['zh-CN', 'blueprints', "Error invoking remote method 'generation:begin': Error: GENERATION_PARENT_INVALID", 'GENERATION_PARENT_INVALID'],
     ['en-US', 'global', 'ROOT_BUDGET_EXHAUSTED', 'ROOT_BUDGET_EXHAUSTED'],
   ] as const)('stores and throws the %s import stop explanation and logs the code for diagnostics when %s generation stops on %s', async (locale, stage, raw, code) => {
     const { deps, getRun } = harness(5, { locale, stage })

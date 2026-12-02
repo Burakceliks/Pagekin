@@ -646,12 +646,12 @@ export function projectDeleteFailureMessage(locale: ErrorDisplayLocale, failure:
   return joinSentences(locale, message, next)
 }
 
-const IMPORT_BLOCKED_CODES = new Set(['GENERATION_DISPATCH_BLOCKED', 'GENERATION_DIRECTORY_CONTINUATION_BLOCKED', 'GENERATION_PARENT_INVALID'])
+const IMPORT_BLOCKED_CODES = new Set(['GENERATION_DISPATCH_BLOCKED', 'GENERATION_PARENT_INVALID'])
 
 /**
  * 导入里预算用完、生成被阻断或写入失败时的说明。发送前报出时可能是请求次数或活动时长用完（预留时两者用同一个码），说明不区分；活动时长在请求进行中用完（inFlight），
  * 之后这个根被阻断；「继续导入」另开一个根，接着跑还没提交的批次。
- * 作者原稿不能重新开始，说明写明正文已保存、反推的部分可以手动补齐。
+ * 作者原稿不能重新开始，说明写明正文已保存，可以继续导入，也可以手动补齐反推的部分。
  * 码不进说明，由调用方记进诊断日志。其余码返回 undefined，交给共用说明。
  */
 export function importStopFailure(
@@ -724,7 +724,7 @@ const REFERENCE_STOP_KEYS = {
   previousAttempt: 'error.importPreviousAttemptIncomplete',
 } as const satisfies Record<ImportStopKind, MessageKey>
 
-/** 作者原稿的正文在反推前已提交，不能重新开始，说明里不提「重新开始」。 */
+/** 作者原稿的正文在反推前已提交，不能重新开始。 */
 const AUTHOR_STOP_KEYS = {
   budget: 'error.authorInferenceBudgetReached',
   activeTime: 'error.authorInferenceActiveTimeExhausted',

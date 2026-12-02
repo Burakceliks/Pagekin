@@ -12,6 +12,7 @@ import { getProjectDb, getCurrentProjectPath } from '../../database'
 import { generationOutputContract, type BeginGenerationRequest } from '../../../src/shared/generation-owner-contract'
 import { admitGenerationLedger } from '../../repositories/generation-ledger-admission'
 import { GenerationRunRepository } from '../../repositories/generation-run-repository'
+import { verifyM04ImportEffectLedger } from '../../migrations/m04-import-effect-ledger'
 import type { ModelProfile } from '../../../src/shared/ipc-channels'
 import type { GenerationRunServiceDependencies } from '../generation-run-service'
 
@@ -192,7 +193,10 @@ async function blueprintImportWithOldBatch(state: ClearCase) {
   execution, Date.now(), f.owner.assertImportGenerationSources)
   const clearAll = () => {
     f.db.prepare('UPDATE import_runs SET lease_expires_at=0 WHERE id=?').run(runId)
-    try { BlueprintRepository.clearAll() } finally { execution = ImportRunRepository.startOrResume(runId, '续导入执行器').execution }
+    try { BlueprintRepository.clearAll() } finally {
+      execution = ImportRunRepository.startOrResume(runId, '续导入执行器').execution
+      expect(verifyM04ImportEffectLedger(f.db)).toBe(true)
+    }
   }
   const oldBatch = numbered.slice(1)
   const old = begin(oldBatch)
