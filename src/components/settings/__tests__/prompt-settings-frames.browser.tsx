@@ -193,3 +193,52 @@ it('有项目覆盖时保存到全局，编辑框回到仍生效的项目覆盖'
   await expect.element(page.getByText('已保存到全局配置')).toBeVisible()
   await vi.waitFor(() => expect(frame()).toBe('项目|项目指导'))
 })
+
+it('一条保存未完成时去改另一条，保存完成后另一条的草稿不被清掉', async () => {
+  let releaseSave!: () => void
+  const saved = new Promise<void>(done => { releaseSave = done })
+  const invoke = vi.fn(async (channel: string) => {
+    if (channel === 'prompt:load-global') return { templates: [], diagnostics: [] }
+    if (channel === 'prompt:save-global') {
+      await saved
+      return { success: true }
+    }
+    throw new Error(`Unexpected IPC channel: ${channel}`)
+  })
+  ;(window as unknown as { aiNovelAPI: { invoke: typeof invoke } }).aiNovelAPI = { invoke }
+
+  mount()
+  await page.getByRole('button', { name: new RegExp(ROW) }).click()
+  await page.getByRole('textbox', { name: '补充创作指导' }).fill('A 的指导')
+  await page.getByRole('button', { name: '保存到全局' }).click()
+  await page.getByRole('button', { name: /^故事前提/ }).click()
+  await page.getByRole('textbox', { name: '补充创作指导' }).fill('B 的草稿')
+  releaseSave()
+
+  await new Promise(done => setTimeout(done, 300))
+  for (let settle = 0; settle < 5; settle += 1) await new Promise(done => requestAnimationFrame(done))
+  await expect.element(page.getByRole('textbox', { name: '补充创作指导' })).toHaveValue('B 的草稿')
+})
+
+it('保存后三秒内恢复默认失败，失败提示不被保存的定时清除提前抹掉', async () => {
+  const invoke = vi.fn(async (channel: string) => {
+    if (channel === 'prompt:load-global') return { templates: globalOverrides, diagnostics: [] }
+    if (channel === 'prompt:save-global') return { success: true }
+    if (channel === 'prompt:delete-global') return { success: false }
+    throw new Error(`Unexpected IPC channel: ${channel}`)
+  })
+  ;(window as unknown as { aiNovelAPI: { invoke: typeof invoke } }).aiNovelAPI = { invoke }
+
+  mount()
+  await page.getByRole('combobox', { name: '编辑的写作语言' }).selectOptions('en-US')
+  await page.getByRole('button', { name: new RegExp(ROW) }).click()
+  await page.getByRole('textbox', { name: '补充创作指导' }).fill('先存一次')
+  await page.getByRole('button', { name: '保存到全局' }).click()
+  await expect.element(page.getByText('已保存到全局配置')).toBeVisible()
+  const savedAt = performance.now()
+  await new Promise(done => setTimeout(done, 1000))
+  await page.getByRole('button', { name: '恢复默认' }).click()
+  await expect.element(page.getByText('恢复默认失败')).toBeVisible()
+  await new Promise(done => setTimeout(done, Math.max(0, savedAt + 3300 - performance.now())))
+  await expect.element(page.getByText('恢复默认失败')).toBeVisible()
+})

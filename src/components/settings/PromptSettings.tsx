@@ -80,12 +80,12 @@ export default function PromptSettings() {
     message: string
   } | null>(null)
 
-  const [reloads, setReloads] = useState(0)
+  const [saved, setSaved] = useState<{ key: string | null; count: number }>({ key: null, count: 0 })
   const [view, setView] = useState<{
     projectId: string | null
     leaseId: string | null
     writingLanguage: WritingLanguage
-    reloads: number
+    saved: { key: string | null; count: number }
     prompts: ReadonlyMap<string, ResolvedPrompt>
   } | null>(null)
 
@@ -112,13 +112,13 @@ export default function PromptSettings() {
           projectId,
           leaseId: projectLease,
           writingLanguage: editingLanguage,
-          reloads,
+          saved,
           prompts: new Map(listing.prompts.map((resolved) => [resolved.template.key, resolved])),
         })
       })
     })
     return () => { disposed = true }
-  }, [editingLanguage, projectId, projectLease, projectPath, reloads, text])
+  }, [editingLanguage, projectId, projectLease, projectPath, saved, text])
 
   const prompts = view?.projectId === projectId && view.leaseId === projectLease && view.writingLanguage === editingLanguage
     ? view.prompts
@@ -132,7 +132,7 @@ export default function PromptSettings() {
     setExpandedKey((prev) => (prev === key ? null : key))
   }
 
-  const reload = useCallback(() => setReloads((count) => count + 1), [])
+  const reload = useCallback((key: string) => setSaved((prev) => ({ key, count: prev.count + 1 })), [])
 
   return (
     <div className="space-y-2">
@@ -195,12 +195,12 @@ export default function PromptSettings() {
             builtinTemplate={builtinTemplate}
             currentTemplate={currentTemplate}
             source={source}
-            listed={view?.reloads ?? 0}
+            listed={view?.saved.key === builtinTemplate.key ? view.saved.count : 0}
             isExpanded={isExpanded}
             onToggle={() => handleToggle(builtinTemplate.key)}
             projectSession={projectSession}
             writingLanguage={editingLanguage}
-            onSaved={reload}
+            onSaved={() => reload(builtinTemplate.key)}
           />
         )
       })}
@@ -237,6 +237,11 @@ function TemplateItem({
   const [saving, setSaving] = useState(false)
   const [saveResult, setSaveResult] = useState<{ type: 'success' | 'error'; msg: string } | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+
+  const showSaveResult = (result: { type: 'success' | 'error'; msg: string }) => {
+    setSaveResult(result)
+    setTimeout(() => setSaveResult((current) => (current === result ? null : current)), 3000)
+  }
 
   const [prevExpanded, setPrevExpanded] = useState(isExpanded)
   const shown = [listed, source, currentTemplate.systemRole, currentTemplate.taskGuidance, currentTemplate.content].join(' ')
@@ -285,9 +290,8 @@ function TemplateItem({
     delete (template as Partial<PromptTemplate>).systemSuffix
     const ok = await saveCustomPrompt(template)
     setSaving(false)
-    setSaveResult(ok ? { type: 'success', msg: text('已保存到全局配置', 'Saved to global settings') } : { type: 'error', msg: text('保存失败', 'Save failed') })
+    showSaveResult(ok ? { type: 'success', msg: text('已保存到全局配置', 'Saved to global settings') } : { type: 'error', msg: text('保存失败', 'Save failed') })
     if (ok) onSaved()
-    setTimeout(() => setSaveResult(null), 3000)
   }
 
   const handleSaveProject = async () => {
@@ -305,9 +309,8 @@ function TemplateItem({
     const ok = await saveProjectCustomPrompt(operationSession, template)
     if (!isProjectSessionCurrent(operationSession)) return
     setSaving(false)
-    setSaveResult(ok ? { type: 'success', msg: text('已保存到当前项目', 'Saved to this project') } : { type: 'error', msg: text('保存失败', 'Save failed') })
+    showSaveResult(ok ? { type: 'success', msg: text('已保存到当前项目', 'Saved to this project') } : { type: 'error', msg: text('保存失败', 'Save failed') })
     if (ok) onSaved()
-    setTimeout(() => setSaveResult(null), 3000)
   }
 
   const handleReset = async () => {
@@ -335,9 +338,8 @@ function TemplateItem({
     setEditRole(builtinTemplate.systemRole ?? '')
     setEditGuidance('')
     setSaving(false)
-    setSaveResult({ type: 'success', msg: text('已恢复为内置默认', 'Restored built-in default') })
+    showSaveResult({ type: 'success', msg: text('已恢复为内置默认', 'Restored built-in default') })
     onSaved()
-    setTimeout(() => setSaveResult(null), 3000)
   }
 
   return (
