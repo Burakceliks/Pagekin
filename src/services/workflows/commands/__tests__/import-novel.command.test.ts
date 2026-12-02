@@ -1196,6 +1196,34 @@ describe('导入 slot 的输出没通过校验', () => {
     expect(discarded()).toEqual([])
   })
 
+  it('原稿只有两位主要人物：反推出的两张卡照常提交', async () => {
+    const inference = validInference()
+    inference.characterCards = inference.characterCards.slice(0, 2)
+    const { runtime, invoke, discarded, context } = mainOwnedImport(JSON.stringify(inference), acceptGlobalFacts)
+    await new RuntimeInferGlobalSettingsCommand({ createRuntime: async () => runtime } as never)
+      .execute({ step: {}, context: { ...context, data: { ...context.data, importRunPurpose: 'author-manuscript' } }, callbacks })
+    const commit = invoke.mock.calls.find(([channel]) => channel === 'db:import-global-facts-commit')
+    expect((commit?.[1] as { characterEntries: Array<{ name: string }> }).characterEntries.map(entry => entry.name)).toEqual(['陆舟', '苏绾'])
+    expect(discarded()).toEqual([])
+  })
+
+  it.each([
+    ['author-manuscript', '原稿正文已保存，AI 反推的结果不合要求，没有写入。在导入对话框里点「继续导入」重新反推，或在设定页和蓝图页手动补齐。'],
+    ['reference', '已导入的内容都已保存，只是 AI 推演结果不合要求，没有写入。在导入对话框里点「继续导入」重试。'],
+  ])('%s 反推结果不合要求：作者看到能照做的说明，诊断只进日志', async (purpose, expected) => {
+    const inference = validInference()
+    inference.characterCards = inference.characterCards.map(card => ({ ...card, role: 'supporting' as const }))
+    const { runtime, invoke, discarded, context } = mainOwnedImport(JSON.stringify(inference), acceptGlobalFacts)
+    const log = vi.fn()
+    const failure = await new RuntimeInferGlobalSettingsCommand({ createRuntime: async () => runtime } as never)
+      .execute({ step: {}, context: { ...context, data: { ...context.data, importRunPurpose: purpose } }, callbacks: { ...callbacks, log } })
+      .catch((error: Error) => error)
+    expect((failure as Error).message).toBe(expected)
+    expect(log.mock.calls.flat().join('\n')).toContain('code=missing_item path=characterCards.protagonist')
+    expect(discarded()).toEqual(['artifact-1', 'artifact-2'])
+    expect(invoke.mock.calls.map(([channel]) => channel)).not.toContain('db:import-global-facts-commit')
+  })
+
   it('首轮去掉悬空关系仍解析不了（角色自指）：不再请求补卡，丢弃这个运行的候选', async () => {
     const inference = validInference()
     inference.characterCards[0]!.relationships = [{ target: '无名氏', relation: '旧识' }] as never
