@@ -9,6 +9,7 @@ import { STAGE_SHELL } from './redesign/pages/stage.mjs'
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const appearanceKey = 'ai-novel-writer-appearance-v3'
 const shellKey = 'ai-novel-writer-ui-version'
+const oldKeys = { 'ai-novel-writer-appearance': '{"schemaVersion":1,"colorTheme":"galaxy"}', 'ai-novel-writer-theme': '{"state":{"theme":"dark","zoom":1.1}}' }
 const root = path.join(repositoryRoot, '.runtime', '.cache', 'global-startup-acceptance', randomUUID())
 const digest = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 function inventory(directory) {
@@ -83,11 +84,12 @@ if (process.argv.includes('--help')) {
         storageKey: appearanceKey, profileRevision: 1, globalGeneration: 'stale',
       }), { appearanceKey })
       assert.equal(staleAck, false)
-      await session.page.evaluate(({ appearanceKey, shellKey }) => {
+      await session.page.evaluate(({ appearanceKey, shellKey, oldKeys }) => {
         localStorage.removeItem(appearanceKey)
+        for (const [key, value] of Object.entries(oldKeys)) localStorage.setItem(key, value)
         localStorage.setItem(shellKey, 'v1')
         localStorage.setItem('startup-unrelated-selection', 'synthetic-selected-model')
-      }, { appearanceKey, shellKey })
+      }, { appearanceKey, shellKey, oldKeys })
     } finally { await session.app.close() }
     assert.deepEqual(inventory(roots.legacy), sourceBefore)
     fs.writeFileSync(path.join(roots.legacy, 'config.json'), '{later source change')
@@ -96,10 +98,12 @@ if (process.argv.includes('--help')) {
     try {
       const state = await ready(session.page)
       assert.equal(state.globalGeneration, generation)
-      const stored = await session.page.evaluate(({ appearanceKey, shellKey }) => ({
+      const stored = await session.page.evaluate(({ appearanceKey, shellKey, oldKeys }) => ({
         canonical: JSON.parse(localStorage.getItem(appearanceKey)),
+        old: Object.fromEntries(Object.keys(oldKeys).map(key => [key, localStorage.getItem(key)])),
         shell: localStorage.getItem(shellKey), unrelated: localStorage.getItem('startup-unrelated-selection'),
-      }), { appearanceKey, shellKey })
+      }), { appearanceKey, shellKey, oldKeys })
+      assert.deepEqual(stored.old, oldKeys)
       assert.equal(stored.canonical.schemaVersion, 3); assert.equal('shellPreference' in stored.canonical, false); assert.equal(stored.canonical.colorTheme, 'light')
       assert.equal(stored.canonical.zoom, 1); assert.equal(stored.canonical.uiFont, 'noto-sans-sc'); assert.equal(stored.canonical.writingFont, 'lxgw-wenkai')
       assert.equal(stored.shell, 'v1'); assert.equal(stored.unrelated, 'synthetic-selected-model')

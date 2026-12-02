@@ -11,6 +11,7 @@ const root = path.join(repositoryRoot, '.runtime', '.cache', 'default-startup-ac
 const packageJson = JSON.parse(fs.readFileSync(path.join(repositoryRoot, 'package.json'), 'utf8'))
 const appearanceKey = 'ai-novel-writer-appearance-v3'
 const shellKey = 'ai-novel-writer-ui-version'
+const oldKeys = { 'ai-novel-writer-appearance': '{"schemaVersion":1,"colorTheme":"galaxy"}', 'ai-novel-writer-theme': '{"state":{"theme":"dark","zoom":1.1}}' }
 
 function fixture(name) {
   const directory = path.join(root, name)
@@ -55,21 +56,24 @@ async function verify() {
       const receipt = JSON.parse(fs.readFileSync(path.join(roots.appData, 'ai-novel-writer-data', '.migration', 'receipt.json'), 'utf8'))
       assert.equal(receipt.generation, generation)
       if (name === 'legacy-and-restart') {
-        await session.page.evaluate(({ appearanceKey, shellKey }) => {
+        await session.page.evaluate(({ appearanceKey, shellKey, oldKeys }) => {
           localStorage.removeItem(appearanceKey)
+          for (const [key, value] of Object.entries(oldKeys)) localStorage.setItem(key, value)
           localStorage.setItem(shellKey, 'v1')
           localStorage.setItem('startup-unrelated-selection', 'synthetic-selected-model')
-        }, { appearanceKey, shellKey })
+        }, { appearanceKey, shellKey, oldKeys })
       }
     } finally { await session.app.close() }
     if (name === 'legacy-and-restart') {
       session = await launch(roots)
       try {
         assert.equal(session.state.globalGeneration, generation)
-        const stored = await session.page.evaluate(({ appearanceKey, shellKey }) => ({
+        const stored = await session.page.evaluate(({ appearanceKey, shellKey, oldKeys }) => ({
           profile: JSON.parse(localStorage.getItem(appearanceKey)),
+          old: Object.fromEntries(Object.keys(oldKeys).map(key => [key, localStorage.getItem(key)])),
           shell: localStorage.getItem(shellKey), unrelated: localStorage.getItem('startup-unrelated-selection'),
-        }), { appearanceKey, shellKey })
+        }), { appearanceKey, shellKey, oldKeys })
+        assert.deepEqual(stored.old, oldKeys)
         assert.equal(stored.profile.schemaVersion, 3)
         assert.equal(stored.profile.colorTheme, 'light')
         assert.equal(stored.profile.zoom, 1)

@@ -27,6 +27,7 @@ assert(process.env.LOCALAPPDATA, 'F05 U02 needs LOCALAPPDATA for short isolated 
 const scratchRoot = path.join(process.env.LOCALAPPDATA, 'VibeCodingScratch', 'AI-Novel', `u02-${runId.slice(0, 8)}`)
 const appearanceKey = 'ai-novel-writer-appearance-v3'
 const shellKey = 'ai-novel-writer-ui-version'
+const oldKeys = { 'ai-novel-writer-appearance': '{"schemaVersion":1,"colorTheme":"galaxy"}', 'ai-novel-writer-theme': '{"state":{"theme":"dark","zoom":1.2}}' }
 const sha256 = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 const git = (...args) => execFileSync('git', args, { cwd: repository, encoding: 'utf8' }).trim()
 const driverSha256 = sha256(fileURLToPath(import.meta.url))
@@ -65,7 +66,8 @@ async function stored(page) {
   return page.evaluate(keys => ({
     appearance: JSON.parse(localStorage.getItem(keys.appearanceKey)),
     shell: localStorage.getItem(keys.shellKey),
-  }), { appearanceKey, shellKey })
+    old: Object.fromEntries(Object.keys(keys.oldKeys).map(key => [key, localStorage.getItem(key)])),
+  }), { appearanceKey, shellKey, oldKeys })
 }
 
 async function assertOpenStage(page, theme) {
@@ -297,8 +299,9 @@ async function main() {
       try {
         await session.page.evaluate(keys => {
           localStorage.removeItem(keys.appearanceKey)
+          for (const [key, value] of Object.entries(keys.oldKeys)) localStorage.setItem(key, value)
           localStorage.setItem(keys.shellKey, keys.legacyShell)
-        }, { appearanceKey, shellKey, legacyShell })
+        }, { appearanceKey, shellKey, legacyShell, oldKeys })
       } finally { await session.app.close() }
       const source = prepareLegacyProject(name)
       const expected = { schemaVersion: 3, revision: 1, colorTheme: 'light', zoom: 1, writingFont: 'lxgw-wenkai', uiFont: 'noto-sans-sc',
@@ -308,6 +311,7 @@ async function main() {
         const state = await stored(session.page)
         assert.deepEqual(state.appearance, expected)
         assert.equal(state.shell, legacyShell, 'legacy shell bytes were changed')
+        assert.deepEqual(state.old, oldKeys, 'old appearance keys were read or changed')
         await assertOpenStage(session.page, 'light')
         assertSkinManifestRetained(roots, manifest)
         steps.push({ stepId: `${name}-default-appearance`, phase: 'migration-intermediate', outcome: 'PASS',
