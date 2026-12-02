@@ -196,7 +196,8 @@ describe('导入失败的英文说明不含中文原因或裸码', () => {
     for (const line of lines) {
       expect(line.startsWith(summary)).toBe(true)
       const reason = line.slice(summary.length)
-      expect(reason).not.toMatch(HAN)
+      if (interfaceLocale === 'ja-JP') expect(reason).toBe('今回の生成でリクエスト回数の上限に達しました。')
+      else expect(reason).not.toMatch(HAN)
       expect(reason).not.toMatch(BARE_CODE)
     }
   })

@@ -80,7 +80,7 @@ export async function resolveDirectoryContinuation(params: DirectoryWorkflowPara
   const pacing = terminal.authorInputs?.find(item => item.id === 'directory:pacing-guidance')
   const config = terminal.authorInputs?.find(item => item.id === 'directory:author-config')
   if (!pacing || !config) {
-    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('旧目录进度缺少冻结作者输入，不能自动继续；已保存蓝图保持不变。', 'This older blueprint progress has no frozen author input, so it cannot continue automatically. The saved blueprints are unchanged.') })
+    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('旧目录进度缺少冻结作者输入，不能自动继续；已保存蓝图保持不变。', 'This older blueprint progress has no frozen author input, so it cannot continue automatically. The saved blueprints are unchanged.', '以前の生成時に作者の入力が記録されていないため、自動で再開できません。保存済みのブループリントはそのまま残っています。') })
   }
   const authorConfig: DirectoryWorkflowProjectSnapshot['novelConfig'] = JSON.parse(config.text)
   if (!authorConfig || !Number.isSafeInteger(authorConfig.totalChapters) || authorConfig.totalChapters < terminal.remainingRange.endChapter) throw new Error('DIRECTORY_FROZEN_CONFIG_INVALID')
@@ -176,7 +176,7 @@ export function parseTextBlueprintsStrict(
   } catch (error) {
     if (structuredContractDiagnostic(error)) throw error
     const because = caughtFailure(error)
-    throw authorError(interfaceLocale, { note: note('蓝图 JSON 解析失败', 'Could not parse the blueprint JSON.'), ...(because ? { because } : {}) }, { cause: error })
+    throw authorError(interfaceLocale, { note: note('蓝图 JSON 解析失败', 'Could not parse the blueprint JSON.', 'ブループリントの JSON を解析できませんでした。'), ...(because ? { because } : {}) }, { cause: error })
   }
 }
 
@@ -236,7 +236,7 @@ export async function commitDirectoryBlueprintRange(
     expectedProjectPath,
   )
   if (!result.success || !result.receipt) {
-    throw workflowMainProcessError(interfaceLocale, specificWriteFailure(result), '提交章节蓝图失败', 'Could not commit the chapter blueprints.')
+    throw workflowMainProcessError(interfaceLocale, specificWriteFailure(result), '提交章节蓝图失败', 'Could not commit the chapter blueprints.', '章のブループリントを保存できませんでした。')
   }
   globalEventBus.emit('REFRESH_RESOURCE', {
     resources: ['blueprints'],
@@ -286,7 +286,7 @@ export function createDirectoryWorkflow(
     || !sameProjectPathKey(projectAtStart.path, expectedProjectPath)
     || !sameProjectSessionContext(sourceProjectSession, currentProjectSession)
   ) {
-    throw authorError(errorLocaleForRun(frozenUiLocale, currentInterfaceLocale()), { note: note('项目已切换，无法启动章节蓝图生成', 'The project changed, so chapter-blueprint generation could not start.') })
+    throw authorError(errorLocaleForRun(frozenUiLocale, currentInterfaceLocale()), { note: note('项目已切换，无法启动章节蓝图生成', 'The project changed, so chapter-blueprint generation could not start.', 'プロジェクトが切り替わったため、章のブループリントの生成を開始できませんでした。') })
   }
   const projectSession = Object.freeze({ ...sourceProjectSession })
   const projectSnapshot: DirectoryWorkflowProjectSnapshot = {
@@ -330,7 +330,7 @@ export function createDirectoryWorkflow(
             'db:project-core-get',
             expectedProjectPath,
           )
-          if (!core) throw authorError(errorLocaleForRun(frozenUiLocale, currentInterfaceLocale()), { note: note('项目核心数据未初始化', 'Project core data has not been initialized.') })
+          if (!core) throw authorError(errorLocaleForRun(frozenUiLocale, currentInterfaceLocale()), { note: note('项目核心数据未初始化', 'Project core data has not been initialized.', 'プロジェクトの基本データがまだ初期化されていません。') })
 
           const parts: string[] = []
           if (core.premise && core.premise.length > 50) parts.push(core.premise)
@@ -338,7 +338,7 @@ export function createDirectoryWorkflow(
           if (core.worldbuilding && core.worldbuilding.length > 50) parts.push(core.worldbuilding)
           if (core.synopsis && core.synopsis.length > 50) parts.push(core.synopsis)
 
-          if (parts.length === 0) throw authorError(errorLocaleForRun(frozenUiLocale, currentInterfaceLocale()), { note: note('项目主要架构均未生成', 'The main story architecture has not been generated yet.') })
+          if (parts.length === 0) throw authorError(errorLocaleForRun(frozenUiLocale, currentInterfaceLocale()), { note: note('项目主要架构均未生成', 'The main story architecture has not been generated yet.', '物語の構成の主要な項目がまだどれも生成されていません。') })
 
           context.data.architecture = parts.join('\n\n---\n\n')
           // 注入节奏指导到 context，供 Command 读取
@@ -375,17 +375,18 @@ export function createDirectoryWorkflow(
           } catch (error) {
             if (error instanceof PromptBudgetExceededError || error instanceof directoryCommand.DirectoryPartialCommitError) throw error
             if (error instanceof directoryCommand.DirectoryPostCommitSyncError) {
-              throw authorError(errorLocaleForRun(frozenUiLocale, currentInterfaceLocale()), { note: note('章节蓝图已保存，但角色同步失败。请重试角色同步。', 'Chapter blueprints were saved, but character synchronization failed. Retry character synchronization.') })
+              throw authorError(errorLocaleForRun(frozenUiLocale, currentInterfaceLocale()), { note: note('章节蓝图已保存，但角色同步失败。请重试角色同步。', 'Chapter blueprints were saved, but character synchronization failed. Retry character synchronization.', '章のブループリントは保存済みですが、登場人物を同期できませんでした。同期をもう一度お試しください。') })
             }
             if (error instanceof directoryCommand.DirectoryPostCommitCancellationError) {
               const notice = note(
                 '章节蓝图已保存，但任务取消后角色同步可能未完成。',
                 'Chapter blueprints were saved, but character synchronization may be incomplete because the workflow was cancelled.',
+                '章のブループリントは保存済みですが、タスクをキャンセルしたため、登場人物の同期が完了していない可能性があります。',
               )
               throw new WorkflowCancelledError(failureText(errorLocaleForRun(frozenUiLocale, currentInterfaceLocale()), { note: notice }), notice)
             }
             if (error instanceof directoryCommand.DirectoryCostLimitError) {
-              throw authorError(errorLocaleForRun(frozenUiLocale, currentInterfaceLocale()), { note: note('本次章节范围过大，请拆分为更小的范围生成。', 'The requested chapter range is too large. Generate a smaller range.') })
+              throw authorError(errorLocaleForRun(frozenUiLocale, currentInterfaceLocale()), { note: note('本次章节范围过大，请拆分为更小的范围生成。', 'The requested chapter range is too large. Generate a smaller range.', '指定した章の範囲が広すぎます。範囲を分けて生成してください。') })
             }
             if (context.cancelled && isWorkflowCancellation(error)) {
               throw new WorkflowCancelledError(text('工作流已取消', 'Workflow was cancelled.'))
@@ -394,7 +395,7 @@ export function createDirectoryWorkflow(
             // 原文可能带主进程以外的内容，不转出；稳定错误码照常带上，运行记录才说得清是哪种失败。
             const code = failureCode(errorCodeOf(error))
             const retry = context.data.blueprintCommitReceipt
-              ? note('章节蓝图生成失败，请重试。', 'Chapter-blueprint generation failed. Please try again.')
+              ? note('章节蓝图生成失败，请重试。', 'Chapter-blueprint generation failed. Please try again.', '章のブループリントを生成できませんでした。もう一度お試しください。')
               : await uncommittedFailureNote(context)
             throw authorError(context.interfaceLocale, code ? { code, note: retry } : { note: retry }, { cause: error })
           }

@@ -153,7 +153,7 @@ function workflowProjectSession(
   uiLocale: Locale = chapterWorkflowLocale(),
 ): ProjectSessionContext {
   if (!sameProjectPathKey(sourceProjectSession.projectPath, projectPath)) {
-    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('工作流项目会话与目标路径不匹配', 'Workflow project session does not match the target path') })
+    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('工作流项目会话与目标路径不匹配', 'Workflow project session does not match the target path', 'ワークフローのプロジェクトのセッションと対象のパスが一致しません。') })
   }
   return Object.freeze({ ...sourceProjectSession })
 }
@@ -171,7 +171,7 @@ export async function parseDraftMeta(
   if (!resource || !['draft', 'manuscript', 'chapter'].includes(resource.kind)) return null
   filePath = canonicalResourceUri(filePath)!
   if (!sameProjectPathKey(projectSession.projectPath, expectedProjectPath)) {
-    throw authorError(errorLocaleForRun(chapterWorkflowLocale(), currentInterfaceLocale()), { note: note('读取草稿元数据时项目会话与目标路径不匹配', 'The project session does not match the target path, so the draft metadata was not read.') })
+    throw authorError(errorLocaleForRun(chapterWorkflowLocale(), currentInterfaceLocale()), { note: note('读取草稿元数据时项目会话与目标路径不匹配', 'The project session does not match the target path, so the draft metadata was not read.', 'プロジェクトのセッションと対象のパスが一致せず、草稿のメタデータを読み込めませんでした。') })
   }
 
   // 优先处理 ai-novel://draft/{id} 纯数字 ID 格式（DB 化后的标准路径）
@@ -501,7 +501,7 @@ export function createRepairFinalizeWorkflow(
           const projectSession = requireWorkflowProjectSession(context)
           const project = useProjectStore.getState().currentProject
           if (!project || !sameProjectSessionContext(projectSession, projectSessionContextFromProject(project))) {
-            throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('当前项目已切换，修复已停止', 'The project changed, so repair was stopped.') })
+            throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('当前项目已切换，修复已停止', 'The project changed, so repair was stopped.', 'プロジェクトが切り替わったため、修復を停止しました。') })
           }
 
           // 使用数据库定稿源
@@ -511,9 +511,9 @@ export function createRepairFinalizeWorkflow(
             chapterNumber,
             projectPath,
           )
-          if (!draftMeta) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('第 {chapterNumber} 章的定稿记录未获取到', 'The finalized record for Chapter {chapterNumber} could not be found.', { chapterNumber }) })
+          if (!draftMeta) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('第 {chapterNumber} 章的定稿记录未获取到', 'The finalized record for Chapter {chapterNumber} could not be found.', '第 {chapterNumber} 章の定稿の記録を取得できませんでした。', { chapterNumber }) })
           const full = await ipc.invokeWithProjectSession(projectSession, 'db:draft-get-full', draftMeta.id, projectPath)
-          if (!full) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('正文提取失败: ID={id}', 'Could not read finalized manuscript content: ID={id}', { id: draftMeta.id }) })
+          if (!full) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('正文提取失败: ID={id}', 'Could not read finalized manuscript content: ID={id}', '本文を読み込めませんでした（ID={id}）。', { id: draftMeta.id }) })
           const finalizedSource = await ipc.invokeWithProjectSession(
             projectSession,
             'db:continuity-read-source',
@@ -523,7 +523,7 @@ export function createRepairFinalizeWorkflow(
           if (
             finalizedSource.status !== 'valid'
             || finalizedSource.snapshot.content !== full.content
-          ) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('定稿正文来源收据已失效', 'The finalized manuscript source receipt is stale.') })
+          ) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('定稿正文来源收据已失效', 'The finalized manuscript source receipt is stale.', '定稿の本文の出所を示す記録が無効になっています。') })
 
           let chapterTitle = text(`第${chapterNumber}章`, `Chapter ${chapterNumber}`)
           let chapterEntities: string[] = []
@@ -543,7 +543,7 @@ export function createRepairFinalizeWorkflow(
             return stepKey ? plan.rows.get(stepKey) ?? [] : plan.card
           }
           let stepKeys = current ? arrange(current.steps) : undefined
-          if (stepKeys?.length === 0) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('没有可以重试的失败步骤，请按各步骤的说明处理。', 'No failed step can be retried. Follow the note on each step.') })
+          if (stepKeys?.length === 0) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('没有可以重试的失败步骤，请按各步骤的说明处理。', 'No failed step can be retried. Follow the note on each step.', '再試行できる失敗ステップはありません。各ステップの説明に従ってください。') })
 
           // 修复运行也冻结一次模型租约，全部 LLM 后处理共享一个预算。
           const { RunFinalizePostProcessCommand } = await import('./commands/finalize-chapter.command')
@@ -587,6 +587,7 @@ export function createRepairFinalizeWorkflow(
             throw authorError(errorLocale, { note: note(
               '后处理修复失败：{labels}。已定稿正文和已成功步骤已保留。',
               'Post-processing repair failed: {labels}. The finalized manuscript and successful steps were preserved.',
+              '後処理の修復に失敗しました（{labels}）。定稿の本文と完了したステップの結果は残っています。',
               { labels },
             ) })
           }

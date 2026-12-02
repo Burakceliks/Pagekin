@@ -47,7 +47,7 @@ function isProjectSessionCurrent(projectSession: ProjectSessionContext): boolean
 
 function assertProjectSessionCurrent(projectSession: ProjectSessionContext): void {
   if (!isProjectSessionCurrent(projectSession)) {
-    throw authorError(currentInterfaceLocale(), { note: note('项目会话已变化，本次清除已取消', 'The book session changed, so clearing was cancelled.') })
+    throw authorError(currentInterfaceLocale(), { note: note('项目会话已变化，本次清除已取消', 'The book session changed, so clearing was cancelled.', 'プロジェクトのセッションが切り替わったため、消去をキャンセルしました。') })
   }
 }
 
@@ -100,7 +100,7 @@ function affectedHiddenDraftLabels(
 
 function assertResult(result: { success: boolean; failure?: Failure }): void {
   if (!result.success) {
-    throw authorErrorOr(currentInterfaceLocale(), resultFailure(result), note('清除项目生成内容失败', 'The generated content could not be cleared.'))
+    throw authorErrorOr(currentInterfaceLocale(), resultFailure(result), note('清除项目生成内容失败', 'The generated content could not be cleared.', 'プロジェクトで生成した内容を消去できませんでした。'))
   }
 }
 
@@ -116,7 +116,7 @@ export async function clearProjectData(
   const projectPath = projectSession.projectPath
 
   if (useWorkflowStore.getState().hasActiveRun()) {
-    throw authorError(currentInterfaceLocale(), { note: note('当前仍有工作流运行中，请先等待完成或取消工作流后再清除。', 'A workflow is still running. Wait for it to finish or cancel it, then clear.') })
+    throw authorError(currentInterfaceLocale(), { note: note('当前仍有工作流运行中，请先等待完成或取消工作流后再清除。', 'A workflow is still running. Wait for it to finish or cancel it, then clear.', 'ワークフローが実行中です。完了を待つかキャンセルしてから消去してください。') })
   }
 
   const editorState = useEditorStore.getState()
@@ -136,6 +136,7 @@ export async function clearProjectData(
     throw authorError(locale, { note: note(
       '以下内容有未保存修改，请先保存或放弃草稿后再清除：{labels}',
       'These items have unsaved changes. Save or discard them before clearing: {labels}',
+      '{labels} に未保存の変更があります。草稿を保存するか破棄してから消去してください。',
       { labels: authorOwned(unsavedLabels.join(copyLocale(locale) === 'zh-CN' ? '、' : ', ')) },
     ) })
   }

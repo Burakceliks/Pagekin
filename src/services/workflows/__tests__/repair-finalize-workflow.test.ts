@@ -362,11 +362,11 @@ describe('createRepairFinalizeWorkflow', () => {
       await expect(retryCard([englishRow])).rejects.toThrow('后处理修复失败：导入知识库。')
     })
 
-    it('英文运行在日文界面修复失败：报错句是英文，步骤名与分隔符跟句子同用英文', async () => {
+    it('英文运行在日文界面修复失败：日文说明保留英文步骤名与分隔符', async () => {
       useLocaleStore.setState({ locale: 'en-US', interfaceLocale: 'ja-JP' })
       const rows = [{ stepKey: 'kb_import', ok: false, errorMsg: '向量服务没有响应' }, { stepKey: 'chapter_notes', ok: false, errorMsg: '模型长时间没有响应' }]
       postProcess.execute.mockResolvedValue(statusOf(rows))
-      await expect(retryCard(rows)).rejects.toThrow('Post-processing repair failed: Import into knowledge base, Chapter plot notes.')
+      await expect(retryCard(rows)).rejects.toThrow('後処理の修復に失敗しました（Import into knowledge base, Chapter plot notes）。')
     })
 
     it('reruns only once: a second report that the notes no longer count is left for the author to retry', async () => {

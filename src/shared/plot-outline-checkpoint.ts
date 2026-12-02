@@ -76,6 +76,7 @@ export function assertCheckpointDbMirrorCurrent(
     throw fail(note(
       '保存的情节大纲进度已损坏，无法续写。请从第 1 章重新生成。',
       'The saved plot-outline progress is damaged and cannot be resumed. Regenerate from chapter 1.',
+      'プロットのアウトラインの進捗データが壊れているため、続きを生成できません。第 1 章から生成し直してください。',
     ))
   }
   const checkpointBody = typeof partial.synopsis_result === 'string'
@@ -85,6 +86,7 @@ export function assertCheckpointDbMirrorCurrent(
     throw fail(note(
       '保存的情节大纲进度里没有正文，无法续写。请从第 1 章重新生成。',
       'The saved plot-outline progress has no text and cannot be resumed. Regenerate from chapter 1.',
+      'プロットのアウトラインの進捗データに本文がないため、続きを生成できません。第 1 章から生成し直してください。',
     ))
   }
   const dbOutlineHash = synopsisFactsFingerprint([dbOutlineText])
@@ -93,12 +95,14 @@ export function assertCheckpointDbMirrorCurrent(
     throw fail(note(
       '无法确认情节大纲有没有被手动改过，不能续写。请在「AI 生成故事架构」里从第 1 章重新生成。',
       'We cannot confirm the outline was not edited by hand, so it cannot be resumed. Regenerate from chapter 1 in “Generate story architecture”.',
+      'プロットのアウトラインが手動で編集されたか確認できず、続きを生成できません。「Generate story architecture with AI」で第 1 章から生成し直してください。',
     ))
   }
   if (recordedHash !== dbOutlineHash) {
     throw fail(note(
       '情节大纲正文在上次生成后已被手动修改，续批会覆盖这些修改，已拒绝。如需保留修改，请基于修改后的正文从第 1 章重新生成；若该修改有误，请先撤销后再续批。',
       'The outline body was manually edited after the last generation; continuing would overwrite those edits, so it was rejected. To keep the edits, regenerate from chapter 1 on top of them; if the edit was a mistake, revert it before continuing.',
+      '手動で編集したアウトラインを上書きしないよう、生成を停止しました。変更を残す場合は編集後の本文をもとに第 1 章から生成し直し、編集が誤りなら元に戻してから続きを生成してください。',
     ))
   }
   if (renderSynopsisDbText(checkpointBody, writingLanguage, totalChapters, partial) !== dbOutlineText
@@ -108,6 +112,7 @@ export function assertCheckpointDbMirrorCurrent(
     throw fail(note(
       '现有情节大纲没有改动。它和保存的进度对不上，无法续写。',
       'The current plot outline was not changed. It does not match the saved progress, so it cannot be resumed.',
+      '現在のプロットのアウトラインは変更していません。保存済みの進捗と一致しないため、続きを生成できません。',
     ))
   }
   return checkpointBody
