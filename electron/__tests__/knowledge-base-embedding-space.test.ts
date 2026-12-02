@@ -310,12 +310,13 @@ describe('知识库嵌入空间回填', () => {
     await expect(getVectorlessCount(projectPath, 'openai', modelA)).resolves.toEqual({ count: 0 })
   })
 
-  it('同一模型留着未完成的旧代际时，重建成功后缺索引段数按 active 代际算为 0', async () => {
-    const projectPath = fs.mkdtempSync(path.join(path.resolve('.runtime/.cache'), 'ai-novel-kb-vectorless-building-'))
+  const modelA = { provider: 'openai', baseUrl: 'https://embedding.example/v1', apiKey: 'test-key-not-persisted', modelName: 'model-a' }
+  const spaceA = { modelFingerprint: 'openai|https://embedding.example/v1|model-a', distanceMetric: 'l2' }
+
+  async function projectWithStaleBuildingGeneration(prefix: string): Promise<string> {
+    const projectPath = fs.mkdtempSync(path.join(path.resolve('.runtime/.cache'), prefix))
     projects.push(projectPath)
     prepareCanonicalStorageFixture(projectPath)
-    const modelA = { provider: 'openai', baseUrl: 'https://embedding.example/v1', apiKey: 'test-key-not-persisted', modelName: 'model-a' }
-    const spaceA = { modelFingerprint: 'openai|https://embedding.example/v1|model-a', distanceMetric: 'l2' }
     const embedding = { vectors: [[0.1, 0.2, 0.3]], embeddingSpace: spaceA }
     expect(await addChunks(projectPath, 'first-doc', 'first.txt', ['第一段'], embedding)).toEqual({ success: true, chunkCount: 1 })
     expect(await addChunks(projectPath, 'fts-doc', 'fts.txt', ['第二段'])).toEqual({ success: true, chunkCount: 1 })
@@ -323,7 +324,31 @@ describe('知识库嵌入空间回填', () => {
     generateEmbeddingsMock.mockImplementation(async (texts: string[]) => texts.map(() => [0.1, 0.2, 0.3]))
     await expect(backfillVectors(projectPath, 'openai', modelA)).resolves.toEqual({ success: true, processed: 3, failed: 0 })
     expect((await getEmbeddingSpaces(projectPath)).spaces.map(space => space.status)).toEqual(['building', 'active'])
+    return projectPath
+  }
 
+  it('同一模型留着未完成的旧代际时，重建成功后缺索引段数按 active 代际算为 0', async () => {
+    const projectPath = await projectWithStaleBuildingGeneration('ai-novel-kb-vectorless-building-')
+
+    await expect(getVectorlessCount(projectPath, 'openai', modelA)).resolves.toEqual({ count: 0 })
+  })
+
+  it('同一模型留着未完成的旧代际时，重建成功后再点检查不再全量重新生成向量', async () => {
+    const projectPath = await projectWithStaleBuildingGeneration('ai-novel-kb-replan-building-')
+    generateEmbeddingsMock.mockClear()
+
+    await expect(backfillVectors(projectPath, 'openai', modelA)).resolves.toEqual({ success: true, processed: 0, failed: 0 })
+    expect(generateEmbeddingsMock.mock.calls.flatMap(([texts]) => texts)).toHaveLength(1)
+  })
+
+  it('同一模型留着未完成的旧代际时，新导入的段落能按意思检索到', async () => {
+    const projectPath = await projectWithStaleBuildingGeneration('ai-novel-kb-append-building-')
+    const newVector = [0.9, 0.1, 0.1]
+    expect(await addChunks(projectPath, 'new-doc', 'new.txt', ['第四段'], { vectors: [newVector], embeddingSpace: spaceA }))
+      .toEqual({ success: true, chunkCount: 1 })
+
+    await expect(search(projectPath, '无关查询词', { queryVector: newVector, embeddingSpace: spaceA }, 5))
+      .resolves.toEqual(expect.arrayContaining([expect.objectContaining({ text: '第四段', fileName: 'new.txt' })]))
     await expect(getVectorlessCount(projectPath, 'openai', modelA)).resolves.toEqual({ count: 0 })
   })
 
