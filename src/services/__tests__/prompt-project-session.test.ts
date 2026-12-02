@@ -198,9 +198,13 @@ describe('project custom prompt session ownership', () => {
     const name = 'first_chapter_draft.json'
     const localized = 'first_chapter_draft.zh-CN.json'
     const override = JSON.stringify(customTemplate('current prompt'))
-    const { files } = mockPromptFiles({ [name]: JSON.stringify(customTemplate('old prompt')), [localized]: override }, undefined, written => {
-      if (written === `.legacy/${name}.bak`) files.set(name, JSON.stringify(customTemplate('external edit')))
+    let armed = false
+    const { files } = mockPromptFiles({ [localized]: override }, undefined, written => {
+      if (armed && written === `.legacy/${name}.bak`) files.set(name, JSON.stringify(customTemplate('external edit')))
     })
+    await expect(draftContent(sessionA)).resolves.toBe('current prompt')
+    files.set(name, JSON.stringify(customTemplate('old prompt')))
+    armed = true
     await expect(deleteProjectCustomPrompt(sessionA, 'first_chapter_draft', 'zh-CN')).resolves.toBe(false)
     expect(files.get(localized)).toBe(override)
     setActiveProjectSessionContext(replacementSessionA)
