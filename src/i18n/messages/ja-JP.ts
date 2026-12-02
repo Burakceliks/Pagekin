@@ -347,6 +347,7 @@ export const jaJP = {
   'error.consistencyExemptionWriteFailed': '一貫性の扱いは変更されていません。今回の変更をプロジェクトに保存できませんでした。もう一度お試しください。',
   'error.characterRosterWriteFailed': '人物カードは変更されていません。今回の変更をプロジェクトに保存できませんでした。もう一度お試しください。',
   'error.draftWriteFailed': '保存済みの草稿はすべて残っています。今回の変更は保存を完了できませんでした。もう一度お試しください。',
+  'error.blueprintClearImportRunning': 'インポートがまだブループリントを推定しています。止まってから消去してください。',
   'error.blueprintWriteFailed': '既存の章のブループリントはすべて残っています。この変更はプロジェクトに保存できませんでした。もう一度お試しください。',
   'error.blueprintSaveFailed': 'ブループリントを保存できませんでした。',
   'error.blueprintsSaveFailed': 'ブループリントを保存できませんでした。',

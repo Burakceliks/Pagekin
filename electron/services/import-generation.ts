@@ -87,6 +87,7 @@ export class ImportGeneration {
     return this.runs.attemptCount(run.runId) > 0
   }
   retryable(run: DurableGenerationRun): boolean {
+    if (this.runs.importRetired(run.runId)) return true
     const slot = this.context(run).slot
     if (ImportRunRepository.getEffectReceipt(slot.runId, slot.stage, slot.batchId)) return false
     const budget = this.runs.budget(run.rootActionId)
@@ -150,7 +151,7 @@ export class ImportGeneration {
       .filter(run => (run.binding.sourceManifest?.importSlot as { runId?: unknown } | undefined)?.runId === slot.runId)
     for (const run of records) {
       const prior = this.context(run).slot
-      if (importGenerationSlotKey(prior) === key) continue
+      if (importGenerationSlotKey(prior) === key || this.runs.importRetired(run.runId)) continue
       const receipt = ImportRunRepository.getEffectReceipt(prior.runId, prior.stage, prior.batchId)
       if (receipt?.state !== 'committed') throw new Error('GENERATION_IMPORT_PREVIOUS_EFFECT_REQUIRED')
     }
