@@ -423,8 +423,8 @@ export function registerAppDataController(): void {
         const legacyName = `${template.key}.json`
         try {
           backupLegacyPrompt(path.dirname(filePath), legacyName)
-        } catch {
-          console.error('[prompts] 规整提示词失败:', path.join(path.dirname(filePath), legacyName))
+        } catch (error) {
+          console.error('[prompts] 规整提示词失败:', path.join(path.dirname(filePath), legacyName), error)
         }
       }
       return { success: true }

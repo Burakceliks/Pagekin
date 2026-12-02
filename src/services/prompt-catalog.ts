@@ -366,7 +366,7 @@ function projectPromptFiles(session: ProjectSessionContext, dirPath: string) {
       if (await read(target) === original) break
       target = `${legacyDir}/${name}.${n}.bak`
     }
-    if (await read(file) !== original) return
+    if (await read(file) !== original) throw new Error('PROMPT_LEGACY_CHANGED')
     await write(file, '')
   }
   return { read, write, backup }
@@ -504,8 +504,8 @@ export const ipcPromptPersistence: PromptPersistence = {
       const legacyName = `${template.key}.json`
       try {
         await projectPromptFiles(projectSession, dirPath).backup(legacyName)
-      } catch {
-        console.error('[prompts] 规整提示词失败:', `${dirPath}/${legacyName}`)
+      } catch (error) {
+        console.error('[prompts] 规整提示词失败:', `${dirPath}/${legacyName}`, error)
       }
     }
   },
