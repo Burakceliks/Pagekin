@@ -512,16 +512,23 @@ async function getEmbeddingSpacesInternal(projectPath: string): Promise<Embeddin
   }
 }
 
-function matchingSpace(
+const SPACE_PREFERENCE: readonly EmbeddingSpaceStatus[] = ['active', 'building', 'inactive']
+
+function spaceForIdentity(
   registry: EmbeddingSpaceRegistry,
   identity: Required<EmbeddingSpaceIdentity>,
-  dimension: number,
+  dimension?: number,
 ): EmbeddingSpace | undefined {
-  return registry.spaces.find(space => (
+  const candidates = registry.spaces.filter(space => (
     space.modelFingerprint === identity.modelFingerprint
     && space.distanceMetric === identity.distanceMetric
-    && space.vectorDimension === dimension
+    && (dimension === undefined || space.vectorDimension === dimension)
   ))
+  for (const status of SPACE_PREFERENCE) {
+    const space = candidates.find(candidate => candidate.status === status)
+    if (space) return space
+  }
+  return undefined
 }
 
 function nextSpace(registry: EmbeddingSpaceRegistry, identity: Required<EmbeddingSpaceIdentity>, dimension: number): EmbeddingSpace {
@@ -648,7 +655,7 @@ async function appendEmbeddingRecords(
   dimension: number,
   identity: Required<EmbeddingSpaceIdentity>,
 ): Promise<EmbeddingWrite> {
-  const existing = matchingSpace(registry, identity, dimension)
+  const existing = spaceForIdentity(registry, identity, dimension)
   if (existing) {
     await appendCompatibleRecords(await db.openTable(existing.tableName), records)
     return { space: existing, tableName: existing.tableName, newlyCreated: false }
@@ -847,7 +854,7 @@ export async function planEmbeddingRebuild(
     // verified, successful switch below.
     const registry = readRegistry(projectPath) ?? await inferLegacyRegistry(db, tableNames)
     const canonical = await canonicalRecordsForEmbeddingRebuild(db)
-    const matching = matchingSpace(registry, identity, validation.dimension)
+    const matching = spaceForIdentity(registry, identity, validation.dimension)
     if (matching && tableNames.includes(matching.tableName)) {
       const complete = await completeForCanonicalTable(db, matching)
       const queryable = complete && await verifyQueryableEmbeddingSpace(db, matching)
@@ -907,7 +914,7 @@ async function activatePlannedEmbeddingSpaceInternal(
     const db = await getConnection(projectPath)
     const tableNames = await db.tableNames()
     const registry = readRegistry(projectPath) ?? await inferLegacyRegistry(db, tableNames)
-    const matching = matchingSpace(registry, plan.identity, plan.vectorDimension)
+    const matching = spaceForIdentity(registry, plan.identity, plan.vectorDimension)
     if (!matching || !tableNames.includes(matching.tableName)) {
       return { success: false, error: 'EMBEDDING_SPACE_CHANGED' }
     }
@@ -976,7 +983,7 @@ async function rebuildPlannedEmbeddingSpaceInternal(
     // A concurrent completed rebuild should be observed and replanned rather
     // than appended to. An incomplete generation is intentionally left alone;
     // this operation creates another isolated table instead of mutating it.
-    const existing = matchingSpace(registry, plan.identity, plan.vectorDimension)
+    const existing = spaceForIdentity(registry, plan.identity, plan.vectorDimension)
     if (
       existing
       && tableNames.includes(existing.tableName)
@@ -1177,7 +1184,7 @@ async function addChunksInternal(
     const registry = await loadOrRegisterLegacyRegistry(projectPath, db, tableNames)
 
     if (identity && validation.vectors && validation.dimension !== undefined) {
-      const existingSpace = matchingSpace(registry, identity, validation.dimension)
+      const existingSpace = spaceForIdentity(registry, identity, validation.dimension)
       const canonicalHasRows = tableNames.includes(TABLE_NAME)
         && await (await db.openTable(TABLE_NAME)).countRows() > 0
       // 普通导入不能把新模型当作“顺手重建”。存在任何已知空间，或已有仅全文
@@ -1899,13 +1906,9 @@ async function getStatsInternal(projectPath: string): Promise<KBStats> {
   }
 }
 
-function backfillSpaceForIdentity(registry: EmbeddingSpaceRegistry, identity: KnownEmbeddingSpace): EmbeddingSpace | undefined {
-  const requested = normalizedIdentity(identity)
-  const matching = registry.spaces.filter(space => (
-    space.modelFingerprint === requested.modelFingerprint
-    && space.distanceMetric === requested.distanceMetric
-  ))
-  return matching.find(space => space.status === 'active') ?? matching.find(space => space.status === 'building')
+function indexedSpaceForIdentity(registry: EmbeddingSpaceRegistry, identity: KnownEmbeddingSpace): EmbeddingSpace | undefined {
+  const space = spaceForIdentity(registry, normalizedIdentity(identity))
+  return space?.status === 'inactive' ? undefined : space
 }
 
 async function vectorisedIdsForSpace(db: lancedb.Connection, space: EmbeddingSpace | undefined): Promise<Set<string>> {
@@ -1944,7 +1947,7 @@ async function getChunksWithoutVectorsInternal(
   const tableNames = await db.tableNames()
   if (!tableNames.includes(TABLE_NAME)) return { count: 0 }
   const registry = await loadOrRegisterLegacyRegistry(projectPath, db, tableNames)
-  return { count: (await missingCanonicalRows(db, backfillSpaceForIdentity(registry, embeddingSpace))).length }
+  return { count: (await missingCanonicalRows(db, indexedSpaceForIdentity(registry, embeddingSpace))).length }
 }
 
 /** 返回当前模型需要回填的文本块；不在此处创建或删除表。 */
@@ -1960,7 +1963,7 @@ export async function getChunksForBackfill(
   // rejects this legacy source, the project needs to remain byte-for-byte as
   // it was before the attempt.
   const registry = readRegistry(projectPath) ?? await inferLegacyRegistry(db, tableNames)
-  return (await missingCanonicalRows(db, backfillSpaceForIdentity(registry, embeddingSpace))).slice(0, batchSize)
+  return (await missingCanonicalRows(db, indexedSpaceForIdentity(registry, embeddingSpace))).slice(0, batchSize)
 }
 
 /**
