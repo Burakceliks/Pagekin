@@ -4107,7 +4107,7 @@ it('refuses resume after selected template bytes change across a real reopen', a
   const dispatch = vi.fn(), f = fixture(dispatch), view = f.owner.begin(f.begin)
   const prompts = path.join(f.root, 'project', 'prompts')
   fs.mkdirSync(prompts, { recursive: true })
-  fs.writeFileSync(path.join(prompts, 'first_chapter_draft.json'), JSON.stringify({ key: 'first_chapter_draft', content: '作者修改后的模板' }))
+  fs.writeFileSync(path.join(prompts, 'first_chapter_draft.zh-CN.json'), JSON.stringify({ key: 'first_chapter_draft', writingLanguage: 'zh-CN', content: '作者修改后的模板' }))
   const reopened = f.reopen()
   await expect(reopened.resume(view.handle)).rejects.toThrow('GENERATION_RECOVERY_UNAUTHORIZED')
   expect(reopened.read(view.handle).handle.epoch).toBe('epoch-1')
