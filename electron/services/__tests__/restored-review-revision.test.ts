@@ -412,13 +412,14 @@ describe('升级前写下的 v1 审修证明，升级后只读不写（#870）',
       const recovery = list.reviews.find(item => item.view.handle.runId === runId)?.recovery
       expect(recovery, `${runId} 列在可恢复区`).toMatchObject({ canResume: false, sourceStatus: 'conflict', context: { version: 1 } })
       expect(recovery!.contextId).toBeUndefined()
-      const binding = JSON.parse(upgraded.db.prepare('SELECT binding_json FROM generation_runs WHERE run_id=?').pluck().get(runId) as string)
-      expect(() => rebuildGenerationSourceBinding({ db: upgraded.db, projectStorageRoot: path.join(projectRoot, CANONICAL_PROJECT_DIRECTORY),
-        globalDataRoot: base, readBuiltinPrompt: () => '冻结的合成提示词' }, binding, 'epoch-upgraded')).toThrow('GENERATION_REVIEW_CONTEXT_CHANGED')
       expect(entries.find(entry => entry.key === runId)).toMatchObject({ canAct: false, saved: false,
         artifacts: [expect.objectContaining({ text })] })
     }
-    expect(() => upgraded.owner.commitRevision(revision)).toThrow('GENERATION_REVIEW_CONTEXT_REQUIRED')
+    for (const handle of [review.handle, revision.handle])
+      await expect(upgraded.owner.resume(handle)).rejects.toThrow('GENERATION_REVIEW_CONTEXT_CHANGED')
+    const fresh = upgraded.owner.prepareReviewRevision({ operation: 'refine-from-review', draftId: 1, expectedDraft: expectedDraft(unrevised),
+      reviewSourceId: confirmed.confirmationId, confirmedReviewContent: confirmed.content, authorInputs: [], uiLocale: 'zh-CN' })
+    expect(() => upgraded.owner.commitRevision({ ...revision, contextId: fresh.contextId })).toThrow('GENERATION_REVIEW_CONTEXT_REQUIRED')
     expect(stored(upgraded.db)).toEqual(before)
   })
 
