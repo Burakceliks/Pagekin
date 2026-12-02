@@ -24,7 +24,6 @@ import {
 import {
   addChunks,
   closeConnection,
-  getChunksForBackfill,
   getChunksWithoutVectors,
   getConnection,
   getEmbeddingSpaces,
@@ -540,7 +539,6 @@ describe('知识库嵌入空间回填', () => {
     fs.writeFileSync(path.join(projectPath, '.ai-novel', 'embedding-spaces.json'), '{invalid json', 'utf8')
     const space = { modelFingerprint: 'openai|https://embedding.example/v1|model-1536', distanceMetric: 'l2' }
 
-    await expect(getChunksForBackfill(projectPath, 10, space)).rejects.toThrow('EMBEDDING_SPACE_REGISTRY_INVALID')
     await expect(getChunksWithoutVectors(projectPath, space)).rejects.toThrow('EMBEDDING_SPACE_REGISTRY_INVALID')
     await expect(backfillVectors(projectPath, 'openai', {
       provider: 'openai',
