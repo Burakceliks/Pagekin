@@ -310,6 +310,23 @@ describe('知识库嵌入空间回填', () => {
     await expect(getVectorlessCount(projectPath, 'openai', modelA)).resolves.toEqual({ count: 0 })
   })
 
+  it('同一模型留着未完成的旧代际时，重建成功后缺索引段数按 active 代际算为 0', async () => {
+    const projectPath = fs.mkdtempSync(path.join(path.resolve('.runtime/.cache'), 'ai-novel-kb-vectorless-building-'))
+    projects.push(projectPath)
+    prepareCanonicalStorageFixture(projectPath)
+    const modelA = { provider: 'openai', baseUrl: 'https://embedding.example/v1', apiKey: 'test-key-not-persisted', modelName: 'model-a' }
+    const spaceA = { modelFingerprint: 'openai|https://embedding.example/v1|model-a', distanceMetric: 'l2' }
+    const embedding = { vectors: [[0.1, 0.2, 0.3]], embeddingSpace: spaceA }
+    expect(await addChunks(projectPath, 'first-doc', 'first.txt', ['第一段'], embedding)).toEqual({ success: true, chunkCount: 1 })
+    expect(await addChunks(projectPath, 'fts-doc', 'fts.txt', ['第二段'])).toEqual({ success: true, chunkCount: 1 })
+    expect(await addChunks(projectPath, 'later-doc', 'later.txt', ['第三段'], embedding)).toEqual({ success: true, chunkCount: 1 })
+    generateEmbeddingsMock.mockImplementation(async (texts: string[]) => texts.map(() => [0.1, 0.2, 0.3]))
+    await expect(backfillVectors(projectPath, 'openai', modelA)).resolves.toEqual({ success: true, processed: 3, failed: 0 })
+    expect((await getEmbeddingSpaces(projectPath)).spaces.map(space => space.status)).toEqual(['building', 'active'])
+
+    await expect(getVectorlessCount(projectPath, 'openai', modelA)).resolves.toEqual({ count: 0 })
+  })
+
   it('同一模型指纹从满 768 维空间变为 1536 维时，探测实际响应并完整建立新代际', async () => {
     const projectPath = fs.mkdtempSync(path.join(path.resolve('.runtime/.cache'), 'ai-novel-kb-dimension-rebuild-'))
     projects.push(projectPath)
