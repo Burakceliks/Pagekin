@@ -43,6 +43,12 @@ import { ipc } from '../services/ipc-client'
 import type { WritingSkillStage } from '../shared/writing-skills'
 import { runStepName, type RunStepName } from '../shared/run-step-names'
 
+const PROMPT_BUDGET_EXCEEDED = note(
+  '提示词超出长度上限，请求没有发出。请缩短设定、步骤指导或生成范围后重试。',
+  'The prompt is over the size limit, so nothing was sent. Shorten the settings, step guidance, or scope, then try again.',
+  'プロンプトが上限を超えたため、送信していません。設定・ステップの指示・生成範囲を短くして、もう一度お試しください。',
+)
+
 export type StepStatus = 'pending' | 'running' | 'completed' | 'failed' | 'skipped' | 'cancelled'
 
 export type WorkflowStatus =
@@ -718,7 +724,7 @@ export const useWorkflowStore = create<WorkflowState>()((set, get) => ({
         const promptBudgetFailure = promptBudgetFailureFromError(error, context.uiLocale)
         const failureCode = getBoundedCompletionFailureCode(error)
           ?? promptBudgetFailure?.failureCode
-        const failure = promptBudgetFailure ? undefined : reasonOf(error)
+        const failure = promptBudgetFailure ? { note: PROMPT_BUDGET_EXCEEDED } : reasonOf(error)
         updateStepById(set, run.id, i, {
           status: 'failed',
           ...(failure ? { failure } : {}),

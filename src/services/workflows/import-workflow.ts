@@ -11,6 +11,7 @@ import type { ImportGlobalFactsReceipt } from '../../shared/import-global-facts'
 import type { BlueprintRangeCommitReceipt } from '../../../electron/repositories/blueprint-repository'
 import type { FinalizedDraftImportReceipt } from '../../shared/finalized-draft-import'
 import { sameProjectSessionContext, projectSessionContextFromProject } from '../../shared/project-session-context'
+import { failureOr } from '../failure-reason'
 import { ipc } from '../ipc-client'
 import { useProjectStore } from '../../stores/project-store'
 import { currentInterfaceLocale } from '../../stores/locale-store'
@@ -27,7 +28,7 @@ import { retryDirectoryCharacterSync } from './directory-character-sync-recovery
 import type { WritingLanguage } from '../../shared/writing-language'
 import { countDraftUnits } from '../../shared/draft-units'
 import { note, type AuthorNote, type Failure } from '../../shared/failure'
-import { authorError, catalogNote, isRegisteredErrorCode, resultFailure } from '../../i18n/app-errors'
+import { authorError, catalogNote, resultFailure } from '../../i18n/app-errors'
 import { errorLocaleForRun } from '../../i18n/core'
 import { FINALIZATION_SHARED_WRITE_RESOURCE_KINDS } from '../../shared/workflow-resource-claims'
 
@@ -126,7 +127,7 @@ function productionDependencies(
   const projectPath = context.projectPath
   // 兜底说明按导入运行的语言写，不跟随当前界面语言（interfaceLocale 随 run.locale）。
   const required = <T extends { success: boolean; failure?: Failure }>(result: T, fallback: AuthorNote): T => {
-    if (!result.success) throw authorError(context.interfaceLocale, resultFailure(result) ?? { note: fallback })
+    if (!result.success) throw authorError(context.interfaceLocale, failureOr(fallback, resultFailure(result)))
     return result
   }
   return {
@@ -248,11 +249,8 @@ function productionDependencies(
       )
       // 取消判定只凭这个码，必须带上。
       if (!result.success) {
-        const failure = resultFailure(result)
         const chapterNote = catalogNote('error.importReferenceChapterNotWritten', { number: chapter.number })
-        const explained = failure && (failure.note || isRegisteredErrorCode(failure.code))
-        throw authorError(errorLocaleForRun(run.locale, context.interfaceLocale), explained ? failure
-          : failure?.code ? { code: failure.code, note: chapterNote } : { note: chapterNote })
+        throw authorError(errorLocaleForRun(run.locale, context.interfaceLocale), failureOr(chapterNote, resultFailure(result)))
       }
       callbacks.log(textForLocale(
         run.locale,

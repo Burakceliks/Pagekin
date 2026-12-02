@@ -624,6 +624,11 @@ function decodeCompleteNovelConfig(
 const MIN_CHARACTER_SLOTS = 3
 const MANIFEST_LENGTH_REPLACEMENTS = 2
 const CHARACTER_DETAIL_BATCH_SIZE = 3
+const CHARACTER_DETAILS_FAILED = note(
+  '已有角色没有变动，角色详情没有生成出来。',
+  'Your existing characters are unchanged; the character details were not generated.',
+  '既存の登場人物は元のままです。人物の詳細を生成できませんでした。',
+)
 const MAX_CHARACTER_STRUCTURED_CONTEXT_UTF8_BYTES = 32_768
 function promptUtf8Bytes(value: string): number { return new TextEncoder().encode(value).byteLength }
 
@@ -1230,7 +1235,7 @@ export class GenerateCharactersCommand extends BaseWorkflowCommand<string> {
         `角色详情失败收据：${detail ? `${detail}；` : ''}${failureReceipt}`,
         `Character details failure receipt: ${failureReceipt}`,
       ))
-      throw authorError(context.interfaceLocale, failure)
+      throw authorError(context.interfaceLocale, { note: CHARACTER_DETAILS_FAILED, because: failure })
     }
     if (detailExecution.items.length !== manifest.length) {
       throw authorError(context.interfaceLocale, { note: note('角色详情未完整覆盖冻结身份清单', 'Character details did not fully cover the frozen identity manifest.', '人物の詳細に、生成開始時の一覧にある全員が含まれていません。') })

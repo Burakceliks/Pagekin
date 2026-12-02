@@ -1,5 +1,5 @@
 import { formatResourceUri } from '../../shared/project-paths'
-import { canonicalResourceUri, parseResourceUri } from '../../shared/project-paths'
+import { parseResourceUri } from '../../shared/project-paths'
 import { workflowResourceKey, type WorkflowDefinition } from '../../stores/workflow-store'
 import type { DraftMeta } from '../draft-index'
 import { ipc } from '../ipc-client'
@@ -11,7 +11,7 @@ import type { ProjectSessionContext } from '../../shared/ipc-channels'
 import { sameProjectPathKey } from '../../shared/project-session-context'
 import { FINALIZATION_SHARED_WRITE_RESOURCE_KINDS, type WorkflowResourceClaims } from '../../shared/workflow-resource-claims'
 import { normalizeChapterWordsTarget } from './chapter-creation-parameters'
-import { copyLocale, errorLocaleForRun, localize } from '../../i18n/core'
+import { errorLocaleForRun, localize } from '../../i18n/core'
 import { authorError } from '../../i18n/app-errors'
 import { authorOwned, note } from '../../shared/failure'
 import type { Locale } from '../../i18n/types'
@@ -169,7 +169,6 @@ export async function parseDraftMeta(
 ): Promise<DraftMeta | null> {
   const resource = parseResourceUri(filePath)
   if (!resource || !['draft', 'manuscript', 'chapter'].includes(resource.kind)) return null
-  filePath = canonicalResourceUri(filePath)!
   if (!sameProjectPathKey(projectSession.projectPath, expectedProjectPath)) {
     throw authorError(errorLocaleForRun(chapterWorkflowLocale(), currentInterfaceLocale()), { note: note('读取草稿元数据时项目会话与目标路径不匹配', 'The project session does not match the target path, so the draft metadata was not read.', 'プロジェクトのセッションと対象のパスが一致せず、草稿のメタデータを読み込めませんでした。') })
   }
@@ -582,8 +581,7 @@ export function createRepairFinalizeWorkflow(
             .filter(([key, result]) => (!stepKeys || stepKeys.includes(key)) && !result.ok)
           if (failedSteps.length > 0) {
             const errorLocale = errorLocaleForRun(uiLocale, currentInterfaceLocale())
-            const sentenceLocale = copyLocale(errorLocale)
-            const labels = authorOwned(failedSteps.map(([key, result]) => postProcessStepName(sentenceLocale, key, result)).join(sentenceLocale === 'en-US' ? ', ' : '、'))
+            const labels = authorOwned(failedSteps.map(([key, result]) => postProcessStepName(errorLocale, key, result)).join(errorLocale === 'en-US' ? ', ' : '、'))
             throw authorError(errorLocale, { note: note(
               '后处理修复失败：{labels}。已定稿正文和已成功步骤已保留。',
               'Post-processing repair failed: {labels}. The finalized manuscript and successful steps were preserved.',

@@ -478,7 +478,7 @@ function TemplateItem({
 
           <div className="flex items-center gap-2 pt-1">
             <Button
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={handleSaveGlobal}
               disabled={saving}
@@ -488,7 +488,7 @@ function TemplateItem({
               {text('保存到全局', 'Save globally')}
             </Button>
             <Button
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={handleSaveProject}
               disabled={saving || !projectSession}
@@ -498,7 +498,7 @@ function TemplateItem({
               {text('保存到项目', 'Save to project')}
             </Button>
             <Button
-              variant="ghost"
+              variant="text"
               size="sm"
               onClick={handleReset}
               disabled={saving || source === 'builtin'}

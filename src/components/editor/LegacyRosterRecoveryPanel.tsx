@@ -36,7 +36,7 @@ export function LegacyRosterRecoveryPanel({ onRecover, busy }: {
   if (key !== sessionKey || !shown && !error) return null
   if (!shown) return <section className="p-2 text-xs space-y-2" aria-label={text('旧版角色名单修复恢复', 'Legacy cast repair recovery')} onClick={event => event.stopPropagation()}>
     <p role="alert">{text('原运行暂时无法读取；未开始新的请求。', 'The original run could not be read; no new request was started.')} {error}</p>
-    <Button size="sm" disabled={busy} onClick={() => { void onRecover({ restart: true }) }}>{text('明确重新开始', 'Start a new run explicitly')}</Button>
+    <Button variant="primary" size="sm" disabled={busy} onClick={() => { void onRecover({ restart: true }) }}>{text('明确重新开始', 'Start a new run explicitly')}</Button>
   </section>
   const candidates = shown.view.candidates ?? shown.view.artifacts
   const candidateText = shown.proposal ? formatCharacterProposalPreview(shown.proposal, text) : candidates.map(item => item.text).join('\n\n')
@@ -46,10 +46,10 @@ export function LegacyRosterRecoveryPanel({ onRecover, busy }: {
     <pre className="max-h-40 overflow-auto whitespace-pre-wrap">{candidateText || shown.context.source.rawLegacy}</pre>
     <p>{text('当前状态原文仅保留为候选；确认采用不会将其变成定稿状态。', 'Original current state remains a candidate; confirmation does not make it finalized state.')}</p>
     {error && <p role="alert">{error}</p>}
-    <Button size="sm" onClick={() => { void navigator.clipboard.writeText([shown.context.source.rawLegacy, candidateText].filter(Boolean).join('\n\n')) }}>{text('复制原文与候选', 'Copy source and candidates')}</Button>
-    <Button size="sm" disabled={busy || !canRecover} onClick={() => { void onRecover({ recoveryHandle: shown.view.handle }) }}>{text('恢复原运行并查看提议', 'Resume original run and review proposals')}</Button>
-    <Button size="sm" disabled={busy} onClick={() => { void onRecover({ restart: true }) }}>{text('明确重新开始', 'Start a new run explicitly')}</Button>
-    <Button size="sm" disabled={shown.view.status === 'cancelled'} onClick={() => {
+    <Button variant="primary" size="sm" onClick={() => { void navigator.clipboard.writeText([shown.context.source.rawLegacy, candidateText].filter(Boolean).join('\n\n')) }}>{text('复制原文与候选', 'Copy source and candidates')}</Button>
+    <Button variant="primary" size="sm" disabled={busy || !canRecover} onClick={() => { void onRecover({ recoveryHandle: shown.view.handle }) }}>{text('恢复原运行并查看提议', 'Resume original run and review proposals')}</Button>
+    <Button variant="primary" size="sm" disabled={busy} onClick={() => { void onRecover({ restart: true }) }}>{text('明确重新开始', 'Start a new run explicitly')}</Button>
+    <Button variant="primary" size="sm" disabled={shown.view.status === 'cancelled'} onClick={() => {
       const session = captureProjectSession(useProjectStore.getState().currentProject)
       if (!session || key !== `${session.projectId}:${session.leaseId}:${session.projectPath}`) return
       const client = createLegacyRosterGeneration(session)

@@ -12,7 +12,7 @@ import type { StepCallbacks, WorkflowContext } from '../../stores/workflow-store
 import type { AllInvokeChannels, InvokeChannel, ProjectSessionContext } from '../../shared/ipc-channels'
 import { ipc } from '../ipc-client'
 import { copyLocale, errorLocaleForRun, localize } from '../../i18n/core'
-import { authorError, caughtFailure, displayedErrorMessage, errorCodeOf, failureText, resultFailure } from '../../i18n/app-errors'
+import { authorError, displayedErrorMessage, errorCodeOf, failureText, reasonOf, resultFailure } from '../../i18n/app-errors'
 import { authorOwned, note, type Failure } from '../../shared/failure'
 import type { ErrorDisplayLocale, InterfaceLocale } from '../../i18n/types'
 import { currentInterfaceLocale } from '../../stores/locale-store'
@@ -88,7 +88,7 @@ export async function withRetry(
           `  ${label} failed on attempt ${attempt + 1}; retrying...${reason && ` (${reason})`}`,
         ))
       } else {
-        return { ok: false, error: finalizationStepErrorCode(errMsg) ?? errorCodeOf(err) ?? POST_PROCESS_STEP_FAILED, failure: caughtFailure(err), attempts: attempt + 1 }
+        return { ok: false, error: finalizationStepErrorCode(errMsg) ?? errorCodeOf(err) ?? POST_PROCESS_STEP_FAILED, failure: reasonOf(err), attempts: attempt + 1 }
       }
     }
   }
