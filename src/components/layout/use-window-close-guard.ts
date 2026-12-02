@@ -51,7 +51,7 @@ export function useWindowCloseGuard() {
     setExitBusy(true)
     try {
       const result = await ipc.invoke('window:resolve-close', request.requestId, 'cancel')
-      if (!result.success) throw authorError(currentInterfaceLocale(), { note: note('退出请求已失效，请重试', 'The exit request expired. Try again.') })
+      if (!result.success) throw authorError(currentInterfaceLocale(), { note: note('退出请求已失效，请重试', 'The exit request expired. Try again.', '終了の要求が無効になりました。もう一度お試しください。') })
       setExitRequest(null)
       setExitError(null)
     } catch (error) {
@@ -68,7 +68,7 @@ export function useWindowCloseGuard() {
     setExitError(null)
     try {
       const result = await ipc.invoke('window:resolve-close', request.requestId, 'proceed')
-      if (!result.success) throw authorError(currentInterfaceLocale(), { note: note('退出请求已失效，请重试', 'The exit request expired. Try again.') })
+      if (!result.success) throw authorError(currentInterfaceLocale(), { note: note('退出请求已失效，请重试', 'The exit request expired. Try again.', '終了の要求が無効になりました。もう一度お試しください。') })
       discardAllEditorChanges()
       setExitRequest(null)
     } catch (error) {
@@ -86,7 +86,7 @@ export function useWindowCloseGuard() {
     try {
       await saveDirtyEditorChangesForExit(useProjectStore.getState().currentProject?.path)
       const result = await ipc.invoke('window:resolve-close', request.requestId, 'proceed')
-      if (!result.success) throw authorError(currentInterfaceLocale(), { note: note('退出请求已失效，请重试', 'The exit request expired. Try again.') })
+      if (!result.success) throw authorError(currentInterfaceLocale(), { note: note('退出请求已失效，请重试', 'The exit request expired. Try again.', '終了の要求が無効になりました。もう一度お試しください。') })
     } catch (error) {
       setExitError(displayedErrorMessage(currentInterfaceLocale(), error))
     } finally {

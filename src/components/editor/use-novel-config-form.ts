@@ -82,7 +82,7 @@ export function useNovelConfigForm(projectKey: string) {
     try {
       const saved = await saveProject(projectSession)
       if (!isProjectSessionCurrent(projectSession)) return false
-      if (!saved) throw authorError(currentInterfaceLocale(), { note: note('项目配置未能写入磁盘', 'The project configuration could not be written to disk.') })
+      if (!saved) throw authorError(currentInterfaceLocale(), { note: note('项目配置未能写入磁盘', 'The project configuration could not be written to disk.', 'プロジェクトの設定をディスクに書き込めませんでした。') })
       addLog('info', text('小说配置已保存', 'Novel configuration saved'))
       const stillDirty = useEditorStore.getState().tabs.some(
         tab => tab.type === 'config' && tab.projectKey === projectKey && tab.dirty,

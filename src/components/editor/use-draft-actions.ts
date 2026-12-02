@@ -44,7 +44,7 @@ import {
 
 type Text = (zh: string, en: string) => string
 
-const SAVE_FAILED = note('草稿保存失败', 'Could not save the draft')
+const SAVE_FAILED = note('草稿保存失败', 'Could not save the draft', '草稿を保存できませんでした。')
 
 /** 审稿的检查维度。promptLabel 是交给工作流的固定中文名，不随界面语言变化。 */
 export function reviewDimensions(text: Text) {
@@ -264,7 +264,7 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
     setSaveOutcome('idle')
     try {
       const resource = parseResourceUri(filePath)
-      if (!resourceWriteAllowed(filePath) || resource?.kind !== 'draft') throw authorError(currentInterfaceLocale(), { note: note('资源只读或无效', 'This resource is read-only or invalid.') })
+      if (!resourceWriteAllowed(filePath) || resource?.kind !== 'draft') throw authorError(currentInterfaceLocale(), { note: note('资源只读或无效', 'This resource is read-only or invalid.', 'このリソースは読み取り専用か無効です。') })
       const result = await ipc.invokeWithProjectSession(
         projectSession,
         'db:draft-update-content',
@@ -417,7 +417,7 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
       useWorkflowStore.getState().startWorkflow(definition, false)
     } catch (e) {
       if (!isProjectSessionCurrent(projectSession)) return
-      toast.error(failureText(currentInterfaceLocale(), { note: note('修稿启动失败', 'Could not start AI revision.'), because: reasonOf(e) }))
+      toast.error(failureText(currentInterfaceLocale(), { note: note('修稿启动失败', 'Could not start AI revision.', '改稿を開始できませんでした。'), because: reasonOf(e) }))
     }
   }
 
@@ -446,7 +446,7 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
       useWorkflowStore.getState().startWorkflow(definition, false)
     } catch (e) {
       if (!isProjectSessionCurrent(projectSession)) return
-      toast.error(failureText(currentInterfaceLocale(), { note: note('审稿启动失败', 'Could not start AI review.'), because: reasonOf(e) }))
+      toast.error(failureText(currentInterfaceLocale(), { note: note('审稿启动失败', 'Could not start AI review.', 'レビューを開始できませんでした。'), because: reasonOf(e) }))
     }
   }
 
@@ -473,7 +473,7 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
         tab => tab.id === tabId && tab.projectKey === projectKey,
       )
       if (!targetTab) {
-        throw authorError(currentInterfaceLocale(), { note: note('当前草稿或项目会话已失效，无法冻结定稿内容', 'The draft or project session is no longer available.') })
+        throw authorError(currentInterfaceLocale(), { note: note('当前草稿或项目会话已失效，无法冻结定稿内容', 'The draft or project session is no longer available.', '草稿またはプロジェクトのセッションが無効になったため、定稿の内容を固定できません。') })
       }
       const snapshot = captureFinalizationSnapshot({
         tab: {
@@ -514,7 +514,7 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
       useWorkflowStore.getState().startWorkflow(definition, false)
     } catch (e) {
       if (!isProjectSessionCurrent(projectSession)) return
-      toast.error(failureText(currentInterfaceLocale(), { note: note('定稿启动失败', 'Could not start finalization.'), because: caughtFailure(e) }))
+      toast.error(failureText(currentInterfaceLocale(), { note: note('定稿启动失败', 'Could not start finalization.', '定稿を開始できませんでした。'), because: caughtFailure(e) }))
     }
   }
 
@@ -530,7 +530,7 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
       const result = await retryFinalizationPublication(finalizationId, projectSession)
       if (!isProjectSessionCurrent(projectSession)) return
       if (!result.success) {
-        throw authorError(currentInterfaceLocale(), failureOr(note('实体稿发布仍未完成', 'Manuscript publication is not complete.'), finalizationFailure(result)))
+        throw authorError(currentInterfaceLocale(), failureOr(note('实体稿发布仍未完成', 'Manuscript publication is not complete.', '原稿ファイルの公開がまだ完了していません。'), finalizationFailure(result)))
       }
       useEditorStore.setState(state => ({
         tabs: state.tabs.map(tab => tab.id === tabId
@@ -543,7 +543,7 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
       toast.success(text('实体稿已发布', 'Manuscript published'))
     } catch (error) {
       if (!isProjectSessionCurrent(projectSession)) return
-      toast.error(failureText(currentInterfaceLocale(), { note: note('实体稿发布失败', 'Could not publish the manuscript.'), because: caughtFailure(error) }))
+      toast.error(failureText(currentInterfaceLocale(), { note: note('实体稿发布失败', 'Could not publish the manuscript.', '原稿ファイルを公開できませんでした。'), because: caughtFailure(error) }))
     }
   }, [currentProject, meta, projectKey, restored, tabId, text])
 
@@ -567,7 +567,7 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
       )
     } catch (e) {
       if (!isProjectSessionCurrent(projectSession)) return
-      toast.error(failureText(currentInterfaceLocale(), { note: note('修复启动失败', 'Could not start the repair.'), because: caughtFailure(e) }))
+      toast.error(failureText(currentInterfaceLocale(), { note: note('修复启动失败', 'Could not start the repair.', '修復を開始できませんでした。'), because: caughtFailure(e) }))
     }
   }, [currentProject, isChapterBusy, meta, projectKey, projectMatches, text])
 
@@ -695,10 +695,10 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
         reload()
         return true
       }
-      toast.error(failureText(currentInterfaceLocale(), { note: note('合并失败', 'Could not merge the revision.'), because: result.failure }))
+      toast.error(failureText(currentInterfaceLocale(), { note: note('合并失败', 'Could not merge the revision.', 'マージできませんでした。'), because: result.failure }))
     } catch (e) {
       if (!isProjectSessionCurrent(projectSession)) return false
-      toast.error(failureText(currentInterfaceLocale(), { note: note('合并出错', 'An error occurred while merging the revision.'), because: reasonOf(e) }))
+      toast.error(failureText(currentInterfaceLocale(), { note: note('合并出错', 'An error occurred while merging the revision.', 'マージ中にエラーが発生しました。'), because: reasonOf(e) }))
     }
     return false
   }
@@ -708,7 +708,7 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
     const projectSession = captureProjectSession(currentProject)
     if (!projectSession || !isProjectSessionPath(projectSession, projectKey)) return
     const discardFailed = (because: Failure | undefined) => {
-      if (isProjectSessionCurrent(projectSession)) toast.error(failureText(currentInterfaceLocale(), { note: note('丢弃修稿失败', 'Could not discard the revision.'), because }))
+      if (isProjectSessionCurrent(projectSession)) toast.error(failureText(currentInterfaceLocale(), { note: note('丢弃修稿失败', 'Could not discard the revision.', '改稿を破棄できませんでした。'), because }))
     }
     try {
       for (const id of ids) {

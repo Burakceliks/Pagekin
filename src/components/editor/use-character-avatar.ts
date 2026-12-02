@@ -90,7 +90,7 @@ export function useCharacterAvatar(characterId: string | null, editing: boolean)
       const response = await ipc.invokeWithProjectSession(context, 'character-avatar:choose', characterId)
       if (!response.success) {
         notice = failureText(currentInterfaceLocale(), resultFailure(response), {
-          fallback: note('头像操作暂时无法完成，请稍后重试。', 'The avatar operation could not be completed. Try again later.'),
+          fallback: note('头像操作暂时无法完成，请稍后重试。', 'The avatar operation could not be completed. Try again later.', 'アバターの操作を完了できませんでした。しばらくしてからもう一度お試しください。'),
         })
       }
       else if (!response.cancelled) {

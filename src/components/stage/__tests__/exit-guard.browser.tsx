@@ -169,6 +169,21 @@ describe('关窗时的退出确认', () => {
     await expect.element(page.getByText(errorText)).toBeVisible()
   })
 
+  it('日文界面：放弃并退出失败时说明用日文（#722）', async () => {
+    useLocaleStore.setState({ interfaceLocale: 'ja-JP', locale: 'en-US' })
+    useEditorStore.setState({
+      tabs: [{ id: 'draft-a', name: '第一章', type: 'chapter', projectKey: PROJECT, content: '未保存正文', dirty: true }],
+    })
+    invoke.mockImplementationOnce(() => Promise.resolve({ success: false }))
+    await act(async () => root.render(<GuardedExit />))
+
+    await act(async () => closeRequested?.({ requestId: 'close-rejected-ja' }))
+    await act(async () => page.getByRole('button', { name: 'Discard and exit' }).click())
+
+    await expect.element(page.getByText('終了の要求が無効になりました。もう一度お試しください。')).toBeVisible()
+    expect(useEditorStore.getState().tabs[0]).toMatchObject({ content: '未保存正文', dirty: true })
+  })
+
   it('locks every exit action while cancellation is settling', async () => {
     useEditorStore.setState({
       tabs: [{ id: 'draft-a', name: '第一章', type: 'chapter', projectKey: PROJECT, dirty: true }],
