@@ -1000,4 +1000,40 @@ describe('Japanese copy coverage report (#722)', () => {
       })
     })
   })
+
+  describe('author notes, rendered in the interface language when shown', () => {
+    const notes = {
+      'src/services/workflows/commands/save.command.ts': [
+        "import { note } from '../../../shared/failure'",
+        "import { workflowMainProcessError } from '../workflow-project-session'",
+        "export const saved = () => note('第 {n} 章未保存', 'Chapter {n} was not saved.', '第 {n} 章は保存されませんでした。', { n: 1 })",
+        "export const unsaved = () => note('未保存', 'Not saved.', { n: 1 })",
+        "export const rejected = (locale: never) => workflowMainProcessError(locale, undefined, '被拒绝', 'Rejected.')",
+        "export const rejectedJa = (locale: never) => workflowMainProcessError(locale, undefined, '被拒绝', 'Rejected.', '拒否されました。')",
+      ].join('\n'),
+      'src/components/shelf/Shelf.tsx': [
+        "import { note } from '../../shared/failure'",
+        "export const failed = () => note('失败', 'Failed.')",
+      ].join('\n'),
+    }
+
+    it('counts notes on their own, lists the ones without Japanese, and accepts Japanese in run code', () => {
+      withFixture(notes, (root) => {
+        const report = runChecker(root, ['--ja-report'])
+        const check = runChecker(root)
+
+        expect(report.status, report.output).toBe(0)
+        expect(report.output).toContain('Japanese copy coverage: 0 calls')
+        expect(report.output).toContain('): 5 calls, 2 with Japanese, 3 missing, 0 undetermined')
+        expect(report.output).toContain('  src/services/workflows/commands\t2 / 4')
+        const missing = report.output.split('Author notes without Japanese (missing or undetermined):\n')[1].trim().split('\n')
+        expect([...missing].sort()).toEqual([
+          'src/components/shelf/Shelf.tsx:2\tnote',
+          'src/services/workflows/commands/save.command.ts:4\tnote',
+          'src/services/workflows/commands/save.command.ts:5\tworkflowMainProcessError(locale)',
+        ])
+        expect(check.output).not.toContain('[run-code-ja]')
+      })
+    })
+  })
 })
