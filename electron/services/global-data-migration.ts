@@ -3,6 +3,7 @@ import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { installGlobalDataLocator, type GlobalDataRoots } from './app-data-locator'
+import { retryWhileWindowsFileBusy } from '../utils/windows-file-busy-retry'
 import type { StartupBlockedCode } from '../../src/shared/startup-contract'
 
 export const GLOBAL_OBJECTS = ['config.json', 'models.json', 'recent-projects.json', 'mcp_config.json', 'prompts', 'skills', 'skins'] as const
@@ -35,11 +36,12 @@ function syncDirectory(directory: string): void {
   if (process.platform === 'win32') return
   const fd = fs.openSync(directory, 'r'); try { fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
 }
+const rename = (from: string, to: string) => retryWhileWindowsFileBusy(() => fs.renameSync(from, to))
 function durable(file: string, value: unknown): void {
   const temp = `${file}.${randomUUID()}.tmp`
   const fd = fs.openSync(temp, 'wx', 0o600)
   try { fs.writeFileSync(fd, JSON.stringify(value)); fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
-  fs.renameSync(temp, file); syncDirectory(path.dirname(file))
+  rename(temp, file); syncDirectory(path.dirname(file))
 }
 function safeRoot(root: string): string {
   const absolute = path.resolve(root)
@@ -199,7 +201,7 @@ export function runGlobalDataMigration(options: GlobalMigrationOptions): GlobalM
     if ((journal.source === 'legacy' && targetFiles.length) || (journal.source === 'canonical' && legacyFiles.length)
       || (journal.source === 'empty' && (legacyFiles.length || targetFiles.length))) fail('GLOBAL_SOURCE_CHANGED')
     if (pendingJournal) {
-      fs.renameSync(pendingJournal, journalPath); syncDirectory(control)
+      rename(pendingJournal, journalPath); syncDirectory(control)
       fs.mkdirSync(generations, { recursive: true })
     }
     const staging = path.join(generations, `${journal.generation}.staging`), installed = path.join(generations, journal.generation)
@@ -212,7 +214,7 @@ export function runGlobalDataMigration(options: GlobalMigrationOptions): GlobalM
         if (names.includes(name) || !names.includes(destination)) continue
         const temporary = path.join(staging, name)
         if (!fs.readFileSync(temporary).equals(fs.readFileSync(path.join(source, destination)))) fail('GLOBAL_STAGING_MISMATCH')
-        fs.renameSync(temporary, path.join(staging, destination)); syncDirectory(path.dirname(temporary))
+        rename(temporary, path.join(staging, destination)); syncDirectory(path.dirname(temporary))
       }
       if (fs.readdirSync(staging).some(name => !GLOBAL_OBJECTS.includes(name as typeof GLOBAL_OBJECTS[number]))) fail('GLOBAL_STAGING_UNKNOWN_OBJECT')
       if (journal.phase === 'verified' && !equalSelected(source, staging)) fail('GLOBAL_VERIFIED_SOURCE_CHANGED')
@@ -226,14 +228,14 @@ export function runGlobalDataMigration(options: GlobalMigrationOptions): GlobalM
         const temporary = `${destination}.${randomUUID()}.tmp`
         const bytes = fs.readFileSync(path.join(source, name)), fd = fs.openSync(temporary, 'wx', 0o600)
         try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
-        fs.renameSync(temporary, destination)
+        rename(temporary, destination)
         syncDirectory(path.dirname(destination))
         checkpoint(`object:${name.replace(/\\/g, '/')}`)
       }
       if (!equalSelected(source, staging)) fail('GLOBAL_STAGING_MISMATCH')
       validate(staging)
       journal.phase = 'verified'; durable(journalPath, journal); checkpoint('verified')
-      fs.renameSync(staging, installed); syncDirectory(generations); checkpoint('installed')
+      rename(staging, installed); syncDirectory(generations); checkpoint('installed')
     } else if (journal.phase !== 'verified' || !equalSelected(source, installed)) fail('GLOBAL_INSTALLED_UNVERIFIED')
     const retainedCount = (root: string) => fs.existsSync(root) ? fs.readdirSync(root).filter(name => !GLOBAL_OBJECTS.includes(name as typeof GLOBAL_OBJECTS[number]) && !['.migration', 'generations'].includes(name)).length : 0
     const unknown = retainedCount(legacy) + retainedCount(target)
