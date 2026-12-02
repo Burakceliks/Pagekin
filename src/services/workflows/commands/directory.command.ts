@@ -251,7 +251,7 @@ export class GenerateDirectoryCommand extends BaseWorkflowCommand<ChapterBluepri
     const modelFacts = localizeNovelConfigFacts(novelConfig, writingLanguage)
     const totalChapters = novelConfig.totalChapters
     const wordsPerChapter = normalizeChapterWordsTarget(novelConfig.wordsPerChapter)
-    const { next: authoritativeNextChapter } = await readWritableChapters(projectSession, writingLanguage)
+    const { next: authoritativeNextChapter } = await readWritableChapters(projectSession, context.uiLocale)
     let startChapter = 1
     if (!context.data.directoryResumeHandle && this.params.count !== undefined
       && (!Number.isSafeInteger(this.params.count) || this.params.count < 1)) throw new Error('GENERATION_PLANNING_RANGE_INVALID')
