@@ -54,6 +54,12 @@ export interface PromptPersistence {
   deleteProject(projectSession: ProjectSessionContext, key: string, writingLanguage?: WritingLanguage): Promise<void>
 }
 
+export interface PromptListing {
+  prompts: ResolvedPrompt[]
+  globalError?: unknown
+  projectError?: unknown
+}
+
 export interface PromptLoadReceipt {
   templates: PromptTemplate[]
   diagnostics: PromptLoadDiagnostic[]
@@ -65,6 +71,14 @@ export class PromptLoadDiagnosticsError extends AuthorError {
     super(failure, failureText(currentInterfaceLocale(), failure))
     this.name = 'PromptLoadDiagnosticsError'
   }
+}
+
+function diagnosticsError(
+  diagnostics: readonly PromptLoadDiagnostic[],
+  writingLanguage: WritingLanguage,
+): PromptLoadDiagnosticsError | undefined {
+  const relevant = diagnostics.filter(item => diagnosticMatchesLanguage(item, writingLanguage))
+  return relevant.length > 0 ? new PromptLoadDiagnosticsError(relevant) : undefined
 }
 
 function freezeSession(projectSession: ProjectSessionContext): ProjectSessionContext {
@@ -167,29 +181,36 @@ export class PromptCatalog {
   async list(
     projectSession?: ProjectSessionContext,
     writingLanguage: WritingLanguage = 'zh-CN',
-  ): Promise<ResolvedPrompt[]> {
-    await this.ensureGlobalLoaded()
-    if (projectSession && !await this.ensureProjectLoaded(projectSession)) {
-      throw sessionChangedError()
-    }
-    const projectDiagnostics = projectSession
-      && this.projectCache
-      && this.isCurrent(projectSession)
-      && sameProjectSessionContext(projectSession, this.projectCache.owner)
-      ? this.projectCache.diagnostics
-      : []
+  ): Promise<PromptListing> {
     const language = resolveWritingLanguage(writingLanguage)
-    const diagnostics = [...this.globalDiagnostics, ...projectDiagnostics]
-      .filter(item => diagnosticMatchesLanguage(item, language))
-    if (diagnostics.length > 0) throw new PromptLoadDiagnosticsError(diagnostics)
-
+    const [globalError, projectError] = await Promise.all([
+      this.ensureGlobalLoaded().then(
+        () => diagnosticsError(this.globalDiagnostics, language),
+        (error: unknown) => error,
+      ),
+      projectSession && this.ensureProjectLoaded(projectSession).then(
+        loaded => loaded ? diagnosticsError(this.projectCache?.diagnostics ?? [], language) : sessionChangedError(),
+        (error: unknown) => error,
+      ),
+    ])
+    const projectPrompts = this.projectPromptsFor(projectSession)
     const keys = new Set(this.builtins.keys())
     for (const template of this.globalPrompts.values()) keys.add(template.key)
-    for (const template of this.projectPromptsFor(projectSession)?.values() ?? []) keys.add(template.key)
-    return [...keys].flatMap((key) => {
-      const resolved = this.peek(key, projectSession, writingLanguage)
-      return resolved ? [resolved] : []
+    for (const template of projectPrompts?.values() ?? []) keys.add(template.key)
+    const prompts = [...keys].flatMap((key): ResolvedPrompt[] => {
+      const localized = localizedKey(key, language)
+      const project = projectPrompts?.get(localized)
+      if (project) return [{ template: project, source: 'project' }]
+      const global = this.globalPrompts.get(localized)
+      if (global) return [{ template: global, source: 'global' }]
+      const builtin = this.builtins.get(key)
+      return builtin ? [{ template: builtin, source: 'builtin' }] : []
     })
+    return {
+      prompts,
+      ...(globalError === undefined ? {} : { globalError }),
+      ...(projectError === undefined ? {} : { projectError }),
+    }
   }
 
   async commit(change: PromptCommit): Promise<boolean> {
@@ -252,38 +273,6 @@ export class PromptCatalog {
     } catch {
       return false
     }
-  }
-
-  peek(
-    key: string,
-    projectSession?: ProjectSessionContext,
-    writingLanguage: WritingLanguage = 'zh-CN',
-  ): ResolvedPrompt | undefined {
-    const localized = localizedKey(key, writingLanguage)
-    const project = this.projectPromptsFor(projectSession)?.get(localized)
-    if (project) return { template: project, source: 'project' }
-    const global = this.globalPrompts.get(localized)
-    if (global) return { template: global, source: 'global' }
-    const builtin = this.builtins.get(key)
-    return builtin ? { template: builtin, source: 'builtin' } : undefined
-  }
-
-  clearProject(): void {
-    this.projectCache = null
-    this.projectLoads.clear()
-  }
-
-  async loadProject(
-    projectSession: ProjectSessionContext,
-    writingLanguage: WritingLanguage = 'zh-CN',
-  ): Promise<boolean> {
-    const loaded = await this.ensureProjectLoaded(projectSession)
-    const diagnostics = this.projectCache?.diagnostics
-      .filter(item => diagnosticMatchesLanguage(item, writingLanguage)) ?? []
-    if (loaded && diagnostics.length > 0) {
-      throw new PromptLoadDiagnosticsError(diagnostics)
-    }
-    return loaded
   }
 
   private async ensureGlobalLoaded(): Promise<void> {

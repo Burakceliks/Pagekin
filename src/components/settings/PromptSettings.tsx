@@ -1,21 +1,19 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useLayoutEffect, useRef, useCallback } from 'react'
+import { flushSync } from 'react-dom'
 import { ChevronDown, ChevronRight, Globe, FolderOpen, RotateCcw, AlertTriangle, CheckCircle2, XCircle } from 'lucide-react'
 import {
   BUILTIN_PROMPTS,
   EDITABLE_PROMPT_KEYS,
   getBuiltinPromptTemplate,
-  getPromptTemplate,
-  getPromptSource,
   getPromptVariableDescription,
+  promptCatalog,
   saveCustomPrompt,
   saveProjectCustomPrompt,
   deleteCustomPrompt,
   deleteProjectCustomPrompt,
-  clearProjectCustomPrompts,
-  loadCustomPrompts,
-  loadProjectCustomPrompts,
   type PromptTemplate,
 } from '../../services/prompt-templates'
+import type { PromptSource, ResolvedPrompt } from '../../services/prompt-catalog'
 import { resolveWritingLanguage, type WritingLanguage } from '../../shared/writing-language'
 import { useProjectStore } from '../../stores/project-store'
 import type { ProjectSessionContext } from '../../shared/ipc-channels'
@@ -83,46 +81,47 @@ export default function PromptSettings() {
     message: string
   } | null>(null)
 
-  useEffect(() => {
-    let disposed = false
-    void loadCustomPrompts(editingLanguage).then(() => {
-      if (!disposed) {
-        setGlobalLoadError(null)
-        setRefreshKey((key) => key + 1)
-      }
-    }).catch(() => {
-      if (!disposed) setGlobalLoadError(text('全局提示词加载失败，创作流程已停止使用未确认的配置', 'Global prompts could not be loaded; generation will not use an unverified configuration'))
-    })
-    return () => { disposed = true }
-  }, [editingLanguage, text])
+  const [reloads, setReloads] = useState(0)
+  const [view, setView] = useState<{
+    projectId: string | null
+    leaseId: string | null
+    writingLanguage: WritingLanguage
+    prompts: ReadonlyMap<string, ResolvedPrompt>
+  } | null>(null)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const session = projectId && projectPath && projectLease
       ? captureProjectSession({ id: projectId, path: projectPath, sessionLease: projectLease })
       : null
     let disposed = false
-
-    if (!session) {
-      clearProjectCustomPrompts()
-      return () => { disposed = true }
-    }
-
-    void loadProjectCustomPrompts(session, editingLanguage).then((loaded) => {
-      if (!disposed && loaded && isProjectSessionCurrent(session)) {
-        setProjectLoadError(null)
-        setRefreshKey((k) => k + 1)
-      }
-    }).catch(() => {
-      if (!disposed && isProjectSessionCurrent(session)) {
-        setProjectLoadError({
-          projectId: session.projectId,
-          leaseId: session.leaseId,
-          message: text('项目提示词加载失败，创作流程已停止使用未确认的配置', 'Project prompts could not be loaded; generation will not use an unverified configuration'),
+    void promptCatalog.list(session ?? undefined, editingLanguage).then((listing) => {
+      if (disposed || (session && !isProjectSessionCurrent(session))) return
+      flushSync(() => {
+        setGlobalLoadError(listing.globalError === undefined
+          ? null
+          : text('全局提示词加载失败，创作流程已停止使用未确认的配置', 'Global prompts could not be loaded; generation will not use an unverified configuration'))
+        setProjectLoadError(session && listing.projectError !== undefined
+          ? {
+              projectId: session.projectId,
+              leaseId: session.leaseId,
+              message: text('项目提示词加载失败，创作流程已停止使用未确认的配置', 'Project prompts could not be loaded; generation will not use an unverified configuration'),
+            }
+          : null)
+        setView({
+          projectId,
+          leaseId: projectLease,
+          writingLanguage: editingLanguage,
+          prompts: new Map(listing.prompts.map((resolved) => [resolved.template.key, resolved])),
         })
-      }
+        setRefreshKey((key) => key + 1)
+      })
     })
     return () => { disposed = true }
-  }, [editingLanguage, projectId, projectLease, projectPath, text])
+  }, [editingLanguage, projectId, projectLease, projectPath, reloads, text])
+
+  const prompts = view?.projectId === projectId && view.leaseId === projectLease && view.writingLanguage === editingLanguage
+    ? view.prompts
+    : null
 
   const editableTemplates = BUILTIN_PROMPTS
     .filter((template) => EDITABLE_PROMPT_KEYS.includes(template.key))
@@ -132,7 +131,7 @@ export default function PromptSettings() {
     setExpandedKey((prev) => (prev === key ? null : key))
   }
 
-  const triggerRefresh = useCallback(() => setRefreshKey((k) => k + 1), [])
+  const reload = useCallback(() => setReloads((count) => count + 1), [])
 
   return (
     <div className="space-y-2" key={refreshKey}>
@@ -184,8 +183,9 @@ export default function PromptSettings() {
       </label>
 
       {editableTemplates.map((builtinTemplate) => {
-        const source = getPromptSource(builtinTemplate.key, projectSession ?? undefined, editingLanguage)
-        const currentTemplate = getPromptTemplate(builtinTemplate.key, projectSession ?? undefined, editingLanguage) ?? builtinTemplate
+        const resolved = prompts?.get(builtinTemplate.key)
+        const source = resolved?.source
+        const currentTemplate = resolved && resolved.source !== 'builtin' ? resolved.template : builtinTemplate
         const isExpanded = expandedKey === builtinTemplate.key
 
         return (
@@ -198,7 +198,7 @@ export default function PromptSettings() {
             onToggle={() => handleToggle(builtinTemplate.key)}
             projectSession={projectSession}
             writingLanguage={editingLanguage}
-            onSaved={triggerRefresh}
+            onSaved={reload}
           />
         )
       })}
@@ -218,7 +218,7 @@ function TemplateItem({
 }: {
   builtinTemplate: PromptTemplate
   currentTemplate: PromptTemplate
-  source: 'builtin' | 'global' | 'project'
+  source: PromptSource | undefined
   isExpanded: boolean
   onToggle: () => void
   projectSession: ProjectSessionContext | null
@@ -252,7 +252,7 @@ function TemplateItem({
     || editGuidance !== (currentTemplate.taskGuidance ?? (source === 'builtin' ? '' : currentTemplate.content))
   ))
 
-  const sourceConf = SOURCE_CONFIG[source]
+  const sourceConf = source && SOURCE_CONFIG[source]
 
   const insertVariable = (varName: string) => {
     const textarea = textareaRef.current
@@ -299,8 +299,6 @@ function TemplateItem({
     delete (template as Partial<PromptTemplate>).systemSuffix
     const ok = await saveProjectCustomPrompt(operationSession, template)
     if (!isProjectSessionCurrent(operationSession)) return
-    if (ok) await loadProjectCustomPrompts(operationSession, writingLanguage)
-    if (!isProjectSessionCurrent(operationSession)) return
     setSaving(false)
     setSaveResult(ok ? { type: 'success', msg: text('已保存到当前项目', 'Saved to this project') } : { type: 'error', msg: text('保存失败', 'Save failed') })
     if (ok) onSaved()
@@ -327,10 +325,6 @@ function TemplateItem({
       setSaving(false)
       setSaveResult({ type: 'error', msg: text('恢复默认失败', 'Could not restore the default') })
       return
-    }
-    if (operationSession) {
-      await loadProjectCustomPrompts(operationSession, writingLanguage)
-      if (!isProjectSessionCurrent(operationSession)) return
     }
     setEditRole(builtinTemplate.systemRole ?? '')
     setEditGuidance('')
@@ -362,12 +356,14 @@ function TemplateItem({
             <span className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>
               {text(builtinTemplate.name, PROMPT_META_EN[builtinTemplate.key]?.name ?? builtinTemplate.name)}
             </span>
-            <span
-              className="text-[0.65rem] px-1.5 py-0.5 rounded-full font-medium flex-shrink-0"
-              style={{ color: sourceConf.color, backgroundColor: sourceConf.bg }}
-            >
-              {text(sourceConf.label, sourceConf.labelEn)}
-            </span>
+            {sourceConf && (
+              <span
+                className="text-[0.65rem] px-1.5 py-0.5 rounded-full font-medium flex-shrink-0"
+                style={{ color: sourceConf.color, backgroundColor: sourceConf.bg }}
+              >
+                {text(sourceConf.label, sourceConf.labelEn)}
+              </span>
+            )}
           </div>
           <p className="text-xs mt-0.5 truncate" style={{ color: 'var(--color-text-muted)' }}>
             {text(builtinTemplate.description, PROMPT_META_EN[builtinTemplate.key]?.description ?? builtinTemplate.description)}
@@ -375,7 +371,7 @@ function TemplateItem({
         </div>
       </button>
 
-      {isExpanded && (
+      {isExpanded && source && (
         <div className="px-4 pb-4 space-y-3" style={{ borderTop: '1px solid var(--color-border)' }}>
           <div className="pt-3">
             <p className="text-[0.68rem] font-medium mb-1.5" style={{ color: 'var(--color-text-muted)' }}>

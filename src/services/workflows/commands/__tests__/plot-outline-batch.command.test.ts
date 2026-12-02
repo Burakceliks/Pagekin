@@ -9,7 +9,7 @@ import {
 } from '../architecture.command'
 import { synopsisFactsFingerprint } from '../../../../shared/plot-outline-checkpoint'
 import { createWorkflowRuntimeDependencies, useFakeModelStream, type FakeGenerateStream } from './workflow-generation-runtime.fixture'
-import { clearProjectCustomPrompts, getBuiltinPromptTemplate } from '../../../prompt-templates'
+import { getBuiltinPromptTemplate } from '../../../prompt-templates'
 import { composeVisibleContinuation } from '../../../../shared/visible-continuation'
 import type { GenerationRecoveryContext, VisibleCompositionReceipt } from '../../../../shared/generation-owner-contract'
 import { PLOT_OUTLINE_CONTENT, PLOT_OUTLINE_PROTOCOL, type PlotOutlineProgress } from '../../../../shared/plot-outline-contract'
@@ -306,7 +306,6 @@ afterEach(() => {
   useLLMStore.setState({ models: [], defaultModelId: originalDefaultModelId })
   useFakeModelStream.setState({ generateStream: originalGenerateStream })
   useProjectStore.setState({ currentProject: null })
-  clearProjectCustomPrompts()
 })
 
 describe('GeneratePlotArchitectureCommand 批次状态机', () => {

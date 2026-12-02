@@ -15,7 +15,7 @@ import type { StepCallbacks, WorkflowContext } from '../../../../stores/workflow
 import { GenerationHarnessError } from '../../../generation/generation-harness'
 import type { CompletionPort } from '../../../generation/test-harness'
 import { fakeLeaseModelId, fakeRuntimeDependencies } from './workflow-generation-runtime.fixture'
-import { clearProjectCustomPrompts, getBuiltinPromptTemplate } from '../../../prompt-templates'
+import { getBuiltinPromptTemplate } from '../../../prompt-templates'
 import { RefineDraftCommand as RuntimeRefineDraftCommand } from '../refine-draft.command'
 import { RefineFromReviewCommand as RuntimeRefineFromReviewCommand } from '../refine-from-review.command'
 import { ReviewChapterCommand as RuntimeReviewChapterCommand } from '../review-chapter.command'
@@ -63,11 +63,8 @@ class ReviewChapterCommand extends RuntimeReviewChapterCommand {
 }
 
 const PROJECT_PATH = 'C:\\novels\\refine'
-const PROJECT_SESSION = Object.freeze({
-  projectId: 'refine',
-  leaseId: 'project-lease-refine',
-  projectPath: PROJECT_PATH,
-})
+let opened = 0
+let PROJECT_SESSION: Readonly<{ projectId: string; leaseId: string; projectPath: string }>
 
 const CONFIRMATION_REVIEW_ID = 91
 const CONFIRMED_SOURCE_DRAFT = Object.freeze({
@@ -256,6 +253,8 @@ function successfulRevisionIpc(options: {
 }
 
 beforeEach(() => {
+  opened += 1
+  PROJECT_SESSION = Object.freeze({ projectId: 'refine', leaseId: `project-lease-refine-${opened}`, projectPath: PROJECT_PATH })
   mainFixture = new ReviewRevisionRuntimeFixture(vi.fn())
   useProjectStore.setState({
     currentProject: {
@@ -270,7 +269,6 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  clearProjectCustomPrompts()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   useProjectStore.setState({ currentProject: null })
@@ -892,7 +890,6 @@ describe('RefineFromReviewCommand bounded visible completion', () => {
     const templateLoadReleased = new Promise<void>((resolve) => { releaseTemplateLoad = resolve })
     let markTemplateLoadStarted!: () => void
     const templateLoadStarted = new Promise<void>((resolve) => { markTemplateLoadStarted = resolve })
-    clearProjectCustomPrompts()
     stubIpc(invoke, async () => {
       markTemplateLoadStarted()
       await templateLoadReleased

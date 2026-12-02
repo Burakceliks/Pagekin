@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { ArchitecturePromptBuilder, ChapterPromptBuilder } from '../prompts/prompt-builder'
 import { pruneEmptyOptionalPromptSections } from '../builtin-prompt-templates'
-import { BUILTIN_PROMPTS, EDITABLE_PROMPT_KEYS, getBuiltinPromptTemplate, getPromptTemplate, renderPrompt } from '../prompt-templates'
+import { BUILTIN_PROMPTS, EDITABLE_PROMPT_KEYS, getBuiltinPromptTemplate, renderPrompt } from '../prompt-templates'
 
 const expectedPromptVariables: Record<string, string[]> = {
   planning_material_character_extraction: ['requested_ids', 'sources'],
@@ -218,7 +218,7 @@ const expectedJsonFields: Record<string, string[]> = {
 }
 
 const promptText = (key: string) => {
-  const template = getPromptTemplate(key)
+  const template = getBuiltinPromptTemplate(key, 'zh-CN')
   expect(template, `missing prompt template: ${key}`).toBeTruthy()
   return [template?.systemRole, template?.content, template?.systemSuffix].filter(Boolean).join('\n')
 }
@@ -297,7 +297,7 @@ describe('built-in model-neutral prompt contract', () => {
 
   it('keeps authoritative project facts in both opening and continuation drafts', () => {
     for (const key of ['first_chapter_draft', 'next_chapter_draft'] as const) {
-      const template = getPromptTemplate(key)
+      const template = getBuiltinPromptTemplate(key, 'zh-CN')
       expect(template).toBeTruthy()
 
       const rendered = new ChapterPromptBuilder(template!, 'zh-CN')
@@ -339,7 +339,7 @@ describe('built-in model-neutral prompt contract', () => {
     }
 
     for (const key of ['first_chapter_draft', 'next_chapter_draft'] as const) {
-      const template = getPromptTemplate(key)!
+      const template = getBuiltinPromptTemplate(key, 'zh-CN')!
       const renderedPrompts = [
         renderPrompt(template, variables, 'zh-CN'),
         new ChapterPromptBuilder(template, 'zh-CN')
@@ -468,7 +468,7 @@ describe('built-in model-neutral prompt contract', () => {
   })
 
   it('prunes empty optional guidance labels from rendered prompts', () => {
-    const firstChapter = getPromptTemplate('first_chapter_draft')
+    const firstChapter = getBuiltinPromptTemplate('first_chapter_draft', 'zh-CN')
     expect(firstChapter).toBeTruthy()
 
     const rendered = renderPrompt(firstChapter!, {
@@ -489,7 +489,7 @@ describe('built-in model-neutral prompt contract', () => {
   })
 
   it('keeps PromptBuilder pruning aligned with renderPrompt', () => {
-    const firstChapter = getPromptTemplate('first_chapter_draft')
+    const firstChapter = getBuiltinPromptTemplate('first_chapter_draft', 'zh-CN')
     expect(firstChapter).toBeTruthy()
 
     const rendered = new ChapterPromptBuilder(firstChapter!, 'zh-CN')

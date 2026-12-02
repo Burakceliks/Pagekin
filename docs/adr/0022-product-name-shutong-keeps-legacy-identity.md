@@ -85,8 +85,6 @@ exe 和 `.app` 使用中文名已在 1.3.0 及更早版本中经过验证（`AI�
 
 ### `src/services/prompt-templates.ts`
 
-- `loadCustomPrompts`：加载全局自定义 Prompt 覆盖（从 ~/.vela/prompts/ 目录）
-- `loadProjectCustomPrompts`：加载项目级自定义 Prompt 覆盖（从 {projectPath}/.vela/prompts/ 目录）
 - `saveCustomPrompt`：保存全局自定义 Prompt 到 ~/.vela/prompts/
 - `saveProjectCustomPrompt`：保存项目级自定义 Prompt 到 {projectPath}/.vela/prompts/
 
