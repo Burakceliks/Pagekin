@@ -407,7 +407,7 @@ function draftTooShortError(
   return authorError(context.interfaceLocale, { note: note(
     '模型已声明生成结束，但正文仅约 {units}/{targetUnits} 字，明显未达到章节目标，结果未保存。请提高最大输出 Tokens、降低本章目标字数，或改用输出能力更强的模型后重试。',
     'The model reported completion, but the draft is only about {units}/{targetUnits} units and clearly misses the chapter target, so it was not saved. Increase the maximum output tokens, lower the chapter target, or use a model with greater output capacity and try again.',
-    'モデルは生成を終了しましたが、本文は目標 {targetUnits} 字に対して約 {units} 字と短いため、保存しませんでした。最大出力トークン数を増やすか、章の目標字数を減らすか、より長い本文を出力できるモデルでやり直してください。',
+    'モデルは生成を終了しましたが、本文は目標（{targetUnits}）に対して約 {units} と短いため、保存しませんでした。最大出力トークン数を増やすか、章の目標の長さを減らすか、より長い本文を出力できるモデルでやり直してください。',
     { units, targetUnits },
   ) })
 }
