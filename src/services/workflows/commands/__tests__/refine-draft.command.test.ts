@@ -480,7 +480,7 @@ describe('RefineDraftCommand bounded visible completion', () => {
     })).rejects.toThrow('续写未增加新的可见正文')
 
     expect(completeWithLease).toHaveBeenCalledTimes(2)
-    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replace-pending|update-content)$/.test(String(channel)))).toEqual([])
+    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replacePending|update-content)$/.test(String(channel)))).toEqual([])
     expect(useEditorStore.getState().tabs).toEqual([])
   })
 
@@ -501,7 +501,7 @@ describe('RefineDraftCommand bounded visible completion', () => {
     })).rejects.toThrow(message)
 
     expect(completeWithLease).toHaveBeenCalledOnce()
-    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replace-pending|update-content)$/.test(String(channel)))).toEqual([])
+    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replacePending|update-content)$/.test(String(channel)))).toEqual([])
     expect(useEditorStore.getState().tabs).toEqual([])
   })
 
@@ -523,7 +523,7 @@ describe('RefineDraftCommand bounded visible completion', () => {
       callbacks: callbacks(),
     })).rejects.toThrow()
 
-    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replace-pending|update-content)$/.test(String(channel)))).toEqual([])
+    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replacePending|update-content)$/.test(String(channel)))).toEqual([])
     expect(useEditorStore.getState().tabs).toEqual([])
   })
 
@@ -543,7 +543,7 @@ describe('RefineDraftCommand bounded visible completion', () => {
     })).rejects.toThrow('已自动续写 3 次，尚未完整生成')
 
     expect(completeWithLease).toHaveBeenCalledTimes(4)
-    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replace-pending|update-content)$/.test(String(channel)))).toEqual([])
+    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replacePending|update-content)$/.test(String(channel)))).toEqual([])
   })
 
   it('persists nothing when cancellation happens after the first length result', async () => {
@@ -562,7 +562,7 @@ describe('RefineDraftCommand bounded visible completion', () => {
       callbacks: callbacks(),
     })).rejects.toThrow('工作流已取消')
 
-    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replace-pending|update-content)$/.test(String(channel)))).toEqual([])
+    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replacePending|update-content)$/.test(String(channel)))).toEqual([])
   })
 
   it('rejects a project-session switch during continuation before any revision IPC', async () => {
@@ -591,7 +591,7 @@ describe('RefineDraftCommand bounded visible completion', () => {
       callbacks: callbacks(),
     })).rejects.toThrow('当前项目已切换')
 
-    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replace-pending|update-content)$/.test(String(channel)))).toEqual([])
+    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replacePending|update-content)$/.test(String(channel)))).toEqual([])
     expect(useEditorStore.getState().tabs).toEqual([])
   })
 
@@ -652,7 +652,7 @@ describe('RefineDraftCommand bounded visible completion', () => {
       callbacks: callbacks(),
     })).rejects.toThrow('修稿结果明显短于原稿')
 
-    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replace-pending|update-content)$/.test(String(channel)))).toEqual([])
+    expect(invoke.mock.calls.filter(([channel]) => /(?:create|replacePending|update-content)$/.test(String(channel)))).toEqual([])
     expect(useEditorStore.getState().tabs).toEqual([])
   })
 

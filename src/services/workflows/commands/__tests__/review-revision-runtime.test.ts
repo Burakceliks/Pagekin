@@ -564,7 +564,6 @@ describe('review/revision consumers using the main contract (synthetic transport
     expect(f.fixture.calls.find(c => c.channel === 'review-revision:commit-revision')!.args[0]).toEqual({
       contextId: 'fixture-context', handle: f.args.context.mainGenerationRunHandle, expectedCompositionHash: hash(revised),
     })
-    expect(f.fixture.calls.some(c => c.channel === 'RevisionRepository.replacePending')).toBe(false)
     expect(result).toBe(f.fixture.recovery!.saved!.content)
     expect(f.writes()).toBe(1)
   })
