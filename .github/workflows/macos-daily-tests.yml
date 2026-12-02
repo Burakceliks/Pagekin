@@ -17,9 +17,17 @@ jobs:
     name: macOS node tests
     runs-on: macos-15
     timeout-minutes: 45
+    continue-on-error: true
+    outputs:
+      ran: ${{ steps.ran.outputs.value }}
+      passed: ${{ steps.passed.outputs.value }}
     env:
       CI: 'true'
     steps:
+      - name: Mark runner acquired
+        id: ran
+        run: echo "value=true" >> "$GITHUB_OUTPUT"
+
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -71,6 +79,10 @@ jobs:
       - name: Run node test suite
         run: pnpm test --reporter=default --reporter=github-actions --reporter=json --outputFile.json="$UNIT_REPORT"
 
+      - name: Mark tests passed
+        id: passed
+        run: echo "value=true" >> "$GITHUB_OUTPUT"
+
       - name: Upload vitest report
         if: ${{ failure() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -79,3 +91,20 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
           path: ${{ env.UNIT_REPORT }}
+
+  report:
+    needs: node-tests
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Report macOS test result
+        env:
+          RAN: ${{ needs.node-tests.outputs.ran }}
+          PASSED: ${{ needs.node-tests.outputs.passed }}
+        run: |
+          if [ "$RAN" != "true" ]; then
+            echo "::warning::未分配到 macOS runner，本次未运行测试。"
+            exit 0
+          fi
+          [ "$PASSED" = "true" ]
