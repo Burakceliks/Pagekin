@@ -98,6 +98,6 @@ describe('project skill directory loading', () => {
     const { skillRegistry } = await import('../skill-registry')
     expect(skillRegistry.size).toBe(0)
     await expect(skillRegistry.loadAll()).rejects.toBe(err)
-    expect(skillRegistry.listAll().some(skill => skill.id === 'builtin:natural-prose-refinement')).toBe(true)
+    expect(skillRegistry.listAll().some(skill => skill.skillId === 'builtin:natural-prose-refinement')).toBe(true)
   })
 })
