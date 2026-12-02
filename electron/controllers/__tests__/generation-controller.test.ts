@@ -635,13 +635,13 @@ describe('generation public IPC with actual project authority and SQLite', () =>
   })
   it.each(['core', 'template'])('rejects a changed %s at the actual formal commit channel and keeps the candidate', async source => {
     stream()
-    const template = path.join(getProjectDataRoot(session.projectPath), 'prompts/first_chapter_draft.json')
+    const template = path.join(getProjectDataRoot(session.projectPath), 'prompts/first_chapter_draft.zh-CN.json')
     fs.mkdirSync(path.dirname(template), { recursive: true })
-    fs.writeFileSync(template, JSON.stringify({ key: 'first_chapter_draft', content: '作者模板原文' }))
+    fs.writeFileSync(template, JSON.stringify({ key: 'first_chapter_draft', writingLanguage: 'zh-CN', content: '作者模板原文' }))
     const run = await invoke('generation:begin', request)
     await invoke('generation:execute', { handle: run.handle, invocationNonce: 'candidate', task: { purpose: 'draft', output: 'visible-text', messages: [{ role: 'user', content: '中文正文' }] } })
     if (source === 'core') getProjectDb()!.exec("UPDATE project_core SET global_guidance='作者更新约束'")
-    else fs.writeFileSync(template, JSON.stringify({ key: 'first_chapter_draft', content: '作者新模板' }))
+    else fs.writeFileSync(template, JSON.stringify({ key: 'first_chapter_draft', writingLanguage: 'zh-CN', content: '作者新模板' }))
     const before = ProjectCoreRepository.get()
     const result = await mocks.handlers.get('db:project-core-commit-generated')!({ sender },
       { data: { worldbuilding: '不得覆盖的生成设定' }, aiSources: { worldSetting: { kind: 'filled', hash: '0000abcd' } }, generationRunHandle: run.handle }, session.projectPath, session)
@@ -651,9 +651,9 @@ describe('generation public IPC with actual project authority and SQLite', () =>
     expect((await invoke('generation:read', run.handle)).candidates?.[0].text).toBe('中文候选')
   })
   it('checks live source bytes and writes once in the same actual SQLite transaction', async () => {
-    const template = path.join(getProjectDataRoot(session.projectPath), 'prompts/first_chapter_draft.json')
+    const template = path.join(getProjectDataRoot(session.projectPath), 'prompts/first_chapter_draft.zh-CN.json')
     fs.mkdirSync(path.dirname(template), { recursive: true })
-    fs.writeFileSync(template, JSON.stringify({ key: 'first_chapter_draft', content: '原始模板' }))
+    fs.writeFileSync(template, JSON.stringify({ key: 'first_chapter_draft', writingLanguage: 'zh-CN', content: '原始模板' }))
     const run = await invoke('generation:begin', request), database = getProjectDb()!
     const originalRead = fs.readFileSync, sourceTransactions: boolean[] = []
     vi.spyOn(fs, 'readFileSync').mockImplementation((...args: Parameters<typeof fs.readFileSync>) => {
@@ -784,7 +784,7 @@ describe('chapter outline command through registered main IPC and formal CAS', (
     if (options.customTemplate) {
       const dir = path.join(getProjectDataRoot(session.projectPath), 'prompts')
       fs.mkdirSync(dir, { recursive: true })
-      fs.writeFileSync(path.join(dir, 'synopsis.json'), JSON.stringify({ key: 'synopsis', name: '作者自定义', content: '以行动和后果组织当前章。', variables: {} }))
+      fs.writeFileSync(path.join(dir, 'synopsis.zh-CN.json'), JSON.stringify({ key: 'synopsis', writingLanguage: 'zh-CN', name: '作者自定义', content: '以行动和后果组织当前章。', variables: {} }))
     }
     const syncProject = () => useProjectStore.setState({ currentProject: { id: session.projectId, path: session.projectPath,
       name: '合成小说', sessionLease: session.leaseId, novelConfig: config, characterStates: '', createdAt: '', updatedAt: '' } })
@@ -1037,7 +1037,7 @@ describe('chapter outline command through registered main IPC and formal CAS', (
     if (changed === 'other-core') getProjectDb()!.prepare('UPDATE project_core SET worldbuilding=?').run('作者更新世界观')
     if (changed === 'prompt') {
       const dir = path.join(getProjectDataRoot(session.projectPath), 'prompts')
-      fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'synopsis.json'), JSON.stringify({ key: 'synopsis', content: '新模板' }))
+      fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'synopsis.zh-CN.json'), JSON.stringify({ key: 'synopsis', writingLanguage: 'zh-CN', content: '新模板' }))
     }
     if (changed === 'model') model.temperature = 0.1
     const saved = ProjectCoreRepository.get()!

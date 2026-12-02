@@ -451,7 +451,7 @@ describe('portable project restore service', () => {
       } finally { db.close() }
 
       expect(fs.readFileSync(path.join(f.targetStorage, avatarPath))).toEqual(f.avatarBytes)
-      expect(JSON.parse(fs.readFileSync(path.join(f.targetStorage, 'prompts', 'draft.json'), 'utf8')))
+      expect(JSON.parse(fs.readFileSync(path.join(f.targetStorage, 'prompts', 'draft.zh-CN.json'), 'utf8')))
         .toMatchObject({ content: '第21章必须承接伤势与旧车站车票。' })
       expect(fs.readFileSync(path.join(f.targetStorage, 'skills', 'roundtrip', 'SKILL.md'), 'utf8'))
         .toContain('保留权威正文与连续性来源。')

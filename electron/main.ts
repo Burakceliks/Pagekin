@@ -38,7 +38,8 @@ import { installIpcSlowCallLog } from './services/ipc-slow-call-log'
 import { guardIpcRegistration, handle, rejectUnlistedIpc } from './ipc/handle'
 import { resolveDefaultUserData, resolveGlobalDataRoots } from './services/app-data-locator'
 import { runGlobalDataMigration, activateGlobalData, blockedStartupCode } from './services/global-data-migration'
-import { ensureVelaHome } from './utils/config-utils'
+import { normalizeGlobalPrompts } from './services/prompt-file-normalization'
+import { ensureVelaHome, VELA_HOME } from './utils/config-utils'
 import type { StartupBlockedCode, StartupMigrationNotice } from '../src/shared/startup-contract'
 import { APP_BRAND, APP_ID } from '../src/shared/brand'
 
@@ -318,6 +319,7 @@ function prepareGlobalRuntime(): boolean {
   }
   activateGlobalData(migrated)
   ensureVelaHome()
+  normalizeGlobalPrompts(path.join(VELA_HOME, 'prompts'))
   startupGeneration = migrated.globalGeneration
   startupMigrationNotice = { legacySourceIgnored: migrated.legacySourceIgnored, preservedUnknownCount: migrated.preservedUnknownCount }
   startupBlockedCode = undefined

@@ -678,7 +678,7 @@ export type ExternalDirectoryGrant = ExternalFileGrant
 
 export interface AppPromptTemplate {
   key: string
-  writingLanguage?: WritingLanguage
+  writingLanguage: WritingLanguage
   [key: string]: unknown
 }
 

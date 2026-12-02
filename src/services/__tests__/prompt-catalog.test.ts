@@ -6,6 +6,7 @@ import { PromptCatalog, ipcPromptPersistence, type PromptPersistence } from '../
 import type { PromptTemplate } from '../prompt-templates'
 
 const builtin: PromptTemplate = {
+  writingLanguage: 'zh-CN',
   key: 'first_chapter_draft',
   name: 'First chapter',
   description: 'Built in',
@@ -38,7 +39,7 @@ function persistence(overrides: Partial<PromptPersistence> = {}): PromptPersiste
 }
 
 describe('PromptCatalog lifecycle', () => {
-  it('isolates overrides by writing language and migrates legacy overrides to zh-CN only', async () => {
+  it('isolates overrides by writing language', async () => {
     const adapter = persistence({
       loadGlobal: vi.fn(async () => ({
         templates: [
@@ -60,7 +61,7 @@ describe('PromptCatalog lifecycle', () => {
     })
   })
 
-  it('does not apply a legacy Chinese override to an English project', async () => {
+  it('does not apply a Chinese override to an English project', async () => {
     const adapter = persistence({
       loadGlobal: vi.fn(async () => ({
         templates: [{ ...builtin, content: '旧中文覆盖' }],
@@ -320,7 +321,7 @@ it('项目提示词读取、保存和删除始终使用规范目录', async () =
     expect(calls).toContainEqual(['fs:mkdir', `${session.projectPath}/.ai-novel`])
     expect(calls).toContainEqual(['fs:write-file', `${session.projectPath}/.ai-novel/prompts/${builtin.key}.zh-CN.json`])
     expect(calls.every(([, file]) => typeof file === 'string' && file.startsWith(`${session.projectPath}/.ai-novel`))).toBe(true)
-    expect(calls.filter(([channel]) => channel === 'fs:check-exists')).toHaveLength(5)
+    expect(calls).toContainEqual(['fs:check-exists', `${session.projectPath}/.ai-novel/prompts/${builtin.key}.json`])
   } finally { adapter.mockRestore() }
 })
 

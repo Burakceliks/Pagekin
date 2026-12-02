@@ -5,6 +5,7 @@ import { useCharacterStore } from '../../stores/character-store'
 import { useDraftStore } from '../../stores/draft-store'
 import { useEditorStore } from '../../stores/editor-store'
 import { useProjectStore } from '../../stores/project-store'
+import { promptCatalog } from '../prompt-templates'
 import {
   disableProjectBindingsPreservingDrafts,
   disposeProjectService,
@@ -52,6 +53,15 @@ afterEach(() => {
 })
 
 describe('ProjectService REFRESH_RESOURCE project identity', () => {
+  it('preloads prompts for the opened session without adding an opening warning on failure', async () => {
+    vi.spyOn(useCharacterStore.getState(), 'load').mockResolvedValue()
+    vi.spyOn(useDraftStore.getState(), 'loadAllDrafts').mockResolvedValue()
+    const list = vi.spyOn(promptCatalog, 'list').mockRejectedValueOnce(new Error('load failed'))
+    const session = { projectId: 'B', leaseId: 'lease-B', projectPath: projectBPath }
+    await expect(onProjectOpened(session)).resolves.toEqual({ warnings: [] })
+    expect(list).toHaveBeenCalledWith(session)
+  })
+
   it('ignores a delayed same-path refresh after the project lease was replaced', async () => {
     const characterLoad = vi.spyOn(useCharacterStore.getState(), 'load')
       .mockResolvedValue()

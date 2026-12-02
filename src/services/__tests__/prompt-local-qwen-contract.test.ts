@@ -413,6 +413,7 @@ describe('built-in model-neutral prompt contract', () => {
 
   it('appends authoritative facts even when a project customizes the draft body', () => {
     const rendered = new ChapterPromptBuilder({
+      writingLanguage: 'zh-CN',
       key: 'next_chapter_draft',
       name: '自定义后续章',
       description: '测试自定义正文模板',

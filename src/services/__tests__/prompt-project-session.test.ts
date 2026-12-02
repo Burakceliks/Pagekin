@@ -5,9 +5,11 @@ import { REPO_ROOT, repoSourceFiles } from '../../../test/helpers/repo-source-fi
 
 import type { ProjectSessionContext } from '../../shared/ipc-channels'
 import { setActiveProjectSessionContext } from '../../shared/project-session-context'
+import { ipcPromptPersistence } from '../prompt-catalog'
 import { ipc } from '../ipc-client'
 import {
   BUILTIN_PROMPTS,
+  deleteProjectCustomPrompt,
   EDITABLE_PROMPT_KEYS,
   getPromptVariableDescription,
   PROMPT_VARIABLE_DESCRIPTIONS_EN,
@@ -32,6 +34,7 @@ let replacementSessionA: ProjectSessionContext
 function customTemplate(content: string): PromptTemplate {
   return {
     key: 'first_chapter_draft',
+    writingLanguage: 'zh-CN',
     name: '第一章草稿',
     description: '项目覆盖',
     variables: {},
@@ -63,51 +66,117 @@ afterEach(() => {
   setActiveProjectSessionContext(null)
 })
 
-describe('project custom prompt session ownership', () => {
-  it.each([
-    ['zh-CN', true],
-    ['en-US', false],
-  ] as const)('%s project save migrates the untagged file only for Chinese', async (writingLanguage, migratesLegacy) => {
-    const legacyPath = `${sessionA.projectPath}/.ai-novel/prompts/first_chapter_draft.json`
-    const localizedPath = `${sessionA.projectPath}/.ai-novel/prompts/first_chapter_draft.${writingLanguage}.json`
-    const files = new Map<string, string>([[legacyPath, '{invalid json']])
-    vi.mocked(ipc.invoke).mockResolvedValue({ templates: [], diagnostics: [] } as never)
-    vi.mocked(ipc.invokeWithProjectSession).mockImplementation((async (
-      _session: ProjectSessionContext,
-      channel: string,
-      ...args: unknown[]
-    ) => {
-      if (channel === 'fs:check-exists') {
-        const target = String(args[0])
-        return target.endsWith('/.ai-novel/prompts') || files.has(target)
-      }
-      if (channel === 'fs:list-dir') return [...files.keys()].map(filePath => ({
-        name: filePath.slice(filePath.lastIndexOf('/') + 1),
-        path: filePath,
-        isDir: false,
-      }))
-      if (channel === 'fs:read-file') return { success: true, content: files.get(String(args[0])) ?? '' }
-      if (channel === 'fs:write-file') {
-        files.set(String(args[0]), String(args[1]))
-        return { success: true }
-      }
-      throw new Error(`unexpected channel: ${channel}`)
-    }) as never)
+function mockPromptFiles(initial: Record<string, string>, failWrite?: string) {
+  const dir = `${sessionA.projectPath}/.ai-novel/prompts`
+  const files = new Map(Object.entries(initial))
+  const directories = new Set([''])
+  if ([...files.keys()].some(name => name.startsWith('.legacy/'))) directories.add('.legacy')
+  const writes: string[] = []
+  vi.mocked(ipc.invokeWithProjectSession).mockImplementation((async (
+    _session: ProjectSessionContext, channel: string, target: string, content: string,
+  ) => {
+    const name = target.slice(dir.length + 1)
+    if (channel === 'fs:check-exists') return files.has(name) || directories.has(name)
+    if (channel === 'fs:list-dir') return [...files.keys(), ...directories].filter(file => file && !file.includes('/'))
+      .map(file => ({ name: file, path: `${dir}/${file}`, isDir: directories.has(file) }))
+    if (channel === 'fs:read-file') return { success: files.has(name), content: files.get(name) }
+    if (channel === 'fs:mkdir') directories.add(name)
+    else if (channel === 'fs:write-file') {
+      writes.push(name)
+      if (name === failWrite) return { success: false }
+      files.set(name, content)
+    } else throw new Error(`unexpected channel: ${channel}`)
+    return { success: true }
+  }) as never)
+  return { files, writes }
+}
 
+describe('project prompt file normalization', () => {
+  const original = ' { "key": "draft", "content": "作者原文" }\r\n'
+  const tagged = { key: 'draft', content: '作者原文', writingLanguage: 'zh-CN' }
+  const converted = JSON.stringify(tagged, null, 2)
+  const edited = JSON.stringify({ ...tagged, content: 'edited' })
+  it.each([
+    ['legacy only', original, undefined, converted],
+    ['coexisting', original, edited, edited],
+    ['missing marker', undefined, original, converted],
+    ['interrupted after write', original, converted, converted],
+  ] as const)('normalizes and loads %s on the first pass', async (_state, legacy, localized, expected) => {
+    const { files, writes } = mockPromptFiles({
+      ...(legacy && { 'draft.json': legacy }),
+      ...(localized && { 'draft.zh-CN.json': localized }),
+    })
+    const receipt = { templates: [JSON.parse(expected)], diagnostics: [] }
+    await expect(ipcPromptPersistence.loadProject(sessionA)).resolves.toEqual(receipt)
+    const snapshot = Object.fromEntries(files)
+    expect(snapshot).toEqual({
+      ...(legacy && { 'draft.json': '', '.legacy/draft.json.bak': legacy }),
+      'draft.zh-CN.json': expected,
+    })
+    writes.length = 0
+    await expect(ipcPromptPersistence.loadProject(sessionA)).resolves.toEqual(receipt)
+    expect(Object.fromEntries(files)).toEqual(snapshot)
+    expect(writes).toEqual([])
+  })
+
+  it.each([
+    [original, ['draft.json']],
+    ['older', ['.legacy/draft.json.1.bak', 'draft.json']],
+  ] as const)('reuses identical backups and numbers different ones', async (previous, expectedWrites) => {
+    const { files, writes } = mockPromptFiles({ 'draft.json': original, 'draft.zh-CN.json': edited, '.legacy/draft.json.bak': previous })
+    await ipcPromptPersistence.loadProject(sessionA)
+    expect(writes).toEqual(expectedWrites)
+    expect(files.get('.legacy/draft.json.bak')).toBe(previous)
+    expect(files.get(expectedWrites[0] === 'draft.json' ? '.legacy/draft.json.bak' : '.legacy/draft.json.1.bak')).toBe(original)
+  })
+
+  it('keeps the original and loads other prompts if the backup write fails', async () => {
+    const { files, writes } = mockPromptFiles({ 'draft.json': original, 'next.json': '{"key":"next","content":"next"}' }, '.legacy/draft.json.bak')
+    const receipt = await ipcPromptPersistence.loadProject(sessionA)
+    expect(files.get('draft.json')).toBe(original)
+    expect(writes).not.toContain('draft.json')
+    expect(receipt.templates.map(prompt => prompt.key).sort()).toEqual(['draft', 'next'])
+    expect(receipt.diagnostics).toMatchObject([{ key: 'draft' }])
+  })
+})
+
+describe('project custom prompt session ownership', () => {
+  it.each(['zh-CN', 'en-US'] as const)('%s project save backs up only its own damaged legacy prompt', async writingLanguage => {
+    const legacyPath = 'first_chapter_draft.json'
+    const localizedPath = `first_chapter_draft.${writingLanguage}.json`
+    const original = '  {作者原文\r\n'
+    const { files } = mockPromptFiles({ [legacyPath]: original })
     await expect(saveProjectCustomPrompt(sessionA, {
       ...customTemplate('saved prompt'),
       writingLanguage,
     })).resolves.toBe(true)
 
     expect(files.get(localizedPath)).toContain('saved prompt')
-    expect(files.get(legacyPath)).toBe(migratesLegacy ? '' : '{invalid json')
+    expect(files.get(legacyPath)).toBe(writingLanguage === 'zh-CN' ? '' : original)
+    expect(files.get(`.legacy/${legacyPath}.bak`)).toBe(writingLanguage === 'zh-CN' ? original : undefined)
     setActiveProjectSessionContext(replacementSessionA)
     const reopened = await promptCatalog.list(replacementSessionA, 'zh-CN')
-    if (migratesLegacy) {
+    if (writingLanguage === 'zh-CN') {
       expect(reopened.projectError).toBeUndefined()
     } else {
       expect(String(reopened.projectError)).toContain('「first_chapter_draft.json」')
     }
+  })
+
+  it.each(['zh-CN', 'en-US'] as const)('%s project reset handles a damaged legacy prompt without a localized file', async writingLanguage => {
+    const name = 'first_chapter_draft.json'
+    const original = '  {作者原文\r\n'
+    const { files } = mockPromptFiles({ [name]: original })
+    await expect(deleteProjectCustomPrompt(sessionA, 'first_chapter_draft', writingLanguage)).resolves.toBe(true)
+    expect(files.get(name)).toBe(writingLanguage === 'zh-CN' ? '' : original)
+    expect(files.get(`.legacy/${name}.bak`)).toBe(writingLanguage === 'zh-CN' ? original : undefined)
+  })
+
+  it('reports a failed Chinese save and keeps the damaged original when backup fails', async () => {
+    const name = 'first_chapter_draft.json'
+    const { files } = mockPromptFiles({ [name]: '{作者原文' }, `.legacy/${name}.bak`)
+    await expect(saveProjectCustomPrompt(sessionA, customTemplate('saved prompt'))).resolves.toBe(false)
+    expect(files.get(name)).toBe('{作者原文')
   })
 
   it('does not let a delayed project A load overwrite the completed project B cache', async () => {
@@ -121,8 +190,8 @@ describe('project custom prompt session ownership', () => {
       if (channel === 'fs:check-exists') return true
       if (channel === 'fs:list-dir') {
         return [{
-          name: 'first_chapter_draft.json',
-          path: `${session.projectPath}/.ai-novel/prompts/first_chapter_draft.json`,
+          name: 'first_chapter_draft.zh-CN.json',
+          path: `${session.projectPath}/.ai-novel/prompts/first_chapter_draft.zh-CN.json`,
           isDir: false,
           size: 1,
           modifiedAt: '',
@@ -161,8 +230,8 @@ describe('project custom prompt session ownership', () => {
       if (channel === 'fs:check-exists') return true
       if (channel === 'fs:list-dir') {
         return [{
-          name: 'first_chapter_draft.json',
-          path: `${session.projectPath}/.ai-novel/prompts/first_chapter_draft.json`,
+          name: 'first_chapter_draft.zh-CN.json',
+          path: `${session.projectPath}/.ai-novel/prompts/first_chapter_draft.zh-CN.json`,
           isDir: false,
           size: 1,
           modifiedAt: '',
@@ -194,8 +263,8 @@ describe('project custom prompt session ownership', () => {
       if (channel === 'fs:list-dir') {
         return [
           {
-            name: 'first_chapter_draft.json',
-            path: `${session.projectPath}/.ai-novel/prompts/first_chapter_draft.json`,
+            name: 'first_chapter_draft.zh-CN.json',
+            path: `${session.projectPath}/.ai-novel/prompts/first_chapter_draft.zh-CN.json`,
             isDir: false,
             size: 1,
             modifiedAt: '',
@@ -243,8 +312,8 @@ describe('project custom prompt session ownership', () => {
       if (channel === 'fs:check-exists') return true
       if (channel === 'fs:list-dir') {
         return [{
-          name: 'first_chapter_draft.json',
-          path: `${session.projectPath}/.ai-novel/prompts/first_chapter_draft.json`,
+          name: 'first_chapter_draft.zh-CN.json',
+          path: `${session.projectPath}/.ai-novel/prompts/first_chapter_draft.zh-CN.json`,
           isDir: false,
           size: 1,
           modifiedAt: '',
