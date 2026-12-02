@@ -7,6 +7,7 @@ import { getProjectDb } from '../../database'
 import { createLiveRowViews } from '../../../test/helpers/live-row-views'
 import { CharacterRosterRepository, renderCharacterRosterMarkdown, validateLegacyRosterCandidate } from '../character-roster-repository'
 import { ensureCharacterRosterSchema } from '../character-roster-schema'
+import { characterCardFromRosterEntry } from '../../../src/services/character-roster-client'
 import type { CharacterRosterEntry } from '../../../src/shared/character-roster'
 
 vi.mock('../../database', () => ({
@@ -138,6 +139,16 @@ function seedReadyLegacyRoster(entries: CharacterRosterEntry[]): void {
 }
 
 describe('CharacterRosterRepository legacy read', () => {
+  it('reads stored role aliases and empty roles as canonical roles on entries and cards', () => {
+    db.exec("INSERT INTO characters (name, role) VALUES ('林舟', '主角'), ('苏绾', 'villain'), ('阿青', '')")
+
+    const { entries } = CharacterRosterRepository.read(db)
+    const expected = { 林舟: 'protagonist', 苏绾: 'antagonist', 阿青: 'supporting' }
+    expect(Object.fromEntries(entries.map(entry => [entry.name, entry.role]))).toEqual(expected)
+    const cards = entries.map(characterCardFromRosterEntry)
+    expect(Object.fromEntries(cards.map(card => [card.name, card.role]))).toEqual(expected)
+  })
+
   it('keeps a pre-provenance ready roster ready after adding the empty provenance column', () => {
     const [first, second] = rosterEntries()
     seedReadyLegacyRoster([{

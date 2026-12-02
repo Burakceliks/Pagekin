@@ -11,7 +11,6 @@ import type {
   CharacterData,
   CharacterStateData,
 } from '../../electron/repositories/character-repository'
-import { normalizeCharacterRole } from '../shared/character-role'
 import type { CharacterStateTextField } from '../shared/character-roster'
 import {
   characterCardFromRosterEntry,
@@ -117,7 +116,6 @@ function normalizeCharacterCards(value: unknown): CharacterCard[] {
     const normalizedCard = {
       ...card,
       name: card.name as string,
-      role: normalizeCharacterRole(card.role),
       gender: textField(card, 'gender'),
       age: textField(card, 'age'),
       appearance: textField(card, 'appearance'),
