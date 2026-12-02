@@ -238,7 +238,6 @@ export class PromptCatalog {
       }
 
       const owner = freezeSession(change.projectSession)
-      if (!this.isCurrent(owner)) return false
       if (!await this.ensureProjectLoaded(owner)) return false
 
       if (change.action === 'save') {
