@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3'
 import { isDeepStrictEqual } from 'node:util'
 import type { ExpectedDraftSource, NovelConfig } from '../../src/shared/ipc-channels'
-import { freezeReviewRevisionContext, type PrepareReviewRevisionRequest, type ReviewMaterialIdentity, type ReviewRevisionContext,
+import { reviewRevisionContextV2, type PrepareReviewRevisionRequest, type ReviewMaterialIdentity, type ReviewRevisionContextV2,
   type ReviewRevisionMaterials } from '../../src/shared/review-revision-generation'
 import { parseHumanConfirmedReviewSnapshot, serializeHumanConfirmedReviewSnapshot } from '../../src/shared/human-confirmed-review'
 import { freezeChapterGoals, withChapterThreadGoals } from '../../src/shared/chapter-goal-review'
@@ -56,7 +56,7 @@ export function reviewRevisionRequest(context: Pick<ReviewRevisionMaterials, 'op
  * a reopen. The live lease is attached to the `SourceRef` at the point of use instead.
  */
 export function captureReviewRevisionContext(db: Database.Database, request: PrepareReviewRevisionRequest,
-  projectId: string, frozenRecheckVersion?: 1 | 2, version: 1 | 2 = 2): { frozen: ReviewRevisionContext; materials: ReviewRevisionMaterials } {
+  projectId: string, frozenRecheckVersion?: 1 | 2): { frozen: ReviewRevisionContextV2; materials: ReviewRevisionMaterials } {
   if (!request || Object.keys(request).some(key => !['operation', 'draftId', 'expectedDraft', 'reviewSourceId', 'confirmedReviewContent', 'reviewCycleId', 'expectedMergedHash', 'authorInputs', 'uiLocale'].includes(key))
     || !REVIEW_REVISION_OPERATIONS.includes(request.operation) || !Number.isSafeInteger(request.draftId) || request.draftId < 1
     || !['zh-CN', 'en-US'].includes(request.uiLocale) || !request.expectedDraft
@@ -173,5 +173,5 @@ export function captureReviewRevisionContext(db: Database.Database, request: Pre
       preflightFindings: currentBlueprint ? findBlueprintContinuityRisks(history.flatMap(item => item.projection ? [item.projection] : []), currentBlueprint, ConsistencyExemptionRepository.list(db)) : [],
       ...(confirmation ? { confirmation } : {}), ...(recheck ? { recheck } : {}) }
   })()
-  return { frozen: freezeReviewRevisionContext(materials, version, textHash), materials }
+  return { frozen: reviewRevisionContextV2(materials, textHash(JSON.stringify(materials))), materials }
 }

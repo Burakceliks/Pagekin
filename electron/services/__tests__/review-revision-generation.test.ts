@@ -34,9 +34,18 @@ import { buildReviewCycleRecheckReport } from '../../../src/shared/review-cycle'
 import { shown } from '../../../src/i18n/__tests__/shown-locale'
 
 vi.mock('../../database', () => ({ getProjectDb: vi.fn(), getCurrentProjectPath: vi.fn(() => null) }))
+/** 置真时模拟升级前的书童：审修证明一律冻结成 v1 全文。 */
+let legacyApp = false
+vi.mock('../review-revision-context', async importOriginal => {
+  const actual = await importOriginal<typeof import('../review-revision-context')>()
+  return { ...actual, captureReviewRevisionContext: (...args: Parameters<typeof actual.captureReviewRevisionContext>) => {
+    const captured = actual.captureReviewRevisionContext(...args)
+    return legacyApp ? { frozen: { version: 1 as const, ...captured.materials }, materials: captured.materials } : captured
+  } }
+})
 const Database = createRequire(import.meta.url)('better-sqlite3') as typeof import('better-sqlite3')
 const cleanup: (() => void)[] = []
-afterEach(() => { for (const dispose of cleanup.splice(0)) dispose(); vi.restoreAllMocks(); vi.unstubAllGlobals(); useProjectStore.setState({ currentProject: null }) })
+afterEach(() => { legacyApp = false; for (const dispose of cleanup.splice(0)) dispose(); vi.restoreAllMocks(); vi.unstubAllGlobals(); useProjectStore.setState({ currentProject: null }) })
 const prose = '林岚走进北塔，灯火照亮了石阶。'.repeat(20)
 const revisedProse = prose.replace('灯火', '月光')
 const report = JSON.stringify({ summary: '检查完成', items: [{ category: '表达', severity: 'warning', description: '补充动作细节', quote: '林岚走进北塔' }] })
@@ -692,7 +701,7 @@ describe('review and revision generation through the actual owner and SQLite', (
     expect(f.db.prepare('SELECT COUNT(*) FROM generation_attempts').pluck().get()).toBe(attemptsBeforeNoOpMerge)
     expect(f.spy).toHaveBeenCalledTimes(dispatchesBeforeNoOpMerge)
   })
-  it.each([1, 2] as const)('resumes a settled semantic v1 recheck and replays wrapped report derivation v%i', async reportVersion => {
+  it.each([1, 2] as const)('replays a semantic v1 recheck saved before the upgrade with wrapped report derivation v%i', async reportVersion => {
     const source = prose + '门闩上的裂纹仍在。'
     const revised = prose + '门闩上的裂纹已用石蜡封住。'
     const targetedReport = JSON.stringify({ summary: '发现门闩事实需要修复。',
@@ -759,7 +768,8 @@ describe('review and revision generation through the actual owner and SQLite', (
       targetId: finding.target_id, resolved: true, evidenceQuote: '门闩上的裂纹已用石蜡封住', reason: '正文出现新证据。' }] })}\n\`\`\`\n说明结束`
     const storedBinding = JSON.parse(f.db.prepare('SELECT binding_json FROM generation_runs WHERE run_id=?')
       .pluck().get(recheckView.handle.runId) as string)
-    // 升级前开跑的复核是整份 v1 证明，复核契约也是 v1。
+    // 升级前开跑并保存的复核是整份 v1 证明，复核契约也是 v1。
+    legacyApp = true
     storedBinding.sourceManifest.reviewRevisionContext = { version: 1, ...recheckPrepared.materials,
       recheck: { ...recheckPrepared.materials.recheck!, version: 1 } }
     const frozenContext = JSON.stringify(storedBinding.sourceManifest.reviewRevisionContext)
@@ -828,6 +838,7 @@ describe('review and revision generation through the actual owner and SQLite', (
         expectedSaved = { ...savedRecheck, content, contentHash: textHash(content) }
       }
       reopened.suspendForProjectClose()
+      legacyApp = false
       const again = f.reopenStorage()
       try {
         expect(again.readReviewRevisionRecovery(resumed.handle).saved).toEqual(expectedSaved)

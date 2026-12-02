@@ -46,7 +46,7 @@ export class ReviewRevisionGeneration {
   }
   /** 数据库里的材料变了就拒绝。 */
   private recapture(context: ReviewRevisionContext): ReviewRevisionMaterials {
-    const current = captureReviewRevisionContext(this.db, reviewRevisionRequest(context), this.scope.projectId, context.recheck?.version, context.version)
+    const current = captureReviewRevisionContext(this.db, reviewRevisionRequest(context), this.scope.projectId, context.recheck?.version)
     if (!isDeepStrictEqual(context, current.frozen)) throw new Error('GENERATION_REVIEW_CONTEXT_CHANGED')
     return current.materials
   }
