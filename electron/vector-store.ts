@@ -1901,11 +1901,11 @@ async function getStatsInternal(projectPath: string): Promise<KBStats> {
 
 function backfillSpaceForIdentity(registry: EmbeddingSpaceRegistry, identity: KnownEmbeddingSpace): EmbeddingSpace | undefined {
   const requested = normalizedIdentity(identity)
-  return registry.spaces.find(space => (
+  const matching = registry.spaces.filter(space => (
     space.modelFingerprint === requested.modelFingerprint
     && space.distanceMetric === requested.distanceMetric
-    && (space.status === 'active' || space.status === 'building')
   ))
+  return matching.find(space => space.status === 'active') ?? matching.find(space => space.status === 'building')
 }
 
 async function vectorisedIdsForSpace(db: lancedb.Connection, space: EmbeddingSpace | undefined): Promise<Set<string>> {
