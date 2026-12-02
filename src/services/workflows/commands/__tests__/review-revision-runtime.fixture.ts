@@ -151,7 +151,7 @@ export class ReviewRevisionRuntimeFixture {
             preflightFindings: frozen.preflightFindings }), null, 2)
         : recovery.composition!.text
       const review = channel === 'review-revision:commit-review'
-      const result = await this.backend(review ? 'db:review-create' : 'db:revision-replace-pending', {
+      const result = await this.backend(review ? 'db:review-create' : 'RevisionRepository.replacePending', {
         baseDraftId: frozen.source.id, content, expectedSource: frozen.source,
         ...(review ? {} : { revisionType: frozen.operation === 'refine-draft' ? 'refine' : 'review-fix', wordCount: content.length,
           ...(frozen.confirmation ? { reviewSourceId: frozen.confirmation.reviewSourceId, userPrompt: frozen.confirmation.snapshot.authorGuidance || undefined } : {}) }),

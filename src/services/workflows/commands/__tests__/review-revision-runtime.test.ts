@@ -41,7 +41,7 @@ function setup(responses: Response[], projections: FinalizedContinuityProjection
     if (channel === 'db:draft-get-meta') return { ...current, source: 'write' }
     if (channel === 'db:continuity-list-before') return projections
     if (channel === 'db:review-get-full') return { id: 10, baseDraftId: 1, content: confirmation, sourceDraft: activeSource }
-    if (channel === 'db:revision-replace-pending' || channel === 'db:review-create') {
+    if (channel === 'RevisionRepository.replacePending' || channel === 'db:review-create') {
       if (saveFailures-- > 0) return { success: false, error: 'synthetic storage failed' }
       writes += 1
       return { success: true, id: 9, revisionIndex: 2, reviewIndex: 2 }
@@ -564,7 +564,7 @@ describe('review/revision consumers using the main contract (synthetic transport
     expect(f.fixture.calls.find(c => c.channel === 'review-revision:commit-revision')!.args[0]).toEqual({
       contextId: 'fixture-context', handle: f.args.context.mainGenerationRunHandle, expectedCompositionHash: hash(revised),
     })
-    expect(f.fixture.calls.some(c => c.channel === 'db:revision-replace-pending')).toBe(false)
+    expect(f.fixture.calls.some(c => c.channel === 'RevisionRepository.replacePending')).toBe(false)
     expect(result).toBe(f.fixture.recovery!.saved!.content)
     expect(f.writes()).toBe(1)
   })
