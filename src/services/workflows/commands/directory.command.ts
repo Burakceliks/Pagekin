@@ -275,7 +275,7 @@ export class GenerateDirectoryCommand extends BaseWorkflowCommand<ChapterBluepri
       || startChapter > totalChapters
       || endChapter < startChapter
     ) {
-      throw authorError(context.interfaceLocale, { note: note(`章节范围无效：第 {startChapter}–{endChapter} 章`, `Invalid chapter range: chapters {startChapter}–{endChapter}.`, { startChapter, endChapter }) })
+      throw authorError(context.interfaceLocale, { note: note(`章节范围无效：第 {startChapter}–{endChapter} 章`, `Invalid chapter range: chapters {startChapter}–{endChapter}.`, `第 {startChapter}–{endChapter} 章の範囲は無効です。`, { startChapter, endChapter }) })
     }
 
     if (!context.data.directoryResumeHandle) assertPlanningActionRange({ from: startChapter, to: endChapter })
@@ -292,7 +292,7 @@ export class GenerateDirectoryCommand extends BaseWorkflowCommand<ChapterBluepri
       (_, index) => startChapter + index,
     )
     const template = await resolvePromptTemplate('chapter_blueprint_chunk', projectSession, writingLanguage)
-    if (!template) throw authorError(context.interfaceLocale, { note: note('章节蓝图模板丢失', 'The chapter blueprint template is missing.') })
+    if (!template) throw authorError(context.interfaceLocale, { note: note('章节蓝图模板丢失', 'The chapter blueprint template is missing.', '章のブループリントのテンプレートが見つかりません。') })
 
     let activeRange = { startChapter, endChapter }
     const compactTaskFor = (
@@ -320,7 +320,7 @@ export class GenerateDirectoryCommand extends BaseWorkflowCommand<ChapterBluepri
         const batchStart = items[0]
         const batchEnd = items.at(-1)
         if (batchStart === undefined || batchEnd === undefined) {
-          throw authorError(context.interfaceLocale, { note: note('章节蓝图批次不能为空', 'The chapter blueprint batch cannot be empty.') })
+          throw authorError(context.interfaceLocale, { note: note('章节蓝图批次不能为空', 'The chapter blueprint batch cannot be empty.', '一度に生成する章のブループリントを 1 件以上指定してください。') })
         }
         activeRange = { startChapter: batchStart, endChapter: batchEnd }
         callbacks.log(workflowUiText(
@@ -436,9 +436,11 @@ export class GenerateDirectoryCommand extends BaseWorkflowCommand<ChapterBluepri
           const chapters = { start: startChapter, end: prefixEnd, from: prefixEnd + 1, to: endChapter }
           const partial: Failure = { code: 'DIRECTORY_PARTIAL_COMMIT', note: batchResult.failure.terminal
             ? note('已保存第 {start}–{end} 章完整蓝图。第 {from}–{to} 章的请求超出了模型能接受的长度，这几章没有生成。请换用上下文更长的模型、调低最大输出 Tokens 或精简要求，再生成这几章。',
-              'Saved complete blueprints for chapters {start}–{end}. The request for chapters {from}–{to} was longer than the model accepts, so those chapters were not generated. Switch to a model with a longer context, lower Max output tokens, or shorten the request, then generate them again.', chapters)
+              'Saved complete blueprints for chapters {start}–{end}. The request for chapters {from}–{to} was longer than the model accepts, so those chapters were not generated. Switch to a model with a longer context, lower Max output tokens, or shorten the request, then generate them again.',
+              '第 {start}–{end} 章のブループリントは保存済みですが、第 {from}–{to} 章はリクエストがモデルの入力上限を超えたため生成できませんでした。入力上限の大きいモデルに替えるか、最大出力トークン数を減らすか、指示を短くして、未生成の章をもう一度生成してください。', chapters)
             : note('已保存第 {start}–{end} 章完整蓝图；第 {from}–{to} 章未完成。原运行的候选与失败原因已保留。',
-              'Saved complete blueprints for chapters {start}–{end}; chapters {from}–{to} remain incomplete. The original run retains its candidates and failure reason.', chapters) }
+              'Saved complete blueprints for chapters {start}–{end}; chapters {from}–{to} remain incomplete. The original run retains its candidates and failure reason.',
+              '第 {start}–{end} 章のブループリントは保存済みですが、第 {from}–{to} 章は未完成です。元の実行の候補と失敗理由は残っています。', chapters) }
           throw new DirectoryPartialCommitError(receipt, { startChapter: prefixEnd + 1, endChapter }, batchResult.failure, partial, failureText(context.interfaceLocale, partial))
         }
         const generationSummary = directoryGenerationFailureSummary(batchResult.receipt.attempts)
@@ -455,7 +457,7 @@ export class GenerateDirectoryCommand extends BaseWorkflowCommand<ChapterBluepri
           )
         }
         if (batchResult.failure.terminal) throw batchResult.failure.terminal
-        throw authorError(context.interfaceLocale, { note: note('蓝图生成失败', 'Blueprint generation failed.'), because: batchResult.failure.failure })
+        throw authorError(context.interfaceLocale, { note: note('蓝图生成失败', 'Blueprint generation failed.', 'ブループリントを生成できませんでした。'), because: batchResult.failure.failure })
       }
 
       this.assertNotCancelled(context)

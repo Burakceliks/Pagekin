@@ -139,7 +139,7 @@ export abstract class ReviewRevisionCommand extends BaseWorkflowCommand<string> 
 
   private assertSession(params: CommandExecuteParams): void {
     if (!sameProjectSessionContext(requireWorkflowProjectSession(params.context), projectSessionContextFromProject(useProjectStore.getState().currentProject))) {
-      throw authorError(params.context.interfaceLocale, { note: note('当前项目已切换，结果未保存', 'The project changed, so the result was not saved.') })
+      throw authorError(params.context.interfaceLocale, { note: note('当前项目已切换，结果未保存', 'The project changed, so the result was not saved.', 'プロジェクトが切り替わったため、結果を保存しませんでした。') })
     }
   }
 
