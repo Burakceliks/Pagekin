@@ -229,7 +229,7 @@ export default function SkillSettings() {
     setCandidate(null)
     try {
       const result = await ipc.invoke('skills:inspect-github', sourceUrl.trim())
-      if (!result.success || !result.inspection) throw skillError(result, note('Skill 检查失败', 'Skill inspection failed'))
+      if (!result.success || !result.inspection) throw skillError(result, note('Skill 检查失败', 'Skill inspection failed', 'Skill のチェックに失敗しました。'))
       setCandidate({ origin: 'github', inspection: result.inspection })
     } catch (cause) {
       setError(displayedErrorMessage(currentInterfaceLocale(), cause))
@@ -245,7 +245,7 @@ export default function SkillSettings() {
       const result = await ipc.invoke('skills:pick-local', kind)
       if (result.success && result.cancelled) return
       setCandidate(null)
-      if (!result.success || !result.inspection) throw skillError(result, note('Skill 检查失败', 'Skill inspection failed'))
+      if (!result.success || !result.inspection) throw skillError(result, note('Skill 检查失败', 'Skill inspection failed', 'Skill のチェックに失敗しました。'))
       setCandidate({ origin: 'local', inspection: result.inspection })
     } catch (cause) {
       setError(displayedErrorMessage(currentInterfaceLocale(), cause))
@@ -267,7 +267,7 @@ export default function SkillSettings() {
       const result = candidate.origin === 'local'
         ? await ipc.invoke('skills:install-local', candidate.inspection.candidateId)
         : await ipc.invoke('skills:install-github', candidate.inspection.sourceUrl)
-      if (!result.success) throw skillError(result, note('Skill 安装失败', 'Skill installation failed'))
+      if (!result.success) throw skillError(result, note('Skill 安装失败', 'Skill installation failed', 'Skill をインストールできませんでした。'))
       await reload()
       setCandidate(null)
       if (candidate.origin === 'github') setSourceUrl('')
@@ -314,7 +314,7 @@ export default function SkillSettings() {
         }
       }
       const result = await ipc.invoke('skills:uninstall-user', skill.metadata.name)
-      if (!result.success) throw skillError(result, note('Skill 卸载失败', 'Skill uninstall failed'))
+      if (!result.success) throw skillError(result, note('Skill 卸载失败', 'Skill uninstall failed', 'Skill をアンインストールできませんでした。'))
       await reload()
     } catch (cause) {
       setError(displayedErrorMessage(currentInterfaceLocale(), cause))

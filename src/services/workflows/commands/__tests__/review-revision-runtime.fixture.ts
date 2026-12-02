@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { WorkflowGenerationRuntimeDependencies } from '../base-command'
 import type { ReviewRevisionCommandSource } from '../review-revision-command'
-import { freezeReviewRevisionContext, type PrepareReviewRevisionRequest, type PreparedReviewRevisionContext,
+import { reviewRevisionContextV2, type PrepareReviewRevisionRequest, type PreparedReviewRevisionContext,
   type ReviewRevisionMaterials, type ReviewRevisionRecovery } from '../../../../shared/review-revision-generation'
 import type { MainGenerationSnapshot } from '../../../generation/generation-runtime'
 import type { GenerationAttemptReceipt } from '../../../generation/generation-harness'
@@ -110,7 +110,7 @@ export class ReviewRevisionRuntimeFixture {
             sourceSpan: { start: 0, end: 4, unit: 'utf16-code-unit' }, occurrence: 1,
             sourceExcerpt: source.content.slice(0, 4) }] }
       }
-      this.prepared = { contextId: 'fixture-context', context: freezeReviewRevisionContext(frozen, 2, digest), materials: structuredClone(frozen),
+      this.prepared = { contextId: 'fixture-context', context: reviewRevisionContextV2(frozen, digest(JSON.stringify(frozen))), materials: structuredClone(frozen),
         ...(request.operation === 'refine-from-review' || frozen.recheck
           ? { parentRootActionId: this.parentRootActionId, modelId: this.parentModelId } : {}) }
       this.recovery = undefined
@@ -151,7 +151,7 @@ export class ReviewRevisionRuntimeFixture {
             preflightFindings: frozen.preflightFindings }), null, 2)
         : recovery.composition!.text
       const review = channel === 'review-revision:commit-review'
-      const result = await this.backend(review ? 'db:review-create' : 'db:revision-replace-pending', {
+      const result = await this.backend(review ? 'db:review-create' : 'RevisionRepository.replacePending', {
         baseDraftId: frozen.source.id, content, expectedSource: frozen.source,
         ...(review ? {} : { revisionType: frozen.operation === 'refine-draft' ? 'refine' : 'review-fix', wordCount: content.length,
           ...(frozen.confirmation ? { reviewSourceId: frozen.confirmation.reviewSourceId, userPrompt: frozen.confirmation.snapshot.authorGuidance || undefined } : {}) }),

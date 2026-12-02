@@ -967,7 +967,7 @@ describe('workflow mutation failure boundaries', () => {
         }
       }
       if (channel === 'db:revision-get-pending') return []
-      if (channel === 'db:revision-create' || channel === 'db:revision-replace-pending') {
+      if (channel === 'RevisionRepository.replacePending') {
         return { success: false, error: 'revision rejected' }
       }
       throw new Error(`unexpected IPC: ${channel}`)

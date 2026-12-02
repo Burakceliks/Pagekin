@@ -15,4 +15,10 @@ export function copyLocaleIsRejected(copy: Locale): void {
 export function displayLocaleIsAccepted(display: ErrorDisplayLocale): void {
   displayedErrorMessage(display, 'PROJECT_NOT_OPEN')
   workflowMainProcessError(display, undefined, '失败', 'Failed.')
+  workflowMainProcessError(display, undefined, '失败', 'Failed.', '失敗しました。')
+}
+
+export function variableSummaryIsRejected(display: ErrorDisplayLocale, summary: string): void {
+  // @ts-expect-error 日文概述也要是字面量
+  workflowMainProcessError(display, undefined, '失败', 'Failed.', summary)
 }

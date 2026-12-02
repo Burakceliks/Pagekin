@@ -207,7 +207,7 @@ export function useRunRecovery(): RunRecovery {
 
   const failCandidateResult = useCallback((result: { failure?: Failure }) => {
     if (!stillCurrent()) return
-    setCandidateError(failureText(currentInterfaceLocale(), resultFailure(result), { fallback: note('恢复候选操作失败', 'Recovery candidate action failed') }))
+    setCandidateError(failureText(currentInterfaceLocale(), resultFailure(result), { fallback: note('恢复候选操作失败', 'Recovery candidate action failed', '復元候補の操作に失敗しました。') }))
   }, [stillCurrent])
 
   return {

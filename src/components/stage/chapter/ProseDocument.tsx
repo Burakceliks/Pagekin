@@ -38,7 +38,7 @@ export default function ProseDocument({ tab, project }: { tab: EditorTab; projec
     const result = await ipc.invokeWithProjectSession(session, 'db:recovery-candidate-update', candidateId, content, session.projectPath)
     if (!result.success) {
       const failure = resultFailure(result)
-      throw authorErrorOr(currentInterfaceLocale(), failure, note('保存恢复候选失败', 'Could not save the recovery candidate.'))
+      throw authorErrorOr(currentInterfaceLocale(), failure, note('保存恢复候选失败', 'Could not save the recovery candidate.', '復元候補を保存できませんでした。'))
     }
     if (!isProjectSessionCurrent(session)) return
     useEditorStore.getState().settleTabSave(tab.id, snapshot)

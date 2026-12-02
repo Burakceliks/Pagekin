@@ -111,7 +111,7 @@ it('生成的取消、重试与预算判定与 master 相同', async () => {
   expect(errorCodeOf(blueprint)).toBe('GENERATION_GRAPH_BLUEPRINT_REQUIRED')
   for (const thrown of [new PlotTreeSourceError(), new PlotTreeSourceLimitError(1), new PlotTreeInputLimitError(1)]) {
     const received = await failureOf('graph-generation:execute', 'executeGraphGeneration', thrown)
-    expect(plotTreeErrorMessage(received, text, ['剧情树生成失败。', 'x'])).toBe(plotTreeErrorMessage(coded('graph-generation:execute', thrown.code), text, ['剧情树生成失败。', 'x']))
+    expect(plotTreeErrorMessage(received, text, ['剧情树生成失败。', 'x', 'x'])).toBe(plotTreeErrorMessage(coded('graph-generation:execute', thrown.code), text, ['剧情树生成失败。', 'x', 'x']))
   }
 
   expect(isWorkflowCancellation(await failureOf('graph-generation:cancel', 'cancelGraphGeneration', new Error('GENERATION_ACTION_CANCELLED')))).toBe(true)
