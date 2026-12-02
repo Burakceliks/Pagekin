@@ -31,12 +31,12 @@ function generate() {
     { log: vi.fn(), setProgress: vi.fn(), appendText: vi.fn() })
 }
 
-it('生成开始前缺少章节蓝图模板，显示模板丢失', async () => {
+it('生成开始前缺少章节蓝图模板，说明原有蓝图未改动和去哪里恢复', async () => {
   vi.stubGlobal('window', { aiNovelAPI: { invoke: vi.fn().mockResolvedValue({
     status: 'empty', gaps: [], nextChapterNumber: 1,
   }) } })
   vi.spyOn(prompts, 'resolvePromptTemplate').mockResolvedValue(undefined)
-  await expect(generate()).rejects.toThrow(/^章节蓝图模板丢失$/u)
+  await expect(generate()).rejects.toThrow(/^原有蓝图未改动。找不到章节蓝图的提示词，请到设置的「提示词模板」里恢复默认后重试。$/u)
 })
 
 it('生成开始后失败且没有恢复稿，说明原有蓝图未改动', async () => {

@@ -826,7 +826,7 @@ describe('GenerateDirectoryCommand', () => {
       step: {},
       context: workflowContext(),
       callbacks: stepCallbacks(),
-    })).rejects.toThrow(/章节范围无效/u)
+    })).rejects.toThrow(/^原有蓝图未改动。所选章节超出了可生成的范围，请改选章节范围后重试。$/u)
 
     expect(createRuntime).not.toHaveBeenCalled()
     expect(invoke.mock.calls.map(([channel]) => channel)).not.toContain('db:blueprint-commit-range')
@@ -840,7 +840,7 @@ describe('GenerateDirectoryCommand', () => {
       step: {},
       context: { ...workflowContext(), interfaceLocale: shown('ja-JP') },
       callbacks: stepCallbacks(),
-    })).rejects.toMatchObject({ message: '第 6–5 章の範囲は無効です。' })
+    })).rejects.toMatchObject({ message: '既存のブループリントは変更していません。選んだ章は生成できる範囲外です。範囲を選び直して、もう一度お試しください。' })
   })
 
   it('splits a five-chapter length outcome into ordered 2+3 batches and commits once', async () => {
