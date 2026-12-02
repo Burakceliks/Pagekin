@@ -489,9 +489,11 @@ describe('审稿数据随审稿一并标出恢复前的审修循环（#702）', 
     const saved = await reviseFromConfirmation(original.owner, confirmed)
     const restoredRoot = await exportAndRestore()
 
-    ownerFor(restoredRoot, 'epoch-restored')
-    const direct = RevisionRepository.create({ baseDraftId: 1, revisionType: 'refine', content: revised, wordCount: countDraftUnits(revised),
-      expectedSource: { id: 1, chapterNumber: 1, version: 1, status: 'draft', content: source } })
+    const { db } = ownerFor(restoredRoot, 'epoch-restored')
+    const contentId = db.prepare('INSERT INTO contents (body) VALUES (?)').run(revised).lastInsertRowid
+    const direct = { id: Number(db.prepare(`INSERT INTO revisions (base_draft_id, revision_index, revision_type, source_draft_chapter_number,
+      source_draft_version, source_draft_status, source_content, content_id, word_count) SELECT 1, MAX(revision_index) + 1, 'refine', 1, 1, 'draft', ?, ?, ? FROM revisions WHERE base_draft_id = 1`)
+      .run(source, contentId, countDraftUnits(revised)).lastInsertRowid) }
     const pending = RevisionRepository.getPending(1, projectIdOf(restoredRoot))
     expect(pending.map(revision => revision.id)).toEqual([saved.id, direct.id])
     expect(pending.map(revision => revision.recheckOnMerge)).toEqual([undefined, undefined])
