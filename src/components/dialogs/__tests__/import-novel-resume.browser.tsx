@@ -121,6 +121,7 @@ beforeEach(async () => {
           inspectionId: 'inspection-1', purpose: 'author-manuscript',
           sourceCount: 1, sourceDisplayNames: ['manuscript.txt'],
           chapterCount: 1, totalWords: 16, totalBytes: 16,
+          previewRemaining: 0,
           preview: [{ number: 1, title: 'Start', wordCount: 16 }],
         },
       }
@@ -715,6 +716,7 @@ describe('current-project reference import', () => {
           inspectionId: 'incremental-inspection', purpose: 'author-manuscript',
           sourceCount: 1, sourceDisplayNames: ['manuscript.txt'], chapterCount: 3,
           totalWords: 31, totalBytes: 31,
+          previewRemaining: 0,
           preview: fullPreview.chapters.map(({ number, title, wordCount }) => ({ number, title, wordCount })),
         },
       }
@@ -805,6 +807,7 @@ describe('current-project reference import', () => {
           chapterCount: 3,
           totalWords: 30,
           totalBytes: 30,
+          previewRemaining: 0,
           preview: freshPreview.chapters.map(({ number, title, wordCount }) => ({ number, title, wordCount })),
         },
       }

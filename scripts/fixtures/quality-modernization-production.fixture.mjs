@@ -1833,7 +1833,7 @@ test('isolated production commands persist the selected phase operations', async
           version: sourceDraft.version, status: sourceDraft.status, content: sourceDraft.content }
         const draftPath = candidate
           ? `ai-novel://draft/${sourceDraft.id}`
-          : `vela://draft/ch${sourceDraft.chapterNumber}/v${sourceDraft.version}`
+          : `ai-novel://draft/ch${sourceDraft.chapterNumber}/v${sourceDraft.version}`
         if (operationKind === 'review' || operationKind === 'final-review') {
           if (aiReviewRun && operationKind === 'review' && !aiReviewedDraft.initial) {
             const initialPath = path.join(evidenceRoot, 'initial-review-source.txt'); fs.writeFileSync(initialPath, sourceDraft.content)
