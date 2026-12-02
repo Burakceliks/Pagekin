@@ -60,7 +60,7 @@ export function useChapterThreadTasks(chapterNumber: number, open: boolean) {
   const undo = (planId: number, chapter: number) => {
     const move = movedHere.get(planId)
     const restoreEndChapter = move?.to === chapter ? move.from : null
-    void change(planId, note('没能撤销，再点一次试试。', 'Could not undo. Try again.'), session =>
+    void change(planId, note('没能撤销，再点一次试试。', 'Could not undo. Try again.', '元に戻せませんでした。もう一度お試しください。'), session =>
       ipc.invokeWithProjectSession(session, 'db:narrative-thread-assignment-remove', planId, chapter, restoreEndChapter, session.projectPath),
     byPlan => byPlan.delete(planId))
   }
@@ -76,13 +76,13 @@ export function useChapterThreadTasks(chapterNumber: number, open: boolean) {
       set({
         planId, chapterNumber: target, writingChapter: chapterNumber, kind: 'resolve',
         note: text(`写第 ${chapterNumber} 章时延后`, `Moved on while writing Ch. ${chapterNumber}`),
-      }, note('线索还在本章任务里。延后没保存上，再点一次试试。', 'The thread is still a task for this chapter. The change was not saved. Try again.'),
+      }, note('线索还在本章任务里。延后没保存上，再点一次试试。', 'The thread is still a task for this chapter. The change was not saved. Try again.', '伏線はこの章のタスクに残っています。延期は保存されませんでした。もう一度お試しください。'),
       byPlan => { if (from !== undefined) byPlan.set(planId, { from, to: target }) })
     },
     assign: (planId: number) => set({
       planId, chapterNumber, writingChapter: chapterNumber, kind: 'advance',
       note: text(`写第 ${chapterNumber} 章前指定本章推进`, `Assigned to Ch. ${chapterNumber} before writing it`),
-    }, note('没能指定，再点一次试试。', 'Could not assign it. Try again.')),
+    }, note('没能指定，再点一次试试。', 'Could not assign it. Try again.', '指定できませんでした。もう一度お試しください。')),
     undo,
   }
 }
