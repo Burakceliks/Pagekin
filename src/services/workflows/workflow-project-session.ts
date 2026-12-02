@@ -4,7 +4,7 @@ import type { WorkflowContext } from '../../stores/workflow-store'
 import type { WritingLanguage } from '../../shared/writing-language'
 import type { ErrorDisplayLocale, Locale } from '../../i18n/types'
 import { authorError } from '../../i18n/app-errors'
-import { note, type AuthorError, type AuthorNote, type Failure, type Literal, type NoteParams } from '../../shared/failure'
+import { note, type AuthorError, type Failure, type Literal, type NoteParams } from '../../shared/failure'
 
 /**
  * 取出工作流启动时冻结的项目会话。
@@ -52,15 +52,16 @@ export function workflowMainProcessError<const Z extends string, const E extends
   jaJPSummary: Literal<J>,
   params?: NoteParams,
 ): AuthorError
-export function workflowMainProcessError(
+export function workflowMainProcessError<const Z extends string, const E extends string, const J extends string>(
   interfaceLocale: ErrorDisplayLocale,
   error: Failure | undefined,
-  zhCNSummary: string,
-  enUSSummary: string,
-  jaJPSummaryOrParams?: string | NoteParams,
+  zhCNSummary: Literal<Z>,
+  enUSSummary: Literal<E>,
+  jaJPSummaryOrParams?: Literal<J> | NoteParams,
   params?: NoteParams,
 ): AuthorError {
-  const summary = (note as (zh: string, en: string, jaOrParams?: string | NoteParams, params?: NoteParams) => AuthorNote)(
-    zhCNSummary, enUSSummary, jaJPSummaryOrParams, params)
+  const summary = typeof jaJPSummaryOrParams === 'string'
+    ? note(zhCNSummary, enUSSummary, jaJPSummaryOrParams, params)
+    : note(zhCNSummary, enUSSummary, jaJPSummaryOrParams)
   return authorError(interfaceLocale, error ? { note: summary, because: error } : { note: summary })
 }
