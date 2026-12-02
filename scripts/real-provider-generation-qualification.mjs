@@ -733,7 +733,7 @@ async function loadProductRuntime(repositoryRoot) {
       absWorkingDir: resolvedRoot,
       stdin: {
         contents: [
-          "export { createGenerationHarness } from './src/services/generation/generation-harness.ts'",
+          "export { createGenerationHarness } from './src/services/generation/test-harness.ts'",
           "export { createStructuredBatchExecutor } from './src/services/workflows/structured-batch-executor.ts'",
           "export { LLMFactory } from './electron/llm/llm-factory.ts'",
           "export { resolveGenerationParameters } from './electron/llm/generation-parameter-policy.ts'",
