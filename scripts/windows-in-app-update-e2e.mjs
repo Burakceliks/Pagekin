@@ -583,7 +583,7 @@ async function runWindowsInAppUpdateE2e(plan, evidenceRoot) {
     record.launch.signal = result.signal
     record.launch.result = readJsonWhenAvailable(resultPath) ?? null
     appendMonitorControl(controlPath, { state: 'step-complete', step: 'windows-in-app-update-e2e' })
-    await waitForMonitorState(statusPath, ['step-completed'], 30_000, 'step completion')
+    await waitForMonitorState(statusPath, ['step-completed'], 40_000, 'step completion')
     assert(result.code === 0 && !result.signal, `In-app update runner failed with code ${result.code ?? 'null'}${result.signal ? ` (${result.signal})` : ''}`)
     assert(record.launch.result?.targetExitCode === 0 && !record.launch.result?.targetSignal, 'In-app update target did not complete successfully')
     record.succeeded = true
@@ -604,7 +604,7 @@ async function runWindowsInAppUpdateE2e(plan, evidenceRoot) {
     try {
       if (monitor.exitCode === null && monitor.signalCode === null) {
         appendMonitorControl(controlPath, { state: 'stop' })
-        await waitForMonitorState(statusPath, ['stopped'], 15_000, 'stop')
+        await waitForMonitorState(statusPath, ['stopped'], 40_000, 'stop')
       }
     } catch (stopError) {
       record.monitorStopFailure = stopError instanceof Error ? stopError.message : String(stopError)

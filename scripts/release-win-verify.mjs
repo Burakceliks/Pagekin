@@ -63,7 +63,7 @@ const evidencePath = join(monitorRoot, 'evidence')
 const monitorProcessPath = join(monitorRoot, 'monitor-process.json')
 const monitorScript = resolve('scripts/monitor-win-release-gate.ps1')
 const launchGateScript = resolve('scripts/release-win-launch-gate.mjs')
-const MONITOR_STEP_COMPLETION_TIMEOUT_MS = 15_000
+const MONITOR_STEP_COMPLETION_TIMEOUT_MS = 40_000
 const packageVersion = JSON.parse(readFileSync(resolve('package.json'), 'utf8')).version
 const acceptancePath = process.env.AI_NOVEL_RELEASE_EVIDENCE_ROOT
   ? resolve(process.env.AI_NOVEL_RELEASE_EVIDENCE_ROOT, 'acceptance')
@@ -638,7 +638,7 @@ try {
     if (canUseMonitor()) {
       sendMonitorControl({ state: 'stop' })
       try {
-        await waitForMonitorState(['stopped'], 10_000)
+        await waitForMonitorState(['stopped'], 40_000)
       } catch (error) {
         monitorStopFailure = error
         monitor.kill()

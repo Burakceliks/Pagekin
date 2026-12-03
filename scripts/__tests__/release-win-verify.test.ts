@@ -851,18 +851,22 @@ describe('Windows release verification orchestration', () => {
     expect(release).toBeGreaterThan(monitorAcknowledgement)
   })
 
-  it('gives step completion headroom beyond both monitor safety windows without hiding failures', () => {
+  it('gives step completion and stop headroom beyond both monitor safety windows and the append retry without hiding failures', () => {
     const script = readFileSync(releaseScript, 'utf8')
     const monitor = readFileSync(releaseMonitorScript, 'utf8')
     const timeoutLiteral = script.match(/const MONITOR_STEP_COMPLETION_TIMEOUT_MS = ([\d_]+)/)?.[1]
+    const stopWaitLiteral = script.match(/waitForMonitorState\(\['stopped'\], ([\d_]+)\)/)?.[1]
     const waitStart = script.indexOf('async function waitForMonitorState')
     const failureCheck = script.indexOf("if (status?.state === 'failed')", waitStart)
     const successCheck = script.indexOf('if (status && states.includes(status.state)', waitStart)
 
     expect(monitor).toContain('$completionDeadline = [DateTime]::UtcNow.AddSeconds(5)')
     expect(monitor).toContain('New-AiNovelGateQuietDeadline -NowUtc $NowUtc -QuietSeconds 5')
+    expect(monitor).toContain('$timer.Elapsed.TotalSeconds -ge 30')
     expect(timeoutLiteral).toBeDefined()
-    expect(Number(timeoutLiteral?.replaceAll('_', ''))).toBeGreaterThan(10_000)
+    expect(Number(timeoutLiteral?.replaceAll('_', ''))).toBeGreaterThanOrEqual(40_000)
+    expect(stopWaitLiteral).toBeDefined()
+    expect(Number(stopWaitLiteral?.replaceAll('_', ''))).toBeGreaterThanOrEqual(40_000)
     expect(script.match(/waitForMonitorState\(\['step-completed'\], MONITOR_STEP_COMPLETION_TIMEOUT_MS/g)).toHaveLength(3)
     expect(script).not.toContain("waitForMonitorState(['step-completed'], 10_000")
     expect(failureCheck).toBeGreaterThan(waitStart)
