@@ -47,12 +47,14 @@ export async function retireProjectLegacyPrompt(
   projectRoot: string,
   name: string,
   fileSystem: SecureFileSystem = windowsSafeFileSystem,
+  beforeRename: () => void = () => undefined,
 ): Promise<void> {
   const at = (file: string) => createSecureFileCapability(projectRoot, path.join(projectRoot, CANONICAL_PROJECT_DIRECTORY, 'prompts', file))
   await fileSystem.mkdir(at('.legacy'))
   const source = at(name)
   for (let n = 0; ; n++) {
     const target = n === 0 ? `.legacy/${name}.bak` : `.legacy/${name}.${n}.bak`
+    beforeRename()
     try {
       await fileSystem.renameWithoutReplacing(source, at(target).relativePath)
       return

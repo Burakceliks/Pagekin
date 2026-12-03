@@ -8,6 +8,7 @@ import { getCurrentProjectPath } from '../database'
 import { handle } from '../ipc/handle'
 import { projectAccess } from '../services/project-access'
 import { retireProjectLegacyPrompt } from '../services/prompt-file-normalization'
+import { parsePromptKey } from '../../src/shared/prompt-key'
 import {
   assertProjectFilePath,
   assertRequiredExpectedProjectPath,
@@ -293,10 +294,12 @@ export function registerFSController(
   project.handle('fs:retire-legacy-prompt', async (
     _event,
     context: ProjectSessionContext,
-    key: string,
+    key: unknown,
     expectedProjectPath: string,
   ) => {
-    const name = `${key}.json`
+    const promptKey = parsePromptKey(key)
+    if (!promptKey) throw new Error('PROJECT_FILE_OUTSIDE_PROJECT')
+    const name = `${promptKey}.json`
     const filePath = path.join(context.projectPath, CANONICAL_PROJECT_DIRECTORY, 'prompts', name)
     assertProjectFileOperation(context, filePath, expectedProjectPath, 'writable')
     return withFileMutex(filePath, async () => {
@@ -305,7 +308,11 @@ export function registerFSController(
         if (isMissingFileError(error)) return ''
         throw error
       })
-      if (content.trim()) await retireProjectLegacyPrompt(target.rootPath, name, fileSystem)
+      if (content.trim()) {
+        await retireProjectLegacyPrompt(target.rootPath, name, fileSystem, () => {
+          assertProjectFileOperation(context, filePath, expectedProjectPath, 'writable')
+        })
+      }
       assertProjectFileOperation(context, filePath, expectedProjectPath, 'writable')
       return { success: true }
     })

@@ -193,6 +193,27 @@ describe('project-scoped filesystem boundary', () => {
     expect(await retire({}, 'draft', projectAPath)).toMatchObject({ success: true })
   })
 
+  it('does not retire a legacy prompt after the project is reopened mid-request', async () => {
+    const directory = path.join(projectAPath, '.ai-novel', 'prompts')
+    const source = path.join(directory, 'draft.json')
+    fs.mkdirSync(directory, { recursive: true })
+    fs.writeFileSync(source, '作者原文')
+    vi.spyOn(testFileSystem, 'mkdir').mockImplementationOnce(async (capability) => {
+      fs.mkdirSync(capabilityPath(capability), { recursive: true })
+      mocks.activeLeaseId = 'lease-B'
+    })
+    expectLocalizedSecurityFailure(await handler('fs:retire-legacy-prompt')({}, 'draft', projectAPath), 'PROJECT_SESSION_STALE')
+    expect(fs.readFileSync(source, 'utf8')).toBe('作者原文')
+  })
+
+  it('rejects a prompt key that would reach a file outside the prompts directory', async () => {
+    const manifest = path.join(projectAPath, '.ai-novel', 'project.json')
+    fs.mkdirSync(path.join(projectAPath, '.ai-novel', 'prompts'), { recursive: true })
+    fs.writeFileSync(manifest, '{"name":"作品"}')
+    expect(await handler('fs:retire-legacy-prompt')({}, '../project', projectAPath)).toMatchObject({ success: false })
+    expect(fs.readFileSync(manifest, 'utf8')).toBe('{"name":"作品"}')
+  })
+
   it('does not register legacy raw external filesystem channels', () => {
     expect(mocks.handlers.has('fs:external-read-file')).toBe(false)
     expect(mocks.handlers.has('fs:external-write-file')).toBe(false)
