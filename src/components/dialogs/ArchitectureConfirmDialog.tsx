@@ -103,6 +103,7 @@ export default function ArchitectureConfirmDialog(props: ArchitectureConfirmForm
                     style={{
                       backgroundColor: isChecked ? 'var(--accent)' : 'transparent',
                       border: `1.5px solid ${isChecked ? 'var(--accent)' : 'var(--rule-strong)'}`,
+                      color: 'var(--accent-ink)',
                     }}
                   >
                     {isChecked && (
