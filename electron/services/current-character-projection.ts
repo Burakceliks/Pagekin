@@ -1,4 +1,4 @@
-import { ignoreFailureSync } from '../../src/shared/ignore-failure'
+import { parseJsonOrUndefined } from '../../src/shared/ignore-failure'
 import { createHash } from 'node:crypto'
 import type Database from 'better-sqlite3'
 import { isFinalizedSourceIdentity } from '../../src/shared/source-ref'
@@ -42,10 +42,8 @@ export function currentCharacterProjection(db: Database.Database, projectId: str
     const currentProjects = [projectId, originProjectId].filter((value): value is string => Boolean(value));
     return (db.prepare('SELECT * FROM characters ORDER BY character_id').all() as Record<string, unknown>[]).map(raw => {
         const row = without(raw, ['created_at', 'updated_at']);
-        const provenance = ignoreFailureSync(`Failed to read provenance for character ${row.character_id}`, () => {
-            const parsed = JSON.parse(String(row.cs_provenance || '{}')) as unknown;
-            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed as Record<string, unknown>;
-        }) ?? {};
+        const parsed = parseJsonOrUndefined(String(row.cs_provenance || '{}'), `Failed to read provenance for character ${row.character_id}`);
+        const provenance = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
         const projectedProvenance: Record<string, unknown> = {};
         for (const field of CHARACTER_STATE_TEXT_FIELDS) {
             const entry = provenance[field];

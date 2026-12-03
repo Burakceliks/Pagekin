@@ -10,7 +10,7 @@
  * - 渲染进程通过 IPC 调用 MCP Tool
  */
 
-import { ignoreFailureSync } from '../../src/shared/ignore-failure'
+import { parseJsonOrUndefined } from '../../src/shared/ignore-failure'
 import { spawn, type ChildProcess } from 'child_process'
 import { readFile } from 'fs/promises'
 import { join } from 'path'
@@ -310,10 +310,8 @@ class MCPManagerImpl {
       const trimmed = line.trim()
       if (!trimmed) continue
 
-      ignoreFailureSync('Failed to parse or handle MCP message', () => {
-        const msg = JSON.parse(trimmed)
-        this.handleMessage(runtime, msg)
-      })
+      const msg = parseJsonOrUndefined(trimmed, `MCP server ${runtime.config.id} wrote a non-JSON stdout line`)
+      if (msg && typeof msg === 'object') this.handleMessage(runtime, msg as Record<string, unknown>)
     }
   }
 

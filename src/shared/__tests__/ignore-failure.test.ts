@@ -46,10 +46,11 @@ describe('parseJsonOrUndefined', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
-  it('logs the named reason and returns undefined for malformed text', () => {
+  it('logs only the named reason and returns undefined for malformed text', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
 
-    expect(parseJsonOrUndefined('{"projects":', 'unreadable draft ledger: config')).toBeUndefined()
-    expect(warn).toHaveBeenCalledWith('[ignored] unreadable draft ledger: config', expect.any(SyntaxError))
+    expect(parseJsonOrUndefined('sk-live-SECRET {"projects":', 'unreadable draft ledger: config')).toBeUndefined()
+    expect(warn).toHaveBeenCalledOnce()
+    expect(warn.mock.calls[0]).toEqual(['[ignored] unreadable draft ledger: config'])
   })
 })

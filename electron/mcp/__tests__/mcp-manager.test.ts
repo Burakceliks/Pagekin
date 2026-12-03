@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { format } from 'node:util'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -255,6 +256,20 @@ describe('MCP trusted configuration boundary', () => {
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
     })
+  })
+
+  it('logs a non-JSON stdout line without echoing its content', async () => {
+    writeConfig({ mcpServers: { noisy: { command: 'node' } } })
+    const child = createMcpProcess()
+    spawnMock.mockReturnValue(child)
+    await mcpManager.loadConfig()
+    await mcpManager.connect('noisy')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+    child.stdout.emit('data', Buffer.from('sk-live-SECRET_STDOUT_MARKER\n"sk-live-SECRET_JSON_STRING"\n'))
+
+    expect(warn).toHaveBeenCalledOnce()
+    expect(format(...warn.mock.calls[0])).not.toContain('sk-live')
   })
 
   it('rejects when MCP session initialization fails and preserves an error status', async () => {

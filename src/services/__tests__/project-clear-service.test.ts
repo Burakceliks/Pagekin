@@ -234,7 +234,7 @@ describe('clearProjectData', () => {
     await expect(clearProjectData({ creativeFields: true }, projectSession)).resolves.toEqual({
       cleared: ['generatedText'],
     })
-    expect(warn).toHaveBeenCalledWith('[ignored] unreadable draft ledger: character-editor-drafts', expect.any(SyntaxError))
+    expect(warn).toHaveBeenCalledWith('[ignored] unreadable draft ledger: character-editor-drafts')
     warn.mockRestore()
   })
 
