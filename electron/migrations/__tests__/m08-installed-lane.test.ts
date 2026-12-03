@@ -62,7 +62,6 @@ const relationNode = (id: string, from: string, fromName: string, to: string, to
     ...(conflict ? { baselineConflict: true } : {}) }),
 })
 
-/** 生效章取最大的未删定稿章：第 4 章在回收站，所以是 3。 */
 const EXPECTED_BASELINE = [
   relationNode('rel-ally', LIN, '林澈', SU, '苏晚', '盟友', true),
   relationNode('rel-enemy', LIN, '林澈', SU, '苏晚', '死敌', true),

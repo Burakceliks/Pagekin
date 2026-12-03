@@ -35,12 +35,7 @@ interface GeminiUsageMetadata {
   totalTokenCount?: number
 }
 
-/**
- * 交给调用记录的用量与 OpenAI 一致：输出含思考消耗（OpenAI 的 completion_tokens 本就含 reasoning_tokens）。
- * Gemini 的 candidatesTokenCount 只算正文，思考在 thoughtsTokenCount 里另报。
- */
 function geminiTokenUsage(metadata: GeminiUsageMetadata): TokenUsage {
-  // usageMetadata 是未校验的 JSON，只认非负整数；没报的分项按 0 计，报了却不是数字就整项不记。
   const count = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null
   const part = (value: unknown) => value === undefined ? 0 : count(value)
   const candidates = part(metadata.candidatesTokenCount), thoughts = part(metadata.thoughtsTokenCount)
@@ -235,7 +230,6 @@ export class GeminiProvider implements ILLMProvider {
           parsed = JSON.parse(json)
           if (opts.visibleOnly) assertVisibleStreamPayload(parsed)
         } catch (error) {
-          // Ignore non-data SSE lines and malformed keepalives unless the owner needs a valid stream.
           if (!opts.visibleOnly) return
           transport.errorCode(error instanceof Error && error.message === 'LLM_STREAM_PROVIDER_ERROR' ? 'PROVIDER_STREAM_ERROR' : 'STREAM_INVALID')
           throw error
@@ -264,7 +258,6 @@ export class GeminiProvider implements ILLMProvider {
             const metadata = parsed.usageMetadata
             usage = geminiTokenUsage(metadata)
             visibleUsage = usage
-            // 预算结算按 Gemini 的计费方式：正文与思考分开报，总量含思考。
             opts.onUsageEvidence?.({ usage: { promptTokens: metadata.promptTokenCount ?? null,
               completionTokens: metadata.candidatesTokenCount ?? null, totalTokens: metadata.totalTokenCount ?? null },
             reasoningTokens: metadata.thoughtsTokenCount ?? null,

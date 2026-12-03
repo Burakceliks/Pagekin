@@ -325,7 +325,6 @@ describe('generation public IPC with actual project authority and SQLite', () =>
     const kb = await knowledgeBaseLoader.load()
     return kb.importText(content, fileName, session.projectPath, 'openai', { provider: '', baseUrl: '', apiKey: '' })
   }
-  /** 照定稿后处理的顺序：先提交定稿，再导入知识库，最后登记文档身份。 */
   async function finalizeIntoKnowledge(chapterNumber: number, title: string, content: string, link = true) {
     const draftId = DraftRepository.create({ chapterNumber, source: 'write', content, wordCount: content.length })
     const targetFileName = `第${chapterNumber}章 ${title}.txt`
@@ -392,10 +391,6 @@ describe('generation public IPC with actual project authority and SQLite', () =>
     expect(getProjectDb()!.prepare('SELECT COUNT(*) FROM generation_roots').pluck().get()).toBe(0)
     expect(fetch).not.toHaveBeenCalled()
   })
-  /**
-   * 写正文的请求停在知识库门闩上时作者点了取消：取消照产品里的路径走（store 取消 → 主进程取消生成根），
-   * inWindow 是同一时刻主进程里发生的事。请求放行后的拒绝原样交给 store，看运行最后记成什么。
-   */
   async function draftRejectedAfterCancel(inWindow: (handle: MainGenerationRunHandle) => Promise<unknown>) {
     await seedKnowledge()
     const fetch = stream()
@@ -482,8 +477,6 @@ describe('generation public IPC with actual project authority and SQLite', () =>
     expect(fetch).not.toHaveBeenCalled()
   })
   it('admits a chapter draft that carries the sanitized material decision of its own admission', async () => {
-    // S10B 步骤 3：写稿入口在 prepare 之后才拿到准入裁决，所以收据必须能与已签发的
-    // preparation 并存——它不属于「准备期冻结源」，但必须被冻进运行并折进上下文指纹。
     const fetch = stream(), fixture = await selectedSourceFixture()
     const prepared = await invoke('generation:prepare-draft-context', fixture.prepareRequest)
     const decision = materialDecision()
@@ -938,7 +931,6 @@ describe('chapter outline command through registered main IPC and formal CAS', (
       expect(ProjectCoreRepository.get(restored)!.synopsis).toBe(synopsis)
       expect(restored.prepare('SELECT binding_json FROM generation_runs WHERE run_id=?').pluck().get(handle.runId)).toBe('{}')
       expect(readPortableRuntimeFreeze(restoredRoot).isFrozen('generation_runs', handle.runId)).toBe(true)
-      // 导入后的冻结历史原样带着原作品号：只有原作品号能在索引里认出它。
       const index = runIndexOf(restored)
       expect(index.lookup(click => click.projectId === session.projectId).hits.map(entry => entry.runId)).toEqual([handle.runId])
       expect(index.lookup(click => click.projectId !== session.projectId).hits).toEqual([])

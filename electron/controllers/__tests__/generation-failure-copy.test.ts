@@ -40,7 +40,6 @@ const selection: BeginGenerationRequest = { operation: 'draft', uiActionNonce: '
   selectedDraftIds: [], selectedFinalizedDraftIds: [], promptKeys: ['first_chapter_draft'], skillStages: [], output: 'visible-text',
   outputOverrides: [{ purpose: 'chapter:structured', output: 'structured-data' }] }
 
-/** 渲染端经 Electron 收到的样子：只有 message 过 IPC，前面加上调用通道。 */
 function invokeOverElectron(channel: string, ...args: unknown[]): Promise<unknown> {
   return Promise.resolve(mocks.handlers.get(channel)!({ sender }, ...args)).catch((error: unknown) => {
     throw new Error(`Error invoking remote method '${channel}': ${String(error)}`)

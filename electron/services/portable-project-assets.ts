@@ -20,7 +20,6 @@ const KNOWN_OMITTED_TOP_LEVEL = new Set([
   PORTABLE_KNOWLEDGE_SOURCE_PATH, 'knowledge-copies', 'cache', 'logs', 'temp', 'trash',
 ])
 
-// Windows 和 macOS 默认卷不区分大小写，同一个文件可能被写成 Desktop.ini。
 const fileNameKey = (name: string) => process.platform === 'win32' || process.platform === 'darwin' ? name.toLowerCase() : name
 const OPERATING_SYSTEM_FILES = new Set(['desktop.ini', 'Thumbs.db', '.DS_Store'].map(fileNameKey))
 const operatingSystemFile = (name: string, info: fs.BigIntStats) => info.isFile() && OPERATING_SYSTEM_FILES.has(fileNameKey(name))
@@ -98,7 +97,6 @@ function enumerateRawFiles(storageRoot: string, digestFile: (sourcePath: string,
   return files.sort((left, right) => left.archivePath.localeCompare(right.archivePath))
 }
 
-/** Production provider for the canonical raw allowlist plus a strict canonical-text projection. */
 export function createPortableProjectAssetProvider(): PortableAssetProvider {
   return {
     async snapshot({ sourceProjectRoot, digestFile }) {

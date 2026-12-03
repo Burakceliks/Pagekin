@@ -76,7 +76,6 @@ function prepareAuthorRun(authorInference: boolean, runId = RUN_ID) {
   return { preview, prepared }
 }
 
-/** 作者原稿已定稿后，把运行推到某个反推阶段。 */
 function authorRunAt(stage: 'global' | 'style' | 'blueprints'): ImportRunExecutionLease {
   const { preview } = prepareAuthorRun(true)
   const execution = ImportRunRepository.startOrResume(RUN_ID, 'author-inference-runner').execution

@@ -22,7 +22,6 @@ function invoke(channel: string, ...args: unknown[]) {
   return listener(event, ...args)
 }
 
-/** Electron 只把 message 带过 IPC，渲染端看到的是这个外壳。 */
 async function rejectedAfterIpc(channel: string, promise: Promise<unknown>): Promise<Error> {
   const error = await promise.then(() => { throw new Error('expected the channel to reject') }, (rejected: Error) => rejected)
   return new Error(`Error invoking remote method '${channel}': ${error.name}: ${error.message}`)

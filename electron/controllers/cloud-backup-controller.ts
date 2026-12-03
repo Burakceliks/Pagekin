@@ -102,7 +102,6 @@ export interface CloudBackupControllerDependencies {
   getCurrentProjectPath(): string | null
   sameCanonicalProjectRoot(left: string, right: string): boolean
   getGlobalDataRoot(): string
-  /** 把选择器签发、绑定调用窗口的恢复副本位置授权解析成主进程持有的路径。 */
   resolveRestoreTargetGrant(event: unknown, grantId: string): string
   readRestoredProjectName(projectRoot: string): string
   registerRecentProject(project: RecentProject): void
@@ -193,7 +192,6 @@ function stringField(error: unknown, key: 'name' | 'code' | 'syscall' | 'path'):
 function failure(error: unknown, currentOperationId?: string): CloudBackupFailure {
   const code = errorCode(error)
   if (code === 'CLOUD_BACKUP_FAILED') {
-    // 仅记录字符串类型的 name/code/syscall，绝不输出 message、路径或服务端文本。
     console.warn('[cloud-backup] unmapped failure', {
       name: stringField(error, 'name'),
       code: stringField(error, 'code'),
@@ -233,10 +231,6 @@ function createStagingRoot(dataRoot: string, currentOperationId: string): string
   return root
 }
 
-/**
- * 暂存目录清理是尽力而为：远端代与绑定可能已提交，清理失败（如 Windows 上
- * 杀软/索引器短暂占用刚上传的归档导致 EBUSY/EPERM）不得改写已完成的结果。
- */
 async function removeStagingRoot(dataRoot: string, currentOperationId: string, stagingRoot: string): Promise<void> {
   const parent = path.join(path.resolve(dataRoot), STAGING_DIRECTORY)
   const relative = path.relative(parent, stagingRoot)
@@ -330,7 +324,6 @@ export function registerCloudBackupController(injected?: CloudBackupControllerDe
         ...(saved.warning ? { warning: saved.warning } : {}),
       }
     } catch (error) {
-      // 地址已先核过，这里不合规的是用户名或密码（例如粘贴带进来的控制字符）。
       return failure(webDavInputRejected(error) ? new CloudBackupControllerError('CLOUD_BACKUP_CREDENTIAL_INVALID') : error)
     }
   })
@@ -391,7 +384,6 @@ export function registerCloudBackupController(injected?: CloudBackupControllerDe
       return { success: true as const, state: 'configured' as const, binding,
         ...(staleCredentialRetained ? { staleCredentialRetained: true as const } : {}) }
     } catch (error) {
-      // 账号与父世代都来自主进程，作者手填的只有云书标识。
       return failure(error instanceof Error && error.message === 'CLOUD_BINDING_INPUT_INVALID'
         ? new CloudBackupControllerError('CLOUD_BACKUP_BOOK_ID_INVALID') : error)
     }
@@ -510,7 +502,6 @@ export function registerCloudBackupController(injected?: CloudBackupControllerDe
       })
       return { success: true as const, state: 'listed' as const, generations }
     } catch (error) {
-      // 地址连接时已核过，这里不合规的只会是作者手填的云书标识。
       return failure(webDavInputRejected(error) ? new CloudBackupControllerError('CLOUD_BACKUP_BOOK_ID_INVALID') : error)
     }
   })
@@ -524,7 +515,6 @@ export function registerCloudBackupController(injected?: CloudBackupControllerDe
       const accountId = string(request.localEndpointAccountId)
       const cloudBookId = string(request.cloudBookId)
       const generationId = string(request.generationId)
-      // 目标只接受选择器授权；无授权、他窗口、过期或已消费的授权都在下载前被拒绝。
       const targetGrantId = string(request.targetGrantId)
       let targetProjectRoot: string
       try { targetProjectRoot = deps.resolveRestoreTargetGrant(event, targetGrantId) }
@@ -543,7 +533,6 @@ export function registerCloudBackupController(injected?: CloudBackupControllerDe
             signal,
           })
         } catch (error) {
-          // 这个世代是从列表里选的，地址已连通过；回应不对是这个世代在云端的文件坏了。
           if (error instanceof WebDavBackupError && error.code === 'WEBDAV_REMOTE_INVALID') fail('CLOUD_BACKUP_GENERATION_DAMAGED')
           if (unwritableErrno(error)) fail('CLOUD_BACKUP_LOCAL_STATE_NOT_SAVED')
           throw error

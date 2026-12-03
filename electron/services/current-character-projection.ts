@@ -90,7 +90,6 @@ export function currentCharacterProjection(db: Database.Database, projectId: str
     });
 }
 
-/** Display-only field grant derived from the same source proof used for drafting. */
 export function currentDerivedCharacterFields(db: Database.Database, projectId: string, originProjectId?: string): Record<string, CharacterStateTextField[]> {
     return Object.fromEntries(currentCharacterProjection(db, projectId, originProjectId).map(row => {
         const provenance = JSON.parse(String(row.cs_provenance || '{}')) as Record<string, { kind?: string }>;

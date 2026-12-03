@@ -59,7 +59,6 @@ export interface RestorePortableProjectInput {
   signal?: AbortSignal
   now?: () => Date
   newProjectId?: () => string
-  /** @internal Deterministic trust-boundary tests. */
   __testHooks?: {
     afterStagingCaptured?(stagingPath: string): void
     beforeInstall?(stagingProjectRoot: string, targetProjectRoot: string): void
@@ -134,7 +133,6 @@ function same(left: fs.BigIntStats, right: fs.BigIntStats): boolean {
   return left.dev === right.dev && left.ino === right.ino
 }
 
-// ReFS 上多链接文件的 realpath 可能报另一条硬链接的路径（#1005）。只放行本次还原自己建的那一对链接。
 function physicalPath(entry: string, info: fs.BigIntStats, pairedLink?: string): boolean {
   const real = fs.realpathSync.native(entry)
   if (normalized(real) === normalized(entry)) return true
@@ -672,7 +670,6 @@ async function installStagedProject(
 
   for (const relative of [...expectedDirectories.values()].sort((left, right) => left.length - right.length)) {
     const directory = path.join(targetStorage, relative)
-    // 旧版按比对键（小写、NFKC）建过目录：续做时改回存档里的原名，不留两份。
     const leftover = existing.directories.get(relativeKey(relative))
     if (leftover !== undefined && path.basename(leftover) !== path.basename(relative)) {
       fs.renameSync(path.join(path.dirname(directory), path.basename(leftover)), directory)
@@ -814,7 +811,6 @@ export async function restorePortableProject(input: RestorePortableProjectInput)
     const freeze = parsePortableRuntimeFreeze(freezeBytes)
     const sourceSchemaVersion = extracted.manifest.sourceSchemaVersion
     if (sourceSchemaVersion !== PORTABLE_SOURCE_SCHEMA_VERSION) {
-      // 旧版本导出的包：先按它自己的版本校验，再在解出的副本上迁到当前版本；包里的原件不动。
       verifyProjectSqlite({ databasePath, targetVersion: sourceSchemaVersion })
       const source = new BetterSqlite(databasePath, { readonly: true, fileMustExist: true })
       try { assertPortableSourceSchema(source, sourceSchemaVersion) } finally { source.close() }
@@ -822,7 +818,6 @@ export async function restorePortableProject(input: RestorePortableProjectInput)
         for (const suffix of ['-wal', '-shm', '-journal']) captureGeneratedFileIfPresent(attempt, databasePath + suffix)
       }
     }
-    // 迁移后的库与包里的原件字节不同；已装好的项目按迁移后的哈希认领。迁移是确定的，重试得到同样的字节。
     const installedDatabaseSha256 = await hashFile(databasePath)
     verifyProjectSqlite({ databasePath })
     const database = new BetterSqlite(databasePath, { readonly: true, fileMustExist: true })
@@ -845,7 +840,6 @@ export async function restorePortableProject(input: RestorePortableProjectInput)
       else fail('PORTABLE_RESTORE_UNSAFE_TARGET')
     }
     if (targetExists) {
-      // 上次装完删了标记、没删掉日志：副本是否完整交给 installedReceipt 核对，核对通过只补删日志。
       const markerPresent = fs.existsSync(path.join(targetRoot, INSTALL_MARKER_NAME))
       if (journal && markerPresent) {
         reservationOwned(journal, targetRoot)

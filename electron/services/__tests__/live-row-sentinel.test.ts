@@ -17,8 +17,6 @@ import { removeDirectoryWithWindowsRetry } from '../../utils/remove-directory'
 import { buildGenerationSourceBinding, type GenerationSourceBindingInput } from '../generation-source-binding'
 import { ProjectPeekService } from '../project-peek'
 
-// 回收站（#564）G7：被删行原地留在原表，任何读取路径都不能看见它。
-// 走真实的删除路径造出被删行；正文、要点、线索证据、审稿与修稿都带哨兵串。
 const SENTINEL = '回收站哨兵串-7f3c9e'
 const DELETED_BODY = `第二章：${SENTINEL}，沉船里的铜钟响了。`
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')

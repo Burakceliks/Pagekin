@@ -50,7 +50,6 @@ export interface WritePortableProjectArchiveInput {
   sources: readonly PortableArchiveSource[]
   targetPath: string
   limits?: Partial<PortableArchiveLimits>
-  /** @internal Deterministic race injection for trust-boundary tests. */
   __testHooks?: {
     afterTemporaryOpened?(temporaryPath: string, targetPath: string): void
     beforePublish?(temporaryPath: string, targetPath: string): void
@@ -59,10 +58,8 @@ export interface WritePortableProjectArchiveInput {
 
 export interface ExtractPortableProjectArchiveInput {
   archivePath: string
-  /** Existing app-owned private directory. It must not be a user-writable shared directory. */
   stagingParentPath: string
   limits?: Partial<PortableArchiveLimits>
-  /** @internal Deterministic race injection for trust-boundary tests. */
   __testHooks?: {
     afterDirectoryCreated?(directoryPath: string): void
     afterPayloadFileOpened?(filePath: string, stagingRoot: string): void
@@ -440,8 +437,6 @@ function assertAttemptDirectory(attempt: StagingAttempt, directory: string): voi
 function prepareStaging(stagingParentPath: string): StagingAttempt {
   const parent = path.resolve(stagingParentPath)
   safeDirectory(parent)
-  // Security depends on this parent being application-owned and private. Random naming prevents
-  // pre-existing user content from ever becoming this attempt; it is not a defence from a same-privilege hostile process.
   const root = fs.mkdtempSync(path.join(parent, '.portable-project-attempt-'))
   fs.chmodSync(root, 0o700)
   const identity = fs.lstatSync(root, { bigint: true })
@@ -542,8 +537,6 @@ export async function writePortableProjectArchive(input: WritePortableProjectArc
     if (error instanceof PortableProjectArchiveError) throw error
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
   }
-  // The archive is built under an unpredictable private name and only published by a no-overwrite hard link.
-  // This assumes the target parent is application-controlled; it does not claim resistance to a hostile peer process.
   const temporary = path.join(targetParent, `.portable-project-archive-${randomUUID()}.tmp`)
   let handle: fs.promises.FileHandle
   try { handle = await fs.promises.open(temporary, 'wx', 0o600) }
@@ -757,7 +750,6 @@ export async function extractPortableProjectArchive(input: ExtractPortableProjec
   } catch (error) {
     if (error instanceof PortableProjectArchiveError) throw error
     if (error instanceof Error && error.message === 'PORTABLE_SCHEMA_UNSUPPORTED') fail('PORTABLE_SCHEMA_UNSUPPORTED')
-    // 存档在进来前已打开，读它不会报这几种；它们来自往所选文件夹里写解包暂存。
     if (['EACCES', 'EPERM', 'ENOSPC', 'EROFS'].includes((error as NodeJS.ErrnoException).code ?? '')) fail('PORTABLE_ARCHIVE_TARGET_UNWRITABLE')
     throw new PortableProjectArchiveError('PORTABLE_ARCHIVE_INVALID')
   } finally {

@@ -6,7 +6,6 @@ import type {
 } from '../services/update-service'
 import { updateWireFailure } from '../../src/i18n/update-failure'
 
-/** 可替换的 IPC 注册边界，便于独立验证，不把 Electron 对象传入服务层。 */
 export interface UpdateIpcRegistrar {
   handle(channel: string, handler: (_event: unknown, ...args: unknown[]) => unknown): void
 }
@@ -23,7 +22,6 @@ export interface UpdateServiceFacade {
 
 export interface UpdateControllerDependencies {
   ipc: UpdateIpcRegistrar
-  /** 由主进程提供，负责向已有窗口广播状态。 */
   publish(state: UpdateState): void
 }
 
@@ -39,10 +37,6 @@ function toWire<T extends UpdateActionResponse>({ error, ...rest }: T) {
   return error ? { ...rest, failure: updateWireFailure(error), retryable: error.retryable } : rest
 }
 
-/**
- * 注册更新功能的 IPC 通道。
- * 更新器只存在于主进程；渲染进程只能读取普通数据、请求检查、延后提示和显式安装。
- */
 export function registerUpdateController(
   service: UpdateServiceFacade,
   { ipc, publish }: UpdateControllerDependencies,

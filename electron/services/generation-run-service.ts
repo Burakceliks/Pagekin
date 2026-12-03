@@ -17,7 +17,6 @@ export interface GenerationProviderUsage {
     reasoningTokens: number | null;
     accounting: 'included-in-completion' | 'separately-billed' | 'unknown';
     totalIncludesReasoning: boolean;
-    /** Set only by the trusted provider adapter for a known protocol. */
     trusted: boolean;
 }
 export interface GenerationDispatchResult {
@@ -31,7 +30,6 @@ export interface GenerationUnsavedTail {
     text: string;
     failureCode: 'GENERATION_STORAGE_FAILED';
 }
-/** Internal main-only request. The IPC controller supplies the frozen plan and lease, never renderer estimates. */
 export interface ExecuteGenerationRequest {
     runId: string;
     invocationNonce: string;
@@ -44,16 +42,11 @@ export interface ExecuteGenerationRequest {
     usagePolicy: ProviderUsagePolicy;
     purpose?: string;
     budgetDecision?: import('../../src/services/generation/task-budget-planner').TaskBudgetDecision;
-    /** Main-only output projection selected from the frozen Agent tool manifest. */
     agentToolNames?: readonly string[];
-    /** The original semantic task is committed with the reservation before dispatch. */
     replayTask?: import('../../src/services/generation/generation-harness').GenerationTask;
-    /** 首稿提示经主进程复核确实带有生成前定稿对账注入块；恢复据此决定续写/压缩是否沿用对账结果。 */
     reconciliationInjected?: boolean;
-    /** 这次请求实际发给服务商的推理参数；null 表示没发，用服务商默认。 */
     reasoning?: import('../../src/shared/reasoning-types').ProviderReasoningDirective | null;
 }
-/** 作者暂停、取消、重开或本次运行总时长用尽时中止请求的原因；调用记录据此记为已取消，而不是服务商失败。存储失败、流不合规与关闭作品的中止不带它。 */
 export const GENERATION_STOPPED = new DOMException('GENERATION_STOPPED', 'AbortError');
 export interface GenerationRunServiceDependencies {
     repository: GenerationRunRepository;
@@ -63,7 +56,6 @@ export interface GenerationRunServiceDependencies {
         onReasoning?: (text: string) => void;
         onDiagnostics?: (diagnostics: GenerationTransportDiagnostics) => void;
     }) => Promise<GenerationDispatchResult>;
-    /** Renderer-only projection. Reasoning never enters an artifact or receipt. */
     onReasoning?: (event: { runId: string; rootActionId: string; attemptId: string; text: string }) => void;
     onSnapshot?: (event: {
         attemptId: string;
@@ -84,8 +76,6 @@ export function settleProviderUsage(usage: GenerationProviderUsage | null, polic
         || r !== null && (!Number.isSafeInteger(r) || r < 0) || t !== null && (!Number.isSafeInteger(t) || t < 0))
         return conservative;
     if (policy.reasoning === 'unknown') {
-        // Trust only a reported, arithmetically consistent total. The adapter's
-        // protocol label cannot establish an unknown supplier's billing rules.
         if (t === null || !Number.isSafeInteger(p + c)
             || !(t === p + c && (r === null || r <= c) || r !== null && t === p + c + r)) return conservative;
         return { policy, trusted: true, inputTokens: p, completionTokens: c,
@@ -239,8 +229,6 @@ export function createGenerationRunService(deps: GenerationRunServiceDependencie
                             return;
                         }
                         if (request.agentToolNames) {
-                            // Protocol may arrive as XML, DSML or raw JSON. Do not stream it
-                            // through the user-artifact channel before its role is known.
                             agentProtocolText = next;
                             if (Buffer.byteLength(next, 'utf8') > 8 * 1024 * 1024) { streamFailed = true; controller.abort(); }
                             return;
@@ -274,7 +262,6 @@ export function createGenerationRunService(deps: GenerationRunServiceDependencie
                     if (suspended) return { ...receipt, ...(storageFailed ? { unsavedTail: text.slice(durable.length) } : {}), failureCode: 'GENERATION_PROJECT_CLOSED' };
                     const current = deps.repository.receipt(attemptId);
                     if (current.attempt.status === 'dispatch-marked') {
-                        // Persist only stable categories, never provider text that may contain credentials or prompts.
                         const networkCode = diagnostics?.causeCode ?? diagnostics?.errorCode;
                         const network = Boolean(networkCode && /^(UND_ERR_|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ERR_STREAM_PREMATURE_CLOSE)/.test(networkCode))
                             || error instanceof Error && /^(NETWORK_ERROR|ECONNRESET|ETIMEDOUT|FETCH_FAILED)$/.test(error.message);
@@ -323,8 +310,6 @@ export function createGenerationRunService(deps: GenerationRunServiceDependencie
     return {
         open: (request: OpenGenerationRunRequest) => deps.repository.open(request), execute,
         suspendForProjectClose: () => {
-            // Flush synchronously while the captured DB is still open, then
-            // persist unknown accounting before its owner closes the handle.
             for (const item of controllers.values()) item.flush();
             let failure: unknown;
             try { deps.repository.recoverInterrupted(); } catch (error) { failure = error; }

@@ -453,7 +453,6 @@ it('resolves a trusted system scratch junction before validating its private sna
 })
 
 describe('打开作品不跑全书审修循环校验（#702）', () => {
-  /** fixture 已有第 1 章草稿，审修循环从第 2 章起造。 */
   async function projectWithReviewCycles(targetVersion?: number) {
     const f = fixture()
     await backupProjectSqlite({ sourceDatabasePath: f.source, targetDatabasePath: f.target, targetVersion })
@@ -514,7 +513,6 @@ describe('打开作品不跑全书审修循环校验（#702）', () => {
 })
 
 describe('各调用方拿到的内容哈希（#702）', () => {
-  /** 时间戳列改成定值，内容哈希才能写成字面值。 */
   async function currentBook() {
     const f = fixture()
     await backupProjectSqlite({ sourceDatabasePath: f.source, targetDatabasePath: f.target })
@@ -548,7 +546,6 @@ describe('各调用方拿到的内容哈希（#702）', () => {
       tableCounts: ones('character_avatar_unresolved', 'character_identity_meta', 'character_roster_meta', 'consistency_exemptions', 'contents', 'continuity_projection_meta', 'drafts', 'project_core', 'text_metric_versions') },
     preAnnotationDomain: { authorContentHash: '3c729596304c2d698d43f1b1f06dd546c9d5e38637f323dc5772a7b06c83fbea',
       tableCounts: ones('character_avatar_unresolved', 'character_identity_meta', 'character_roster_meta', 'consistency_exemptions', 'contents', 'continuity_projection_meta', 'drafts', 'project_core', 'text_metric_versions') },
-    /** 加 ai_sources 列之前的哈希，等于 v10 时的 domain。 */
     preAiSourcesDomain: { authorContentHash: 'ac81cf1602c2844f4c6e5eb2c402444e9c16581888e3a6b90df1a431d425c2cb',
       tableCounts: ones('annotation_history', 'character_avatar_unresolved', 'character_identity_meta', 'character_roster_meta', 'consistency_exemptions', 'contents', 'continuity_projection_meta', 'drafts', 'project_core', 'text_metric_versions') },
   }
@@ -561,7 +558,6 @@ describe('各调用方拿到的内容哈希（#702）', () => {
     expect(await backupProjectSqlite({ sourceDatabasePath: f.target, targetDatabasePath: path.join(f.root, 'copy.db') })).toEqual(CURRENT_BOOK)
   })
 
-  /** 改前的整表拼串算法，迁移日志里存着它算出的值。 */
   function legacyAuthorContentHash(db: BetterSqlite3.Database): string {
     const digest = createHash('sha256')
     for (const name of db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").pluck().all() as string[]) {

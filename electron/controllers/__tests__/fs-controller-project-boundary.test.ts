@@ -57,9 +57,6 @@ function capabilityPath(capability: SecureFileCapability): string {
     : capability.rootPath
 }
 
-// The production controller has no Node fs fallback. This seam makes the lease
-// timing visible while preserving the same beforeReplace commit boundary that
-// the Windows handle helper exposes.
 const testFileSystem: WindowsSafeFileSystem = {
   renameWithoutReplacing: nodeTestSecureFileSystem.renameWithoutReplacing,
   async readBytes(capability) {
@@ -122,12 +119,6 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
-/**
- * Project-boundary failures are deliberately localized by the main process.
- * Keep the exact security outcome under test while allowing either supported
- * user-facing locale, rather than accidentally coupling this safety suite to
- * the developer machine's persisted locale.
- */
 function expectLocalizedSecurityFailure(
   result: unknown,
   code: FailureCode,
@@ -453,7 +444,6 @@ describe('Agent write_file commit result integration', () => {
 })
 
 
-// Main error localization reads admitted global data even for rejected project IO.
 const globalEnvironmentKeys = ['AI_NOVEL_APP_DATA_HOME', 'AI_NOVEL_LEGACY_SOURCE_HOME', 'AI_NOVEL_VELA_HOME'] as const
 let globalFixtureRoot = ''
 const previousGlobalEnvironment = new Map<string, string | undefined>()

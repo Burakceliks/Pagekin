@@ -11,7 +11,6 @@ import { textHash, type DurableGenerationRun } from '../repositories/generation-
 import { inNonceChain, type GenerationClick } from '../repositories/generation-run-index'
 
 const finalizationOperation = (slot: FinalizationGenerationSlot) => slot.stepKey === 'chapter_notes' ? 'finalized-chapter-notes' : 'finalized-character-state'
-/** 跨记录认定稿运行只看这个槽位的点击（ADR-0030）。 */
 export function finalizationSlotClick(slot: FinalizationGenerationSlot): (click: GenerationClick) => boolean {
   const operation = finalizationOperation(slot), inChain = inNonceChain(`finalization:${finalizationSlotKey(slot)}`)
   return click => click.operation === operation && inChain(click)
@@ -28,7 +27,6 @@ export function finalizationNotesBaseline(db: Database.Database, slot: Finalizat
   const rows = db.prepare('SELECT chapter_number,chapter_notes,continuity_facts,source_finalization_id,source_content_hash,projection_generation FROM summary_snapshots WHERE draft_id=? ORDER BY id').all(slot.source.draftId)
   return { blueprint: { exists: !!blueprint, notes: blueprint?.notes ?? '' }, continuityHash: textHash(JSON.stringify(rows)) }
 }
-// authorRelationsRevision：#667 合并后的开发版在冻结上下文里存过它，现在不再写，比较时照旧剔除。
 const immutableIdentity = (context: FinalizedCharacterContext) => ({ ...context, authorRelations: undefined, authorRelationsRevision: undefined, characters: context.characters.map(({ fields: _fields, ...identity }) => { void _fields; return identity }) })
 
 export function captureFinalizationGenerationContext(db: Database.Database, slot: FinalizationGenerationSlot, scope: { projectId: string; epoch: string },

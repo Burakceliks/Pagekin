@@ -88,7 +88,6 @@ function addChapter(database: DatabaseHandle, chapterNumber: number, options: {
   if (!options.draft && !options.review && !options.finalized) return
   const body = `第${chapterNumber}章正文：雨落在旧车站。`
   const content = database.prepare('INSERT INTO contents (body) VALUES (?)').run(body)
-  // schema 7 的夹具还没有 M07 改名。
   const raw = (table: string) => database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(`${table}_all`)
     ? `${table}_all` : table
   const draft = database.prepare(`
@@ -202,7 +201,6 @@ describe('ProjectPeekService source-zero-write overview', () => {
     }
   })
 
-  // 最近项目列表在正常打开升级之前就预览，旧 schema 也必须照常统计，结果与已升级的书一样。
   it.each([7, 8, 9, 10, 11])('previews a schema-%i project like a current one, leaving the source as it was', async version => {
     const book = (schemaVersion: number) => {
       const f = fixture({ schemaVersion, journalMode: 'wal' })
@@ -231,7 +229,6 @@ describe('ProjectPeekService source-zero-write overview', () => {
     expect(fs.readdirSync(f.scratch)).toEqual([])
   })
 
-  // 预览只读概览要的表；在副本上整本升级一遍，作者点一下封面就要等升级那么久（#702）。
   it('previews an older book without running the migration lane', () => {
     const f = fixture({ schemaVersion: CURRENT_DESKTOP_SCHEMA_VERSION - 1 })
     seedCore(f.database)
@@ -262,7 +259,6 @@ describe('ProjectPeekService source-zero-write overview', () => {
     return { restore: () => { reads.mockRestore(); opens.mockRestore() } }
   }
 
-  // 等长写入落在同一个时钟刻度里时，文件大小和修改时间都不变（#985）；这里把修改时间钉成同一个整秒值来构造这种情况。
   it.each([
     { journalMode: 'delete', written: '' },
     { journalMode: 'wal', written: '-wal' },

@@ -30,7 +30,6 @@ import type { ProjectSqliteWorkerOptions } from '../project-sqlite-host'
 import { projectSqliteWorkerForTest } from '../../../test/helpers/portable-export-worker'
 import { buildRecoveryEntries, EMPTY_RECOVERY_SOURCES, type ReviewEntry } from '../../../src/components/run/run-recovery'
 
-/** 置真时模拟升级前的书童：审修证明一律冻结成库版本 12 之前的 v1 全文。 */
 let freezeAsV1 = false
 vi.mock('../review-revision-context', async importOriginal => {
   const actual = await importOriginal<typeof import('../review-revision-context')>()
@@ -310,7 +309,6 @@ describe('打开老书整理源库后，升级前开始的审修循环在源库�
     .map(json => readReviewProof(JSON.parse(json).sourceManifest, textHash))
     .flatMap(proof => proof.kind === 'absent' ? [] : [proof.kind === 'recomputable' ? `v${proof.context.version}` : proof.kind])
 
-  /** 老书的设定写得长：v1 证明连同副本超过整理的 64 KB 预筛。 */
   function oldBook() {
     freezeAsV1 = true
     const original = ownerFor(projectRoot, 'epoch-1')
@@ -319,7 +317,6 @@ describe('打开老书整理源库后，升级前开始的审修循环在源库�
     return original
   }
 
-  /** 关闭后重新打开，校验与整理在 worker 里完成。 */
   async function reopen() {
     freezeAsV1 = false
     for (const owner of owners.splice(0)) owner.suspendForProjectClose()
@@ -379,7 +376,6 @@ describe('升级前写下的 v1 审修证明，升级后只读不写（#870）',
     artifacts: db.prepare('SELECT artifact_id,status,artifact_json FROM generation_artifacts ORDER BY artifact_id').all(),
   })
 
-  /** 不经 worker 整理，所以 64 KB 以下的 v1 证明原样留在源库（review-proof-tidy 只封存更大的）。 */
   function upgrade() {
     freezeAsV1 = false
     for (const owner of owners.splice(0)) owner.suspendForProjectClose()

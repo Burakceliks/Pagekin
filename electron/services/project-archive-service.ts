@@ -86,7 +86,6 @@ const REQUIRED_JSON_PROJECTORS = new Set([
   'import_runs.source_display_json',
   'recovery_candidates.source_snapshot',
 ])
-/** 导入效果的命名空间与键由运行号和固定字面量拼成，各行互不相同（receipts 表有唯一约束），校验后保留原值。 */
 const PRESERVED_SAFE_ID_FIELDS = new Set([
   'import_run_receipts.effect_namespace',
   'import_run_receipts.effect_key',
@@ -136,7 +135,6 @@ const REVIEW_CONTEXT_FIELDS = [
   'characterStates', 'worldbuilding', 'history', 'blueprints', 'frozenGoals', 'preflightFindings',
   'confirmation', 'recheck', 'predecessor',
 ] as const
-/** v2 证明不带整份材料，v1 才有的字段出现在 v2 里同样拒绝（ADR-0031）。 */
 const REVIEW_CONTEXT_V2_FIELDS = [
   'version', 'operation', 'source', 'sourceHash', 'writingLanguage', 'uiLocale', 'authorInputs',
   'frozenGoals', 'preflightFindings', 'wordsPerChapter', 'confirmation', 'recheck', 'inputHash', 'rewrittenFrom',
@@ -188,13 +186,11 @@ export class ProjectArchiveServiceError extends Error {
   }
 }
 
-/** 快照时读到的大小与 sha。打包按路径重读并比这份 sha，对不上就整次重来。 */
 export interface PortableSourceDigest {
   byteSize: number
   sha256: string
 }
 
-/** 内容二选一：bytes 是生成的小文件，sourcePath 是作品存储目录里交给 digestFile 算过的文件。 */
 export interface PortableProvidedFile {
   id: string
   archivePath: string
@@ -219,7 +215,6 @@ export interface PortableAssetProvider {
     sourceDatabasePath: string
     projectSession: Readonly<ProjectSessionContext>
     snapshotGeneration: string
-    /** checked 是调用方查过项目根与链接时 lstat 到的身份，打开的文件必须就是它。 */
     digestFile(sourcePath: string, checked: fs.BigIntStats): PortableSourceDigest
   }): PortableAssetSnapshot | Promise<PortableAssetSnapshot>
 }
@@ -229,21 +224,15 @@ export interface ExportPortableProjectInput {
   projectSession: ProjectSessionContext
   targetArchivePath: string
   attemptParentPath: string
-  /** 调用方在 attemptParentPath 下建好并负责删除，直接当临时目录；省掉一层嵌套，避免超出 Windows 路径长度上限。 */
   attemptRoot?: string
   assertCurrentContext(context: Readonly<ProjectSessionContext>, sourceProjectRoot: string): boolean | void | Promise<boolean | void>
   assets: PortableAssetProvider
   now?: () => Date
   snapshotGeneration?: string
-  /** worker 里跑时经主进程取主进程那把锁；默认是本进程的 withKnowledgeSourceGate。 */
   withSourceGate?<T>(projectStorageRoot: string, operation: () => Promise<T>): Promise<T>
-  /** 进门要写主进程持有的库，worker 里跑时由主进程代做。 */
   admitSourceLedger?(sourceProjectRoot: string): Promise<void>
-  /** round 从 1 起；资料被改而整次重来时加一。 */
   onProgress?(phase: PortableExportPhase, round: number): void
-  /** 发布前最后一步，同步调用。worker 里用它和主进程的停止抢提交点：抛错就不发布。 */
   beforePublish?(): void
-  /** @internal Deterministic mutation/failure injection. */
   __testHooks?: {
     afterPortableDatabaseCreated?(attemptRoot: string): void
     afterArchiveBuilt?(stagedArchivePath: string): void
@@ -263,7 +252,6 @@ export interface ExportPortableProjectReceipt {
   }
   entryCount: number
   requiresRuntimeFreezeGuard: true
-  /** 验不过、没放进存档的审修循环所在的章（ADR-0029）。 */
   omittedReviewCycles?: readonly DamagedReviewCycle[]
 }
 
@@ -398,7 +386,6 @@ function object(value: unknown, keys: readonly string[]): Record<string, unknown
   return result
 }
 
-/** 旧版导出器把这些列清成了空串，从旧存档恢复的副本带着空串，原样保留。 */
 function preservedSafeId(value: unknown): string {
   return value === '' ? '' : safeId(value)
 }
@@ -716,7 +703,6 @@ function projectReviewRecheckReceipt(value: unknown): Record<string, unknown> {
 
 function projectReviewSegment(usage: Record<string, unknown>): Record<string, unknown> {
   const identity = object(usage.artifactIdentity, ['artifactId', 'epoch', 'fingerprint'])
-  // 没结算或请求失败的尝试没有结束原因，只带身份。
   const result: Record<string, unknown> = usage.result === undefined ? {} : object(usage.result, ['usage', 'finishReason', 'failureCode', 'diagnostics'])
   return {
     artifactIdentity: { artifactId: safeId(identity.artifactId), epoch: safeId(identity.epoch),
@@ -731,8 +717,6 @@ function projectReviewUsage(value: unknown): Record<string, unknown> | null {
   if (!usage || typeof usage !== 'object' || Array.isArray(usage)) return null
   if (!usage.reviewRevisionEffect) {
     if (!usage.artifactIdentity) return null
-    // 修稿续写时效果收据只落在最后一段，前面各段只有产物身份和结束原因；循环校验会逐段读这两项，所以不能丢。
-    // 投影不过的就不带：没被组合用到的尝试本来就不是证据，被用到的会在副本最后的从严校验里被拦下。
     try { return projectReviewSegment(usage) }
     catch (error) {
       if (error instanceof ProjectArchiveServiceError && error.code === 'PORTABLE_UNSAFE_PROJECTION') return null
@@ -915,7 +899,6 @@ function projectionForRow(
   return { projection, excludedFields }
 }
 
-/** 未审稿件的审稿目标要读写稿运行冻结的线索任务（见 review-revision-context.ts 的 draftThreadTasks），导出时别把这两处一并清空。 */
 function draftThreadTaskProofs(db: InstanceType<typeof BetterSqlite>, reviewRoots: ReadonlySet<string>): {
   receipts: Map<string, string>; bindings: Map<string, string>
 } {
@@ -927,7 +910,6 @@ function draftThreadTaskProofs(db: InstanceType<typeof BetterSqlite>, reviewRoot
     FROM generation_attempts WHERE json_valid(usage_receipt_json) AND json_extract(usage_receipt_json,'$.draftCommit.id') IS NOT NULL`).all() as Array<{
     attempt_id: string; run_id: string; root_action_id: string; draft_id: unknown; chapter_number: unknown
     draft_id_type: string; chapter_number_type: string | null }>
-  // 跨记录只按收据选（ADR-0030）。
   const bindingOf = db.prepare('SELECT binding_json FROM generation_runs WHERE run_id=?').pluck()
   const receipts = new Map<string, string>(), bindings = new Map<string, string>()
   for (const row of rows) {
@@ -946,13 +928,6 @@ function draftThreadTaskProofs(db: InstanceType<typeof BetterSqlite>, reviewRoot
   return { receipts, bindings }
 }
 
-/**
- * Shared C17 copy-only history projection. Call only on an isolated target staging DB.
- * omitReviewCycles：导出时验不过的审修循环。按根处理，与审修循环的校验同一单位：这些循环所在的根下的全部循环，投影前连同意见与合并快照从副本里删掉；
- * 最后的校验仍从严，证明存档里没有坏循环。删掉以后根仍过不了投影，就带着这个根的定位报 MIGRATION_VERIFICATION_FAILED（指不出章节时定位不带章节）；其他失败原样抛出。
- * 返回的 omittedReviewCycles 每个删掉的根一项，一根下有多条循环时不带章节。
- * verifiedSchema：调用方已对字节相同的库跑过 assertPortableExportSource 时传它的结果，这里不再重验。
- */
 export function sanitizePortableDatabase(databasePath: string, options: {
   omitReviewCycles?: ReadonlyMap<string, DamagedReviewCycle>
   verifiedSchema?: ReturnType<typeof assertPortableSourceSchema>
@@ -969,7 +944,6 @@ export function sanitizePortableDatabase(databasePath: string, options: {
     if (schemaVersion === undefined) throw new Error('PORTABLE_SCHEMA_UNSUPPORTED')
     const omitted = options.omitReviewCycles ?? new Map<string, DamagedReviewCycle>()
     const sourceSchema = options.verifiedSchema ?? assertPortableSourceSchema(db, schemaVersion, () => new Set(omitted.keys()))
-    // 必须在算 reviewRoots 之前删，删掉后这条根才会按普通根投影。验不过的循环自己的链接不可信，只取它的根。
     const omittedRoots = new Map<string, DamagedReviewCycle>()
     if (omitted.size) {
       const rootOf = db.prepare('SELECT root_action_id FROM review_cycles WHERE cycle_id=?').pluck()
@@ -984,7 +958,6 @@ export function sanitizePortableDatabase(databasePath: string, options: {
     const avatarRows = readPortableCharacterAvatarRows(db)
     const reviewRoots = new Set((db.prepare('SELECT root_action_id FROM review_cycles').all() as Array<{
       root_action_id: string }>).map(row => row.root_action_id))
-    // 对不上根的产物不归章，也不按审稿证据投影。
     const artifactRoots = new Map((db.prepare(`SELECT a.artifact_id,t.root_action_id FROM generation_artifacts a
       JOIN generation_attempts t ON t.attempt_id=a.attempt_id AND t.run_id=a.run_id
       JOIN generation_runs r ON r.run_id=a.run_id AND r.root_action_id=t.root_action_id`).all() as Array<{
@@ -1083,7 +1056,6 @@ export function sanitizePortableDatabase(databasePath: string, options: {
   } finally { db.close() }
 }
 
-/** 先建文件并登记再写：写到一半失败（如磁盘满），清理也认得它。 */
 function writeOwnedFile(attempt: OwnedAttempt, file: string, bytes: Buffer): void {
   const descriptor = fs.openSync(file, 'wx', 0o600)
   try {
@@ -1098,7 +1070,6 @@ function sourceChangedDuringExport(): never {
   throw new PortableProjectArchiveError('PORTABLE_ARCHIVE_SOURCE_CHANGED')
 }
 
-/** 打开后再查路径上没有链接、路径指向的仍是打开的这个文件：查过之后父目录被换成联接也拦得下。 */
 function digestCheckedFile(sourcePath: string, checked: fs.BigIntStats): PortableSourceDigest {
   const source = fs.openSync(sourcePath, 'r')
   try {
@@ -1122,7 +1093,6 @@ function digestCheckedFile(sourcePath: string, checked: fs.BigIntStats): Portabl
   } finally { fs.closeSync(source) }
 }
 
-/** 字节与声明的大小、sha 对不上时，打包逐文件流式核对会拒绝，这里只查元数据。 */
 function verifyFile(file: PortableProvidedFile, projectStorageRoot: string): void {
   const content = file.sourcePath === undefined
     ? Buffer.isBuffer(file.bytes) && file.bytes.length === file.byteSize
@@ -1131,7 +1101,6 @@ function verifyFile(file: PortableProvidedFile, projectStorageRoot: string): voi
   portablePathKey(file.archivePath)
 }
 
-/** 打包器查过之后、打开之前资料被删，它报的是原始 ENOENT。 */
 function missingSource(error: unknown, sourcePaths: Iterable<string>): boolean {
   const missing = (error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT' ? (error as NodeJS.ErrnoException).path : undefined
   if (!missing) return false
@@ -1140,14 +1109,12 @@ function missingSource(error: unknown, sourcePaths: Iterable<string>): boolean {
   return false
 }
 
-/** 打包器不查硬链接，这里补上。快照后被删掉的算资料有改动。 */
 function assertSourceStillOwned(sourcePath: string): void {
   const info = fs.lstatSync(sourcePath, { bigint: true, throwIfNoEntry: false })
   if (!info) sourceChangedDuringExport()
   if (info.nlink !== 1n) throw new PortableProjectArchiveError('PORTABLE_ARCHIVE_SOURCE_UNSAFE')
 }
 
-/** 只包住资料阶段的错。库一侧的错不包，所以永远不会被重来。 */
 class AssetPhaseFailure extends Error {
   constructor(readonly failure: unknown) { super('PORTABLE_ASSET_PHASE_FAILED') }
 }
@@ -1157,7 +1124,6 @@ async function assetPhase<T>(work: () => T | Promise<T>): Promise<T> {
   catch (error) { throw new AssetPhaseFailure(error) }
 }
 
-/** 资料阶段里也不重来：重来也不会变。 */
 const NOT_RETRIED = new Set(['PORTABLE_ARCHIVE_LIMIT_EXCEEDED'])
 
 function failureCode(error: unknown): string | undefined {
@@ -1170,7 +1136,6 @@ function sourceChanged(error: unknown): boolean {
   return error instanceof PortableProjectArchiveError && error.code === 'PORTABLE_ARCHIVE_SOURCE_CHANGED'
 }
 
-/** 库文件被换掉时，核对库身份的几处（含取快照）报的是迁移通道的码，作者看到的应是导出时资料被改。 */
 function databaseReplaced(error: unknown): boolean {
   return error instanceof Error && error.message === 'PROJECT_MIGRATION_SOURCE_CHANGED'
 }
@@ -1225,7 +1190,6 @@ async function assertCurrentContext(input: ExportPortableProjectInput, context: 
 const omittable = (cycles: readonly UnprovableReviewCycle[]): ReadonlyMap<string, DamagedReviewCycle> =>
   new Map(cycles.flatMap(item => item.cycleId === null ? [] : [[item.cycleId, item.location] as const]))
 
-/** 资料阶段出错：丢掉这次的临时目录，整次重来一次，仍失败报第二次的错。重来时库文件已被换掉就拒绝。本地导出和云备份都走这里。 */
 export async function exportPortableProject(input: ExportPortableProjectInput): Promise<ExportPortableProjectReceipt> {
   const source: SourceDatabasePin = {}
   try { return await exportPortableProjectOnce(input, source, 1) }
@@ -1244,10 +1208,8 @@ export async function exportPortableProject(input: ExportPortableProjectInput): 
   }
 }
 
-/** 只比 dev、ino：写库会改大小和修改时间，不改身份。 */
 interface SourceDatabasePin { database?: fs.BigIntStats }
 
-/** 必须先于任何写入。worker 宿主建临时目录前也要调它。 */
 export function assertPortableExportPaths(
   input: Pick<ExportPortableProjectInput, 'sourceProjectRoot' | 'targetArchivePath' | 'attemptParentPath' | 'projectSession'>,
 ): void {
@@ -1282,7 +1244,6 @@ async function exportPortableProjectOnce(input: ExportPortableProjectInput, sour
     fs.readFileSync(canonicalManifestPath, 'utf8'),
   ))
   if (canonicalManifest.projectId !== frozenContext.projectId) fail('PORTABLE_CONTEXT_INVALID')
-  // 被拒的导出不能封存源库；重来不改变源库状态，不必再进门。发布时仍以不覆盖为准。
   if (fs.lstatSync(targetPath, { throwIfNoEntry: false })) throw new PortableProjectArchiveError('PORTABLE_ARCHIVE_TARGET_EXISTS')
   if (firstAttempt) await (input.admitSourceLedger ?? admitWholeLedgerOfOpenProject)(sourceRoot)
   const snapshotGeneration = input.snapshotGeneration ?? randomUUID()
@@ -1293,10 +1254,8 @@ async function exportPortableProjectOnce(input: ExportPortableProjectInput, sour
     const sourceSnapshotPath = path.join(attemptRoot, 'source.db')
     const gate = input.withSourceGate ?? withKnowledgeSourceGate
     input.onProgress?.('snapshot', round)
-    // 知识库的写入都持这把闸门。从取库快照到读完知识库一直持着，存档里的知识库就是库快照那一刻的，不会比库新。
     const { sourceFreeze, sourceSchema, sourceFingerprint, unprovable, avatarFiles, avatarReferenceProjections, provided } =
       await gate(projectStorageRoot, async () => {
-        // 排队等闸门期间作品可能被关掉或换掉，取快照前重查。
         await assertCurrentContext(input, frozenContext, sourceRoot)
         assertSameDatabase()
         try { await snapshotProjectSqlite({ sourceDatabasePath, targetDatabasePath: sourceSnapshotPath, sourceIdentity: checkedDatabase }) }
@@ -1309,7 +1268,6 @@ async function exportPortableProjectOnce(input: ExportPortableProjectInput, sour
         let sourceFingerprint: string
         let unprovable: readonly UnprovableReviewCycle[] = []
         try {
-          // 校验时才知道有没有验不过的审修循环，有才再扫一遍取清单放行；健康的书只扫一遍。
           const accepted = () => new Set(omittable(unprovable = inspectM03ReviewCycles(sourceSnapshot).unprovable).keys())
           sourceSchema = assertPortableExportSource(sourceSnapshot, accepted)
           sourceFingerprint = sqliteSchemaFingerprint(sourceSnapshot)
@@ -1337,7 +1295,6 @@ async function exportPortableProjectOnce(input: ExportPortableProjectInput, sour
             if (!relativePath) fail('PORTABLE_ASSET_UNSAFE')
             const sourcePath = path.resolve(projectStorageRoot, ...row.relativePath.split('/'))
             if (!contained(projectStorageRoot, sourcePath)) fail('PORTABLE_ASSET_UNSAFE')
-            // 没归属角色的旧头像坏了或不见了，作者修不了，不进存档；角色头像坏了照报，作者能在人物页重选。
             const orphan = row.kind === 'unresolved'
             if (orphan && !fs.lstatSync(sourcePath, { throwIfNoEntry: false })) continue
             const damaged = orphan ? 'PORTABLE_EXPORT_UNRESOLVED_AVATAR_DAMAGED' : 'PORTABLE_EXPORT_AVATAR_DAMAGED'

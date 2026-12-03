@@ -121,7 +121,6 @@ export class ImportInspectionStore {
       throw new Error('IMPORT_SOURCE_BYTES_EXCEEDED')
     }
     if (retained.length >= this.maxActive) throw new Error('IMPORT_INSPECTION_LIMIT')
-    // One renderer session owns at most one pending inspection; reselection replaces it.
     this.revokeForWebContents(input.webContentsId)
     const inspectionId = randomUUID()
     const inspection: ImportInspection = {

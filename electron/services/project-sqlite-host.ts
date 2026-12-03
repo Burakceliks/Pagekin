@@ -23,7 +23,6 @@ type JobResult<J extends ProjectSqliteJob> = J extends { kind: 'open' } ? Opened
 
 export interface ProjectSqliteWorkerData { job: ProjectSqliteJob; electronExports: string[] }
 
-/** 跨线程会丢掉错误的名字和 code；带回这两样，打开失败的报错与在主线程跑时一字不差。 */
 export interface SerializedWorkerError { name: string; message: string; code?: string }
 export type ProjectSqliteWorkerMessage = { ok: true; value: unknown } | { ok: false; error: SerializedWorkerError }
 

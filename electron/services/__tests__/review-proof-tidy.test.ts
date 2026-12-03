@@ -27,7 +27,6 @@ const prose = (chapter: number) => `第${chapter}章。` + '林岚走进北塔�
 const priorChapters = (chapter: number): ReviewFinalizedMaterial[] => Array.from({ length: chapter - 1 }, (_, index) => ({
   draftId: 10_000 + index, chapterNumber: index + 1, chapterTitle: `第${index + 1}章`, content: prose(index + 1) }))
 
-/** 同一本老书的两份副本：一份被打断后再打开，一份一次做完。 */
 beforeEach(() => {
   base = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'proof-tidy-resume-'))
   book = path.join(base, 'book')
@@ -44,7 +43,6 @@ afterEach(() => {
   fs.rmSync(base, { recursive: true, force: true })
 })
 
-/** 打开并整理一次再关闭，返回全部绑定与关库后的文件字节数。 */
 async function openOnce(root: string) {
   initProjectDatabase(root, await verifyCanonicalProjectData(root, worker))
   const bindings = getProjectDb()!.prepare('SELECT run_id,binding_json FROM generation_runs ORDER BY run_id').all()
@@ -99,7 +97,6 @@ it('上次没正常关、WAL 里留着已提交的帧：已整理过的书照常
     writer.prepare(`UPDATE generation_runs SET created_at_ms=created_at_ms+1 WHERE run_id='run-review-ch60'`).run()
     wal = fs.readFileSync(`${file}-wal`)
   } finally { writer.close() }
-  // 主文件停在写之前，WAL 里留着已提交的帧，和进程被杀后一样。
   fs.writeFileSync(file, before)
   fs.writeFileSync(`${file}-wal`, wal)
   fs.rmSync(`${file}-shm`, { force: true })

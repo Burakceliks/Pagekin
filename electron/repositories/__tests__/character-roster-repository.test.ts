@@ -323,8 +323,6 @@ describe('CharacterRosterRepository legacy read', () => {
     })
 
     db.prepare("INSERT INTO characters (name, role, notes) VALUES ('已有角色', 'supporting', '用户已手工填写')").run()
-    // #83 之前旧编辑入口还会直接写 characters；读取只把它当受保护事实，
-    // 不触发任何 Markdown 解析或覆盖。
     expect(CharacterRosterRepository.read()).toMatchObject({
       migrationState: 'empty',
       status: 'inconsistent',
@@ -342,7 +340,6 @@ describe('CharacterRosterRepository legacy read', () => {
       entries: [expect.objectContaining({ name: '已有角色', notes: '用户已手工填写' })],
     })
 
-    // 将元数据刻意置为“待修复”而数据库已有卡，代表损坏/不一致状态。
     db.prepare("UPDATE character_roster_meta SET migration_state = 'legacy_markdown_pending'").run()
     expect(CharacterRosterRepository.read()).toMatchObject({ status: 'inconsistent' })
   })
