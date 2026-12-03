@@ -1,3 +1,4 @@
+import { fixtureArtifact } from '../../../../test/helpers/generation-outcome'
 import { describe, expect, it, vi } from 'vitest'
 import { createMainOwnedGenerationRuntime, type MainGenerationRunHandle, type MainGenerationRunView, type MainGenerationTransport } from '../generation-runtime'
 import type { GenerationOutcome, GenerationTask } from '../generation-harness'
@@ -20,6 +21,7 @@ const task: GenerationTask = { purpose: 'chapter-draft', output: 'visible-text',
 const view: MainGenerationRunView = { handle,
   status: 'running', nonReplayable: false, artifacts: [] }
 const failedOutcome = (failureCode?: string) => ({ status: 'incomplete', content: '', finishReason: 'error', receipt: {
+  visibleArtifact: fixtureArtifact(1, ''),
   model: { id: '模型', configurationRevision: 'a'.repeat(64), endpointFingerprint: 'b'.repeat(64) },
   capabilities: { contextWindowTokens: null, maxOutputTokens: 2000, reasoning: null, structuredOutput: null, usage: null, source: { contextWindowTokens: 'unknown', maxOutputTokens: 'legacy-profile', featureFlags: 'unknown' } },
   budget: { attempt: 1, maxAttempts: 32, requestedOutputTokens: 2000, cumulativeRequestedOutputTokens: 2000, maxRequestedOutputTokens: 10000, maxRequestedOutputTokensPerAttempt: 2000, deadlineAt: 50000 },
@@ -84,7 +86,7 @@ describe('讨论区 #77：上下文超长码在每条消费路径上都保留', 
   it('导入阶段请求成功后也上报诊断，界面才知道模型请求已经结束', async () => {
     const diagnostics = { startedAt: 1, elapsedMs: 20, httpStatus: 200, phase: 'complete', endReason: 'completed', visibleEvents: 1, reasoningEvents: 0 }
     const setGenerationActivity = vi.fn()
-    const completed = { status: 'completed', content: '{}', finishReason: 'stop', receipt: { ...failedOutcome().receipt, finishReason: 'stop', diagnostics } }
+    const completed = { status: 'completed', content: '{}', finishReason: 'stop', receipt: { ...failedOutcome().receipt, visibleArtifact: fixtureArtifact(1, '{}'), finishReason: 'stop', diagnostics } }
     const invoke = vi.fn(async (channel: string) => {
       if (channel === 'import-generation:read') return { view, modelId: 'model', frozenContext: {} }
       if (channel === 'import-generation:execute') return { run: view, outcome: completed }
