@@ -1,0 +1,59 @@
+import * as arch from './pages/architecture.mjs'
+import * as stage from './pages/stage.mjs'
+import { FAKE_MODEL } from './fake-model.mjs'
+import { seedArch } from './arch-scenarios.mjs'
+import { STAGE_SAMPLE } from './stage-sample.mjs'
+
+const settle = page => page.waitForTimeout(400)
+
+async function shootDialog(page, shoot, name, shot) {
+  const dialog = page.getByRole('dialog', { name })
+  await dialog.waitFor({ state: 'visible' })
+  await settle(page)
+  await shoot(shot)
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+}
+
+export const UI_COLOR_SCENARIOS = {
+  'ui-color-pages': { model: true, setup: seedArch({ characters: ['守塔人', '沈砚', '何婆婆'] }), run: async ({ page, shoot }) => {
+    const root = stage.root(page)
+    await stage.openSettings(page)
+    await page.getByRole('button', { name: `编辑「${FAKE_MODEL.name}」` }).click()
+    await shoot('ui-color-model-form')
+    await root.getByRole('button', { name: '取消', exact: true }).click()
+    for (const [name, slug] of [['提示词模板', 'prompts'], ['写作 Skills', 'skills'], ['项目备份', 'backups']]) {
+      await stage.showSettingsPage(page, name)
+      await shoot(`ui-color-${slug}`)
+    }
+    await stage.showSettingsPage(page, '检索模型')
+    const rerank = root.locator('[data-rerank-section]')
+    await rerank.locator('.stage-set-rerank-head').click()
+    await rerank.getByRole('button', { name: '添加重排模型' }).click()
+    await rerank.locator('select').first().waitFor({ state: 'visible' })
+    await rerank.scrollIntoViewIfNeeded()
+    await shoot('ui-color-rerank-form')
+    await stage.closeSettings(page)
+
+    await stage.openWorkMenuItem(page, STAGE_SAMPLE.name, '小说拆解与仿写…')
+    await page.getByRole('dialog', { name: '小说拆解与仿写' }).getByTestId('import-purpose-reference').waitFor({ state: 'visible' })
+    await shootDialog(page, shoot, '小说拆解与仿写', 'ui-color-import-dialog')
+    await stage.openWorkMenuItem(page, STAGE_SAMPLE.name, '导出…')
+    await shootDialog(page, shoot, '导出项目', 'ui-color-export-dialog')
+
+    await arch.open(page)
+    await arch.section(page, 'worldbuilding').getByRole('button', { name: '编辑', exact: true }).click()
+    await root.locator('.stage-content .cm-content').waitFor({ state: 'visible' })
+    await settle(page)
+    await shoot('ui-color-arch-viewer')
+    await root.locator('.stage-content').getByTitle(/^AI (重新)?生成「世界观」$/).click()
+    await shootDialog(page, shoot, /^AI (重新)?生成/, 'ui-color-arch-confirm')
+
+    await arch.open(page)
+    await arch.openCast(page)
+    await root.getByRole('button', { name: '关系图谱', exact: true }).click()
+    await root.locator('.cast-graph canvas').waitFor({ state: 'visible' })
+    await settle(page)
+    await shoot('ui-color-cast-graph')
+  } },
+}
