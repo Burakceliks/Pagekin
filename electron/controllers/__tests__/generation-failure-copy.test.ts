@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import type { BeginGenerationRequest, PrepareDraftContextRequest } from '../../../src/shared/generation-owner-contract'
 import type { ModelProfile, ProjectSessionContext } from '../../../src/shared/ipc-channels'
 import type { MainGenerationRunHandle } from '../../../src/services/generation/generation-runtime'
-import type { GenerationAttemptReceipt } from '../../../src/services/generation/generation-harness'
+import { fixtureGenerationOutcome } from '../../../test/helpers/generation-outcome'
 import { ipc } from '../../../src/services/ipc-client'
 import { classifyGenerationFailure } from '../../../src/services/generation/prompt-budget-failure'
 import { presentWorkflowFailure } from '../../../src/components/panels/ai-output-failure-presentation'
@@ -88,7 +88,7 @@ const chapterTitles: StructuredBatchContract<number, { chapterNumber: number; ti
   decode: content => JSON.parse(content) as { chapterNumber: number; title: string }[],
   validateItem: blueprint => blueprint.title.trim() ? undefined : '标题不能为空',
 }
-const receipt = (attempt: number): GenerationAttemptReceipt => ({
+const outcome = (attempt: number, content: string) => fixtureGenerationOutcome(content, {
   model: { id: 'fixture', configurationRevision: 'revision-1', endpointFingerprint: 'openai|custom|test|model' },
   capabilities: { contextWindowTokens: 32_768, maxOutputTokens: 1000, reasoning: null, structuredOutput: true, usage: true,
     source: { contextWindowTokens: 'verified-provider-preset', maxOutputTokens: 'user-operational-cap', featureFlags: 'verified-provider-preset' } },
@@ -129,8 +129,7 @@ it('生成的取消、重试与预算判定与 master 相同', async () => {
     const { items } = JSON.parse(task.messages[0]!.content) as { items: number[] }
     sent.push(items)
     if (sent.length === 1) throw split
-    return { status: 'completed', finishReason: 'stop', content: JSON.stringify(items.map(chapterNumber => ({ chapterNumber, title: '完整章节' }))),
-      receipt: receipt(sent.length) }
+    return outcome(sent.length, JSON.stringify(items.map(chapterNumber => ({ chapterNumber, title: '完整章节' }))))
   } } })
   const result = await executor.execute({ items: Array.from({ length: 10 }, (_, index) => index + 1), limits: { maxBatchItems: 10 } })
   expect(result.ok).toBe(true)

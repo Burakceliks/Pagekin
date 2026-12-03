@@ -1,9 +1,11 @@
+import { fixtureArtifact } from '../../../../../test/helpers/generation-outcome'
 import { TerminalProviderFailureError, type GenerationAttemptReceipt, type GenerationTask } from '../../../generation/generation-harness'
 import type { GenerationRuntime } from '../../../generation/generation-runtime'
 import type { WorkflowGenerationRuntimeDependencies } from '../base-command'
 
 function rejectedReceipt(task: GenerationTask): GenerationAttemptReceipt {
   return {
+    visibleArtifact: fixtureArtifact(1, ''),
     ...(task.purpose ? { purpose: task.purpose } : {}),
     model: { id: 'model-1', configurationRevision: 'revision-1', endpointFingerprint: 'endpoint-1' },
     capabilities: {

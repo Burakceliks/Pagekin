@@ -62,7 +62,7 @@ export async function runFinalizationGeneration(options: {
       if (receipt.outcome.status !== 'completed' || receipt.outcome.finishReason !== 'stop') throw new Error('FINALIZATION_GENERATION_INCOMPLETE')
       candidates = receipt.run.candidates ?? receipt.run.artifacts
       const reference = receipt.outcome.receipt.visibleArtifact
-      candidate = candidates.find(item => item.artifactId === reference?.artifactId && item.revision === reference.revision && item.textHash === reference.textHash)
+      candidate = candidates.find(item => item.artifactId === reference.artifactId && item.revision === reference.revision && item.textHash === reference.textHash)
     }
     if (!candidate || candidate.status !== 'completed' || candidate.compositionEligible !== true) {
       throw new Error(executed || candidate?.status === 'completed' ? 'FINALIZATION_GENERATION_RESULT_UNUSABLE' : 'FINALIZATION_GENERATION_ARTIFACT_REQUIRED')
