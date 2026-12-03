@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../../shared/ignore-failure'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { displayedErrorMessage, errorCodeOf, IPC_HANDLER_FAILED } from '../../../i18n/app-errors'
 import {
@@ -62,8 +63,9 @@ export function useLaterBlueprintCheck(projectKey: string, finalizationId: strin
     let active = true
     const pending = pendingLaterBlueprintCheck(session, finalizationId)
     if (pending) void follow(session, pending)
-    void readLaterBlueprintSuggestions(session, finalizationId)
-      .then(latest => { if (active && isProjectSessionCurrent(session) && !pending) setList(latest) }).catch(() => {})
+    void ignoreFailure('later blueprint suggestions unavailable', () =>
+      readLaterBlueprintSuggestions(session, finalizationId)
+        .then(latest => { if (active && isProjectSessionCurrent(session) && !pending) setList(latest) }))
     return () => { active = false }
   }, [projectKey, finalizationId, sessionLease, follow])
 

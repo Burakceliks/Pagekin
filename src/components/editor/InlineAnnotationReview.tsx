@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../shared/ignore-failure'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { diff_match_patch, DIFF_DELETE, DIFF_INSERT } from 'diff-match-patch'
 import { Check } from 'lucide-react'
@@ -67,7 +68,9 @@ export default function InlineAnnotationReview({ before, after, annotations, onC
   const rerollClients = useRef(new Set<ReturnType<typeof createEditorInlineGeneration>>())
   useEffect(() => {
     const clients = rerollClients.current
-    return () => { for (const client of clients) void client.cancel().catch(() => {}) }
+    return () => {
+      for (const client of clients) void ignoreFailure('inline rewrite cancellation failed', () => client.cancel())
+    }
   }, [])
   const shownRerolls = useRef(new Set<ReturnType<typeof createEditorInlineGeneration>>())
   useEffect(() => {

@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../../shared/ignore-failure'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { displayedErrorMessage, errorCodeOf, IPC_HANDLER_FAILED } from '../../../i18n/app-errors'
 import {
@@ -73,19 +74,20 @@ export function useBlueprintAiCheck(projectKey: string, blueprints: readonly Cha
   /** 结论记的是读取当时的来源状态；蓝图保存后重读，章改回原样时才不会让整份结论一直判作过期。 */
   const recoverLatest = useCallback((session: ProjectSessionContext, applies: () => boolean, keepShown: boolean) => {
     const request = reportReads.current.begin()
-    void readLatestContinuityReport(session)
-      .then(async latest => {
-        const shown = keepShown ? shownRun.current : null
-        const next = shown && shown.runId !== latest?.handle.runId ? await readContinuityReport(session, shown) : latest
-        if (applies() && reportReads.current.isLatest(request) && !checked.current) setReport(next)
-      }).catch(() => {})
+    void ignoreFailure('latest continuity report unavailable', () =>
+      readLatestContinuityReport(session)
+        .then(async latest => {
+          const shown = keepShown ? shownRun.current : null
+          const next = shown && shown.runId !== latest?.handle.runId ? await readContinuityReport(session, shown) : latest
+          if (applies() && reportReads.current.isLatest(request) && !checked.current) setReport(next)
+        }))
   }, [])
 
   useEffect(() => globalEventBus.on('REFRESH_RESOURCE', ({ projectSession, resources }) => {
     const session = currentSession()
     if (!session || !isProjectSessionCurrent(projectSession)) return
     if (resources.some(kind => kind === 'drafts' || kind === 'characterCards' || kind === 'all'))
-      void readTimeline(session).catch(() => {})
+      void ignoreFailure('continuity timeline refresh failed', () => readTimeline(session))
     if (!checked.current && resources.some(kind => kind === 'blueprints' || kind === 'all'))
       recoverLatest(session, () => mounted.current && isProjectSessionCurrent(session), true)
   }), [currentSession, readTimeline, recoverLatest])
@@ -104,7 +106,8 @@ export function useBlueprintAiCheck(projectKey: string, blueprints: readonly Cha
     }
     return pending.then(async outcome => {
       if (outcome.status === 'checked' && mounted.current)
-        await Promise.all([readExemptions(session), readTimeline(session)]).catch(() => {})
+        await ignoreFailure('post-check exemptions and timeline refresh failed', () =>
+          Promise.all([readExemptions(session), readTimeline(session)]))
       if (!shown()) return
       if (outcome.status === 'checked') {
         checked.current = true
@@ -129,10 +132,12 @@ export function useBlueprintAiCheck(projectKey: string, blueprints: readonly Cha
     if (!session) return
     let active = true
     const applies = () => active && isProjectSessionCurrent(session)
-    void ipc.invokeWithProjectSession(session, 'db:character-continuity-preflight-nodes', session.projectPath)
-      .then(nodes => { if (applies()) { setHasTimeline(nodes.length > 0); setTimeline(nodes) } }).catch(() => {})
-    void ipc.invokeWithProjectSession(session, 'db:consistency-exemption-list', session.projectPath)
-      .then(list => { if (applies()) setExemptions(list) }).catch(() => {})
+    void ignoreFailure('continuity timeline nodes unavailable', () =>
+      ipc.invokeWithProjectSession(session, 'db:character-continuity-preflight-nodes', session.projectPath)
+        .then(nodes => { if (applies()) { setHasTimeline(nodes.length > 0); setTimeline(nodes) } }))
+    void ignoreFailure('continuity exemptions unavailable', () =>
+      ipc.invokeWithProjectSession(session, 'db:consistency-exemption-list', session.projectPath)
+        .then(list => { if (applies()) setExemptions(list) }))
     const pending = pendingContinuityCheck(session)
     if (pending) void follow(session, pending)
     recoverLatest(session, applies, false)
@@ -185,7 +190,7 @@ export function useBlueprintAiCheck(projectKey: string, blueprints: readonly Cha
       const saved = await saveFindingExemption(session, finding, scope, text).catch(() => null)
       if (!saved?.success) { toast.error(text('没记下，提示还在。再点一次试试。', 'Not saved. The reminder stays. Try again.')); return }
       setExempted({ session, finding, scope })
-      await readExemptions(session).catch(() => {})
+      await ignoreFailure('exemptions unavailable after save', () => readExemptions(session))
     } finally { setBusy(false) }
   }
 
@@ -201,7 +206,7 @@ export function useBlueprintAiCheck(projectKey: string, blueprints: readonly Cha
         return
       }
       setExempted(null)
-      await readExemptions(session).catch(() => {})
+      await ignoreFailure('exemptions unavailable after revocation', () => readExemptions(session))
     } finally { setBusy(false) }
   }
 

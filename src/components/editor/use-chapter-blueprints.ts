@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../shared/ignore-failure'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useProjectStore } from '../../stores/project-store'
 import { useWorkflowStore } from '../../stores/workflow-store'
@@ -118,9 +119,10 @@ export function useChapterBlueprints({
     const session = currentProjectSessionForPath(projectKey)
     if (!session) return
     let current = true
-    void ipc.invokeWithProjectSession(session, 'generation:find-blueprint-recovery').then(recovery => {
-      if (current && isCurrentProjectSession(session)) setPlanningRecovery(recovery)
-    }).catch(() => {})
+    void ignoreFailure('blueprint recovery checkpoint unavailable', () =>
+      ipc.invokeWithProjectSession(session, 'generation:find-blueprint-recovery').then(recovery => {
+        if (current && isCurrentProjectSession(session)) setPlanningRecovery(recovery)
+      }))
     return () => { current = false }
   }, [projectKey, currentProject?.sessionLease, latestDirectoryRun, recoveryRevision])
   /** 打开蓝图恢复稿，以点击时主进程的最新判定为准。 */

@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../shared/ignore-failure'
 import { caughtFailure, displayedErrorMessage, failureText, authorError, reasonOf } from '../i18n/app-errors'
 import { authorOwned, note, type Failure } from '../shared/failure'
 import type { GenerationTransportDiagnostics } from '../shared/generation-contract'
@@ -821,7 +822,7 @@ export const useWorkflowStore = create<WorkflowState>()((set, get) => ({
 
     const endedRun = get().activeRuns.find(r => r.id === run.id)
     const notice = endedRun && definition.backgroundNotice && stageNotice(context.uiLocale, definition.backgroundNotice, endedRun, context.data)
-    if (notice) void ipc.invoke('window:notify-stage', notice).catch(() => {})
+    if (notice) void ignoreFailure('stage notification failed', () => ipc.invoke('window:notify-stage', notice))
 
     set(s => {
       const completedRun = s.activeRuns.find(r => r.id === run.id)

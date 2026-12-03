@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../../shared/ignore-failure'
 import { useEffect, useRef, useState } from 'react'
 import { ipc } from '../../../services/ipc-client'
 import { note, type AuthorNote, type Failure } from '../../../shared/failure'
@@ -28,9 +29,10 @@ export function useChapterThreadTasks(chapterNumber: number, open: boolean) {
     const session = captureProjectSession(useProjectStore.getState().currentProject)
     if (!session) return
     const request = threadReads.current.begin()
-    void ipc.invokeWithProjectSession(session, 'db:narrative-thread-list', session.projectPath).then(threads => {
-      if (threadReads.current.isLatest(request) && isProjectSessionCurrent(session)) setLoaded({ projectId: session.projectId, threads })
-    }).catch(() => undefined)
+    void ignoreFailure('chapter narrative threads unavailable', () =>
+      ipc.invokeWithProjectSession(session, 'db:narrative-thread-list', session.projectPath).then(threads => {
+        if (threadReads.current.isLatest(request) && isProjectSessionCurrent(session)) setLoaded({ projectId: session.projectId, threads })
+      }))
   }, [projectId, chapterNumber, open])
 
   const change = async (planId: number, failed: AuthorNote, call: (session: ProjectSessionContext) => Promise<ThreadsResult>,

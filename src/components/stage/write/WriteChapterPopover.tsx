@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../../shared/ignore-failure'
 import { useEffect, useId, useState } from 'react'
 import { ChevronRight, PenLine } from 'lucide-react'
 import { saveFindingExemption, type ConsistencyPreflightResult, type ExemptionScope, type PreflightFinding } from '../../../services/consistency-preflight'
@@ -80,11 +81,12 @@ export default function WriteChapterPopover({ chapterNumber, blueprint, label, a
     if (!open) return
     const session = captureProjectSession(useProjectStore.getState().currentProject)
     if (!session) return
-    void ipc.invokeWithProjectSession(session, 'db:consistency-exemption-list', session.projectPath).then(exemptions => {
-      if (isProjectSessionCurrent(session) && exemptions.some(item => !item.revoked)) {
-        setPreflight(current => current ?? { findings: [], exemptions })
-      }
-    }).catch(() => undefined)
+    void ignoreFailure('chapter consistency exemptions unavailable', () =>
+      ipc.invokeWithProjectSession(session, 'db:consistency-exemption-list', session.projectPath).then(exemptions => {
+        if (isProjectSessionCurrent(session) && exemptions.some(item => !item.revoked)) {
+          setPreflight(current => current ?? { findings: [], exemptions })
+        }
+      }))
   }, [open])
 
   /** expected 是发起时的那次打开：保存安排后接着开写时，作品已换就不写，蓝图与章号属于原来那部。 */

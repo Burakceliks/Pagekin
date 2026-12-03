@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../shared/ignore-failure'
 import { useEffect, useState } from 'react'
 import { ipc } from '../../services/ipc-client'
 import { currentInterfaceLocale, useLocaleStore } from '../../stores/locale-store'
@@ -23,18 +24,19 @@ export function useProxySettings() {
   const [saveError, setSaveError] = useState<string | null>(null)
 
   useEffect(() => {
-    ipc.invoke('config:get').then((cfg) => {
-      if (cfg?.proxy) {
-        const loaded: ProxyDraft = {
-          enabled: cfg.proxy.enabled ?? false,
-          type: cfg.proxy.type ?? 'http',
-          host: cfg.proxy.host ?? '',
-          port: cfg.proxy.port ?? 7890,
+    ignoreFailure('proxy settings unavailable', () =>
+      ipc.invoke('config:get').then((cfg) => {
+        if (cfg?.proxy) {
+          const loaded: ProxyDraft = {
+            enabled: cfg.proxy.enabled ?? false,
+            type: cfg.proxy.type ?? 'http',
+            host: cfg.proxy.host ?? '',
+            port: cfg.proxy.port ?? 7890,
+          }
+          setProxy(loaded)
+          setStored(loaded)
         }
-        setProxy(loaded)
-        setStored(loaded)
-      }
-    }).catch(() => { })
+      }))
   }, [])
 
   const save = async () => {

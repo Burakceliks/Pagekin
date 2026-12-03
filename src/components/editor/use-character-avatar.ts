@@ -1,3 +1,4 @@
+import { ignoreFailureSync } from '../../shared/ignore-failure'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getActiveProjectSessionContext, sameProjectSessionContext } from '../../shared/project-session-context'
 import { ipc } from '../../services/ipc-client'
@@ -17,7 +18,7 @@ export function base64ToObjectUrl(base64: string, mime: string): string | null {
 
 export function revokeObjectUrl(url: string | null): void {
   if (!url) return
-  try { URL.revokeObjectURL(url) } catch { /* Browser reclaims it later. */ }
+  ignoreFailureSync('avatar object URL revocation failed', () => URL.revokeObjectURL(url))
 }
 
 export interface CharacterAvatarState {

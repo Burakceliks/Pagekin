@@ -583,7 +583,10 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
       try {
         return await this.generate(params, failed)
       } catch (retryError) {
-        if (context.cancelled) await ipc.invokeWithProjectSession(requireWorkflowProjectSession(context), 'generation:cancel', failed).catch(() => undefined)
+        if (context.cancelled) {
+          const session = requireWorkflowProjectSession(context)
+          await ignoreFailure('draft generation cancellation failed', () => ipc.invokeWithProjectSession(session, 'generation:cancel', failed))
+        }
         throw retryError
       }
     }

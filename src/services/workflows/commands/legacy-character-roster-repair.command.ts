@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../../shared/ignore-failure'
 import { createLegacyRosterGeneration } from '../../legacy-roster-generation'
 import { formatCharacterProposalPreview } from '../character-proposal-preview'
 import { routeModelId } from '../../model-routing'
@@ -70,7 +71,9 @@ export class RepairLegacyCharacterRosterCommand extends BaseWorkflowCommand<stri
       if (handle) throw authorError(context.interfaceLocale, { note: note('已有旧版角色名单修复运行，请明确查看或恢复；重新开始须单独选择。', 'A legacy cast repair run already exists. View or resume it explicitly; starting over is a separate choice.', '旧版の登場人物一覧には修復の実行記録があります。記録を確認して再開するか、最初からやり直す操作を選んでください。') })
     }
     const client = createLegacyRosterGeneration(session, () => { this.assertNotCancelled(context); assertLegacyRepairSessionCurrent(session) })
-    const timer = setInterval(() => { if (context.cancelled) void client.cancel().catch(() => {}) }, 50)
+    const timer = setInterval(() => {
+      if (context.cancelled) void ignoreFailure('legacy roster repair cancellation failed', () => client.cancel())
+    }, 50)
     try {
       const modelId = context.generationModelId || routeModelId('legacy-character-roster-repair') || ''
       const current = await client.open(handle ? { handle } : { modelId, uiActionNonce: `legacy-roster:${context.runId}` })
@@ -88,7 +91,8 @@ export class RepairLegacyCharacterRosterCommand extends BaseWorkflowCommand<stri
       return formatCharacterProposalPreview(batch, text)
     } finally {
       clearInterval(timer)
-      if (context.cancelled) await client.cancel().catch(() => {})
+      if (context.cancelled) await ignoreFailure('legacy roster repair cancellation failed during cleanup', () =>
+        client.cancel())
       client.detach()
     }
   }

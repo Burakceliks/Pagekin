@@ -1,3 +1,4 @@
+import { ignoreFailureSync } from '../../shared/ignore-failure'
 import { useEffect, useState } from 'react'
 import { captureProjectSession, isProjectSessionCurrent, isProjectSessionPath } from '../project-session-gate'
 import { useProjectStore } from '../../stores/project-store'
@@ -99,7 +100,7 @@ function extractJSON(text: string): string | null {
 function parseReport(text: string, fallbackCategory: string): { issues: ReviewIssue[]; summary: string; goalReview?: ChapterGoalReview; structured: boolean } {
   const jsonStr = extractJSON(text)
   if (jsonStr) {
-    try {
+    const report = ignoreFailureSync('review report JSON unreadable', () => {
       const data = JSON.parse(jsonStr) as ReviewJSON
       if (data.items && Array.isArray(data.items)) {
         const issues: ReviewIssue[] = data.items.map(item => ({
@@ -116,9 +117,8 @@ function parseReport(text: string, fallbackCategory: string): { issues: ReviewIs
         }))
         return { issues, summary: data.summary || '', goalReview: parseChapterGoalReview(data.goalReview) ?? undefined, structured: true }
       }
-    } catch {
-      // JSON 解析失败，回退到文本解析
-    }
+    })
+    if (report) return report
   }
 
   // 回退：旧版 markdown 文本解析（兼容历史数据）

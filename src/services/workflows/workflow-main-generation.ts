@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../shared/ignore-failure'
 import { useWorkflowStore, type StepCallbacks, type WorkflowContext } from '../../stores/workflow-store'
 import { routeModelId } from '../model-routing'
 import type { BeginGenerationRequest } from '../../shared/generation-owner-contract'
@@ -149,7 +150,8 @@ export async function createWorkflowMainGenerationRuntime(request: WorkflowMainG
     } catch (error) {
       unsubscribeReasoning?.(); unsubscribeReasoning = undefined; clearReasoning()
       if (openedView?.handle.epoch === projectSession.leaseId && openedView.status === 'running') {
-        await (context.cancelled ? transport.cancel(openedView.handle) : transport.pause(openedView.handle)).catch(() => undefined)
+        const stopping = context.cancelled ? transport.cancel(openedView.handle) : transport.pause(openedView.handle)
+        await ignoreFailure('failed to stop generation after setup error', () => stopping)
       }
       context.mainGenerationRootHandle = previousRoot
       context.mainGenerationRunHandle = previousRun
