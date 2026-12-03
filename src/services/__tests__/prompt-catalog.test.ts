@@ -311,7 +311,7 @@ it('项目提示词读取、保存和删除始终使用规范目录', async () =
   const adapter = vi.spyOn(ipc, 'invokeWithProjectSession').mockImplementation(async (_session, channel, ...args) => {
     calls.push([channel, args[0]])
     if (channel === 'fs:check-exists') return false as never
-    if (channel === 'fs:mkdir' || channel === 'fs:write-file') return { success: true } as never
+    if (channel === 'fs:mkdir' || channel === 'fs:write-file' || channel === 'fs:retire-legacy-prompt') return { success: true } as never
     throw new Error(`Unexpected fixture call: ${channel}`)
   })
   try {
@@ -320,8 +320,8 @@ it('项目提示词读取、保存和删除始终使用规范目录', async () =
     await ipcPromptPersistence.deleteProject(session, builtin.key)
     expect(calls).toContainEqual(['fs:mkdir', `${session.projectPath}/.ai-novel`])
     expect(calls).toContainEqual(['fs:write-file', `${session.projectPath}/.ai-novel/prompts/${builtin.key}.zh-CN.json`])
-    expect(calls.every(([, file]) => typeof file === 'string' && file.startsWith(`${session.projectPath}/.ai-novel`))).toBe(true)
-    expect(calls).toContainEqual(['fs:check-exists', `${session.projectPath}/.ai-novel/prompts/${builtin.key}.json`])
+    expect(calls.filter(([channel]) => channel !== 'fs:retire-legacy-prompt').every(([, file]) => typeof file === 'string' && file.startsWith(`${session.projectPath}/.ai-novel`))).toBe(true)
+    expect(calls).toContainEqual(['fs:retire-legacy-prompt', builtin.key])
   } finally { adapter.mockRestore() }
 })
 

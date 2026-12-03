@@ -67,7 +67,7 @@ afterEach(() => {
   setActiveProjectSessionContext(null)
 })
 
-function mockPromptFiles(initial: Record<string, string>, failWrite?: string, afterWrite?: (name: string) => void) {
+function mockPromptFiles(initial: Record<string, string>, failBackup?: string) {
   const dir = `${sessionA.projectPath}/.ai-novel/prompts`
   const files = new Map(Object.entries(initial))
   const directories = new Set([''])
@@ -77,6 +77,18 @@ function mockPromptFiles(initial: Record<string, string>, failWrite?: string, af
     _session: ProjectSessionContext, channel: string, target: string, content: string,
   ) => {
     const name = target.slice(dir.length + 1)
+    if (channel === 'fs:retire-legacy-prompt') {
+      const source = `${target}.json`
+      const original = files.get(source)
+      if (!original?.trim()) return { success: true }
+      let backup = `.legacy/${source}.bak`
+      for (let n = 1; files.has(backup); n++) backup = `.legacy/${source}.${n}.bak`
+      if (backup === failBackup) return { success: false, failure: { code: 'PROJECT_FILE_WRITE_FAILED' } }
+      directories.add('.legacy')
+      files.set(backup, original)
+      files.delete(source)
+      return { success: true }
+    }
     if (channel === 'fs:check-exists') return files.has(name) || directories.has(name)
     if (channel === 'fs:list-dir') return [...files.keys(), ...directories].filter(file => file && !file.includes('/'))
       .map(file => ({ name: file, path: `${dir}/${file}`, isDir: directories.has(file) }))
@@ -84,9 +96,7 @@ function mockPromptFiles(initial: Record<string, string>, failWrite?: string, af
     if (channel === 'fs:mkdir') directories.add(name)
     else if (channel === 'fs:write-file') {
       writes.push(name)
-      if (name === failWrite) return { success: false, failure: { code: 'FS_WRITE_FAILED' } }
       files.set(name, content)
-      afterWrite?.(name)
     } else throw new Error(`unexpected channel: ${channel}`)
     return { success: true }
   }) as never)
@@ -147,7 +157,7 @@ describe('project custom prompt session ownership', () => {
     })).resolves.toBe(true)
 
     expect(files.get(localizedPath)).toContain('saved prompt')
-    expect(files.get(legacyPath)).toBe(writingLanguage === 'zh-CN' ? '' : original)
+    expect(files.get(legacyPath)).toBe(writingLanguage === 'zh-CN' ? undefined : original)
     expect(files.get(`.legacy/${legacyPath}.bak`)).toBe(writingLanguage === 'zh-CN' ? original : undefined)
     setActiveProjectSessionContext(replacementSessionA)
     const reopened = await promptCatalog.list(replacementSessionA, 'zh-CN')
@@ -163,7 +173,7 @@ describe('project custom prompt session ownership', () => {
     const original = '  {作者原文\r\n'
     const { files } = mockPromptFiles({ [name]: original })
     await expect(deleteProjectCustomPrompt(sessionA, 'first_chapter_draft', writingLanguage)).resolves.toBe(true)
-    expect(files.get(name)).toBe(writingLanguage === 'zh-CN' ? '' : original)
+    expect(files.get(name)).toBe(writingLanguage === 'zh-CN' ? undefined : original)
     expect(files.get(`.legacy/${name}.bak`)).toBe(writingLanguage === 'zh-CN' ? original : undefined)
   })
 
@@ -178,21 +188,13 @@ describe('project custom prompt session ownership', () => {
     await expect(draftContent(replacementSessionA)).resolves.toBe('current prompt')
   })
 
-  it('keeps the Chinese project override when the original changes while deletion backs it up', async () => {
-    const name = 'first_chapter_draft.json'
-    const localized = 'first_chapter_draft.zh-CN.json'
-    const override = JSON.stringify(customTemplate('current prompt'))
-    let armed = false
-    const { files } = mockPromptFiles({ [localized]: override }, undefined, written => {
-      if (armed && written === `.legacy/${name}.bak`) files.set(name, JSON.stringify(customTemplate('external edit')))
-    })
-    await expect(draftContent(sessionA)).resolves.toBe('current prompt')
-    files.set(name, JSON.stringify(customTemplate('old prompt')))
-    armed = true
-    await expect(deleteProjectCustomPrompt(sessionA, 'first_chapter_draft', 'zh-CN')).resolves.toBe(false)
-    expect(files.get(localized)).toBe(override)
-    setActiveProjectSessionContext(replacementSessionA)
-    await expect(draftContent(replacementSessionA)).resolves.toBe('current prompt')
+  it('retires the legacy file without a renderer write to its path', async () => {
+    const template = customTemplate('saved prompt')
+    const { files, writes } = mockPromptFiles({ 'first_chapter_draft.json': 'original' })
+    await expect(saveProjectCustomPrompt(sessionA, template)).resolves.toBe(true)
+    expect(ipc.invokeWithProjectSession).toHaveBeenCalledWith(sessionA, 'fs:retire-legacy-prompt', template.key, sessionA.projectPath)
+    expect(writes).toEqual(['first_chapter_draft.zh-CN.json'])
+    expect(files.get('.legacy/first_chapter_draft.json.bak')).toBe('original')
   })
 
   it('saves the Chinese project override and keeps the damaged original when backup fails', async () => {

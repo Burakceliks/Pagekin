@@ -102,6 +102,14 @@ export const nodeTestSecureFileSystem: SecureFileSystem = {
     }
   },
 
+  async renameWithoutReplacing(capability, targetRelativePath) {
+    const source = resolveCapability(capability)
+    const target = resolveCapability({ ...capability, relativePath: targetRelativePath })
+    if (!fs.existsSync(source)) throw secureError('SECURE_FS_NOT_FOUND')
+    if (fs.existsSync(target)) throw secureError('SECURE_FS_ALREADY_EXISTS')
+    fs.renameSync(source, target)
+  },
+
   async mkdir(capability) {
     const targetPath = resolveCapability(capability)
     fs.mkdirSync(targetPath, { recursive: true })
