@@ -26,6 +26,7 @@ import {
 import {
   runPostProcessPipeline,
   getChapterFinalizeScope,
+  getFailedStepLabels,
   type PostProcessStep,
   type PostProcessStatus,
 } from '../workflow-utils'
@@ -45,8 +46,7 @@ import {
   workflowMainProcessError,
 } from '../workflow-project-session'
 import { writingLanguageText } from '../../../shared/writing-language'
-import { copyLocale, errorLocaleForRun, localize } from '../../../i18n/core'
-import { postProcessStepName } from '../../../shared/run-step-names'
+import { errorLocaleForRun, localize } from '../../../i18n/core'
 import { authorError } from '../../../i18n/app-errors'
 import { authorOwned, note } from '../../../shared/failure'
 import { currentInterfaceLocale } from '../../../stores/locale-store'
@@ -592,12 +592,9 @@ export class FinalizeChapterCommand extends BaseWorkflowCommand<PostProcessStatu
     this.assertNotCancelled(context)
 
     if (this.params.stopOnPostProcessFailure) {
-      const sentenceLocale = copyLocale(context.interfaceLocale)
-      const failedLabels = Object.entries(postProcessStatus.steps)
-        .filter(([, step]) => !step.ok)
-        .map(([key, step]) => postProcessStepName(sentenceLocale, key, step))
+      const failedLabels = getFailedStepLabels(postProcessStatus, context.interfaceLocale)
       if (failedLabels.length > 0) {
-        const labels = authorOwned(failedLabels.join(sentenceLocale === 'en-US' ? ', ' : '、'))
+        const labels = authorOwned(failedLabels.join(context.interfaceLocale === 'en-US' ? ', ' : '、'))
         throw authorError(context.interfaceLocale, { note: note('后处理失败，批量创作已停止：{labels}', 'Post-processing failed, so batch creation was stopped: {labels}', '後処理（{labels}）に失敗したため、一括執筆を停止しました。', { labels }) })
       }
     }
