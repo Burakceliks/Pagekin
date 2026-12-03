@@ -2,7 +2,7 @@ import { draftResourceUri } from '../shared/project-paths'
 import type { ProjectSessionContext } from '../shared/ipc-channels'
 import { getActiveProjectSessionContext, sameProjectSessionContext } from '../shared/project-session-context'
 import { readResourceContent } from '../services/resource-protocol'
-import type { DraftMeta } from './draft-store'
+import type { DraftMeta } from '../../electron/repositories/draft-repository'
 import { useEditorStore } from './editor-store'
 
 export async function openDraftTab(

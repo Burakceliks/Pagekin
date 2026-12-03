@@ -502,6 +502,10 @@ export interface FileChannels {
     args: [dirPath: string, expectedProjectPath: string]
     return: { success: boolean; failure?: Failure }
   }
+  'fs:retire-legacy-prompt': {
+    args: [key: string, expectedProjectPath: string]
+    return: { success: boolean; failure?: Failure }
+  }
   'fs:check-exists': {
     args: [filePath: string, expectedProjectPath: string]
     return: boolean

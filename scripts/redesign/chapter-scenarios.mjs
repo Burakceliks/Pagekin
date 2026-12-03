@@ -167,7 +167,7 @@ async function openTiming(page, target, text) {
 
 const COMMIT_REVIEW = 'review-revision:commit-review'
 
-async function rereviewChapter3({ app, page, fake }, { unsaved = false } = {}) {
+export async function rereviewChapter3({ app, page, fake }, { unsaved = false } = {}) {
   await chapterView.open(page, 3)
   const reviewsBefore = fake.chats.filter(chat => chat.kind === 'review').length
   const reviewRequests = () => fake.chats.filter(chat => chat.kind === 'review').length - reviewsBefore
@@ -190,7 +190,7 @@ async function rereviewChapter3({ app, page, fake }, { unsaved = false } = {}) {
   }
 }
 
-async function reopenRunSheet({ page, reload }) {
+export async function reopenRunSheet({ page, reload }) {
   await reload()
   await stage.openFromLibrary(page, STAGE_SAMPLE.name)
   await runSheet.openFromPalette(page)

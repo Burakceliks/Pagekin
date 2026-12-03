@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setActiveProjectSessionContext } from '../../../shared/project-session-context'
 import { refreshChapterFacts } from '../chapter-facts'
-import type { DraftMeta } from '../../../services/draft-index'
+import type { DraftMeta } from '../../../../electron/repositories/draft-repository'
 import { chapterPhase, deriveChapters, deriveStages, focusChapter, landingStage, type ChapterFacts, type WorkFacts } from '../stage-progress'
 import { useStageStore } from '../stage-store'
 
@@ -139,8 +139,11 @@ describe('一稿走到哪一步（chapter-facts 读记录，chapterPhase 判断�
 })
 
 describe('打开作品的落点不等审稿与修稿记录：落到哪个阶段、哪一章、正文进度只看章是否待写或定稿', () => {
-  const draft = (id: number, chapterNumber: number, status: DraftMeta['status']): DraftMeta => ({ id, chapterNumber, version: 1, status,
-    createdAt: '2026-10-13 20:00:00', updatedAt: '2026-10-13 20:00:00', source: 'write' })
+  const draft = (id: number, chapterNumber: number, status: DraftMeta['status']): DraftMeta => ({
+    id, chapterNumber, version: 1, status, contentId: id, wordCount: 1,
+    sourceDependencies: [], dependenciesStale: false, finalizationId: null,
+    createdAt: '2026-10-13 20:00:00', updatedAt: '2026-10-13 20:00:00', source: 'write',
+  })
   const reviewed: ChapterFacts = { mergeable: [], stale: [], latestReview: { createdAt: '2026-10-13 20:00:01', cycleStatus: 'not-generated' }, lastMergedAt: null }
   const merge: ChapterFacts = { ...reviewed, mergeable: [21] }
   const work = {

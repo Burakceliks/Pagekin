@@ -243,6 +243,7 @@ describe('external file grant IPC contract', () => {
       })
       const fileSystem = {
         readText: vi.fn(),
+        renameWithoutReplacing: vi.fn(),
         writeTextAtomically: vi.fn(async () => {
           throw Object.assign(new Error('SENSITIVE C:\\authors\\private.txt'), { commitState })
         }),

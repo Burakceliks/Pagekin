@@ -330,40 +330,9 @@ export class PromptCatalog {
   }
 }
 
-function projectPromptFiles(session: ProjectSessionContext, dirPath: string) {
-  const exists = (path: string) => ipc.invokeWithProjectSession(session, 'fs:check-exists', path, session.projectPath)
-  const read = async (path: string) => {
-    const result = await ipc.invokeWithProjectSession(session, 'fs:read-file', path, session.projectPath)
-    if (!result.success) throw result.failure
-    return result.content
-  }
-  const write = async (path: string, content: string) => {
-    const result = await ipc.invokeWithProjectSession(session, 'fs:write-file', path, content, session.projectPath)
-    if (!result.success) throw result.failure
-  }
-  const backup = async (name: string) => {
-    const file = `${dirPath}/${name}`
-    if (!await exists(file)) return
-    const original = await read(file)
-    if (!original.trim()) return
-    const legacyDir = `${dirPath}/.legacy`
-    if (!await exists(legacyDir)) {
-      const result = await ipc.invokeWithProjectSession(session, 'fs:mkdir', legacyDir, session.projectPath)
-      if (!result.success) throw result.failure
-    }
-    let target = `${legacyDir}/${name}.bak`
-    for (let n = 1; ; n++) {
-      if (!await exists(target)) {
-        await write(target, original)
-        break
-      }
-      if (await read(target) === original) break
-      target = `${legacyDir}/${name}.${n}.bak`
-    }
-    if (await read(file) !== original) throw new Error('PROMPT_LEGACY_CHANGED')
-    await write(file, '')
-  }
-  return { write, backup }
+async function retireProjectLegacyPrompt(session: ProjectSessionContext, key: string) {
+  const result = await ipc.invokeWithProjectSession(session, 'fs:retire-legacy-prompt', key, session.projectPath)
+  if (!result.success) throw result.failure
 }
 
 export const ipcPromptPersistence: PromptPersistence = {
@@ -466,7 +435,7 @@ export const ipcPromptPersistence: PromptPersistence = {
     if (template.writingLanguage === 'zh-CN') {
       const legacyName = `${template.key}.json`
       try {
-        await projectPromptFiles(projectSession, dirPath).backup(legacyName)
+        await retireProjectLegacyPrompt(projectSession, template.key)
       } catch (error) {
         console.error('[prompts] 规整提示词失败:', `${dirPath}/${legacyName}`, error)
       }
@@ -483,7 +452,7 @@ export const ipcPromptPersistence: PromptPersistence = {
   async deleteProject(projectSession, key, writingLanguage = 'zh-CN') {
     const dirPath = `${projectSession.projectPath}/${CANONICAL_PROJECT_DIRECTORY}/prompts`
     const filePath = `${dirPath}/${key}.${writingLanguage}.json`
-    if (writingLanguage === 'zh-CN') await projectPromptFiles(projectSession, dirPath).backup(`${key}.json`)
+    if (writingLanguage === 'zh-CN') await retireProjectLegacyPrompt(projectSession, key)
     const exists = await ipc.invokeWithProjectSession(
       projectSession,
       'fs:check-exists',

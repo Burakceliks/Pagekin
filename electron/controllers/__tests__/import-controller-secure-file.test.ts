@@ -78,6 +78,7 @@ function boundedReader(contents: Record<string, string>) {
   })
   const fileSystem = {
     readText,
+    renameWithoutReplacing: vi.fn(),
     writeTextAtomically: vi.fn(),
     mkdir: vi.fn(),
     exists: vi.fn(),
@@ -142,6 +143,7 @@ describe('novel import external-file capability', () => {
     const fileSystem = {
       readBytes,
       readText,
+      renameWithoutReplacing: vi.fn(),
       writeTextAtomically: vi.fn(),
       mkdir: vi.fn(),
       exists: vi.fn(),
@@ -206,6 +208,7 @@ describe('novel import external-file capability', () => {
     const fileSystem = {
       readBytes: vi.fn(async () => archive),
       readText: vi.fn(),
+      renameWithoutReplacing: vi.fn(),
       writeTextAtomically: vi.fn(),
       mkdir: vi.fn(),
       exists: vi.fn(),
