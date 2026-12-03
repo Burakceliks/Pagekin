@@ -56,7 +56,7 @@ export async function openArtifactInEditor(artifact: ToolArtifact): Promise<bool
       artifactText(
         '该产物缺少来源项目信息，无法安全打开。',
         'The artifact is missing source project information and cannot be opened safely.',
-        '生成元のプロジェクトが不明なため、元のプロジェクトでファイルを直接開いてください。',
+        '生成元のプロジェクト情報がないため、安全に開けません。',
       ),
       { title: artifactText('无法打开产物', 'Cannot open artifact', '生成物を開けません') },
     )
