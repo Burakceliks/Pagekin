@@ -1,5 +1,5 @@
 import { parseResourceUri } from '../../shared/project-paths'
-import type { DraftMeta } from '../draft-index'
+import type { DraftMeta } from '../../../electron/repositories/draft-repository'
 import type { ProjectSessionContext } from '../../shared/ipc-channels'
 import { ipc } from '../ipc-client'
 
@@ -17,17 +17,12 @@ export async function readWorkflowDraftMeta(
   if (!resource || !['draft', 'manuscript', 'chapter'].includes(resource.kind)) return null
   const idMatch = filePath.match(/^ai-novel:\/\/(?:draft|manuscript)\/(\d+)$/)
   if (idMatch) {
-    const dbMeta = await ipc.invokeWithProjectSession(
+    return ipc.invokeWithProjectSession(
       projectSession,
       'db:draft-get-meta',
       Number.parseInt(idMatch[1], 10),
       expectedProjectPath,
     )
-    if (!dbMeta) return null
-    return {
-      ...dbMeta,
-      source: dbMeta.source as DraftMeta['source'],
-    }
   }
 
   const versionMatch = filePath.match(/v(\d+)(?:\.md)?$/)
@@ -41,6 +36,5 @@ export async function readWorkflowDraftMeta(
     chapterNumber,
     expectedProjectPath,
   )
-  const draft = drafts.find(d => d.version === version)
-  return draft ? { ...draft, source: draft.source as DraftMeta['source'] } : null
+  return drafts.find(d => d.version === version) ?? null
 }

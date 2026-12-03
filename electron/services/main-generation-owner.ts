@@ -594,6 +594,7 @@ export function createMainGenerationOwner(deps: MainGenerationOwnerDependencies)
   }
   const outcomeOf = (receipt: GenerationExecutionReceipt, task: Pick<GenerationTask, 'purpose'>): MainGenerationExecuteReceipt => {
     const frozenModel = modelReceipt(receipt.run.binding), budget = receipt.budget
+    const artifact = receipt.artifact!
     const stored = receipt.result?.finishReason
     const finishReason: LLMFinishReason = receipt.failureCode ? 'error'
       : ['stop', 'length', 'content_filter', 'error', 'unknown'].includes(stored ?? '') ? stored as LLMFinishReason : 'unknown'
@@ -603,8 +604,8 @@ export function createMainGenerationOwner(deps: MainGenerationOwnerDependencies)
       ...(receipt.diagnostics ? { diagnostics: receipt.diagnostics } : {}),
       ...(safeFailureCode ? { failureCode: safeFailureCode } : {}),
       ...(safeFailureCode === 'GENERATION_CONTEXT_LENGTH_EXCEEDED' && learnedWindows.has(receipt.run.runId) ? { retryWithLearnedWindow: true as const } : {}),
-      ...(receipt.artifact ? { visibleArtifact: { artifactId: receipt.artifact.artifactId, attemptId: receipt.attempt.attemptId,
-        revision: receipt.artifact.revision, textHash: receipt.artifact.textHash } } : {}),
+      visibleArtifact: { artifactId: artifact.artifactId, attemptId: receipt.attempt.attemptId,
+        revision: artifact.revision, textHash: artifact.textHash },
       model: { id: frozenModel.modelId, configurationRevision: frozenModel.modelRevision, endpointFingerprint: frozenModel.endpointFingerprint },
       capabilities: { contextWindowTokens: evidence.contextWindowTokens, maxOutputTokens: evidence.maxOutputTokens,
         reasoning: evidence.reasoning, structuredOutput: evidence.structuredOutput, usage: evidence.usage, source: evidence.source },
@@ -613,7 +614,7 @@ export function createMainGenerationOwner(deps: MainGenerationOwnerDependencies)
         cumulativeRequestedOutputTokens: budget.attempts.reduce((sum, attempt) => sum + (attempt.status === 'cancelled-before-dispatch' ? 0 : attempt.requestedOutputTokens), 0),
         maxRequestedOutputTokens: budget.policy.maxTokenLiability, maxRequestedOutputTokensPerAttempt: budget.policy.maxOutputPerRequest,
         deadlineAt: Date.now() + Math.max(0, budget.policy.maxActiveElapsedMs - budget.activeElapsedMs) }, finishReason }
-    const content = receipt.artifact?.text ?? ''
+    const content = artifact.text
     return { outcome: finishReason === 'stop' ? { status: 'completed', content, finishReason, receipt: details }
       : { status: 'incomplete', content, finishReason, receipt: details }, run: viewOf(repository.get(receipt.run.runId)) }
   }
@@ -1309,7 +1310,7 @@ export function createMainGenerationOwner(deps: MainGenerationOwnerDependencies)
           }
           run = repository.get(run.runId)
           const reference = result.outcome.receipt.visibleArtifact
-          const candidate = (result.run.candidates ?? result.run.artifacts).find(item => item.artifactId === reference?.artifactId)
+          const candidate = (result.run.candidates ?? result.run.artifacts).find(item => item.artifactId === reference.artifactId)
           if (!candidate?.compositionEligible || repository.budget(run.rootActionId).root.status === 'cancelled') return result
           if (textHash(candidate.text) !== candidate.textHash) throw new Error('GENERATION_LEGACY_ARTIFACT_INVALID')
           if (result.outcome.finishReason === 'length') {
@@ -1544,7 +1545,7 @@ export function createMainGenerationOwner(deps: MainGenerationOwnerDependencies)
           if (context.slot.stepKey !== 'character_cards' || result.outcome.status !== 'completed' || ordinal === 2
             || repository.budget(run.rootActionId).root.status === 'cancelled') return result
           const reference = result.outcome.receipt.visibleArtifact
-          const candidate = (result.run.candidates ?? result.run.artifacts).find(item => item.artifactId === reference?.artifactId)
+          const candidate = (result.run.candidates ?? result.run.artifacts).find(item => item.artifactId === reference.artifactId)
           if (!candidate?.compositionEligible) return result
           if (textHash(candidate.text) !== candidate.textHash) throw new Error('GENERATION_FINALIZATION_ARTIFACT_INVALID')
           failure = failureOf(result.outcome.content)

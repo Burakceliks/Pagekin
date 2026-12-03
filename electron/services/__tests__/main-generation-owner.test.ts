@@ -1071,7 +1071,7 @@ describe('automatic short outline binding', () => {
       const drafted = await f.owner.execute({ handle: run.handle, invocationNonce: 'prose',
         task: draftTask(`${base}\n\n${draftShortOutlineBlock('zh-CN', chapterOutline)}`) })
       const visible = sanitizeDraftText(drafted.outcome.content)
-      f.owner.composeVisible(run.handle, [drafted.outcome.receipt.visibleArtifact!.artifactId], textHash(visible), DRAFT_VISIBLE_TEXT_VERSION)
+      f.owner.composeVisible(run.handle, [drafted.outcome.receipt.visibleArtifact.artifactId], textHash(visible), DRAFT_VISIBLE_TEXT_VERSION)
       expect(f.owner.commitDraft({ handle: run.handle, chapterNumber, source: 'write', expectedCompositionHash: textHash(visible) }).content).toBe(prose)
       expect(f.owner.readContext(run.handle).draftSave.kind).toBe('current')
       expect(f.owner.read(run.handle).ledger?.physicalRequests).toBe(2)
@@ -1092,7 +1092,7 @@ describe('automatic short outline binding', () => {
     Object.assign(f.model, { provider: 'custom', modelName: 'hand-entered', capabilities: null })
     const run = f.owner.begin({ ...f.begin, materialDecision: decision })
     const failed = await f.owner.execute({ handle: run.handle, invocationNonce: 'outline', task: outlineTask })
-    const failedAttemptId = failed.outcome.receipt.visibleArtifact!.attemptId
+    const failedAttemptId = failed.outcome.receipt.visibleArtifact.attemptId
     const before = f.db.prepare('SELECT * FROM generation_attempts WHERE attempt_id=?').get(failedAttemptId)
     const owner = f.reopen(), resumed = await owner.resume(run.handle)
     expect(owner.readContext(resumed.handle).draftShortOutline?.retry).toEqual({ kind: 'available', failedAttemptId })
@@ -1144,10 +1144,10 @@ describe('automatic short outline binding', () => {
       usage: { promptTokens: 10, completionTokens: 2, totalTokens: 12, reasoningTokens: null, accounting: 'included-in-completion', totalIncludesReasoning: true, trusted: true } }))
     const f = fixture(dispatch), run = f.owner.begin({ ...f.begin, materialDecision: decision })
     const first = await f.owner.execute({ handle: run.handle, invocationNonce: 'first', task: outlineTask })
-    const failedAttemptId = first.outcome.receipt.visibleArtifact!.attemptId
+    const failedAttemptId = first.outcome.receipt.visibleArtifact.attemptId
     const retried = await f.owner.retryDraftShortOutline({ handle: run.handle, failedAttemptId })
     expect(f.owner.readContext(run.handle).draftShortOutline?.retry).toEqual({ kind: 'unavailable' })
-    await expect(f.owner.retryDraftShortOutline({ handle: run.handle, failedAttemptId: retried.outcome.receipt.visibleArtifact!.attemptId })).rejects.toThrow('GENERATION_DRAFT_SHORT_OUTLINE_RETRY_UNAVAILABLE')
+    await expect(f.owner.retryDraftShortOutline({ handle: run.handle, failedAttemptId: retried.outcome.receipt.visibleArtifact.attemptId })).rejects.toThrow('GENERATION_DRAFT_SHORT_OUTLINE_RETRY_UNAVAILABLE')
     await f.owner.retryDraftShortOutline({ handle: run.handle, failedAttemptId })
     expect(dispatch).toHaveBeenCalledTimes(2)
     expect(f.owner.read(run.handle).ledger?.physicalRequests).toBe(2)
@@ -1163,7 +1163,7 @@ describe('automatic short outline binding', () => {
       }))
       const f = fixture(dispatch), run = f.owner.begin({ ...f.begin, materialDecision: decision })
       const first = await f.owner.execute({ handle: run.handle, invocationNonce: 'first', task: outlineTask })
-      const failedAttemptId = first.outcome.receipt.visibleArtifact!.attemptId
+      const failedAttemptId = first.outcome.receipt.visibleArtifact.attemptId
       const repository = new GenerationRunRepository(() => f.db)
       if (state === 'blocked') repository.block(run.handle.rootActionId, 'GENERATION_STORAGE_FAILED')
       if (state === 'cancelled') f.owner.cancel(run.handle)
@@ -1193,16 +1193,16 @@ describe('automatic short outline binding', () => {
       usage: { promptTokens: 10, completionTokens: 2, totalTokens: 12, reasoningTokens: null, accounting: 'included-in-completion', totalIncludesReasoning: true, trusted: true } }))
     const f = fixture(dispatch), run = f.owner.begin({ ...f.begin, materialDecision: decision })
     const first = await f.owner.execute({ handle: run.handle, invocationNonce: 'first', task: outlineTask })
-    const failedAttemptId = first.outcome.receipt.visibleArtifact!.attemptId
+    const failedAttemptId = first.outcome.receipt.visibleArtifact.attemptId
     const repository = new GenerationRunRepository(() => f.db)
     const requestHash = textHash(JSON.stringify([outlineTask, repository.get(run.handle.runId).binding.fingerprint.modelLeaseRevision, repository.get(run.handle.runId).binding.fingerprint.policyHash]))
     const reserved = repository.reserve(run.handle.runId, `draft-short-outline-retry:${failedAttemptId}`, requestHash, 100, 20, undefined, outlineTask.purpose, outlineTask)
     f.db.prepare('UPDATE generation_attempts SET attempt_json=? WHERE attempt_id=?').run(JSON.stringify({ ...reserved.attempt, status }), reserved.attempt.attemptId)
     const receipt = await f.owner.retryDraftShortOutline({ handle: run.handle, failedAttemptId })
     expect(receipt.outcome.finishReason).toBe('unknown')
-    expect(receipt.outcome.receipt.visibleArtifact?.attemptId).toBe(reserved.attempt.attemptId)
+    expect(receipt.outcome.receipt.visibleArtifact.attemptId).toBe(reserved.attempt.attemptId)
     const reopened = f.reopen(), resumed = await reopened.resume(run.handle)
-    expect((await reopened.retryDraftShortOutline({ handle: resumed.handle, failedAttemptId })).outcome.receipt.visibleArtifact?.attemptId)
+    expect((await reopened.retryDraftShortOutline({ handle: resumed.handle, failedAttemptId })).outcome.receipt.visibleArtifact.attemptId)
       .toBe(reserved.attempt.attemptId)
     expect(dispatch).toHaveBeenCalledTimes(1)
   })
@@ -1330,6 +1330,16 @@ it('applies the current project strategy through the main owner while keeping mo
 })
 
 describe('S07 durable task budget diagnostics', () => {
+  it('returns the stored artifact identity for a failed attempt with no text', async () => {
+    const f = fixture(async () => { throw new Error('GENERATION_PROVIDER_FAILED') })
+    const { handle } = f.owner.begin(f.begin)
+    const { outcome, run } = await f.owner.execute({ handle, invocationNonce: 'empty-failure', task })
+    expect(outcome).toMatchObject({ status: 'incomplete', content: '', finishReason: 'error' })
+    expect(run.artifacts).toHaveLength(1)
+    const { artifactId, attemptId, revision, textHash: hash } = run.artifacts[0]!
+    expect(run.artifacts[0]).toMatchObject({ text: '', revision: 0, textHash: textHash('') })
+    expect(outcome.receipt.visibleArtifact).toEqual({ artifactId, attemptId, revision, textHash: hash })
+  })
   it('projects only the durable safe provider failure code into the renderer receipt', async () => {
     const f = fixture(async () => { throw new Error('GENERATION_PROVIDER_FAILED') })
     const run = f.owner.begin(f.begin)
@@ -2085,10 +2095,10 @@ describe('pre-draft finalized reconciliation binding', () => {
     expect(reconciled.outcome.content).toBe(output)
     // 对账产物只作依据：不能作为正文候选组合。
     expect(reconciled.run.artifacts[0]).toMatchObject({ text: output, compositionEligible: false })
-    expect(() => f.owner.composeVisible(run.handle, [reconciled.outcome.receipt.visibleArtifact!.artifactId], textHash(output), DRAFT_VISIBLE_TEXT_VERSION))
+    expect(() => f.owner.composeVisible(run.handle, [reconciled.outcome.receipt.visibleArtifact.artifactId], textHash(output), DRAFT_VISIBLE_TEXT_VERSION))
       .toThrow('GENERATION_COMPOSITION_SOURCE_INVALID')
     expect(f.owner.readContext(run.handle).draftReconciliation).toEqual({
-      artifactIds: [reconciled.outcome.receipt.visibleArtifact!.artifactId], completedOutput: output })
+      artifactIds: [reconciled.outcome.receipt.visibleArtifact.artifactId], completedOutput: output })
     await expect(f.owner.execute({ handle: run.handle, invocationNonce: 'smuggle', task: draftTask(`${reconciledPrompt}\n\n夹带内容`) }))
       .rejects.toThrow('GENERATION_MATERIAL_PROMPT_MISMATCH')
     await expect(f.owner.execute({ handle: run.handle, invocationNonce: 'reconcile-again', task: reconcileTask() }))
@@ -2167,7 +2177,7 @@ describe('explicit visible continuation composition', () => {
     const result = await f.owner.execute({ handle: run.handle, invocationNonce: 'untrusted', task })
     expect(result.run.artifacts[0].text).toBe('不能自动续写的原始前缀')
     expect(result.run.artifacts[0].compositionEligible).toBe(false)
-    expect(() => f.owner.composeVisible(run.handle, [result.outcome.receipt.visibleArtifact!.artifactId], textHash(result.outcome.content))).toThrow('GENERATION_COMPOSITION_SOURCE_UNTRUSTED')
+    expect(() => f.owner.composeVisible(run.handle, [result.outcome.receipt.visibleArtifact.artifactId], textHash(result.outcome.content))).toThrow('GENERATION_COMPOSITION_SOURCE_UNTRUSTED')
     expect(f.owner.readVisibleComposition(run.handle)).toBeNull()
   })
   function sequence(parts: string[]) {
@@ -2182,14 +2192,14 @@ describe('explicit visible continuation composition', () => {
     const f = sequence([`  序章${overlap}\n`, `${overlap}\n新的故事继续展开。`])
     const run = f.owner.begin({ ...f.begin, authorInputs: [{ id: 'step-guidance', text: '  保留中文原要求\n' }] })
     const first = await f.owner.execute({ handle: run.handle, invocationNonce: 'first', task })
-    const firstId = first.outcome.receipt.visibleArtifact!.artifactId
+    const firstId = first.outcome.receipt.visibleArtifact.artifactId
     expect(first.run.artifacts[0]).toMatchObject({ status: 'failed', compositionEligible: true })
     expect(f.owner.readVisibleComposition(run.handle)).toBeNull()
     const single = f.owner.composeVisible(run.handle, [firstId], textHash(first.outcome.content.trim()))
     expect(single.text).toBe(first.outcome.content.trim())
     expect(f.owner.read(run.handle).artifacts[0].text).toBe(`  序章${overlap}\n`)
     const second = await f.owner.execute({ handle: run.handle, invocationNonce: 'next', task })
-    const secondId = second.outcome.receipt.visibleArtifact!.artifactId
+    const secondId = second.outcome.receipt.visibleArtifact.artifactId
     expect(f.owner.readVisibleComposition(run.handle)?.artifactIds).toEqual([firstId])
     const expected = composeVisibleContinuation(single.text, second.outcome.content)
     const result = f.owner.composeVisible(run.handle, [firstId, secondId], textHash(expected))
@@ -2205,16 +2215,16 @@ describe('explicit visible continuation composition', () => {
     const f = sequence(['第一段正文。', '第二段正文。', '别的动作候选。'])
     const run = f.owner.begin(f.begin)
     const first = await f.owner.execute({ handle: run.handle, invocationNonce: 'first', task })
-    const a = first.outcome.receipt.visibleArtifact!.artifactId
+    const a = first.outcome.receipt.visibleArtifact.artifactId
     expect(() => f.owner.composeVisible(run.handle, [a], textHash('伪造内容'))).toThrow('GENERATION_COMPOSITION_HASH_MISMATCH')
     f.owner.composeVisible(run.handle, [a], textHash(first.outcome.content))
     const second = await f.owner.execute({ handle: run.handle, invocationNonce: 'second', task })
-    const b = second.outcome.receipt.visibleArtifact!.artifactId
+    const b = second.outcome.receipt.visibleArtifact.artifactId
     expect(() => f.owner.composeVisible(run.handle, [b, a], textHash(''))).toThrow('GENERATION_COMPOSITION_SOURCE_INVALID')
     expect(() => f.owner.composeVisible(run.handle, [b], textHash(second.outcome.content))).toThrow('GENERATION_COMPOSITION_REGRESSION')
     const another = f.owner.begin({ ...f.begin, uiActionNonce: 'another' })
     const other = await f.owner.execute({ handle: another.handle, invocationNonce: 'third', task })
-    expect(() => f.owner.composeVisible(run.handle, [a, other.outcome.receipt.visibleArtifact!.artifactId], textHash(''))).toThrow('GENERATION_COMPOSITION_SOURCE_INVALID')
+    expect(() => f.owner.composeVisible(run.handle, [a, other.outcome.receipt.visibleArtifact.artifactId], textHash(''))).toThrow('GENERATION_COMPOSITION_SOURCE_INVALID')
     f.db.exec("UPDATE project_core SET premise='作者刚修改的正式内容'")
     const candidate = composeVisibleContinuation(first.outcome.content, second.outcome.content)
     expect(f.owner.composeVisible(run.handle, [a, b], textHash(candidate)).text).toBe(candidate)
@@ -2226,7 +2236,7 @@ describe('explicit visible continuation composition', () => {
   it('refuses edited or discarded composition sources without hiding remaining raw candidates', async () => {
     const f = sequence(['合法候选正文。']), run = f.owner.begin(f.begin)
     const result = await f.owner.execute({ handle: run.handle, invocationNonce: 'first', task })
-    const id = result.outcome.receipt.visibleArtifact!.artifactId
+    const id = result.outcome.receipt.visibleArtifact.artifactId
     f.owner.composeVisible(run.handle, [id], textHash(result.outcome.content))
     f.owner.discardCandidate(run.handle, id)
     expect(() => f.owner.readVisibleComposition(run.handle)).toThrow('GENERATION_COMPOSITION_SOURCE_INVALID')
@@ -2393,7 +2403,7 @@ describe('main generation owner with actual SQLite and provider adapter', () => 
       })
       const result = await f.owner.execute({ handle: view.handle, invocationNonce: 'directory-length', task: directoryTask })
       expect(result.outcome).toMatchObject({ status: 'incomplete', finishReason: 'length', content: candidate, receipt: { purpose } })
-      const reference = result.outcome.receipt.visibleArtifact!, durable = repository.receipt(reference.attemptId)
+      const reference = result.outcome.receipt.visibleArtifact, durable = repository.receipt(reference.attemptId)
       expect(durable.run.runId).toBe(view.handle.runId)
       expect(durable.artifact).toMatchObject({ artifactId: reference.artifactId, attemptId: reference.attemptId,
         rootActionId: view.handle.rootActionId, text: candidate, textHash: textHash(candidate), fingerprint: frozen.binding.fingerprint })
@@ -2460,7 +2470,7 @@ describe('main generation owner with actual SQLite and provider adapter', () => 
     expect(result.outcome).toMatchObject({ status: 'incomplete', content: '', receipt: { failureCode: 'NETWORK_ERROR',
       diagnostics: { phase: 'stream', endReason: 'failed', causeCode: 'UND_ERR_BODY_TIMEOUT', httpStatus: 200, reasoningEvents: 1, visibleEvents: 0 } } })
     expect(snapshots.some(snapshot => snapshot.text === '' && snapshot.diagnostics?.httpStatus === 200)).toBe(true)
-    const stored = new GenerationRunRepository(() => f.db).receipt(result.outcome.receipt.visibleArtifact!.attemptId)
+    const stored = new GenerationRunRepository(() => f.db).receipt(result.outcome.receipt.visibleArtifact.attemptId)
     expect(stored.diagnostics).toEqual(result.outcome.receipt.diagnostics)
     expect(stored.attempt.status).toBe('unknown')
     expect(stored.attempt.actualTokens).toBeUndefined()
@@ -2543,7 +2553,7 @@ describe('main generation owner with actual SQLite and provider adapter', () => 
     let repository = new GenerationRunRepository(() => f.db)
     const frozen = repository.get(view.handle.runId).binding
     const generated = await f.owner.execute({ handle: view.handle, invocationNonce: 'legacy-prefix', task })
-    const artifact = repository.receipt(generated.outcome.receipt.visibleArtifact!.attemptId)
+    const artifact = repository.receipt(generated.outcome.receipt.visibleArtifact.attemptId)
     expect(artifact.attempt.status).toBe('unknown')
     expect(artifact.artifact).toMatchObject({ text: prefix, textHash: textHash(prefix) })
     const liability = generated.run.ledger!.tokenLiability
@@ -4201,7 +4211,7 @@ describe('next chapter after editing a reviewed batch draft (#438)', () => {
     const drafted = await f.owner.execute({ handle: run.handle, invocationNonce: 'prose', task: { ...task,
       messages: [{ role: 'user' as const, content: `${base}\n\n${draftShortOutlineBlock('zh-CN', `第3章：${outline}`)}` }] } })
     const visible = sanitizeDraftText(drafted.outcome.content)
-    f.owner.composeVisible(run.handle, [drafted.outcome.receipt.visibleArtifact!.artifactId], textHash(visible), DRAFT_VISIBLE_TEXT_VERSION)
+    f.owner.composeVisible(run.handle, [drafted.outcome.receipt.visibleArtifact.artifactId], textHash(visible), DRAFT_VISIBLE_TEXT_VERSION)
 
     const saved = f.owner.commitDraft({ handle: run.handle, chapterNumber: 3, source: 'write', expectedCompositionHash: textHash(visible) })
     expect(saved.content).toBe(prose)

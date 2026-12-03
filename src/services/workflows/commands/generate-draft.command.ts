@@ -1045,7 +1045,7 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
             if (!mainOwned || !text || !['stop', 'length'].includes(outcome.finishReason)) return
             const handle = context.mainGenerationRunHandle
             const artifact = outcome.receipt.visibleArtifact
-            if (!handle || !artifact) throw new Error('GENERATION_COMPOSITION_ARTIFACT_REQUIRED')
+            if (!handle) throw new Error('GENERATION_COMPOSITION_ARTIFACT_REQUIRED')
             if (reconciliationArtifactIds.has(artifact.artifactId)) throw new Error('GENERATION_COMPOSITION_SOURCE_INVALID')
             const hash = await sha256Hex(text)
             const expectedIds = [...acknowledgedIds, artifact.artifactId]
@@ -1091,7 +1091,7 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
               recovery = await ipc.invokeWithProjectSession(projectSession, 'generation:read-context', { handle: context.mainGenerationRunHandle! })
               if (recovery.draftSave.kind === 'changed') throw new Error('GENERATION_DRAFT_RECEIPT_INVALID')
               shortOutline = recovery.draftShortOutline?.completedOutput ?? ''
-              if (shortOutline !== outlined.content || !outlined.receipt.visibleArtifact
+              if (shortOutline !== outlined.content
                 || !recovery.draftShortOutline?.artifactIds.includes(outlined.receipt.visibleArtifact.artifactId))
                 throw new Error('GENERATION_DRAFT_SHORT_OUTLINE_FAILED')
               reconciliationArtifactIds = new Set([...(recovery.draftReconciliation?.artifactIds ?? []), ...recovery.draftShortOutline.artifactIds])

@@ -1,4 +1,4 @@
-import type { DraftMeta } from '../../../services/draft-index'
+import type { DraftMeta } from '../../../../electron/repositories/draft-repository'
 import { chapterTabName } from '../../../shared/chapter-label'
 import type { ProjectSessionContext } from '../../../shared/ipc-channels'
 import { draftResourceUri, isResourceUri, parseResourceUri } from '../../../shared/project-paths'

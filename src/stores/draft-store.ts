@@ -2,11 +2,9 @@ import { parseResourceUri, resourceWriteAllowed } from '../shared/project-paths'
 import { create } from 'zustand'
 import { ipc } from '../services/ipc-client'
 import { ignoreFailure } from '../shared/ignore-failure'
-import {
-  type DraftMeta,
-} from '../services/draft-index'
+import type { DraftMeta } from '../../electron/repositories/draft-repository'
 import type { DraftStatus } from '../shared/draft-status'
-import type { AllInvokeChannels, ProjectSessionContext } from '../shared/ipc-channels'
+import type { ProjectSessionContext } from '../shared/ipc-channels'
 import {
   projectSessionContextFromProject,
   sameProjectPathKey,
@@ -44,11 +42,8 @@ function isDraftProjectSessionCurrent(projectSession: ProjectSessionContext): bo
   )
 }
 
-function toDraftMetas(list: AllInvokeChannels['db:draft-list']['return']): DraftMeta[] {
-  return list.map((m) => ({
-    ...m,
-    source: m.source as DraftMeta['source'],
-  })).sort((a, b) => b.version - a.version)
+function toDraftMetas(list: DraftMeta[]): DraftMeta[] {
+  return [...list].sort((a, b) => b.version - a.version)
 }
 
 export async function fetchChapterDrafts(chapterNumber: number, projectSession: ProjectSessionContext): Promise<DraftMeta[]> {
@@ -188,10 +183,7 @@ export const useDraftStore = create<DraftState>()((set, get) => ({
 
       for (const draft of drafts) {
         const chapterDrafts = newDraftsByChapter[draft.chapterNumber] ?? []
-        chapterDrafts.push({
-          ...draft,
-          source: draft.source as DraftMeta['source'],
-        })
+        chapterDrafts.push(draft)
         newDraftsByChapter[draft.chapterNumber] = chapterDrafts
       }
 
@@ -357,4 +349,4 @@ export const useDraftStore = create<DraftState>()((set, get) => ({
   },
 }))
 
-export type { DraftMeta, DraftStatus }
+export type { DraftStatus }

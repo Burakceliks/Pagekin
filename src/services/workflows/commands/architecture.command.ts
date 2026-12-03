@@ -986,11 +986,11 @@ export class GenerateCoreSeedCommand extends BaseWorkflowCommand<string> {
 }
 
 export class GenerateCharactersCommand extends BaseWorkflowCommand<string> {
-  private readonly artifactReferences: Array<NonNullable<GenerationAttemptReceipt['visibleArtifact']> & { purpose?: string; finishReason: string }> = []
+  private readonly artifactReferences: Array<GenerationAttemptReceipt['visibleArtifact'] & { purpose?: string; finishReason: string }> = []
 
   protected override reportGenerationPromptBudget(callbacks: StepCallbacks, receipt: GenerationAttemptReceipt): void {
     super.reportGenerationPromptBudget(callbacks, receipt)
-    if (receipt.visibleArtifact) this.artifactReferences.push({ ...receipt.visibleArtifact,
+    this.artifactReferences.push({ ...receipt.visibleArtifact,
       purpose: receipt.purpose, finishReason: receipt.finishReason })
   }
 
@@ -1208,8 +1208,9 @@ export class GenerateCharactersCommand extends BaseWorkflowCommand<string> {
       limits: { maxBatchItems: CHARACTER_DETAIL_BATCH_SIZE },
       signal: generationExecution.signal,
     })
-    context.data.characterDetailArtifacts = detailExecution.receipt.attempts.flatMap(receipt => receipt.visibleArtifact
-      ? [{ ...receipt.visibleArtifact, purpose: receipt.purpose, finishReason: receipt.finishReason }] : [])
+    context.data.characterDetailArtifacts = detailExecution.receipt.attempts.map(receipt => ({
+      ...receipt.visibleArtifact, purpose: receipt.purpose, finishReason: receipt.finishReason,
+    }))
     if (!detailExecution.ok) {
       if (detailExecution.failure.terminal) throw detailExecution.failure.terminal
       if (detailExecution.failure.reason === 'root_budget') {
@@ -1243,7 +1244,7 @@ export class GenerateCharactersCommand extends BaseWorkflowCommand<string> {
     this.assertNotCancelled(context)
     assertArchitectureProjectSessionCurrent(projectSession, context)
     const handle = context.mainGenerationRunHandle
-    const detailArtifacts = (detailExecution.receipt.acceptedArtifacts ?? []).map(({ artifact }) => artifact)
+    const detailArtifacts = detailExecution.receipt.acceptedArtifacts.map(({ artifact }) => artifact)
     if (!handle || !manifestArtifact || detailArtifacts.length === 0) throw new Error('CHARACTER_PROPOSAL_GENERATION_ARTIFACT_REQUIRED')
     const artifacts = [...new Map([manifestArtifact, ...detailArtifacts].map(artifact => [artifact.artifactId,
       { artifactId: artifact.artifactId, revision: artifact.revision, textHash: artifact.textHash }])).values()]
@@ -1407,7 +1408,7 @@ export class GenerateWorldBuildingCommand extends BaseWorkflowCommand<string> {
         if (candidate && ['stop', 'length'].includes(initial.finishReason) && this.requireGenerationExecution().mainOwned) {
           const handle = context.mainGenerationRunHandle
           const artifact = initial.receipt.visibleArtifact
-          if (!handle || !artifact) throw new Error('GENERATION_COMPOSITION_ARTIFACT_REQUIRED')
+          if (!handle) throw new Error('GENERATION_COMPOSITION_ARTIFACT_REQUIRED')
           const candidateHash = await hashAuthorText(candidate)
           const composition = await ipc.invokeWithProjectSession(projectSession, 'generation:compose-visible', handle, [artifact.artifactId], candidateHash)
           if (composition.text !== candidate || composition.textHash !== candidateHash) throw new Error('GENERATION_COMPOSITION_RECEIPT_MISMATCH')

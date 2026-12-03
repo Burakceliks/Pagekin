@@ -65,7 +65,7 @@ export interface StructuredBatchReceipt {
   requestedTokens: number
   attempts: readonly GenerationAttemptReceipt[]
   /** Only fully validated responses; rejected, truncated and superseded attempts are excluded. */
-  acceptedArtifacts?: readonly { artifact: NonNullable<GenerationAttemptReceipt['visibleArtifact']>; itemKeys: readonly StructuredItemKey[] }[]
+  acceptedArtifacts: readonly { artifact: GenerationAttemptReceipt['visibleArtifact']; itemKeys: readonly StructuredItemKey[] }[]
   compactSingleFallbackCount?: number
 }
 
@@ -147,7 +147,7 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
   return {
     async execute(input) {
       const attemptReceipts: GenerationAttemptReceipt[] = []
-      const acceptedArtifacts: { artifact: NonNullable<GenerationAttemptReceipt['visibleArtifact']>; itemKeys: readonly StructuredItemKey[] }[] = []
+      const acceptedArtifacts: { artifact: GenerationAttemptReceipt['visibleArtifact']; itemKeys: readonly StructuredItemKey[] }[] = []
       const receipt: StructuredBatchReceipt = {
         calls: 0,
         splitCount: 0,
@@ -549,7 +549,7 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
           decoded.map(output => [contract.outputKey(output), output] as const),
         )
         validated.push(...expectedKeys.map(key => outputByKey.get(key)!))
-        if (candidateReceipt.visibleArtifact) acceptedArtifacts.push({ artifact: { ...candidateReceipt.visibleArtifact }, itemKeys: [...expectedKeys] })
+        acceptedArtifacts.push({ artifact: { ...candidateReceipt.visibleArtifact }, itemKeys: [...expectedKeys] })
       }
 
       try {

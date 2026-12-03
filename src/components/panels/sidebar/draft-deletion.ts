@@ -1,5 +1,5 @@
 import { draftResourceUri } from '../../../shared/project-paths'
-import type { DraftMeta } from '../../../stores/draft-store'
+import type { DraftMeta } from '../../../../electron/repositories/draft-repository'
 import { useDraftStore } from '../../../stores/draft-store'
 import { ipc } from '../../../services/ipc-client'
 import { globalEventBus } from '../../../shared/event-bus'

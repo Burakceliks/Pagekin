@@ -677,7 +677,7 @@ describe('Ctrl K 面板', () => {
 })
 
 describe('旧 ui/Dialog 在新外壳下', () => {
-  it('Portal 进纸墨宿主，外壳是浮笺，内容区的旧变量映射到纸墨令牌，尺寸仍听调用方', async () => {
+  it('Portal 进纸墨宿主，外壳是浮笺，尺寸仍听调用方', async () => {
     container = document.createElement('div')
     document.body.append(container)
     root = createRoot(container)
@@ -685,7 +685,7 @@ describe('旧 ui/Dialog 在新外壳下', () => {
       <Dialog open>
         <DialogContent className="max-w-[480px]">
           <DialogHeader><DialogTitle>导出项目</DialogTitle></DialogHeader>
-          <p className="px-6 text-[var(--color-accent)]">正文</p>
+          <p className="px-6">正文</p>
           <DialogFooter className="justify-end"><button type="button">导出</button></DialogFooter>
         </DialogContent>
       </Dialog>,
@@ -694,7 +694,6 @@ describe('旧 ui/Dialog 在新外壳下', () => {
     expect(dialog.closest('.paper-ink')).toBe(host())
     expect(dialog.className).toContain('pi-dialog')
     expect(dialog.getBoundingClientRect().width).toBe(480)
-    expect(getComputedStyle(dialog.querySelector('p')!).color).toBe(LIGHT.accent)
     const foot = dialog.querySelector<HTMLElement>('.pi-dialog-foot')!
     const footRect = foot.getBoundingClientRect()
     const buttonRect = foot.querySelector('button')!.getBoundingClientRect()

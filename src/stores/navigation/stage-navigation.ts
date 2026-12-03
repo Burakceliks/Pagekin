@@ -1,7 +1,7 @@
 import { draftResourceUri } from '../../shared/project-paths'
 import { leaveSettings, leaveSettingsThen } from '../../components/settings/unsaved-settings'
 import { toast } from '../../components/ui/Toast'
-import type { DraftMeta } from '../../services/draft-index'
+import type { DraftMeta } from '../../../electron/repositories/draft-repository'
 import { chapterTabName } from '../../shared/chapter-label'
 import type { ProjectSessionContext } from '../../shared/ipc-channels'
 import { projectSessionContextFromProject, sameProjectSessionContext } from '../../shared/project-session-context'

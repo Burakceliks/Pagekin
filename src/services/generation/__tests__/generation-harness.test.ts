@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { hashAuthorText } from '../../../shared/source-ref'
 import type { ModelProfile } from '../../../shared/ipc-channels'
 import {
   createGenerationHarness,
@@ -656,6 +657,7 @@ describe('GenerationHarness', () => {
       code: 'PROVIDER_REQUEST_FAILED',
       receipt: {
         finishReason: 'error',
+        visibleArtifact: { artifactId: 'test-harness:1', attemptId: 'test-harness-attempt:1', revision: 0, textHash: await hashAuthorText('') },
         budget: {
           attempt: 1,
           requestedOutputTokens: 4096,
@@ -669,6 +671,9 @@ describe('GenerationHarness', () => {
     expect(String(failure)).not.toContain('test-only-key')
 
     const recovered = await session.complete(task())
+    expect(recovered.receipt.visibleArtifact).toEqual({
+      artifactId: 'test-harness:2', attemptId: 'test-harness-attempt:2', revision: 1, textHash: await hashAuthorText('complete'),
+    })
     expect(recovered.receipt.budget).toMatchObject({
       attempt: 2,
       requestedOutputTokens: 904,
