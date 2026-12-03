@@ -19,9 +19,8 @@ export async function waitForCompletionToast(page) {
 
 export async function dismissCompletionToasts(page) {
   await page.waitForFunction(() => {
-    const open = document.documentElement.lang === 'zh-CN' ? '打开查看' : 'Open'
     const buttons = [...document.querySelectorAll('.pi-toast button + button')]
-      .filter(button => button.previousElementSibling.textContent.trim() === open)
+      .filter(button => ['打开查看', 'Open'].includes(button.previousElementSibling.textContent.trim()))
     for (const button of buttons) {
       if (button.closest('.pi-toast:not([data-exiting])')) button.click()
     }
