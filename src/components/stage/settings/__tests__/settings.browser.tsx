@@ -46,10 +46,10 @@ function Shortcuts({ library }: { library: boolean }) {
   return null
 }
 
-async function mount(library = false) {
+async function mount(library = false, width = 1200) {
   host = document.createElement('div')
   host.className = 'paper-ink stage-shell'
-  host.style.cssText = 'width: 1200px; height: 860px; display: flex;'
+  host.style.cssText = `width: ${width}px; height: 860px; display: flex;`
   document.body.append(host)
   root = createRoot(host)
   await act(async () => root!.render(<><Shortcuts library={library} /><StageSettings library={library} /></>))
@@ -79,8 +79,7 @@ const input = (placeholder: string) => host!.querySelector<HTMLInputElement>(`in
 const discardDialog = () => [...document.querySelectorAll('[role="dialog"]')].find(dialog => dialog.querySelector('h2')?.textContent === '放弃未保存的修改？')
 const dialogButton = (name: string) => [...discardDialog()!.querySelectorAll('button')].find(button => button.textContent === name)
 
-beforeEach(async () => {
-  await page.viewport(1280, 900)
+beforeEach(() => {
   win.aiNovelAPI = {
     invoke: async channel => channel === 'config:get' ? {} : channel === 'update:get-state' ? { status: 'disabled', currentVersion: '1.2.2', isReminderDeferred: false }
       : channel === 'llm:list-models' ? useLLMStore.getState().models : undefined,
@@ -122,20 +121,19 @@ describe('设置页', () => {
     expect(heading()).toBe('关于与更新')
   })
 
-  it('窗口窄于 820px：分组导航收成内容上方的一行，只留返回和分组下拉；820px 起是 232px 的侧栏', async () => {
-    await mount()
+  it('设置区窄于 680px：分组导航收成内容上方的一行，只留返回和分组下拉；680px 起是 232px 的侧栏', async () => {
+    await mount(false, 679)
     const nav = () => host!.querySelector<HTMLElement>('.stage-set-nav')!.getBoundingClientRect()
     const body = () => host!.querySelector<HTMLElement>('.stage-set-body')!.getBoundingClientRect()
     const pages = page.getByRole('combobox', { name: '切换设置页' })
     const link = page.getByRole('button', { name: '外观', exact: true })
 
-    await page.viewport(819, 640)
     await expect.element(pages).toBeVisible()
     await expect.element(page.getByRole('button', { name: '返回作品' })).toBeVisible()
     expect(link.query()).toBeNull()
-    expect(Math.round(nav().width)).toBe(1200)
+    expect(Math.round(nav().width)).toBe(679)
     expect(body().top).toBeGreaterThanOrEqual(nav().bottom)
-    expect(Math.round(body().width)).toBe(1200)
+    expect(Math.round(body().width)).toBe(679)
     expect([...pages.element().querySelectorAll('optgroup')].map(group => ({
       group: group.label,
       pages: [...group.querySelectorAll('option')].map(option => option.textContent),
@@ -146,17 +144,16 @@ describe('设置页', () => {
     ])
     expect((pages.element() as HTMLSelectElement).value).toBe('llm')
 
-    await page.viewport(820, 640)
+    host!.style.width = '680px'
     await expect.element(link).toBeVisible()
     expect(pages.query()).toBeNull()
     expect(Math.round(nav().width)).toBe(232)
     expect(Math.round(body().left)).toBe(Math.round(nav().right))
   })
 
-  it('窄窗口用分组下拉换页；有没保存的输入时先确认，继续编辑后下拉仍停在当前页，放弃才换页', async () => {
-    await page.viewport(683, 512)
+  it('设置区窄时用分组下拉换页；有没保存的输入时先确认，继续编辑后下拉仍停在当前页，放弃才换页', async () => {
     useLayoutStore.setState({ settingsSection: 'skills' })
-    await mount()
+    await mount(false, 400)
     const pages = page.getByRole('combobox', { name: '切换设置页' })
     const value = () => (pages.element() as HTMLSelectElement).value
     expect(value()).toBe('skills')

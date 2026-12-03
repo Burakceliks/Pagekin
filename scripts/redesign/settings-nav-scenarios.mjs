@@ -6,8 +6,9 @@ import { seedStageSample } from './scenarios.mjs'
 import { crushedText, resize } from './visual-scenarios.mjs'
 
 const PAGE_IDS = ['llm', 'embedding', 'appearance', 'stage-models', 'proxy', 'prompts', 'skills', 'backup', 'about']
-const WIDE_VIEWPORTS = [[1440, 900], [820, 640]]
-const NARROW_VIEWPORTS = [[819, 640], [683, 512]]
+const WIDE_VIEWPORTS = [[1440, 900], [1280, 800], [1024, 768]]
+const NARROW_VIEWPORTS = [[820, 640], [683, 512]]
+const COLLAPSE_BELOW = 680
 const NAV_WIDTH = 232
 
 const settle = page => page.waitForTimeout(400)
@@ -43,7 +44,7 @@ export const SETTINGS_NAV_SCENARIOS = {
         await settle(page)
         const box = await layout(page)
         measured[`${PAGE_IDS[index]}-${width}`] = box
-        if (box.nav !== NAV_WIDTH) failures.push(`${name} @${width}：侧栏宽 ${box.nav}，期望 ${NAV_WIDTH}`)
+        if (box.settings < COLLAPSE_BELOW || box.nav !== NAV_WIDTH) failures.push(`${name} @${width}：设置区 ${box.settings}，侧栏宽 ${box.nav}，期望设置区不小于 ${COLLAPSE_BELOW}、侧栏 ${NAV_WIDTH}`)
         await shoot(`settings-nav-${PAGE_IDS[index]}-${width}`)
       }
       assert.equal(await stage.settingsPageSelect(page).isVisible(), false, `${width} 宽时不显示分组下拉`)
@@ -62,7 +63,7 @@ export const SETTINGS_NAV_SCENARIOS = {
         await settle(page)
         const box = { ...await layout(page), crushed: await crushedText(page) }
         measured[`${key}-${width}`] = box
-        if (box.nav !== box.settings || box.body !== box.settings) failures.push(`${label} @${width}：导航或内容没有占满设置区 ${JSON.stringify(box)}`)
+        if (box.settings >= COLLAPSE_BELOW || box.nav !== box.settings || box.body !== box.settings) failures.push(`${label} @${width}：导航或内容没有占满设置区 ${JSON.stringify(box)}`)
         if (box.bodyOverflow > 0 || box.navOverflow > 0) failures.push(`${label} @${width}：横向溢出 ${JSON.stringify(box)}`)
         if (box.crushed.length) failures.push(`${label} @${width}：${box.crushed.join('、')}`)
         await shoot(`settings-nav-${key}-${width}`)
@@ -104,7 +105,7 @@ export const SETTINGS_NAV_SCENARIOS = {
 
     await resize(page, 1440, 900)
     assert.equal(await stage.currentSettingsPage(page), names[0], '回到宽视口后侧栏标出下拉最后选的那一页')
-    assert.deepEqual(failures, [], '宽视口侧栏 232px；窄视口导航在内容上方，九页都没有横向溢出和一字一行的文字')
+    assert.deepEqual(failures, [], '设置区不小于 680px 时侧栏 232px；小于 680px 时导航在内容上方，九页都没有横向溢出和一字一行的文字')
     return measured
   } },
 }
