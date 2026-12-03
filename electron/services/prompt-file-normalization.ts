@@ -43,6 +43,25 @@ export function normalizeGlobalPrompts(promptsDirectory: string): void {
   }
 }
 
+export async function retireProjectLegacyPrompt(
+  projectRoot: string,
+  name: string,
+  fileSystem: SecureFileSystem = windowsSafeFileSystem,
+): Promise<void> {
+  const at = (file: string) => createSecureFileCapability(projectRoot, path.join(projectRoot, CANONICAL_PROJECT_DIRECTORY, 'prompts', file))
+  await fileSystem.mkdir(at('.legacy'))
+  const source = at(name)
+  for (let n = 0; ; n++) {
+    const target = n === 0 ? `.legacy/${name}.bak` : `.legacy/${name}.${n}.bak`
+    try {
+      await fileSystem.renameWithoutReplacing(source, at(target).relativePath)
+      return
+    } catch (error) {
+      if (!(error instanceof Error && error.message === 'SECURE_FS_ALREADY_EXISTS')) throw error
+    }
+  }
+}
+
 export async function normalizeProjectPrompts(
   projectRoot: string,
   fileSystem: SecureFileSystem = windowsSafeFileSystem,
@@ -51,34 +70,18 @@ export async function normalizeProjectPrompts(
   const at = (name: string) => createSecureFileCapability(projectRoot, path.join(directory, name))
   const read = (name: string) => fileSystem.readText(at(name))
   const write = (name: string, content: string) => fileSystem.writeTextAtomically(at(name), content)
-  const backup = async (name: string, original: string) => {
-    await fileSystem.mkdir(at('.legacy'))
-    let target = `.legacy/${name}.bak`
-    for (let n = 1; ; n++) {
-      if (!await fileSystem.exists(at(target))) {
-        await write(target, original)
-        break
-      }
-      if (await read(target) === original) break
-      target = `.legacy/${name}.${n}.bak`
-    }
-    await fileSystem.writeTextAtomically(at(name), '', async () => {
-      if (await read(name) !== original) throw new Error('PROMPT_LEGACY_CHANGED')
-    })
-  }
   try {
     const listed = await fileSystem.listDirectory(at('')).catch((error: unknown) => {
       if ((error as Error).message === 'SECURE_FS_NOT_FOUND' || (error as NodeJS.ErrnoException).code === 'ENOENT') return []
       throw error
     })
     const entries = listed.filter(entry => !entry.isDirectory && entry.name.endsWith('.json'))
-    const originals = new Map(await mapBounded(entries, PROMPT_FILE_READ_CONCURRENCY, async ({ name }) => [name, await read(name)] as const))
-    const files = Array.from(originals, ([name, content]) => ({ name, content }))
+    const files = await mapBounded(entries, PROMPT_FILE_READ_CONCURRENCY, async ({ name }) => ({ name, content: await read(name) }))
     for (const group of planPromptNormalization(files)) {
       try {
         for (const step of group) {
           if (step.kind === 'write') await write(step.name, JSON.stringify(step.value, null, 2))
-          else await backup(step.name, originals.get(step.name)!)
+          else await retireProjectLegacyPrompt(projectRoot, step.name, fileSystem)
         }
       } catch (error) {
         console.error('[prompts] 规整提示词失败:', path.join(directory, group[0].name), error)

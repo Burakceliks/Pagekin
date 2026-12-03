@@ -40,20 +40,22 @@ function snapshot(directory = promptsDirectory, prefix = ''): Record<string, str
   return files
 }
 
-function recordingFileSystem(options: { failWrite?: string, afterWrite?: (name: string) => void } = {}) {
+function recordingFileSystem(failRename?: string) {
   const writes: string[] = []
-  const nameOf = (relativePath: string) => path.relative(promptsDirectory, path.join(projectRoot, relativePath)).split(path.sep).join('/')
+  const renames: string[] = []
   const fileSystem: SecureFileSystem = {
     ...nodeTestSecureFileSystem,
     async writeTextAtomically(capability, content, beforeReplace) {
-      const name = nameOf(capability.relativePath)
-      writes.push(name)
-      if (name === options.failWrite) throw new Error('SECURE_FS_WRITE_FAILED')
+      writes.push(content)
       await nodeTestSecureFileSystem.writeTextAtomically(capability, content, beforeReplace)
-      options.afterWrite?.(name)
+    },
+    async renameWithoutReplacing(capability, targetRelativePath) {
+      renames.push(targetRelativePath)
+      if (path.win32.basename(capability.relativePath) === failRename) throw new Error('SECURE_FS_OPEN_FAILED')
+      await nodeTestSecureFileSystem.renameWithoutReplacing(capability, targetRelativePath)
     },
   }
-  return { fileSystem, writes }
+  return { fileSystem, writes, renames }
 }
 
 describe('作品提示词规整（主进程打开时）', () => {
@@ -69,22 +71,26 @@ describe('作品提示词规整（主进程打开时）', () => {
     ['interrupted after write', original, converted, converted],
   ] as const)('一次规整到位并且重跑不再写：%s', async (_state, legacy, localized, expected) => {
     seed({ ...(legacy && { 'draft.json': legacy }), ...(localized && { 'draft.zh-CN.json': localized }) })
-    await normalizeProjectPrompts(projectRoot, recordingFileSystem().fileSystem)
+    const first = recordingFileSystem()
+    await normalizeProjectPrompts(projectRoot, first.fileSystem)
+    expect(first.writes).not.toContain('')
     const after = snapshot()
     expect(after).toEqual({
-      ...(legacy && { 'draft.json': '', '.legacy/draft.json.bak': legacy }),
+      ...(legacy && { '.legacy/draft.json.bak': legacy }),
       'draft.zh-CN.json': expected,
     })
     const rerun = recordingFileSystem()
     await normalizeProjectPrompts(projectRoot, rerun.fileSystem)
     expect(snapshot()).toEqual(after)
     expect(rerun.writes).toEqual([])
+    expect(rerun.renames).toEqual([])
   })
 
   it('没有要规整的文件时不写', async () => {
-    seed({ 'draft.zh-CN.json': edited, 'draft.json': '' })
+    seed({ 'draft.zh-CN.json': edited, 'draft.json': '  ' })
     const { fileSystem, writes } = recordingFileSystem()
     await normalizeProjectPrompts(projectRoot, fileSystem)
+    expect(snapshot()['draft.json']).toBe('  ')
     expect(writes).toEqual([])
   })
 
@@ -117,40 +123,17 @@ describe('作品提示词规整（主进程打开时）', () => {
     expect(peak).toBeLessThanOrEqual(PROMPT_FILE_READ_CONCURRENCY)
   })
 
-  it.each([
-    [original, ['draft.json']],
-    ['older', ['.legacy/draft.json.1.bak', 'draft.json']],
-  ] as const)('相同的备份复用、不同的备份编号', async (previous, expectedWrites) => {
-    seed({ 'draft.json': original, 'draft.zh-CN.json': edited, '.legacy/draft.json.bak': previous })
+  it.each([original, 'older'])('已有备份时改名到下一个序号，已有备份不变', async previous => {
+    seed({ 'draft.json': original, 'draft.zh-CN.json': edited, '.legacy/draft.json.bak': previous, '.legacy/draft.json.1.bak': 'first' })
     const { fileSystem, writes } = recordingFileSystem()
     await normalizeProjectPrompts(projectRoot, fileSystem)
-    expect(writes).toEqual(expectedWrites)
-    expect(snapshot()['.legacy/draft.json.bak']).toBe(previous)
-    expect(snapshot()[expectedWrites[0] === 'draft.json' ? '.legacy/draft.json.bak' : '.legacy/draft.json.1.bak']).toBe(original)
-  })
-
-  it('写完备份后旧文件被外部改过时保留外部改动', async () => {
-    seed({ 'draft.json': original })
-    const { fileSystem } = recordingFileSystem({ afterWrite: name => {
-      if (name === '.legacy/draft.json.bak') fs.writeFileSync(path.join(promptsDirectory, 'draft.json'), edited)
-    } })
-    vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    await normalizeProjectPrompts(projectRoot, fileSystem)
-    expect(snapshot()['.legacy/draft.json.bak']).toBe(original)
-    expect(snapshot()['draft.json']).toBe(edited)
-  })
-
-  it('清空旧文件提交前被外部改过时保留外部改动', async () => {
-    seed({ 'draft.json': original })
-    const { fileSystem } = recordingFileSystem()
-    const racing: SecureFileSystem = { ...fileSystem, writeTextAtomically: async (capability, content, beforeReplace) => {
-      if (capability.relativePath.endsWith('draft.json') && content === '') fs.writeFileSync(path.join(promptsDirectory, 'draft.json'), edited)
-      return fileSystem.writeTextAtomically(capability, content, beforeReplace)
-    } }
-    vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    await normalizeProjectPrompts(projectRoot, racing)
-    expect(snapshot()['.legacy/draft.json.bak']).toBe(original)
-    expect(snapshot()['draft.json']).toBe(edited)
+    expect(writes).toEqual([])
+    expect(snapshot()).toEqual({
+      'draft.zh-CN.json': edited,
+      '.legacy/draft.json.bak': previous,
+      '.legacy/draft.json.1.bak': 'first',
+      '.legacy/draft.json.2.bak': original,
+    })
   })
 
   it.runIf(process.platform === 'win32' || process.platform === 'darwin')('旧文件离开原位前一刻的外部编辑不会被清掉', async () => {
@@ -179,12 +162,12 @@ describe('作品提示词规整（主进程打开时）', () => {
   it('一组备份失败时保留原文件，其他组照常规整', async () => {
     const next = '{"key":"next","content":"next"}'
     seed({ 'draft.json': original, 'next.json': next })
-    const { fileSystem } = recordingFileSystem({ failWrite: '.legacy/next.json.bak' })
+    const { fileSystem } = recordingFileSystem('next.json')
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     await normalizeProjectPrompts(projectRoot, fileSystem)
     const after = snapshot()
     expect(after['next.json']).toBe(next)
-    expect(after['draft.json']).toBe('')
+    expect(after['draft.json']).toBeUndefined()
     expect(after['.legacy/draft.json.bak']).toBe(original)
   })
 

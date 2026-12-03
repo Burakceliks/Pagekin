@@ -3,9 +3,11 @@ import { wireNote } from '../../src/i18n/app-errors'
 import { failureCode, type FailureCode, type WireFailure } from '../../src/shared/failure'
 import { FileNode, type FileWriteCommitState, type ProjectSessionContext } from '../../src/shared/ipc-channels'
 import { isProjectSessionContext } from '../../src/shared/project-session-context'
+import { CANONICAL_PROJECT_DIRECTORY } from '../../src/shared/project-format'
 import { getCurrentProjectPath } from '../database'
 import { handle } from '../ipc/handle'
 import { projectAccess } from '../services/project-access'
+import { retireProjectLegacyPrompt } from '../services/prompt-file-normalization'
 import {
   assertProjectFilePath,
   assertRequiredExpectedProjectPath,
@@ -95,6 +97,7 @@ function projectFilesystemFailure(
   if (
     channel === 'fs:write-file'
     || channel === 'fs:mkdir'
+    || channel === 'fs:retire-legacy-prompt'
     || channel === 'fs:write-json'
   ) return {
     success: false,
@@ -285,6 +288,27 @@ export function registerFSController(
     } catch {
       return { success: false, failure: failed('PROJECT_DIRECTORY_CREATE_FAILED', 'error.projectDirectoryCreateFailed') }
     }
+  })
+
+  project.handle('fs:retire-legacy-prompt', async (
+    _event,
+    context: ProjectSessionContext,
+    key: string,
+    expectedProjectPath: string,
+  ) => {
+    const name = `${key}.json`
+    const filePath = path.join(context.projectPath, CANONICAL_PROJECT_DIRECTORY, 'prompts', name)
+    assertProjectFileOperation(context, filePath, expectedProjectPath, 'writable')
+    return withFileMutex(filePath, async () => {
+      const target = assertProjectFileOperation(context, filePath, expectedProjectPath, 'writable')
+      const content = await fileSystem.readText(target).catch((error: unknown) => {
+        if (isMissingFileError(error)) return ''
+        throw error
+      })
+      if (content.trim()) await retireProjectLegacyPrompt(target.rootPath, name, fileSystem)
+      assertProjectFileOperation(context, filePath, expectedProjectPath, 'writable')
+      return { success: true }
+    })
   })
 
   project.handle('fs:check-exists', async (

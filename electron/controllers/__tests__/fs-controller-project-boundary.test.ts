@@ -38,6 +38,7 @@ import { createAgentExecutionContext } from '../../../src/services/agent/tools/p
 import { writeFileTool } from '../../../src/services/agent/tools/write-file.tool'
 import { startHostedAgentTurn } from '../../../src/services/agent/__tests__/agent-generation.fixture'
 import { useProjectStore } from '../../../src/stores/project-store'
+import { nodeTestSecureFileSystem } from '../../../test/helpers/node-test-secure-file-system'
 import { withShownError } from '../../../test/helpers/shown-ipc-failure'
 import { failureText, wireFailure } from '../../../src/i18n/app-errors'
 import { shown } from '../../../src/i18n/__tests__/shown-locale'
@@ -60,6 +61,7 @@ function capabilityPath(capability: SecureFileCapability): string {
 // timing visible while preserving the same beforeReplace commit boundary that
 // the Windows handle helper exposes.
 const testFileSystem: WindowsSafeFileSystem = {
+  renameWithoutReplacing: nodeTestSecureFileSystem.renameWithoutReplacing,
   async readBytes(capability) {
     return fsPromises.readFile(capabilityPath(capability))
   },
@@ -177,6 +179,18 @@ describe('project-scoped filesystem boundary', () => {
     for (const locale of SUPPORTED_LOCALES) {
       expect(failureText(shown(locale), failure)).toBe(failureText(shown(locale), { code }))
     }
+  })
+
+  it('retires a nonblank legacy prompt and succeeds when it is already absent', async () => {
+    const directory = path.join(projectAPath, '.ai-novel', 'prompts')
+    const source = path.join(directory, 'draft.json')
+    fs.mkdirSync(directory, { recursive: true })
+    fs.writeFileSync(source, '作者原文')
+    const retire = handler('fs:retire-legacy-prompt')
+    expect(await retire({}, 'draft', projectAPath)).toMatchObject({ success: true })
+    expect(fs.existsSync(source)).toBe(false)
+    expect(fs.readFileSync(path.join(directory, '.legacy', 'draft.json.bak'), 'utf8')).toBe('作者原文')
+    expect(await retire({}, 'draft', projectAPath)).toMatchObject({ success: true })
   })
 
   it('does not register legacy raw external filesystem channels', () => {
