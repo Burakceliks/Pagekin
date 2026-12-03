@@ -48,6 +48,7 @@ export const ERR903_SCENARIOS = {
     await shoot('err903-blueprint-failure-nothing-kept-card')
     assert.doesNotMatch(notice, /恢复稿/u, '没有生成出内容时不提恢复稿')
     assert.equal(notice, '原有蓝图未改动。蓝图生成失败，请点「AI 生成蓝图」重试。')
+    assert.equal(cardShown, false, '一章都没保住：蓝图页没有恢复稿卡片')
     return { notice, cardShown }
   } },
 }

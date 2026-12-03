@@ -263,7 +263,7 @@ async function uncommittedFailureNote(context: WorkflowContext): Promise<AuthorN
   const recovery = handle
     ? await ipc.invokeWithProjectSession(requireWorkflowProjectSession(context), 'generation:read-context', { handle }).catch(() => null)
     : null
-  const kept = !!recovery?.blueprintRecovery?.draft.trim() && planningRecoverable(recovery)
+  const kept = recovery && planningRecoverable(recovery)
   return catalogNote(kept ? 'error.blueprintGenerationFailedRecoveryKept' : 'error.blueprintGenerationFailedNothingKept')
 }
 

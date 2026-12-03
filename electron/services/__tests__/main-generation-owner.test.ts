@@ -720,6 +720,43 @@ describe('explicit planning recovery with real SQLite', () => {
     f.db.prepare("UPDATE generation_runs SET binding_json=json_set(binding_json,'$.sourceManifest.policy.version','unknown-policy') WHERE run_id=?").run(draft.handle.runId)
     expect(f.owner.findBlueprintRecovery()).toMatchObject({ handle: run.handle, operation: 'chapter-blueprint-directory', blueprintRecovery: { draft: raw, writeState: 'ready' } })
   })
+  it('章节蓝图没出字就断网时，蓝图页和运行侧页都不列空稿（#1068）', async () => {
+    const dispatch = vi.fn<GenerationRunServiceDependencies['dispatch']>().mockRejectedValue(new Error('network disconnected'))
+    const f = fixture(dispatch), run = f.owner.begin(directorySelection(f))
+    await f.owner.execute({ handle: run.handle, invocationNonce: 'failed', task: { ...task, purpose: 'chapter-blueprint-directory', output: 'structured-data' } })
+    expect(f.owner.findBlueprintRecovery()).toBeNull()
+    expect(f.owner.listRecovery().planning.map(item => item.handle.runId)).not.toContain(run.handle.runId)
+  })
+  it('章节蓝图出字后断网时，蓝图页仍能找回已收到的原文（#1068）', async () => {
+    const raw = '{"blueprints":[{"chapterNumber":1,"title":"未完'
+    const dispatch = vi.fn<GenerationRunServiceDependencies['dispatch']>(async (_request, options) => {
+      options.onVisible({ kind: 'delta', text: raw })
+      throw new Error('network disconnected')
+    })
+    const f = fixture(dispatch), run = f.owner.begin(directorySelection(f))
+    await f.owner.execute({ handle: run.handle, invocationNonce: 'failed', task: { ...task, purpose: 'chapter-blueprint-directory', output: 'structured-data' } })
+    expect(f.owner.findBlueprintRecovery()).toMatchObject({ handle: run.handle, blueprintRecovery: { draft: raw } })
+  })
+  it('最后一批没出字但第一章已提交时，蓝图页和运行侧页仍可续写剩余章节（#1068）', async () => {
+    const first = blueprint(1)
+    const dispatch = vi.fn<GenerationRunServiceDependencies['dispatch']>()
+      .mockImplementationOnce(async (_request, options) => { options.onVisible({ kind: 'delta', text: JSON.stringify([first]) }); return { finishReason: 'stop', usage: null } })
+      .mockRejectedValueOnce(new Error('network disconnected'))
+    const f = fixture(dispatch), run = f.owner.begin(directorySelection(f))
+    const execute = (invocationNonce: string) => f.owner.execute({ handle: run.handle, invocationNonce,
+      task: { ...task, purpose: 'chapter-blueprint-directory', output: 'structured-data' } })
+    await execute('complete-prefix')
+    await execute('empty-next')
+    const range = { startChapter: 1, endChapter: 3 }
+    f.db.transaction(() => {
+      const receipt = BlueprintRepository.commitRange({ mode: 'replace-range', operationId: 'valid-prefix', startChapter: 1, endChapter: 1,
+        blueprints: [first] }, () => f.owner.assertSourcesCurrent(run.handle, range))
+      f.owner.recordDirectoryCommit(run.handle, range, receipt)
+    }).immediate()
+    expect(f.owner.findBlueprintRecovery()).toMatchObject({ handle: run.handle, blueprintRecovery: { draft: '' },
+      planningContinuation: { remainingRange: { from: 2, to: 3 } } })
+    expect(f.owner.listRecovery().planning.map(item => item.handle.runId)).toContain(run.handle.runId)
+  })
   it('作者把恢复稿整段保存完以后，蓝图页与运行侧页都不再给这份恢复稿（#536）', async () => {
     const raw = '{"blueprints":[{"chapterNumber":1,"title":"未完'
     const dispatch = vi.fn<GenerationRunServiceDependencies['dispatch']>(async (_request, options) => { options.onVisible({ kind: 'delta', text: raw }); return { finishReason: 'length', usage: null } })
