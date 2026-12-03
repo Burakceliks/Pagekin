@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fixtureGenerationOutcome } from '../../../../../test/helpers/generation-outcome'
 import { createHash } from 'node:crypto'
 
 import type { ChapterInfo } from '../../chapter-workflow'
@@ -220,13 +221,14 @@ describe('built-in author-guidance prompt boundaries', () => {
   })
 })
 
-function attemptReceipt(
+function outcome(
+  content: string,
   finishReason: LLMFinishReason,
   attempt = 1,
   reasoning = false,
-): GenerationAttemptReceipt {
+): GenerationOutcome {
   const requestedOutputTokens = 4096
-  return {
+  return fixtureGenerationOutcome(content, {
     model: {
       id: 'frozen-model',
       configurationRevision: 'a'.repeat(64),
@@ -254,19 +256,7 @@ function attemptReceipt(
       deadlineAt: Date.now() + DRAFT_GENERATION_BUDGET.deadlineMs,
     },
     finishReason,
-  }
-}
-
-function outcome(
-  content: string,
-  finishReason: LLMFinishReason,
-  attempt = 1,
-  reasoning = false,
-): GenerationOutcome {
-  const receipt = attemptReceipt(finishReason, attempt, reasoning)
-  return finishReason === 'stop'
-    ? { status: 'completed', content, finishReason, receipt }
-    : { status: 'incomplete', content, finishReason, receipt }
+  })
 }
 
 function fakeRuntime(

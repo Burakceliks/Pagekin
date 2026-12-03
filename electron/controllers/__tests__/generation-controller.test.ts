@@ -287,7 +287,7 @@ describe('generation public IPC with actual project authority and SQLite', () =>
     const run = await invoke('generation:begin', selection)
     const failed = await invoke('generation:execute', { handle: run.handle, invocationNonce: 'original',
       task: { purpose: 'chapter-draft-short-outline', output: 'visible-text', messages: [{ role: 'user', content: prompt }] } })
-    const failedAttemptId = failed.outcome.receipt.visibleArtifact!.attemptId
+    const failedAttemptId = failed.outcome.receipt.visibleArtifact.attemptId
     await invoke('generation:pause', run.handle)
     const resumed = await invoke('generation:resume', run.handle)
     const before = getProjectDb()!.prepare('SELECT * FROM generation_attempts WHERE attempt_id=?').get(failedAttemptId)

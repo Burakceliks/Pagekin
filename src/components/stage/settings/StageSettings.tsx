@@ -36,6 +36,8 @@ function RequiredMark({ state, decorative }: { state: RequiredState; decorative?
   return <span className="stage-set-required" data-missing={state.missing || undefined} aria-hidden={decorative || undefined}>{state.label}</span>
 }
 
+const showPage = (id: SettingsSection) => leaveSettings(() => useLayoutStore.setState({ settingsSection: id }))
+
 function SettingsLink({ spec, current }: { spec: SettingsPageSpec; current: SettingsSection }) {
   const text = useLocaleStore(s => s.text)
   const required = useRequiredState(spec)
@@ -45,12 +47,18 @@ function SettingsLink({ spec, current }: { spec: SettingsPageSpec; current: Sett
       className="stage-set-link"
       aria-current={spec.id === current ? 'page' : undefined}
       aria-description={required?.label}
-      onClick={() => { if (spec.id !== current) leaveSettings(() => useLayoutStore.setState({ settingsSection: spec.id })) }}
+      onClick={() => { if (spec.id !== current) showPage(spec.id) }}
     >
       <span className="stage-set-link-name">{text(...spec.name)}</span>
       {required && <RequiredMark state={required} decorative />}
     </button>
   )
+}
+
+function SettingsOption({ spec }: { spec: SettingsPageSpec }) {
+  const text = useLocaleStore(s => s.text)
+  const required = useRequiredState(spec)
+  return <option value={spec.id}>{required ? `${text(...spec.name)} · ${required.label}` : text(...spec.name)}</option>
 }
 
 function PageHeader({ page, action }: { page: SettingsSection; action?: ReactNode }) {
@@ -69,10 +77,6 @@ function PageHeader({ page, action }: { page: SettingsSection; action?: ReactNod
       {action}
     </header>
   )
-}
-
-function Legacy({ children }: { children: ReactNode }) {
-  return <div className="stage-set-legacy">{children}</div>
 }
 
 function PageBody({ page }: { page: SettingsSection }) {
@@ -94,11 +98,11 @@ function PageBody({ page }: { page: SettingsSection }) {
     case 'proxy':
       return <><PageHeader page={page} /><ProxySection /></>
     case 'prompts':
-      return <><PageHeader page={page} /><Legacy><PromptSettings /></Legacy></>
+      return <><PageHeader page={page} /><PromptSettings /></>
     case 'skills':
-      return <><PageHeader page={page} /><Legacy><SkillSettings /></Legacy></>
+      return <><PageHeader page={page} /><SkillSettings /></>
     case 'backup':
-      return <><PageHeader page={page} /><Legacy><ProjectBackupPanel /></Legacy></>
+      return <><PageHeader page={page} /><ProjectBackupPanel /></>
     case 'about':
       return <><PageHeader page={page} /><AboutSection /></>
   }
@@ -140,6 +144,18 @@ export default function StageSettings({ library }: { library: boolean }) {
           <ArrowLeft size={14} aria-hidden="true" />
           {library ? text('返回书房', 'Back to library') : text('返回作品', 'Back to the book')}
         </Button>
+        <select
+          className="stage-select stage-set-pages"
+          aria-label={text('切换设置页', 'Switch settings page', '設定ページを切り替える')}
+          value={page}
+          onChange={event => showPage(event.target.value as SettingsSection)}
+        >
+          {SETTINGS_GROUPS.map(group => (
+            <optgroup key={group.id} label={text(...group.name)}>
+              {group.pages.map(spec => <SettingsOption key={spec.id} spec={spec} />)}
+            </optgroup>
+          ))}
+        </select>
         <p className="stage-set-nav-title">{text('设置', 'Settings')}</p>
         {SETTINGS_GROUPS.map(group => (
           <div key={group.id} className="stage-set-group" role="group" aria-label={text(...group.name)}>

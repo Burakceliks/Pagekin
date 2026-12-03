@@ -3,6 +3,7 @@ import type {
   ModelProfile,
   TokenUsage,
 } from '../../shared/ipc-channels'
+import { hashAuthorText } from '../../shared/source-ref'
 import type { CreativeStrategy, GenerationReasoningStage } from '../../shared/reasoning-types'
 import {
   GenerationHarnessError,
@@ -335,10 +336,14 @@ export function createGenerationHarness(dependencies: {
         attempt: number,
         requestedOutputTokens: number,
         finishReason: LLMFinishReason,
+        content: string,
+        textHash: string,
         usage?: TokenUsage,
         promptBudget?: PromptBudgetReport,
       ): GenerationAttemptReceipt => ({
         purpose: safeReceiptPurpose(purpose),
+        visibleArtifact: { artifactId: `test-harness:${attempt}`, attemptId: `test-harness-attempt:${attempt}`,
+          revision: content.length ? 1 : 0, textHash },
         model: { ...frozenIdentity },
         capabilities: copyCapabilities(capabilities),
         budget: {
@@ -471,6 +476,8 @@ export function createGenerationHarness(dependencies: {
                 attempt,
                 maxOutputTokens,
                 cancellationCode === 'CANCELLED' ? 'cancelled' : 'error',
+                '',
+                await hashAuthorText(''),
                 undefined,
                 promptBudget,
               ),
@@ -486,6 +493,8 @@ export function createGenerationHarness(dependencies: {
             attempt,
             maxOutputTokens,
             finishReason,
+            completion.content,
+            await hashAuthorText(completion.content),
             completion.usage,
             promptBudget,
           )

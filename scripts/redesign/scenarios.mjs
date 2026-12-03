@@ -828,7 +828,7 @@ export const STAGE_SCENARIOS = {
     const { page } = context
     await stage.openSettings(page)
     await page.getByRole('button', { name: `编辑「${FAKE_MODEL.name}」` }).click()
-    const heights = selector => stage.legacySettings(page).locator(selector).evaluateAll(nodes => nodes
+    const heights = selector => stage.settingsBody(page).locator(selector).evaluateAll(nodes => nodes
       .filter(node => node.getClientRects().length > 0).map(node => Math.round(node.getBoundingClientRect().height)))
     assert.deepEqual([...new Set(await heights('input:not([type="checkbox"]):not([type="radio"]):not([type="range"])'))], [40], '模型编辑的输入框与新页一样 40px 高')
     await context.shoot('stage-settings-legacy-model')
@@ -839,7 +839,7 @@ export const STAGE_SCENARIOS = {
     }
     await stage.showSettingsPage(page, '项目备份')
     await stage.root(page).getByText('WebDAV', { exact: true }).waitFor({ state: 'visible' })
-    const solid = await stage.legacySettings(page).locator(stage.PRIMARY_BUTTON).evaluateAll(buttons => buttons.map(button => button.textContent.trim()))
+    const solid = await stage.settingsBody(page).locator(stage.PRIMARY_BUTTON).evaluateAll(buttons => buttons.map(button => button.textContent.trim()))
     assert.deepEqual(solid, ['导出本地存档'], '项目备份页只有一个实心主按钮')
   } },
   'stage-settings-leave': { model: false, setup: seedStageSample, run: async ({ page }) => {

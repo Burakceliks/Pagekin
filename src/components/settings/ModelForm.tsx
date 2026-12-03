@@ -17,6 +17,7 @@ import type { Failure } from '../../shared/failure'
 import { ModelReasoningOverrideSettings, ModelCapabilitySources, ProjectCreativeStrategySettings } from './ReasoningPolicySettings'
 import { openModelProviderResource } from './model-provider-resource'
 import { ModelNameField } from './ModelNameField'
+import { SETTINGS_FIELD } from './settings-field'
 
 /** 停止输入 base_url 或 API Key 这么久之后自动获取模型列表。 */
 const AUTO_DISCOVERY_DELAY_MS = 500
@@ -388,17 +389,17 @@ export function ModelForm({
 
   return (
     <div
-      className="rounded-xl p-5 space-y-4"
-      style={{ border: '1.5px solid var(--color-accent)', backgroundColor: 'var(--color-panel)' }}
+      className="rounded-[var(--radius-panel)] p-5 space-y-4"
+      style={{ border: '1.5px solid var(--accent)', backgroundColor: 'var(--paper)' }}
     >
-      <h3 className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>
+      <h3 className="text-sm font-semibold" style={{ color: 'var(--ink)' }}>
         {model.name ? text(`编辑：${model.name}`, `Edit: ${model.name}`) : text('新建模型配置', 'New model configuration')}
       </h3>
 
       {/* 显示名称 */}
       <div>
         <Label>{text('显示名称', 'Display name')}</Label>
-        <Input
+        <Input className={SETTINGS_FIELD}
           value={model.name}
           onChange={(e) => up('name', e.target.value)}
           placeholder={text('如：DeepSeek 主力 / GPT-4o 备用', 'e.g. DeepSeek primary / GPT-4o backup')}
@@ -409,7 +410,7 @@ export function ModelForm({
       <div className={usage === 'rerank' ? undefined : 'grid grid-cols-2 gap-3'}>
         <div>
           <Label>{text('服务商', 'Provider')}</Label>
-          <NativeSelect
+          <NativeSelect className={SETTINGS_FIELD}
             value={model.provider}
             onChange={(e) => handleProviderChange(e.target.value as ModelProfile['provider'])}
           >
@@ -419,7 +420,7 @@ export function ModelForm({
         {usage !== 'rerank' && (
           <div>
             <Label>{text('调用协议', 'Protocol')}</Label>
-            <NativeSelect
+            <NativeSelect className={SETTINGS_FIELD}
               value={model.protocol}
               onChange={(e) => up('protocol', e.target.value as ModelProfile['protocol'])}
             >
@@ -434,13 +435,13 @@ export function ModelForm({
       {/* Base URL */}
       <div>
         <Label>{text('base_url', 'base_url')}</Label>
-        <Input
+        <Input className={SETTINGS_FIELD}
           value={model.baseUrl}
           onChange={(e) => up('baseUrl', e.target.value)}
           placeholder="https://api.openai.com"
         />
         {model.provider !== 'custom' && (
-          <p className="text-xs mt-1" style={{ color: 'var(--color-text-muted)' }}>
+          <p className="text-xs mt-1" style={{ color: 'var(--ink-3)' }}>
             {text(`已自动填入 ${model.provider} 官方地址，如使用中转地址可手动修改`, `The official ${model.provider} URL was filled automatically. Edit it when using a gateway.`)}
           </p>
         )}
@@ -455,12 +456,12 @@ export function ModelForm({
             value={model.apiKey}
             onChange={(e) => up('apiKey', e.target.value)}
             placeholder={isLocalModelEndpoint(model) ? text('本地部署可留空', 'Optional for local deployment') : 'sk-...'}
-            className="pr-9"
+            className={cn("pr-9", SETTINGS_FIELD)}
           />
           <button
             type="button"
             onClick={() => setShowKey(!showKey)}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] transition-colors"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--ink-3)] hover:text-[var(--ink)] transition-colors"
           >
             {showKey ? <EyeOff size={14} /> : <Eye size={14} />}
           </button>
@@ -480,18 +481,18 @@ export function ModelForm({
       />
 
       {usage === 'embedding' && model.provider === 'siliconflow' && model.modelName === 'BAAI/bge-m3' && (
-        <div className="rounded-lg p-3 space-y-2" style={{ border: '1px solid var(--color-border)', backgroundColor: 'var(--color-hover)' }}>
-          <p className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+        <div className="rounded-lg p-3 space-y-2" style={{ border: '1px solid var(--rule)', backgroundColor: 'var(--sunken)' }}>
+          <p className="text-xs" style={{ color: 'var(--ink-2)' }}>
             {text('BAAI/bge-m3 目前在 SiliconFlow 免费，实名认证后可用，有固定速率限制。', 'BAAI/bge-m3 is currently free on SiliconFlow. Verification is required; fixed rate limits still apply.')}
           </p>
           <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-            <button type="button" onClick={() => void openModelProviderResource('siliconflow-invite', text)} className="text-[var(--color-accent)] hover:underline">
+            <button type="button" onClick={() => void openModelProviderResource('siliconflow-invite', text)} className="text-[var(--accent)] hover:underline">
               {text('邀请注册链接', 'Invitation registration link')}
             </button>
-            <button type="button" onClick={() => void openModelProviderResource('siliconflow-console', text)} className="text-[var(--color-accent)] hover:underline">
+            <button type="button" onClick={() => void openModelProviderResource('siliconflow-console', text)} className="text-[var(--accent)] hover:underline">
               {text('官方控制台', 'Official console')}
             </button>
-            <button type="button" onClick={() => void openModelProviderResource('siliconflow-docs', text)} className="text-[var(--color-accent)] hover:underline">
+            <button type="button" onClick={() => void openModelProviderResource('siliconflow-docs', text)} className="text-[var(--accent)] hover:underline">
               {text('官方文档', 'Official documentation')}
             </button>
           </div>
@@ -503,12 +504,12 @@ export function ModelForm({
           <div className="flex items-baseline justify-between gap-3">
             <Label>{text('上下文窗口', 'Context Window')}</Label>
             {contextWindow && (
-              <span className="text-xs text-[var(--color-text-muted)]" data-context-window-source={contextWindow.source}>
+              <span className="text-xs text-[var(--ink-3)]" data-context-window-source={contextWindow.source}>
                 {text(...MODEL_VALUE_SOURCE_LABELS[contextWindow.source])}
               </span>
             )}
           </div>
-          <Input
+          <Input className={SETTINGS_FIELD}
             aria-label={text('上下文窗口', 'Context Window')}
             type="number"
             min={0}
@@ -525,7 +526,7 @@ export function ModelForm({
       {isGeneration && <ModelCapabilitySources model={model} />}
 
       {isGeneration && (
-        <div className="rounded-lg border border-[var(--color-border)]" data-model-advanced-settings>
+        <div className="rounded-lg border border-[var(--rule)]" data-model-advanced-settings>
           <button
             type="button"
             aria-label={text('高级设置', 'Advanced settings')}
@@ -533,12 +534,12 @@ export function ModelForm({
             onClick={() => setAdvancedOpen(open => !open)}
             className="flex w-full items-center gap-2 p-3 text-left"
           >
-            <Settings2 size={14} style={{ color: 'var(--color-accent)' }} />
+            <Settings2 size={14} style={{ color: 'var(--accent)' }} />
             <span className="flex-1">
-              <span className="block text-xs font-medium text-[var(--color-text)]">
+              <span className="block text-xs font-medium text-[var(--ink)]">
                 {text('高级设置', 'Advanced settings')}
               </span>
-              <span className="mt-0.5 block text-[0.7rem] text-[var(--color-text-muted)]">
+              <span className="mt-0.5 block text-[0.7rem] text-[var(--ink-3)]">
                 {text('仅作用于当前模型；未调整时使用产品与服务商默认行为。', 'Applies only to this model. Unchanged values use product and provider defaults.')}
               </span>
             </span>
@@ -546,9 +547,9 @@ export function ModelForm({
           </button>
 
           {advancedOpen && (
-            <div className="space-y-4 border-t border-[var(--color-border)] p-3">
+            <div className="space-y-4 border-t border-[var(--rule)] p-3">
               <div className="flex items-center justify-between gap-3">
-                <p className="text-[0.7rem] text-[var(--color-text-muted)]">
+                <p className="text-[0.7rem] text-[var(--ink-3)]">
                   {text('这些值随当前模型保存，连接测试和生成会读取已保存配置。', 'These values are saved with this model and used by connection tests and generation.')}
                 </p>
                 <Button type="button" size="sm" variant="secondary" onClick={resetAdvancedSettings}>
@@ -559,7 +560,7 @@ export function ModelForm({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <Label>{text('温度', 'Temperature')}</Label>
-                  <Input
+                  <Input className={SETTINGS_FIELD}
                     aria-label={text('温度', 'Temperature')}
                     type="number" min={0} max={2} step={0.1}
                     value={model.temperature}
@@ -569,31 +570,31 @@ export function ModelForm({
                       if (Number.isNaN(value)) up('temperature', 0.7)
                     }}
                   />
-                  <p className="mt-1 text-[0.7rem] text-[var(--color-text-muted)]">
+                  <p className="mt-1 text-[0.7rem] text-[var(--ink-3)]">
                     {text('模型级采样偏好；固定温度模型不会收到此参数。', 'Model-level sampling preference. Fixed-temperature models do not receive this parameter.')}
                   </p>
                 </div>
                 <div>
                   <Label>{text('最大输出 Tokens', 'Max output tokens')}</Label>
-                  <Input
+                  <Input className={SETTINGS_FIELD}
                     aria-label={text('最大输出 Tokens', 'Max output tokens')}
                     type="number"
                     min={0}
                     value={model.maxTokens}
                     onChange={(e) => up('maxTokens', e.target.value === '' ? 0 : parseInt(e.target.value) || 0)}
                   />
-                  <p className="mt-1 text-[0.7rem] text-[var(--color-text-muted)]">
+                  <p className="mt-1 text-[0.7rem] text-[var(--ink-3)]">
                     {text('作者设置的单次输出限制；实际请求仍受模型容量与任务预算约束。', 'Your per-response limit; model capacity and task budgets still apply.')}
                   </p>
                 </div>
                 <div>
                   <Label>{text('模型输出容量', 'Model output capacity')}</Label>
-                  <Input aria-label={text('模型输出容量', 'Model output capacity')} type="number" min={1}
+                  <Input className={SETTINGS_FIELD} aria-label={text('模型输出容量', 'Model output capacity')} type="number" min={1}
                     value={currentCapabilities.maxOutputTokens}
                     onChange={event => updateCapabilities({ maxOutputTokens: Number(event.target.value) })} />
                 </div>
               </div>
-              <p className="text-xs text-[var(--color-text-secondary)]" data-effective-output-limit={effectiveOutputLimit}>
+              <p className="text-xs text-[var(--ink-2)]" data-effective-output-limit={effectiveOutputLimit}>
                 {effectiveOutputLimit === null
                   ? text('还没有有效输出额度。请填写最大输出 Tokens 后再生成。',
                     'No effective output allowance yet. Fill in Max output tokens before generating.')
@@ -607,11 +608,11 @@ export function ModelForm({
       )}
 
       {usage === 'embedding' && (
-        <div className="space-y-3 rounded-lg p-3" style={{ border: '1px solid var(--color-border)', backgroundColor: 'var(--color-hover)' }}>
+        <div className="space-y-3 rounded-lg p-3" style={{ border: '1px solid var(--rule)', backgroundColor: 'var(--sunken)' }}>
           <div className="flex items-start justify-between gap-3">
             <div>
               <Label className="mb-0">{text('向量化高级参数', 'Embedding advanced settings')}</Label>
-              <p className="text-xs mt-1" style={{ color: 'var(--color-text-muted)' }}>
+              <p className="text-xs mt-1" style={{ color: 'var(--ink-3)' }}>
                 {text('按当前向量模型保存。降低批量数可减少本地显存占用；不会影响生成模型。', 'Saved with this embedding model. Lower batches reduce local VRAM use and do not affect generation models.')}
               </p>
             </div>
@@ -622,17 +623,17 @@ export function ModelForm({
           <div className="grid grid-cols-3 gap-3">
             <div>
               <Label>{text('分块字符数', 'Chunk characters')}</Label>
-              <Input type="number" min={100} max={4000} value={embeddingOptions.chunkSize}
+              <Input className={SETTINGS_FIELD} type="number" min={100} max={4000} value={embeddingOptions.chunkSize}
                 onChange={(e) => up('embeddingOptions', normalizeEmbeddingOptions({ ...embeddingOptions, chunkSize: Number(e.target.value) }))} />
             </div>
             <div>
               <Label>{text('重叠字符数', 'Overlap characters')}</Label>
-              <Input type="number" min={0} max={embeddingOptions.chunkSize - 1} value={embeddingOptions.chunkOverlap}
+              <Input className={SETTINGS_FIELD} type="number" min={0} max={embeddingOptions.chunkSize - 1} value={embeddingOptions.chunkOverlap}
                 onChange={(e) => up('embeddingOptions', normalizeEmbeddingOptions({ ...embeddingOptions, chunkOverlap: Number(e.target.value) }))} />
             </div>
             <div>
               <Label>{text('请求批量', 'Request batch')}</Label>
-              <Input type="number" min={1} max={50} value={embeddingOptions.batchSize}
+              <Input className={SETTINGS_FIELD} type="number" min={1} max={50} value={embeddingOptions.batchSize}
                 onChange={(e) => up('embeddingOptions', normalizeEmbeddingOptions({ ...embeddingOptions, batchSize: Number(e.target.value) }))} />
             </div>
           </div>
@@ -640,7 +641,7 @@ export function ModelForm({
       )}
 
       {missingForSave.length > 0 && (
-        <p id={saveHintId} className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
+        <p id={saveHintId} className="text-xs" style={{ color: 'var(--ink-3)' }}>
           {text(`保存前还需填写：${missingForSave.join('、')}。`, `Fill in before saving: ${missingForSave.join(', ')}.`)}
         </p>
       )}
@@ -668,7 +669,7 @@ export function ModelForm({
         <Button variant="text" size="sm" onClick={onCancel}>{text('取消', 'Cancel')}</Button>
       </div>
       {testResult && (
-        <div className={`text-xs p-2 rounded ${testResult.success ? 'bg-green-500/10 text-[var(--color-success-text)] border border-green-500/20' : 'bg-red-500/10 text-[var(--color-error-text)] border border-red-500/20'} break-all`}>
+        <div className={`text-xs p-2 rounded ${testResult.success ? 'bg-green-500/10 text-[var(--ok)] border border-green-500/20' : 'bg-red-500/10 text-[var(--danger)] border border-red-500/20'} break-all`}>
           {testResult.success
             ? text('连接成功', 'Connection succeeded')
             : text(`连接失败：${testFailure}`, `Connection failed: ${testFailure}`)}

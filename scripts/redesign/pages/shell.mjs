@@ -18,8 +18,14 @@ export async function waitForCompletionToast(page) {
 }
 
 export async function dismissCompletionToasts(page) {
-  for (const button of await completionToastIgnore(page).all()) await button.click().catch(() => {})
-  await completionToastIgnore(page).last().waitFor({ state: 'detached' })
+  await page.waitForFunction(() => {
+    const buttons = [...document.querySelectorAll('.pi-toast button + button')]
+      .filter(button => ['打开查看', 'Open'].includes(button.previousElementSibling.textContent.trim()))
+    for (const button of buttons) {
+      if (button.closest('.pi-toast:not([data-exiting])')) button.click()
+    }
+    return buttons.length === 0
+  })
 }
 
 export function firstInteractiveControl(page) {

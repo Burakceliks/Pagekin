@@ -45,18 +45,16 @@ export default function RerankSection() {
         <div className="stage-set-rerank-body">
           {section.editingModel
             ? (
-              <div className="stage-set-legacy">
-                <ModelForm
-                  key={section.editingModel.id}
-                  model={section.editingModel}
-                  onChange={section.setEditingModel}
-                  onSave={() => void section.save()}
-                  onCancel={section.cancelEdit}
-                  saving={section.saving}
-                  purposeOptions={RERANK_PURPOSES}
-                  presets={BUILTIN_PRESETS}
-                />
-              </div>
+              <ModelForm
+                key={section.editingModel.id}
+                model={section.editingModel}
+                onChange={section.setEditingModel}
+                onSave={() => void section.save()}
+                onCancel={section.cancelEdit}
+                saving={section.saving}
+                purposeOptions={RERANK_PURPOSES}
+                presets={BUILTIN_PRESETS}
+              />
             )
             : (
               <>

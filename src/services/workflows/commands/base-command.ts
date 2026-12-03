@@ -389,7 +389,7 @@ export abstract class BaseWorkflowCommand<TResult = string> {
       if (!mainOwned || !completion.content.trim() || !['stop', 'length'].includes(completion.finishReason)) return
       const artifact = completion.receipt.visibleArtifact
       const handle = options.context.mainGenerationRunHandle
-      if (!artifact || !handle) throw new Error('GENERATION_COMPOSITION_ARTIFACT_REQUIRED')
+      if (!handle) throw new Error('GENERATION_COMPOSITION_ARTIFACT_REQUIRED')
       const next = composedText ? composeVisibleContinuation(composedText, completion.content) : completion.content.trim()
       // A repeated response remains an independent artifact and is not acknowledged as continuation progress.
       if (composedText && (next.match(/[\p{L}\p{N}]/gu)?.length ?? 0) <= (composedText.match(/[\p{L}\p{N}]/gu)?.length ?? 0)) return

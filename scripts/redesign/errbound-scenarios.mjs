@@ -8,7 +8,7 @@ const RAW = /Cannot read properties of null|TypeError|at \w+ \(/u
 
 async function crashSkillsPage(page) {
   return page.evaluate(() => {
-    const inside = document.querySelector('.stage-set-inner .stage-set-legacy')?.firstElementChild
+    const inside = document.querySelector('.stage-set-inner > .stage-set-head + *')
     const fiberKey = inside && Object.keys(inside).find(key => key.startsWith('__reactFiber$'))
     if (!fiberKey) return false
     for (let fiber = inside[fiberKey]; fiber; fiber = fiber.return) {
