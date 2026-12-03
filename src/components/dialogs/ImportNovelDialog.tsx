@@ -533,7 +533,7 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
       <DialogContent className="max-w-[560px]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <FileUp size={18} className="text-[var(--color-accent)]" />
+            <FileUp size={18} className="text-[var(--accent)]" />
             {purpose === 'reference'
               ? text('小说拆解与仿写', 'Novel analysis and style study')
               : text('导入作者原稿', 'Import author manuscript')}
@@ -915,7 +915,7 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
           {authorNewChapters !== null && (
             <div data-testid="author-import-workload" className="rounded-lg px-3 py-2.5 space-y-1.5" style={ESTIMATE_BOX_STYLE}>
               <div className="flex items-center gap-1.5">
-                <Zap size={13} style={{ color: 'var(--color-accent)' }} />
+                <Zap size={13} style={{ color: 'var(--accent)' }} />
                 <span className="text-xs font-medium" style={{ color: 'var(--ink)' }}>
                   {text('AI 工作量', 'AI workload')}
                 </span>
@@ -935,7 +935,7 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
           {costEstimate && (
             <div className="rounded-lg px-3 py-2.5 space-y-1.5" style={ESTIMATE_BOX_STYLE}>
               <div className="flex items-center gap-1.5">
-                <Zap size={13} style={{ color: 'var(--color-accent)' }} />
+                <Zap size={13} style={{ color: 'var(--accent)' }} />
                 <span className="text-xs font-medium" style={{ color: 'var(--ink)' }}>
                   {text('预估 AI 消耗', 'Estimated AI usage')}
                 </span>

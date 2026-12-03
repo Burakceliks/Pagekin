@@ -368,7 +368,7 @@ function TemplateItem({
     <div
       className="rounded-xl overflow-hidden transition-colors"
       style={{
-        border: `1px solid ${isExpanded ? 'var(--color-accent)' : 'var(--rule)'}`,
+        border: `1px solid ${isExpanded ? 'var(--accent)' : 'var(--rule)'}`,
         backgroundColor: 'var(--paper)',
       }}
     >
@@ -415,7 +415,7 @@ function TemplateItem({
                     key={varName}
                     onClick={() => insertVariable(varName)}
                     title={text(desc, englishDescription)}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[0.68rem] transition-colors hover:bg-[var(--color-accent)] hover:text-white outline-none focus:outline-none"
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[0.68rem] transition-colors hover:bg-[var(--accent)] hover:text-white outline-none focus:outline-none"
                     style={{
                       backgroundColor: 'var(--sunken)',
                       color: 'var(--ink-2)',
@@ -437,7 +437,7 @@ function TemplateItem({
             <textarea
               value={editRole}
               onChange={(event) => edit({ systemRole: event.target.value })}
-              className="w-full rounded-lg px-3 py-2.5 text-xs resize-y outline-none focus:border-[var(--color-accent)]"
+              className="w-full rounded-lg px-3 py-2.5 text-xs resize-y outline-none focus:border-[var(--accent)]"
               style={{
                 backgroundColor: 'var(--paper)',
                 color: 'var(--ink)',
@@ -469,7 +469,7 @@ function TemplateItem({
                 lineHeight: 1.6,
                 transition: 'border-color 0.15s ease',
               }}
-              onFocus={(e) => { e.currentTarget.style.borderColor = 'var(--color-accent)' }}
+              onFocus={(e) => { e.currentTarget.style.borderColor = 'var(--accent)' }}
               onBlur={(e) => { e.currentTarget.style.borderColor = 'var(--rule)' }}
               spellCheck={false}
             />

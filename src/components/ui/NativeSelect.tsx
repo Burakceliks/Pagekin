@@ -7,7 +7,7 @@ const NativeSelect = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttribu
       <select
         className={cn(
           'flex h-7 w-full rounded-md border border-[var(--rule-strong)] bg-[var(--surface-2)] px-2 py-1 text-xs text-[var(--ink)]',
-          'focus:outline-none focus:ring-1 focus:ring-[var(--color-accent)] focus:border-[var(--color-accent)]',
+          'focus:outline-none focus:ring-1 focus:ring-[var(--accent)] focus:border-[var(--accent)]',
           'disabled:cursor-not-allowed disabled:opacity-50',
           'appearance-none cursor-pointer',
           className

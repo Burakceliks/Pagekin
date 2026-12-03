@@ -2,8 +2,6 @@
  * 全局样式：Tailwind 入口、旧颜色变量、全局基础样式、滚动条与 CodeMirror 搜索面板。
  *
  * 纸墨令牌、原语与外壳的样式在 src/styles/paper-ink 与 src/components/stage。
- * 这里的 --color-* 是沿用旧组件（提示词模板、写作 Skills、模型表单、架构文档页、导入导出对话框、
- * 助手面板等）读的颜色：纸墨作用域里由 stage-legacy-bridge.css 换成纸墨令牌，作用域之外（启动页）用这里的值。
  *
  * 自定义样式都放进 @layer，否则无层样式会盖过 Tailwind 工具类；只有 CodeMirror 搜索面板故意不进层。
  * ===================================================================== */
@@ -297,7 +295,7 @@
 }
 
 .cm-search input.cm-textfield:focus {
-  border-color: var(--color-accent) !important;
+  border-color: var(--accent) !important;
 }
 
 .cm-search button {
@@ -342,7 +340,7 @@
 
 .cm-search input[type="checkbox"] {
   cursor: pointer;
-  accent-color: var(--color-accent);
+  accent-color: var(--accent);
   margin: 0;
 }
 
@@ -380,6 +378,6 @@
 }
 
 .cm-searchMatch-selected {
-  background-color: var(--color-accent) !important;
-  color: white !important;
+  background-color: var(--accent) !important;
+  color: var(--accent-ink) !important;
 }

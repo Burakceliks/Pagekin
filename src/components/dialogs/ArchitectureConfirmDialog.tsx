@@ -40,7 +40,7 @@ export default function ArchitectureConfirmDialog(props: ArchitectureConfirmForm
       <DialogContent className="max-h-[90vh] max-w-[460px] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Wand2 size={16} className="text-[var(--color-accent)]" />
+            <Wand2 size={16} className="text-[var(--accent)]" />
             {text('AI 生成故事架构', 'Generate story architecture with AI')}
           </DialogTitle>
           <DialogDescription>
@@ -101,8 +101,8 @@ export default function ArchitectureConfirmDialog(props: ArchitectureConfirmForm
                   <div
                     className="w-4 h-4 rounded flex items-center justify-center flex-shrink-0 transition-all"
                     style={{
-                      backgroundColor: isChecked ? 'var(--color-accent)' : 'transparent',
-                      border: `1.5px solid ${isChecked ? 'var(--color-accent)' : 'var(--rule-strong)'}`,
+                      backgroundColor: isChecked ? 'var(--accent)' : 'transparent',
+                      border: `1.5px solid ${isChecked ? 'var(--accent)' : 'var(--rule-strong)'}`,
                     }}
                   >
                     {isChecked && (
@@ -124,7 +124,7 @@ export default function ArchitectureConfirmDialog(props: ArchitectureConfirmForm
                         ? 'bg-yellow-500/15 text-[var(--warn)]'
                         : mark === 'keep'
                           ? 'bg-green-500/10 text-[var(--ok)]'
-                          : 'bg-[color-mix(in_srgb,var(--color-accent)_10%,transparent)] text-[var(--color-accent)]'
+                          : 'bg-[color-mix(in_srgb,var(--accent)_10%,transparent)] text-[var(--accent)]'
                     }`}
                   >
                     {form.markLabel(f.key)}

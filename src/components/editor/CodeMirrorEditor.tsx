@@ -474,7 +474,7 @@ export default function CodeMirrorEditor({
     ".cm-cursor": { borderLeftColor: "var(--accent)", borderLeftWidth: "2px" },
     ".cm-activeLine": { backgroundColor: "transparent" },
     ".cm-selectionBackground, .cm-focused .cm-selectionBackground": { backgroundColor: "var(--sunken) !important" },
-    ".cm-editor-annotation": { backgroundColor: "var(--sunken)", borderBottom: "2px solid var(--color-accent)" },
+    ".cm-editor-annotation": { backgroundColor: "var(--sunken)", borderBottom: "2px solid var(--accent)" },
     ".cm-line": { padding: "0" },
     ".cm-lp-paperhead": {
       padding: "8px 0 28px",
@@ -491,7 +491,7 @@ export default function CodeMirrorEditor({
     ".cm-lp-strong": { fontWeight: "700" },
     ".cm-lp-em": { fontStyle: "italic" },
     ".cm-lp-dropcap-char": {
-      color: "var(--color-accent)",
+      color: "var(--accent)",
       fontSize: "2.4em",
       fontWeight: "600",
       lineHeight: "0.8",

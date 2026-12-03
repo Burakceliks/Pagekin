@@ -103,7 +103,7 @@ export default function ExportDialog({ isOpen, onClose }: Props) {
       <DialogContent className="max-w-[480px]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Download size={16} className="text-[var(--color-accent)]" />
+            <Download size={16} className="text-[var(--accent)]" />
             {text('导出项目', 'Export project')}
           </DialogTitle>
           <DialogDescription>{text('选择导出格式和目标目录', 'Choose a format and destination folder.')}</DialogDescription>
@@ -118,13 +118,13 @@ export default function ExportDialog({ isOpen, onClose }: Props) {
                 className={cn(
                   'flex items-center gap-3 p-3 rounded-lg cursor-pointer transition-colors border',
                   format === opt.value
-                    ? 'bg-[var(--accent-soft)] border-[var(--color-accent)]'
+                    ? 'bg-[var(--accent-soft)] border-[var(--accent)]'
                     : 'bg-[var(--surface-2)] border-[var(--rule-strong)] hover:bg-[var(--sunken)]'
                 )}
               >
                 <div className={cn(
                   'transition-colors',
-                  format === opt.value ? 'text-[var(--color-accent)]' : 'text-[var(--ink-2)]'
+                  format === opt.value ? 'text-[var(--accent)]' : 'text-[var(--ink-2)]'
                 )}>
                   {opt.icon}
                 </div>

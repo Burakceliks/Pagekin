@@ -389,7 +389,7 @@ export function ModelForm({
   return (
     <div
       className="rounded-xl p-5 space-y-4"
-      style={{ border: '1.5px solid var(--color-accent)', backgroundColor: 'var(--paper)' }}
+      style={{ border: '1.5px solid var(--accent)', backgroundColor: 'var(--paper)' }}
     >
       <h3 className="text-sm font-semibold" style={{ color: 'var(--ink)' }}>
         {model.name ? text(`编辑：${model.name}`, `Edit: ${model.name}`) : text('新建模型配置', 'New model configuration')}
@@ -485,13 +485,13 @@ export function ModelForm({
             {text('BAAI/bge-m3 目前在 SiliconFlow 免费，实名认证后可用，有固定速率限制。', 'BAAI/bge-m3 is currently free on SiliconFlow. Verification is required; fixed rate limits still apply.')}
           </p>
           <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-            <button type="button" onClick={() => void openModelProviderResource('siliconflow-invite', text)} className="text-[var(--color-accent)] hover:underline">
+            <button type="button" onClick={() => void openModelProviderResource('siliconflow-invite', text)} className="text-[var(--accent)] hover:underline">
               {text('邀请注册链接', 'Invitation registration link')}
             </button>
-            <button type="button" onClick={() => void openModelProviderResource('siliconflow-console', text)} className="text-[var(--color-accent)] hover:underline">
+            <button type="button" onClick={() => void openModelProviderResource('siliconflow-console', text)} className="text-[var(--accent)] hover:underline">
               {text('官方控制台', 'Official console')}
             </button>
-            <button type="button" onClick={() => void openModelProviderResource('siliconflow-docs', text)} className="text-[var(--color-accent)] hover:underline">
+            <button type="button" onClick={() => void openModelProviderResource('siliconflow-docs', text)} className="text-[var(--accent)] hover:underline">
               {text('官方文档', 'Official documentation')}
             </button>
           </div>
@@ -533,7 +533,7 @@ export function ModelForm({
             onClick={() => setAdvancedOpen(open => !open)}
             className="flex w-full items-center gap-2 p-3 text-left"
           >
-            <Settings2 size={14} style={{ color: 'var(--color-accent)' }} />
+            <Settings2 size={14} style={{ color: 'var(--accent)' }} />
             <span className="flex-1">
               <span className="block text-xs font-medium text-[var(--ink)]">
                 {text('高级设置', 'Advanced settings')}

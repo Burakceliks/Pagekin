@@ -650,7 +650,7 @@ function ArchFileViewerSession({
 
           {/* 保存状态 */}
           {saving && (
-            <span className="text-xs" style={{ color: 'var(--color-accent)' }}>{text('保存中...', 'Saving...')}</span>
+            <span className="text-xs" style={{ color: 'var(--accent)' }}>{text('保存中...', 'Saving...')}</span>
           )}
           {isDirty && !saving && (
             <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: 'var(--color-warning)' }} title={text('有未保存的修改', 'Unsaved changes')} />
