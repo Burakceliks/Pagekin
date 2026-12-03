@@ -163,7 +163,7 @@ node scripts/redesign/drive.mjs --scenario blueprint-timing --out <目录>
 |---|---|---|---|
 | `chapter-regression` | 删掉 3、4 章草稿后写第 3 章，走完审稿、按意见修稿、全部用修稿合并、等复验、定稿；`measured` 是定稿正文的 sha256 与后处理各步成败（从数据库读）。trunk（`--app-root`）与 head 两边相同即通过。读库要回书房重开作品，之后再打开第 3 章 | 定稿视图 | lane 1 |
 | `chapter-draft` | 第 4 章草稿：主按钮 AI 审稿，生命周期停在审稿，版本切换器「草稿 v1 · N 字」 | 草稿 | lane 2 |
-| `chapter-review` | 第 4 章 AI 审稿后侧页展开；取消、再勾一条意见时主按钮「按 N 项意见修稿」与侧页底部「N / 总数」同步 | 审稿侧页 | lane 3 |
+| `chapter-review` | 第 4 章 AI 审稿后侧页展开；取消、再勾一条意见时主按钮「按 N 项意见修稿」与侧页底部「N / 总数」同步；报告内容超出侧页时顶部统计格高度大于 0，三个数字和标签都在格内，侧页能滚到底（`measured` 是格高、各数字与标签高度（fieldHeights），#1072 修复前格高 0） | 审稿侧页 | lane 3 #1072 |
 | `chapter-manual` | 添加我的意见后修稿，假模型收到的修稿请求里有这条意见 | 合并视图 | lane 4 |
 | `chapter-merge` | 修稿后合并视图第一处用修稿（多于一处时第二处手动编辑）；`after` 完成合并，正文里是选中的文字 | 逐段选择 | lane 5 |
 | `chapter-finalize` | 第 3 章从「更多」定稿，确认后正文只读，后处理「4 / 4 完成」（正文文件与三步后处理） | 定稿视图 | lane 6 |

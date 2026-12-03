@@ -292,7 +292,7 @@
 .pi-check-desc { display: block; margin-top: 2px; font-size: var(--fs-12); line-height: 1.6; color: var(--ink-2); }
 
 /* ================= 统计格 ================= */
-.pi-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 1px; margin: 0;
+.pi-stats { display: grid; flex-shrink: 0; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 1px; margin: 0;
   border-radius: var(--radius-lg); overflow: hidden; background: var(--rule); box-shadow: 0 0 0 1px var(--rule); }
 .pi-stat { display: flex; flex-direction: column; gap: 2px; padding: var(--s-3) var(--s-4); background: var(--paper); }
 .pi-stat-label { font-size: var(--fs-12); color: var(--ink-3); }
