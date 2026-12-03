@@ -1,4 +1,3 @@
-import { formatResourceUri } from '../shared/project-paths'
 import { parseResourceUri, resourceWriteAllowed } from '../shared/project-paths'
 import { create } from 'zustand'
 import { ipc } from '../services/ipc-client'
@@ -48,10 +47,7 @@ function isDraftProjectSessionCurrent(projectSession: ProjectSessionContext): bo
 function toDraftMetas(list: AllInvokeChannels['db:draft-list']['return']): DraftMeta[] {
   return list.map((m) => ({
     ...m,
-    status: m.status as DraftStatus,
     source: m.source as DraftMeta['source'],
-    fileName: `draft_v${m.version}.md`,
-    filePath: formatResourceUri({ kind: 'draft', id: m.id })
   })).sort((a, b) => b.version - a.version)
 }
 
@@ -194,10 +190,7 @@ export const useDraftStore = create<DraftState>()((set, get) => ({
         const chapterDrafts = newDraftsByChapter[draft.chapterNumber] ?? []
         chapterDrafts.push({
           ...draft,
-          status: draft.status as DraftStatus,
           source: draft.source as DraftMeta['source'],
-          fileName: `draft_v${draft.version}.md`,
-          filePath: formatResourceUri({ kind: 'draft', id: draft.id })
         })
         newDraftsByChapter[draft.chapterNumber] = chapterDrafts
       }

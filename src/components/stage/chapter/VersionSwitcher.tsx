@@ -1,3 +1,4 @@
+import { draftResourceUri } from '../../../shared/project-paths'
 import { useEffect, useState, type KeyboardEvent } from 'react'
 import { ChevronDown } from 'lucide-react'
 import type { DraftMeta } from '../../../services/draft-index'
@@ -60,9 +61,10 @@ export default function VersionSwitcher({ tab, current, label, title, disabled, 
 
   const choose = (draft: DraftMeta) => {
     close(true)
-    if (draft.filePath === tab.filePath) return
+    const filePath = draftResourceUri(draft.id)
+    if (filePath === tab.filePath) return
     const editor = useEditorStore.getState()
-    const opened = editor.tabs.find(candidate => candidate.type === 'chapter' && candidate.projectKey === tab.projectKey && candidate.filePath === draft.filePath)
+    const opened = editor.tabs.find(candidate => candidate.type === 'chapter' && candidate.projectKey === tab.projectKey && filePath === candidate.filePath)
     if (opened) {
       editor.setActiveTab(opened.id)
       return
