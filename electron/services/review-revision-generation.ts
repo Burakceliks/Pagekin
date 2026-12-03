@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
+import { ignoreFailureSync, parseJsonOrUndefined } from '../../src/shared/ignore-failure'
 import type { MainGenerationRunHandle, MainGenerationSnapshot } from '../../src/services/generation/generation-runtime'
 import type { BeginGenerationRequest } from '../../src/shared/generation-owner-contract'
 import type { PrepareReviewRevisionRequest, PreparedReviewRevisionContext, ReviewGenerationCommitRequest,
@@ -91,11 +92,10 @@ export class ReviewRevisionGeneration {
     const context = this.context(run), { row, artifact } = this.proveArtifact(run, reference)
     if (context.recheck) {
       const attempt = this.attempts(run.runId).find(candidate => candidate.attempt_id === row.attempt_id)
-      let persistedVersion: 1 | 2 | undefined
-      try {
-        const receipt = attempt && JSON.parse(attempt.usage_receipt_json).reviewCycleRecheck
-        if (receipt?.version === 1 || receipt?.version === 2) persistedVersion = receipt.version
-      } catch { /* Invalid persisted receipts fail later proof checks; do not downgrade current policy. */ }
+      const receipt = attempt && parseJsonOrUndefined(attempt.usage_receipt_json,
+        `Failed to parse review recheck receipt for run ${run.runId}, using current policy`) as { reviewCycleRecheck?: { version?: unknown } } | undefined
+      const version = receipt?.reviewCycleRecheck?.version
+      const persistedVersion: 1 | 2 | undefined = version === 1 || version === 2 ? version : undefined
       const policy = persistedVersion ? { ...context.recheck, version: persistedVersion } : recheckCommitPolicy(context.recheck)
       const built = buildReviewCycleRecheckReport(artifact.text, context.source.content, policy, context.uiLocale, reportVersion)
       return JSON.stringify({ summary: built.summary, items: built.items }, null, 2)
@@ -300,8 +300,7 @@ export class ReviewRevisionGeneration {
     // 放回原位后照常可读。没有删除收据就消失的是被删的工作稿，照旧按来源冲突恢复。
     if (this.sourceDeleted(context.source.id)) throw new ReviewSourceDeletedError()
     const saved = this.saved(run)?.receipt
-    let current = false
-    try { current = sourcesMatch(run) } catch { /* Original candidate remains available when a source/model/template has changed. */ }
+    const current = ignoreFailureSync(`Failed to check review revision sources for run ${run.runId}, keeping original candidate`, () => sourcesMatch(run)) ?? false
     const composition = this.runs.readVisibleComposition(run.runId) ?? undefined, latestArtifact = snapshot(run)
     const last = composition?.artifactIds.at(-1)
     const finish = (id: string | undefined) => {

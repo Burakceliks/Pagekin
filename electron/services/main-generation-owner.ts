@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
+import { ignoreFailureSync } from '../../src/shared/ignore-failure'
 import type { BeginGenerationRequest, ExecuteGenerationRequest, BeginGenerationBatchRequest, GenerationDraftCommitRequest, GenerationRecoveryContext, MaterialAdmission, MaterialDecisionReceipt, VisibleCompositionAlgorithm, GenerationOwnerChannels, GenerationRecoveryList, ShortOutlineRetry, PlanningContinuation, PlanningDraftStanding } from '../../src/shared/generation-owner-contract'
 import { planningRecoverable } from '../../src/shared/planning-recovery'
 import { editorCanContinue, reviewCanResume } from '../../src/shared/recovery-actions'
@@ -931,7 +932,7 @@ export function createMainGenerationOwner(deps: MainGenerationOwnerDependencies)
     const latest = [...(viewOf(run).candidates ?? [])].reverse().find(candidate => currentAttempts.has(candidate.attemptId))
     let draft = plotOutlineRecoveryDraft(outline)
     let writeState: PlotOutlineRecovery['writeState'] = { kind: 'blocked', reason: 'source-changed' }
-    try {
+    ignoreFailureSync(`Failed to check outline write access for run ${run.runId}, keeping frozen proposal read-only`, () => {
       if (plotOutlineSourceInvalid(outline)) writeState = { kind: 'blocked', reason: 'source-invalid' }
       else if (saved) {
         const current = ProjectCoreRepository.get(deps.database)?.synopsis
@@ -942,7 +943,7 @@ export function createMainGenerationOwner(deps: MainGenerationOwnerDependencies)
       } else if (!repository.readPlanningContinuation(run.runId) && compareGenerationSourceBindings(run.binding, deps.rebuildBinding(run.binding, currentModelReceipt(run.binding)))) {
         writeState = projectGenerationInFlight() ? { kind: 'blocked', reason: 'in-flight' } : { kind: 'ready' }
       }
-    } catch { /* Frozen proposals remain readable when current sources are unavailable. */ }
+    })
     return { sourceHandle: handleOf(run), leaseEpoch: deps.epoch, draft, rejectedReply: latest?.text.trim() || null, inFormalOutline: plotOutlineBatchInFormalOutline(outline),
       completeChapters: [...(outline.composition?.chapters?.map(chapter => chapter.chapterNumber) ?? []),
         ...(outline.cursor.kind === 'accept' ? [outline.cursor.chapterNumber] : [])],
@@ -1121,8 +1122,9 @@ export function createMainGenerationOwner(deps: MainGenerationOwnerDependencies)
   const readEditorInlineRecovery = (handle: MainGenerationRunHandle): EditorInlineRecovery => {
     const run = requireEditorInlineRun(handle)
     const context = readEditorInlineContext(run)
-    let current = false
-    try { current = repository.budget(run.rootActionId).root.status !== 'cancelled' && compareGenerationSourceBindings(run.binding, deps.rebuildBinding(run.binding, currentModelReceipt(run.binding))) } catch { /* Original text remains readable after source or model changes. */ }
+    const current = ignoreFailureSync(`Failed to check inline generation sources for run ${run.runId}, keeping original text`, () =>
+      repository.budget(run.rootActionId).root.status !== 'cancelled'
+      && compareGenerationSourceBindings(run.binding, deps.rebuildBinding(run.binding, currentModelReceipt(run.binding)))) ?? false
     return { view: viewOf(run), modelId: modelReceipt(run.binding).modelId, context, sourceStatus: current ? 'current' : 'conflict' }
   }
   const readReviewRevisionRecovery = (handle: MainGenerationRunHandle) => reviewRevisions.readRecovery(handle,
@@ -1212,8 +1214,9 @@ export function createMainGenerationOwner(deps: MainGenerationOwnerDependencies)
   const finalizationRecovery = (run: DurableGenerationRun): FinalizationGenerationRecovery => {
     assertCurrent()
     const context = readFinalizationGenerationContext(run), effect = finalizations.effectInForce(run)
-    let current = false
-    try { current = repository.budget(run.rootActionId).root.status !== 'cancelled' && compareGenerationSourceBindings(run.binding, deps.rebuildBinding(run.binding, currentModelReceipt(run.binding))) } catch { /* History remains readable without current source/model admission. */ }
+    const current = ignoreFailureSync(`Failed to check finalization sources for run ${run.runId}, keeping history readable`, () =>
+      repository.budget(run.rootActionId).root.status !== 'cancelled'
+      && compareGenerationSourceBindings(run.binding, deps.rebuildBinding(run.binding, currentModelReceipt(run.binding)))) ?? false
     const attempts = runAttempts(run.runId), last = attempts.at(-1)
     const receipt = last && (volatileReceipts.get(last.attemptId) ?? repository.receipt(last.attemptId))
     return { view: viewOf(run), context, modelId: modelReceipt(run.binding).modelId, sourceStatus: current ? 'current' : 'conflict',
@@ -1251,19 +1254,26 @@ export function createMainGenerationOwner(deps: MainGenerationOwnerDependencies)
       const candidate = repository.receipt(attempts[0].attempt_id).artifact
       if (candidate) {
         const reference = { artifactId: candidate.artifactId, revision: candidate.revision, textHash: candidate.textHash }
-        try { result = graphs.result(run, reference); artifact = reference } catch { /* Unqualified raw output remains in the run view for copying. */ }
+        ignoreFailureSync(`Failed to read graph result for run ${run.runId}, keeping raw output`, () => {
+          result = graphs.result(run, reference)
+          artifact = reference
+        })
       }
     }
-    let current = false
-    try { assertFinalizationSources(run); current = true } catch { /* Historical context/result does not require current sources or model. */ }
+    const current = ignoreFailureSync(`Failed to check graph sources for run ${run.runId}, keeping historical result`, () => {
+      assertFinalizationSources(run)
+      return true
+    }) ?? false
     return { view: viewOf(run), modelId: modelReceipt(run.binding).modelId, context, effects, attemptCount: attempts.length,
       sourceStatus: current ? 'current' : 'conflict', ...(artifact && result ? { artifact, result } : {}) }
   }
   const legacyRosterRecovery = (run: DurableGenerationRun): LegacyRosterGenerationRecovery => {
     assertCurrent()
     const context = readLegacyRosterGenerationContext(run), proposal = legacyRosters.proposal(run), artifact = legacyRosters.artifactFor(run)
-    let current = false
-    try { assertFinalizationSources(run); current = true } catch { /* Preserve original candidate/proposal when author facts or model change. */ }
+    const current = ignoreFailureSync(`Failed to check legacy roster sources for run ${run.runId}, keeping candidate and proposal`, () => {
+      assertFinalizationSources(run)
+      return true
+    }) ?? false
     return { view: viewOf(run), modelId: modelReceipt(run.binding).modelId, context, sourceStatus: current ? 'current' : 'conflict',
       attemptCount: deps.database.prepare('SELECT COUNT(*) FROM generation_attempts WHERE run_id=?').pluck().get(run.runId) as number,
       ...(artifact ? {artifact} : {}), ...(proposal ? {proposal} : {}) }
