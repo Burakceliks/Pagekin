@@ -318,6 +318,38 @@ it('本次产出里有目录遍历不了时记进 keyScan.unreadable，退出码
   assert.deepEqual(result.keyScan.unreadable, [{ file: sub, reason: 'EACCES' }])
 })
 
+it('会话启动前按场景顺序向 stderr 打印夹具模型，stdout 只含结果 JSON', async () => {
+  const out = tempParent()
+  const names = ['write-chapter', 'new-project', 'real-main', 'startup-timing']
+  const results = names.map(scenario => ({ scenario, residualProcesses: [], externalWrites: [] }))
+  const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true)
+  const stdout = vi.spyOn(process.stdout, 'write').mockReturnValue(true)
+  let stderrBeforeRun
+  try {
+    await driveSessions({
+      sessions: [['mixed', names]],
+      options: { out, theme: 'light', scenario: 'mixed' },
+      realKey: null,
+      makeRoots: () => ({ root: out }),
+      run: async () => {
+        stderrBeforeRun = stderr.mock.calls.map(([chunk]) => chunk).join('')
+        return results
+      },
+    })
+    assert.equal(stderrBeforeRun, [
+      '场景 write-chapter 夹具模型：是',
+      '场景 new-project 夹具模型：否',
+      '场景 real-main 夹具模型：否（真实模型）',
+      '场景 startup-timing 夹具模型：否',
+    ].join('\n') + '\n')
+    const output = stdout.mock.calls.map(([chunk]) => chunk).join('')
+    assert.deepEqual(output.trimEnd().split('\n').map(line => JSON.parse(line)), results)
+  } finally {
+    stdout.mockRestore()
+    stderr.mockRestore()
+  }
+})
+
 it('场景声明的前置不齐时不启动应用：退出码 3，逐项写出缺什么、怎么设，结果 JSON 记 notRun', () => {
   const appRoot = tempParent()
   fs.mkdirSync(path.join(appRoot, 'dist-electron'))
