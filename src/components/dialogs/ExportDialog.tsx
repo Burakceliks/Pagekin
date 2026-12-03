@@ -100,8 +100,8 @@ export default function ExportDialog({ isOpen, onClose }: Props) {
 
   return (
     <Dialog open={isOpen} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-[480px]">
-        <DialogHeader>
+      <DialogContent style={{ width: 'calc(100vw - 48px)', maxWidth: 480, maxHeight: 'none', overflow: 'auto' }}>
+        <DialogHeader style={{ flexDirection: 'column', gap: 2, paddingRight: 56 }}>
           <DialogTitle className="flex items-center gap-2">
             <Download size={16} className="text-[var(--accent)]" />
             {text('导出项目', 'Export project')}
@@ -152,7 +152,7 @@ export default function ExportDialog({ isOpen, onClose }: Props) {
           )}
         </div>
 
-        <DialogFooter className="justify-end">
+        <DialogFooter>
           <Button variant="primary" size="sm" onClick={handleExport} disabled={exporting}>
             <Download size={13} />
             {exporting ? text('导出中...', 'Exporting...', '書き出し中...') : text('选择目录并导出', 'Choose folder and export', 'フォルダーを選んで書き出す')}

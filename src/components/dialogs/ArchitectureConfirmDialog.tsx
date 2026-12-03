@@ -37,8 +37,8 @@ export default function ArchitectureConfirmDialog(props: ArchitectureConfirmForm
 
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-[460px] overflow-y-auto">
-        <DialogHeader>
+      <DialogContent style={{ width: 'calc(100vw - 48px)', maxWidth: 460, maxHeight: '90vh', overflow: 'auto' }}>
+        <DialogHeader style={{ flexDirection: 'column', gap: 2, paddingRight: 56 }}>
           <DialogTitle className="flex items-center gap-2">
             <Wand2 size={16} className="text-[var(--accent)]" />
             {text('AI 生成故事架构', 'Generate story architecture with AI')}
@@ -253,7 +253,7 @@ export default function ArchitectureConfirmDialog(props: ArchitectureConfirmForm
           )}
         </div>
 
-        <DialogFooter>
+        <DialogFooter style={{ justifyContent: 'space-between' }}>
           <Button variant="secondary" size="sm" onClick={onClose} disabled={isConfirming}>{text('取消', 'Cancel')}</Button>
           <Button variant="primary" size="sm" onClick={handleConfirm} disabled={noneSelected || isConfirming || form.synopsisRangeIssue !== null || (checked.synopsis && preferenceLoading)}>
             <Wand2 size={13} />

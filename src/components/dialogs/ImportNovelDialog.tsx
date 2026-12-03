@@ -530,8 +530,8 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-[560px]">
-        <DialogHeader>
+      <DialogContent style={{ width: 'calc(100vw - 48px)', maxWidth: 560, maxHeight: 'none', overflow: 'auto' }}>
+        <DialogHeader style={{ flexDirection: 'column', gap: 2, paddingRight: 56 }}>
           <DialogTitle className="flex items-center gap-2">
             <FileUp size={18} className="text-[var(--accent)]" />
             {purpose === 'reference'
@@ -958,7 +958,7 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
           )}
         </div>
 
-        <DialogFooter>
+        <DialogFooter style={{ justifyContent: 'space-between' }}>
           <Button variant="text" size="sm" onClick={onClose}>{text('取消', 'Cancel')}</Button>
           <Button
             variant="primary"
