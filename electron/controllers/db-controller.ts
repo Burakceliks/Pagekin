@@ -1,3 +1,4 @@
+import { ignoreFailureSync } from '../../src/shared/ignore-failure'
 import type { IpcMainInvokeEvent } from 'electron'
 import { IPC_HANDLER_FAILED, importFailureRecord, registeredErrorCode, wireNote } from '../../src/i18n/app-errors'
 import { failureCode, type WireFailure } from '../../src/shared/failure'
@@ -671,10 +672,10 @@ export function registerDatabaseController() {
     const session = projectAccess.captureCurrentSession()
     let currentDerivedFields = {}
     if (database && session) {
-      try {
+      currentDerivedFields = ignoreFailureSync(`Failed to read derived character field proof for ${session.projectId}`, () => {
         const authority = readPortableCurrentAuthority({ database, projectStorageRoot: getProjectDataRoot(session.rootPath), projectId: session.projectId })
-        currentDerivedFields = currentDerivedCharacterFields(database, session.projectId, authority?.originProjectId)
-      } catch { /* Missing source proof never makes a derived field current; raw author/history remains readable. */ }
+        return currentDerivedCharacterFields(database, session.projectId, authority?.originProjectId)
+      }) ?? {}
     }
     return { ...roster, currentDerivedFields }
   })

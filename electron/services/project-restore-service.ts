@@ -1,3 +1,4 @@
+import { ignoreFailureSync } from '../../src/shared/ignore-failure'
 import fs, { createReadStream } from 'node:fs'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
@@ -219,13 +220,13 @@ function cleanupAttempt(attempt: OwnedAttempt | undefined): void {
   if (!attempt) return
   const ordered = [...attempt.paths.values()].sort((left, right) => right.path.length - left.path.length)
   for (const owned of ordered) {
-    try {
+    ignoreFailureSync(`Failed to clean up restore path ${owned.path}`, () => {
       const actual = fs.lstatSync(owned.path, { bigint: true })
       if (actual.isSymbolicLink() || !same(owned.identity, actual)
-        || !physicalPath(owned.path, actual)) continue
+        || !physicalPath(owned.path, actual)) return
       if (owned.kind === 'file' && actual.isFile()) fs.unlinkSync(owned.path)
       if (owned.kind === 'directory' && actual.isDirectory()) fs.rmdirSync(owned.path)
-    } catch { /* Preserve missing, replaced, or non-empty paths. */ }
+    })
   }
 }
 

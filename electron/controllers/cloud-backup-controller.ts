@@ -1,3 +1,4 @@
+import { ignoreFailureSync } from '../../src/shared/ignore-failure'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
@@ -228,7 +229,7 @@ function createStagingRoot(dataRoot: string, currentOperationId: string): string
     if (unwritableErrno(error)) fail('CLOUD_BACKUP_LOCAL_STATE_NOT_SAVED')
     throw error
   }
-  try { fs.chmodSync(root, 0o700) } catch { /* Windows may not expose POSIX modes. */ }
+  ignoreFailureSync(`Failed to set staging directory permissions on ${root}`, () => fs.chmodSync(root, 0o700))
   return root
 }
 
@@ -559,28 +560,25 @@ export function registerCloudBackupController(injected?: CloudBackupControllerDe
           if (code === 'PORTABLE_ARCHIVE_TARGET_UNWRITABLE' || restoreTargetErrno(error, stagingRoot)) fail('CLOUD_BACKUP_RESTORE_TARGET_UNWRITABLE')
           throw new CloudBackupControllerError('CLOUD_BACKUP_RESTORE_FAILED')
         }
-        let binding: CloudProjectBinding | null = null
-        let bindingSaved = false
-        try {
+        const binding = ignoreFailureSync(`Failed to save cloud binding for ${receipt.targetProjectId}`, () => {
           account(deps.credentialStore, accountId)
-          binding = deps.bindingStore.saveOriginReadonly({
+          return deps.bindingStore.saveOriginReadonly({
             localProjectId: receipt.targetProjectId,
             cloudBookId,
             localEndpointAccountId: accountId,
             lastSelectedParentGenerationIds: [generationId],
           })
-          bindingSaved = true
-        } catch { /* Restored data remains authoritative even if navigation metadata cannot be saved. */ }
-        let recentProjectUpdated = false
-        try {
+        }) ?? null
+        const bindingSaved = binding !== null
+        const recentProjectUpdated = ignoreFailureSync(`Failed to register restored project ${receipt.targetProjectId}`, () => {
           deps.registerRecentProject({
             name: deps.readRestoredProjectName(receipt.targetProjectRoot),
             path: receipt.targetProjectRoot,
             projectId: receipt.targetProjectId,
             updatedAt: deps.now().toISOString(),
           })
-          recentProjectUpdated = true
-        } catch { /* The restored project remains on disk and can be opened explicitly. */ }
+          return true
+        }) ?? false
         return {
           success: true as const,
           state: bindingSaved ? 'restore-complete' as const : 'binding-not-saved' as const,

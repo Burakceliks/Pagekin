@@ -1,3 +1,4 @@
+import { ignoreFailureSync } from '../../src/shared/ignore-failure'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -104,11 +105,9 @@ export function republishTarget(input: PublishManuscriptInput & Pick<ManuscriptT
   catch { return resolveManuscriptTarget(input).fileName }
   if (input.reserved.has(stored.fileName.toLowerCase())) return resolveManuscriptTarget(input).fileName
   if (!fs.existsSync(stored.absolutePath)) return stored.fileName
-  try {
-    if (fs.statSync(stored.absolutePath).isFile() && fs.readFileSync(stored.absolutePath, 'utf8') === serializeManuscript(input)) {
-      return stored.fileName
-    }
-  } catch { /* 读不了的占位与不同内容一样，换目标。 */ }
+  const matches = ignoreFailureSync(`Failed to read manuscript target ${stored.absolutePath}`, () =>
+    fs.statSync(stored.absolutePath).isFile() && fs.readFileSync(stored.absolutePath, 'utf8') === serializeManuscript(input))
+  if (matches) return stored.fileName
   return resolveManuscriptTarget(input).fileName
 }
 

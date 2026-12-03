@@ -3,6 +3,7 @@
  *
  * 取代旧的 chapter-repository.ts，管理章节的规划元数据。
  */
+import { ignoreFailureSync } from '../../src/shared/ignore-failure'
 import { createHash } from 'node:crypto'
 import type { BlueprintForPreflight } from '../../src/shared/consistency-preflight'
 
@@ -514,12 +515,12 @@ export class BlueprintRepository {
         const readOperation = db.prepare('SELECT * FROM blueprint_commit_operations WHERE operation_id = ?')
         const receipts = new Map<string, Map<unknown, BlueprintData>>()
         const receipt = (operationId: string) => {
-            let written = receipts.get(operationId)
-            if (written) return written
-            written = new Map()
-            try {
+            const cached = receipts.get(operationId)
+            if (cached) return cached
+            const written = new Map<unknown, BlueprintData>()
+            ignoreFailureSync(`Failed to read blueprint commit receipt ${operationId}`, () => {
                 for (const item of readCharacterSyncInput(readOperation.get(operationId) as BlueprintCommitOperationRow)) written.set(item?.chapterNumber, item)
-            } catch { /* 损坏的回执等于没有回执 */ }
+            })
             receipts.set(operationId, written)
             return written
         }

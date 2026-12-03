@@ -1,3 +1,4 @@
+import { ignoreFailureSync, parseJsonOrUndefined } from '../../src/shared/ignore-failure'
 import { parsePromptKey } from '../../src/shared/prompt-key'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -292,12 +293,7 @@ async function fetchGitHubWritingSkill(sourceUrl: string): Promise<{
       'application/vnd.github+json',
       new SkillRejected(wireNote('error.writingSkillRepositoryNotFound')),
     )
-    let repository: { default_branch?: unknown } = {}
-    try {
-      repository = JSON.parse(body) as { default_branch?: unknown }
-    } catch {
-      // 代理或网关可能回网页而非 JSON。
-    }
+    const repository = parseJsonOrUndefined(body, 'GitHub skill repository metadata is not JSON') as { default_branch?: unknown } | undefined
     if (typeof repository?.default_branch !== 'string' || !WRITING_SKILL_NAME_PATTERN.test(repository.default_branch)) {
       throw new SkillRejected(wireNote('error.writingSkillDefaultBranchUnreadable'))
     }
@@ -439,11 +435,11 @@ export function registerAppDataController(): void {
     const skills: Array<{ name: string; content: string; baseDir: string; filePath: string; bundle: InstalledWritingSkillBundle }> = []
     for (const entry of fs.readdirSync(canonicalSkillsDirectory, { withFileTypes: true })) {
       if (!entry.isDirectory() || entry.isSymbolicLink()) continue
-      try {
+      ignoreFailureSync(`Failed to read user skill ${entry.name}`, () => {
         const baseDir = fs.realpathSync.native(path.join(canonicalSkillsDirectory, entry.name))
-        if (!isContainedPath(canonicalSkillsDirectory, baseDir)) continue
+        if (!isContainedPath(canonicalSkillsDirectory, baseDir)) return
         const filePath = fs.realpathSync.native(path.join(baseDir, 'SKILL.md'))
-        if (!isContainedPath(baseDir, filePath) || !fs.statSync(filePath).isFile()) continue
+        if (!isContainedPath(baseDir, filePath) || !fs.statSync(filePath).isFile()) return
         skills.push({
           name: entry.name,
           content: fs.readFileSync(filePath, 'utf8'),
@@ -452,9 +448,7 @@ export function registerAppDataController(): void {
           // 与生成来源绑定共用同一条读取与判定：没有清单只看 SKILL.md，有清单只读清单里的文件。
           bundle: readInstalledWritingSkillBundle(relativePath => readInstalledSkillFile(baseDir, relativePath)),
         })
-      } catch {
-        // 单个用户 Skill 无效时不阻断其余 Skill。
-      }
+      })
     }
     return skills
   })

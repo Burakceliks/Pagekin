@@ -1,3 +1,4 @@
+import { ignoreFailureSync } from '../../src/shared/ignore-failure'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
@@ -453,10 +454,13 @@ export async function importLegacyProjectCopy(options: {
         ? error.message : 'LEGACY_IMPORT_IO_FAILED'
     return { state: 'blocked', code }
   } finally {
-    if (attempt && attemptIdentity && !preserveAttempt) { try {
-      const current = fs.lstatSync(attempt, { bigint: true })
-      if (current.isDirectory() && !current.isSymbolicLink() && current.dev === attemptIdentity.dev && current.ino === attemptIdentity.ino
-        && key(fs.realpathSync.native(attempt)) === key(attempt)) fs.rmSync(attempt, { recursive: true, force: true })
-    } catch { /* Keep a changed or in-use attempt isolated. */ } }
+    if (attempt && attemptIdentity && !preserveAttempt) {
+      const directory = attempt, identity = attemptIdentity
+      ignoreFailureSync(`Failed to clean up legacy import directory ${directory}`, () => {
+        const current = fs.lstatSync(directory, { bigint: true })
+        if (current.isDirectory() && !current.isSymbolicLink() && current.dev === identity.dev && current.ino === identity.ino
+          && key(fs.realpathSync.native(directory)) === key(directory)) fs.rmSync(directory, { recursive: true, force: true })
+      })
+    }
   }
 }

@@ -1,3 +1,4 @@
+import { ignoreFailureSync } from '../../src/shared/ignore-failure'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import { probeProjectSqlite } from './sqlite-project-migration'
@@ -129,11 +130,8 @@ export class ProjectAccessService {
     const configuredHome = options.homePath ?? os.homedir()
     this.homePath = path.resolve(configuredHome)
     if (fs.existsSync(configuredHome)) {
-      try {
-        this.homePath = path.normalize(fs.realpathSync.native(configuredHome))
-      } catch {
-        // 受限运行环境可能不允许解析主目录；项目根 probe 仍必须 realpath。
-      }
+      this.homePath = ignoreFailureSync(`Failed to resolve home directory ${configuredHome}`, () =>
+        path.normalize(fs.realpathSync.native(configuredHome))) ?? this.homePath
     }
     this.newLeaseId = options.newLeaseId ?? randomUUID
     this.storagePreflightOptions = {

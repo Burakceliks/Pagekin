@@ -10,6 +10,7 @@
  * - 渲染进程通过 IPC 调用 MCP Tool
  */
 
+import { parseJsonOrUndefined } from '../../src/shared/ignore-failure'
 import { spawn, type ChildProcess } from 'child_process'
 import { readFile } from 'fs/promises'
 import { join } from 'path'
@@ -309,12 +310,8 @@ class MCPManagerImpl {
       const trimmed = line.trim()
       if (!trimmed) continue
 
-      try {
-        const msg = JSON.parse(trimmed)
-        this.handleMessage(runtime, msg)
-      } catch {
-        // 非 JSON 行，忽略
-      }
+      const msg = parseJsonOrUndefined(trimmed, `MCP server ${runtime.config.id} wrote a non-JSON stdout line`)
+      if (msg && typeof msg === 'object') this.handleMessage(runtime, msg as Record<string, unknown>)
     }
   }
 
@@ -326,8 +323,8 @@ class MCPManagerImpl {
       if (pending) {
         runtime.pendingRequests.delete(msg.id as number)
         if ('error' in msg) {
-          const err = msg.error as { message?: string }
-          pending.reject(new Error(err?.message ?? 'MCP error'))
+          const err = msg.error as { message?: unknown }
+          pending.reject(new Error(typeof err?.message === 'string' ? err.message : 'MCP error'))
         } else {
           pending.resolve(msg.result)
         }

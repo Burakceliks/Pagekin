@@ -1,3 +1,4 @@
+import { ignoreFailureSync } from '../../src/shared/ignore-failure'
 import { app } from 'electron'
 import { handle } from '../ipc/handle'
 import { showOpenDialogInLastDirectory } from '../utils/remembered-dialog'
@@ -575,14 +576,10 @@ export function registerImportController(
           content = ''
         } catch (caught) {
           const error = tooLargeForRemainingTotal(caught, remainingBytes)
-          let projectStillCurrent = false
-          try {
+          const projectStillCurrent = ignoreFailureSync('Failed to confirm the import project is still current', () => {
             assertFrozenProject()
-            projectStillCurrent = true
-          } catch {
-            // A stale project session must not turn a read failure into a write
-            // against the newly active project's database.
-          }
+            return true
+          }) ?? false
           if (projectStillCurrent && parsingRun && opaqueSourceId
             && ImportRunRepository.parsedSourceStatus(parsingRun.id, opaqueSourceId) !== 'completed') {
             assertFrozenProject()

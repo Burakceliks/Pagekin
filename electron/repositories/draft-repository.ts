@@ -4,6 +4,7 @@
  * 草稿是创作栈的主线。status='finalized' 代表定稿。
  * 正文统一存储在 contents 表中，drafts 只持有 content_id 外键。
  */
+import { ignoreFailureSync } from '../../src/shared/ignore-failure'
 import { createHash } from 'node:crypto'
 import type BetterSqlite3 from 'better-sqlite3'
 import { getProjectDb } from '../database'
@@ -573,7 +574,7 @@ export class DraftRepository {
 
             // 【DB 迁移备注】：如果 contents.id 仍被 revision 或 review 引用，
             // SQLite 外键约束会阻止删除；此处保留原有孤立内容兼容策略。
-            try { ContentRepository.delete(target.content_id) } catch { /* 被外键保护 */ }
+            ignoreFailureSync(`draft content ${target.content_id} kept, likely still referenced`, () => ContentRepository.delete(target.content_id))
         })()
     }
 

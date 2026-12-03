@@ -1,3 +1,4 @@
+import { ignoreFailure, ignoreFailureSync } from '../../src/shared/ignore-failure'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
@@ -491,13 +492,13 @@ async function assertOwnedOpenFile(
 
 function cleanupAttempt(attempt: StagingAttempt): void {
   for (const owned of [...attempt.created].reverse()) {
-    try {
+    ignoreFailureSync(`Failed to clean up staged archive path ${owned.path}`, () => {
       const actual = fs.lstatSync(owned.path, { bigint: true })
       if (actual.isSymbolicLink() || !sameObject(owned.identity, actual)
-        || normalizeRealPath(fs.realpathSync.native(owned.path)) !== normalizeRealPath(owned.path)) continue
+        || normalizeRealPath(fs.realpathSync.native(owned.path)) !== normalizeRealPath(owned.path)) return
       if (owned.kind === 'file' && actual.isFile()) fs.unlinkSync(owned.path)
       if (owned.kind === 'directory' && actual.isDirectory()) fs.rmdirSync(owned.path)
-    } catch { /* Preserve unknown/replaced/non-empty paths. */ }
+    })
   }
 }
 
@@ -629,15 +630,14 @@ export async function writePortableProjectArchive(input: WritePortableProjectArc
       manifestSha256: createHash('sha256').update(manifestBytes).digest('hex'),
     }
   } finally {
-    let cleanupIdentity: fs.BigIntStats | undefined
-    try { cleanupIdentity = await handle.stat({ bigint: true }) } catch { /* Preserve temporary path below. */ }
+    const cleanupIdentity = await ignoreFailure(`Failed to identify temporary archive ${temporary}`, () => handle.stat({ bigint: true }))
     await handle.close()
     if (cleanupIdentity) {
-      try {
+      ignoreFailureSync(`Failed to clean up temporary archive ${temporary}`, () => {
         const actual = fs.lstatSync(temporary, { bigint: true })
         if (actual.isFile() && !actual.isSymbolicLink() && sameFile(cleanupIdentity, actual)
           && normalizeRealPath(fs.realpathSync.native(temporary)) === normalizeRealPath(temporary)) fs.unlinkSync(temporary)
-      } catch { /* Never remove a replaced or unknown temporary path. */ }
+      })
     }
   }
 }
@@ -733,7 +733,9 @@ export async function extractPortableProjectArchive(input: ExtractPortableProjec
         await output.sync()
         record.identity = await assertOwnedOpenFile(staging, target, output)
       } finally {
-        try { record.identity = await assertOwnedOpenFile(staging, target, output) } catch { /* Preserve recorded owner. */ }
+        const attempt = staging
+        record.identity = await ignoreFailure(`Failed to verify staged file identity for ${target}`, () =>
+          assertOwnedOpenFile(attempt, target, output)) ?? record.identity
         await output.close()
       }
     }
@@ -760,7 +762,7 @@ export async function extractPortableProjectArchive(input: ExtractPortableProjec
     throw new PortableProjectArchiveError('PORTABLE_ARCHIVE_INVALID')
   } finally {
     zip?.close()
-    try { fs.closeSync(archiveDescriptor) } catch { /* yauzl may have already released the descriptor. */ }
+    ignoreFailureSync(`Failed to close archive ${archivePath}`, () => fs.closeSync(archiveDescriptor))
     if (!success && staging) cleanupAttempt(staging)
   }
 }

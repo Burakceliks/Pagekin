@@ -1,3 +1,4 @@
+import { ignoreFailureSync } from '../../src/shared/ignore-failure'
 import { app } from 'electron'
 import { importFailureRecordOf, knownAppErrorMessage, registeredErrorCode } from '../../src/i18n/app-errors'
 import { errorLocaleForRun, resolveLocale, translate } from '../../src/i18n/core'
@@ -57,12 +58,8 @@ export function importErrorLocale(runLocale: Locale): ErrorDisplayLocale {
 export function importRunLocale(runId?: unknown, requestedLocale?: unknown): Locale {
   if (requestedLocale === 'zh-CN' || requestedLocale === 'en-US') return requestedLocale
   if (typeof runId === 'string') {
-    try {
-      const locale = ImportRunRepository.get(runId)?.locale
-      if (locale) return locale
-    } catch {
-      // 项目数据库已关闭或运行记录读不出时只是拿不到运行语言，退回界面语言。
-    }
+    const locale = ignoreFailureSync(`Failed to read locale for import run ${runId}`, () => ImportRunRepository.get(runId)?.locale)
+    if (locale) return locale
   }
   try {
     return getMainLocale(app.getLocale())

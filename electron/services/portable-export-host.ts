@@ -1,3 +1,4 @@
+import { ignoreFailureSync } from '../../src/shared/ignore-failure'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -77,7 +78,7 @@ export async function exportPortableProjectInWorker(
       thread.on('message', (message: WorkerToHost) => {
         switch (message.type) {
           case 'progress':
-            try { onProgress?.(message.phase, message.round) } catch { /* 进度只是提示，丢了不影响导出。 */ }
+            ignoreFailureSync('Portable export progress callback failed', () => onProgress?.(message.phase, message.round))
             return
           case 'context':
             void Promise.resolve()
