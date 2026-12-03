@@ -17,55 +17,32 @@ export interface DraftMeta {
   source: 'write' | 'rewrite'
   sourceDependencies?: DB_DraftMeta['sourceDependencies']
   dependenciesStale?: boolean
-
-  filePath: string
-  fileName: string
 }
 
 export interface RevisionEntry {
   id: number
   baseDraftId: number
-  baseVersion: number
   revisionIndex: number
   type: 'refine' | 'review-fix'
   status: 'pending' | 'merged' | 'discarded'
   createdAt: string
   mergedToDraftId?: number
   recheckOnMerge?: true
-
-  fileName: string
-  baseDraft: string
 }
 
 export interface ReviewEntry {
   id: number
   baseDraftId: number
-  baseVersion: number
   reviewIndex: number
   createdAt: string
-
-  fileName: string
-  baseDraft: string
 }
 
-function mapRevisionEntry(dbMeta: DB_RevisionMeta, baseVersion: number): RevisionEntry {
+function mapRevisionEntry(dbMeta: DB_RevisionMeta): RevisionEntry {
   return {
     ...dbMeta,
     type: dbMeta.revisionType as 'refine' | 'review-fix',
     status: dbMeta.status as 'pending' | 'merged' | 'discarded',
     mergedToDraftId: dbMeta.mergedToDraftId ?? undefined,
-    baseVersion,
-    fileName: `v${baseVersion}_r${dbMeta.revisionIndex}.md`,
-    baseDraft: `draft_v${baseVersion}.md`,
-  }
-}
-
-function mapReviewEntry(dbMeta: DB_ReviewMeta, baseVersion: number): ReviewEntry {
-  return {
-    ...dbMeta,
-    baseVersion,
-    fileName: `v${baseVersion}_review_${dbMeta.reviewIndex}.md`,
-    baseDraft: `draft_v${baseVersion}.md`,
   }
 }
 
@@ -76,33 +53,25 @@ async function getDraftId(chapterNumber: number, version: number, expectedProjec
 }
 
 export async function getPendingRevisions(
-  chapterDir: string,
+  chapterNumber: number,
   baseVersion: number,
   expectedProjectPath: string,
 ): Promise<RevisionEntry[]> {
-  const match = chapterDir.match(/ch(\d+)$/)
-  if (!match) return []
-  const chapterNumber = parseInt(match[1])
-
   const draftId = await getDraftId(chapterNumber, baseVersion, expectedProjectPath)
   if (!draftId) return []
 
   const list: DB_RevisionMeta[] = await ipc.invoke('db:revision-get-pending', draftId, expectedProjectPath)
-  return list.map(m => mapRevisionEntry(m, baseVersion))
+  return list.map(mapRevisionEntry)
 }
 
 export async function getReviewsForVersion(
-  chapterDir: string,
+  chapterNumber: number,
   baseVersion: number,
   expectedProjectPath: string,
 ): Promise<ReviewEntry[]> {
-  const matchCh = chapterDir.match(/ch(\d+)$/)
-  if (!matchCh) return []
-  const chapterNumber = parseInt(matchCh[1])
+  const draftId = await getDraftId(chapterNumber, baseVersion, expectedProjectPath)
+  if (!draftId) return []
 
-  const baseDraftId = await getDraftId(chapterNumber, baseVersion, expectedProjectPath)
-  if (!baseDraftId) return []
-
-  const list: DB_ReviewMeta[] = await ipc.invoke('db:review-list', baseDraftId, expectedProjectPath)
-  return list.map(m => mapReviewEntry(m, baseVersion)).sort((a, b) => a.reviewIndex - b.reviewIndex)
+  const list: DB_ReviewMeta[] = await ipc.invoke('db:review-list', draftId, expectedProjectPath)
+  return list.sort((a, b) => a.reviewIndex - b.reviewIndex)
 }

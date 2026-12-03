@@ -140,7 +140,7 @@ describe('一稿走到哪一步（chapter-facts 读记录，chapterPhase 判断�
 
 describe('打开作品的落点不等审稿与修稿记录：落到哪个阶段、哪一章、正文进度只看章是否待写或定稿', () => {
   const draft = (id: number, chapterNumber: number, status: DraftMeta['status']): DraftMeta => ({ id, chapterNumber, version: 1, status,
-    createdAt: '2026-10-13 20:00:00', updatedAt: '2026-10-13 20:00:00', source: 'write', filePath: `ai-novel://draft/${id}`, fileName: 'draft_v1.md' })
+    createdAt: '2026-10-13 20:00:00', updatedAt: '2026-10-13 20:00:00', source: 'write' })
   const reviewed: ChapterFacts = { mergeable: [], stale: [], latestReview: { createdAt: '2026-10-13 20:00:01', cycleStatus: 'not-generated' }, lastMergedAt: null }
   const merge: ChapterFacts = { ...reviewed, mergeable: [21] }
   const work = {

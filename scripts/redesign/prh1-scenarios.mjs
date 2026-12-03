@@ -71,13 +71,13 @@ export const PRH1_SCENARIOS = {
     const shown = context.page
     await flow(shown).getByRole('button', { name: /^4\D/u }).first().click()
     await shown.getByRole('button', { name: 'AI review', exact: true }).click()
-    const reason = shown.getByText(/The prompt file "consistency_check\.json" cannot be read or is malformed/u).first()
+    const reason = shown.getByText(/The prompt file "consistency_check\.zh-CN\.json" cannot be read or is malformed/u).first()
     await reason.waitFor({ state: 'visible', timeout: 90_000 })
     await shown.waitForTimeout(400)
     const notice = await reason.innerText()
     const page = await shown.locator('body').innerText()
     await context.shoot('prh1-prompt-unreadable-en')
-    assert.match(notice, /consistency_check\.json/u, '说明里指出是哪个文件')
+    assert.match(notice, /consistency_check\.zh-CN\.json/u, '说明里指出规整后的文件')
     assert.doesNotMatch(page, RAW_PARSER, '界面任何地方都不露解析器原文')
     return { notice }
   } },

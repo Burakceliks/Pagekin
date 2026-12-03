@@ -1,3 +1,4 @@
+import { draftResourceUri } from '../../shared/project-paths'
 import { leaveSettings, leaveSettingsThen } from '../../components/settings/unsaved-settings'
 import { toast } from '../../components/ui/Toast'
 import type { DraftMeta } from '../../services/draft-index'
@@ -76,7 +77,8 @@ export async function openChapter(chapterNumber: number, stillIntended: () => bo
     }
     if (useStageStore.getState().writeRequest?.chapterNumber === chapterNumber) useStageStore.setState({ writeRequest: null })
     const editor = useEditorStore.getState()
-    const open = editor.tabs.find(tab => tab.type === 'chapter' && tab.projectKey === session.projectPath && tab.filePath === draft.filePath)
+    const filePath = draftResourceUri(draft.id)
+    const open = editor.tabs.find(tab => tab.type === 'chapter' && tab.projectKey === session.projectPath && filePath === tab.filePath)
     if (open) {
       editor.setActiveTab(open.id)
       return true
