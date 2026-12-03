@@ -1,7 +1,12 @@
 import * as arch from './pages/architecture.mjs'
+import * as blueprint from './pages/blueprint.mjs'
+import * as runSheet from './pages/run-sheet.mjs'
 import * as stage from './pages/stage.mjs'
 import { FAKE_MODEL } from './fake-model.mjs'
 import { seedArch } from './arch-scenarios.mjs'
+import { reopenRunSheet, rereviewChapter3 } from './chapter-scenarios.mjs'
+import { generate } from './prop-rel-scenarios.mjs'
+import { seedStageSample } from './scenarios.mjs'
 import { STAGE_SAMPLE } from './stage-sample.mjs'
 
 const settle = page => page.waitForTimeout(400)
@@ -46,6 +51,14 @@ export const UI_COLOR_SCENARIOS = {
     await root.locator('.stage-content .cm-content').waitFor({ state: 'visible' })
     await settle(page)
     await shoot('ui-color-arch-viewer')
+    await root.locator('.stage-content .cm-content').click()
+    await page.keyboard.press('ControlOrMeta+F')
+    await root.locator('.cm-search input[name="search"]').fill('雾')
+    await page.keyboard.press('Enter')
+    await settle(page)
+    await shoot('ui-color-find-panel')
+    await page.keyboard.press('ControlOrMeta+F')
+    await root.locator('.cm-search').waitFor({ state: 'detached' })
     await root.locator('.stage-content').getByTitle(/^AI (重新)?生成「世界观」$/).click()
     await shootDialog(page, shoot, /^AI (重新)?生成/, 'ui-color-arch-confirm')
 
@@ -55,5 +68,28 @@ export const UI_COLOR_SCENARIOS = {
     await root.locator('.cast-graph canvas').waitFor({ state: 'visible' })
     await settle(page)
     await shoot('ui-color-cast-graph')
+  } },
+  'ui-color-budget': { model: true, setup: seedStageSample, run: async context => {
+    const { page, shoot } = context
+    await rereviewChapter3(context, { unsaved: true })
+    await reopenRunSheet(context)
+    const card = runSheet.recovery(page).getByRole('article').filter({ hasText: '第3章审稿候选' })
+    await card.locator('details', { hasText: '预算诊断' }).locator('summary').click()
+    await card.getByText('请求 1').waitFor({ state: 'visible' })
+    await card.scrollIntoViewIfNeeded()
+    await settle(page)
+    await shoot('ui-color-budget')
+  } },
+  'ui-color-proposal': { model: true, setup: context => seedStageSample(context, { totalChapters: 16 }), run: async ({ page, fake, shoot }) => {
+    await blueprint.open(page)
+    fake.replyDirectoryBlueprints(13)
+    await generate(page, fake, 13, 14)
+    await arch.open(page)
+    await arch.openCast(page)
+    const card = stage.root(page).getByRole('region', { name: '待处理的角色建议' }).locator('[data-kind="decision"]')
+    await card.getByRole('button', { name: '检查蓝图角色决策' }).click()
+    await card.getByRole('checkbox', { name: /雾灯人 → 林岚：暗中守护/u }).waitFor({ state: 'visible' })
+    await settle(page)
+    await shoot('ui-color-proposal')
   } },
 }
