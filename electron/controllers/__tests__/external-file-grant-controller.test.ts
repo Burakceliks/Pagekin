@@ -156,8 +156,6 @@ describe('external file grant IPC contract', () => {
     })
     const selection = await handler('dialog:select-export-directory')(event()) as { grantId: string }
 
-    // The grant is valid at this point. Replacing a child after that validation
-    // used to redirect the later Node path-based I/O outside exportDirectory.
     fs.rmSync(guardedDirectory, { recursive: true, force: true })
     fs.symlinkSync(outsideDirectory, guardedDirectory, 'junction')
 
@@ -401,7 +399,6 @@ describe('授权通过后读文件失败，说读文件的原因而不是授权�
   })
 })
 
-// Main error localization reads admitted global data even for rejected project IO.
 const globalEnvironmentKeys = ['AI_NOVEL_APP_DATA_HOME', 'AI_NOVEL_LEGACY_SOURCE_HOME', 'AI_NOVEL_VELA_HOME'] as const
 let globalFixtureRoot = ''
 const previousGlobalEnvironment = new Map<string, string | undefined>()

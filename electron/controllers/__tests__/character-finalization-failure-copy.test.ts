@@ -59,7 +59,6 @@ async function thrownText(pending: Promise<unknown>, locale: InterfaceLocale, sh
   return show(shown(locale), error)
 }
 
-/** 定稿结果有 failure 时按定稿命令的显法（通用码让给概述），没有就像 master 那样把 error 当原因。 */
 async function finalizationText(pending: Promise<unknown>, locale: InterfaceLocale, summary: readonly [string, string]): Promise<string> {
   const result = receivedIpcResult(await pending) as { success: boolean; failure?: Failure; error?: string }
   expect(result.success).toBe(false)

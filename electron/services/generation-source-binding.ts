@@ -53,21 +53,15 @@ export interface GenerationSourceBindingInput {
     batchId?: string;
     batchIntent?: GenerationBatchIntent;
     knowledgeSnapshot?: GenerationKnowledgeSnapshot;
-    /** Injected only after the owner admits a main-issued finalized identity context. */
     finalizedCharacterContextHash?: string;
-    /** Main-issued inputs persisted so recovery can revalidate the original selection. */
     reviewRevisionContext?: ReviewRevisionContext;
-    /** Internal Agent admission input; never accepted through generic generation:begin. */
     agentInput?: AgentGenerationInput;
     agentSession?: { key: string; roundIndex: number };
     agentWorkflowRegistrationId?: string;
     importSlot?: ImportGenerationSlot;
     editorInlineInput?: EditorInlineInput;
-    /** 开跑时按写正文同一份额度（resolveMaterialBudget）算出的输入额度；重建沿用冻结材料，不用它。 */
     editorInlineInputTokens?: number;
-    /** 重建时从清单带回，沿用开跑时冻结的材料。 */
     editorInlineContext?: EditorInlineContext;
-    /** Main freezes the initial identity for lost-response navigation across resume. */
     editorInlineOriginEpoch?: string;
     finalizationGenerationSlot?: FinalizationGenerationSlot;
     finalizationGenerationContext?: FinalizationGenerationContext;
@@ -79,10 +73,6 @@ export interface GenerationSourceBindingInput {
     modelReceipt: SafeGenerationModelReceipt;
     policy: Readonly<Record<string, unknown>>;
     outputContract: string | Readonly<Record<string, unknown>>;
-    /**
-     * S10B 章节材料准入裁决的脱敏收据。渲染层是唯一作者，主进程只校验形状、
-     * 原样冻进 sourceManifest，并把它的哈希折进 contextSnapshotHash。
-     */
     materialDecision?: MaterialDecisionReceipt;
 }
 export interface GenerationSourceBindingDependencies {
@@ -129,9 +119,7 @@ function safeMetadata(value: unknown): void {
             safeMetadata(entry);
         }
 }
-/** ai_sources 只给界面用；排除它，升级前开跑的任务才不会被判为来源已变。 */
 export const PROJECT_CORE_NON_SOURCE_COLUMNS = ['created_at', 'updated_at', 'character_states', 'plot_tree_snapshot', 'ai_sources'];
-// llama-server 不加 --alias 时，模型 id 就是模型文件路径。
 export function recordedModelName(modelName: string): string {
     return PRIVATE_PATH.test(modelName) || /^\/\//.test(modelName) ? modelName.split(/[\\/]/).filter(Boolean).pop() ?? '' : modelName;
 }
@@ -191,13 +179,6 @@ function freezeAuthorInputs(value: unknown): GenerationAuthorInput[] {
         return { id: item.id, text: item.text };
     });
 }
-/**
- * 材料准入收据的边界检查（S10B 步骤 3）。
- *
- * 渲染层是收据的唯一作者，但主进程绝不因此免检：字段名、闭合枚举、来源身份、稳定排序、
- * 去重、容量与覆盖计数逐项闭合，越界一律 `GENERATION_MATERIAL_DECISION_INVALID`。
- * 脱敏来自有限来源 ID/枚举合同，不把“看起来像安全字符串”的正则当成隐私证明。
- */
 function decisionCount(value: unknown, minimum = 0, maximum = Number.MAX_SAFE_INTEGER): number {
     if (!Number.isSafeInteger(value) || (value as number) < minimum || (value as number) > maximum)
         fail('GENERATION_MATERIAL_DECISION_INVALID');
@@ -311,7 +292,6 @@ function freezeMaterialDecision(value: unknown): MaterialDecisionReceipt {
     safeMetadata(frozen);
     return JSON.parse(stable(frozen));
 }
-/** 只决定放多少章，绝不用来拒绝发送（ADR-0026）。 */
 function continuityInputTokens({ capabilityEvidence }: SafeGenerationModelReceipt): number {
     return materialBudgetFrom({ contextWindowTokens: capabilityEvidence.contextWindowTokens ?? DEFAULT_CONTEXT_WINDOW_TOKENS, contextWindowSource: 'default',
         reservedOutputTokens: capabilityEvidence.maxOutputTokens, safetyMarginTokens: MAIN_GENERATION_POLICY.safetyMarginTokens }).inputTokens;
@@ -363,7 +343,6 @@ export function buildGenerationSourceBinding(deps: GenerationSourceBindingDepend
     if (materialDecision && ['review-chapter', 'refine-draft', 'refine-from-review'].includes(input.operation)) {
         const context = reviewMaterials?.materials;
         const reviewSourceId = context?.confirmation?.reviewSourceId;
-        // Historical confirmations had one author-category receipt. Preserve that frozen contract.
         const legacyConfirmation = input.operation === 'refine-from-review' && Number.isSafeInteger(reviewSourceId) && reviewSourceId! > 0
             && materialDecision.included.length === 1 && materialDecision.omitted.length === 0
             && materialDecision.included[0]!.sourceId === `review:confirmed:${reviewSourceId}`
@@ -395,7 +374,6 @@ export function buildGenerationSourceBinding(deps: GenerationSourceBindingDepend
         add(`author-action:${item.id}`, 0, item.text, 'author-constraint', 'explicit immutable author input for this action; not a database or file identity');
     let graphContext: GraphGenerationContext | undefined;
     let legacyContext: LegacyRosterGenerationContext | undefined;
-    // SQLite supplies one read transaction; filesystem selections are read twice below.
     const facts = deps.db.transaction(() => {
         const raw = deps.db.prepare("SELECT * FROM project_core WHERE id='main'").get() as Record<string, unknown> | undefined;
         if (!raw)
@@ -443,7 +421,6 @@ export function buildGenerationSourceBinding(deps: GenerationSourceBindingDepend
         }
         for (const chapter of blueprintChapters) {
             if (chapter === input.chapterNumber) continue;
-            // A requested empty slot is evidence too: later creation must invalidate this snapshot.
             add(`blueprint:${chapter}`, 0, planningBlueprintText(deps.db, chapter),
                 'author-constraint', 'explicit planning range; current row or absent slot');
         }
@@ -523,7 +500,6 @@ export function buildGenerationSourceBinding(deps: GenerationSourceBindingDepend
         for (const [candidateScope, root] of [['project', deps.projectStorageRoot], ['global', deps.globalDataRoot]] as const) {
             const relative = `prompts/${key}.${facts.language}.json`;
             const bytes = observe(root, relative, true);
-            // 删掉的提示词在渲染端写成空文件，与没有这个文件一样，回退到下一层。
             if (bytes?.toString('utf8').trim()) {
                 const parsed = parsedPrompt(bytes);
                 if (!isValidPromptTemplate(parsed) || parsed.key !== key || parsed.writingLanguage !== facts.language)
@@ -567,7 +543,6 @@ export function buildGenerationSourceBinding(deps: GenerationSourceBindingDepend
         const text = scope === 'builtin' ? deps.readBuiltinSkill?.(name, facts.language) : observe(scope === 'project' ? deps.projectStorageRoot : deps.globalDataRoot, `skills/${name}/SKILL.md`)!.toString('utf8');
         if (!text)
             fail('GENERATION_SKILL_MISSING');
-        // 用户 Skill 按安装清单读附带文件，与设置页列表同一条判定；没有清单时只看 SKILL.md，与旧版逐字节一致。
         const bundle: InstalledWritingSkillBundle = scope === 'user'
             ? readInstalledWritingSkillBundle(relative => observe(deps.globalDataRoot, `skills/${name}/${relative}`, true))
             : { status: 'none' };
@@ -575,8 +550,6 @@ export function buildGenerationSourceBinding(deps: GenerationSourceBindingDepend
             fail('GENERATION_SKILL_BUNDLE_DAMAGED');
         const inspected = inspectInstalledWritingSkill(text, bundle, name);
         const bundled = bundle.status === 'intact' ? bundle.files.flatMap(file => [file.path, file.content]) : [];
-        // Bundled skills are an existing product capability, selected through
-        // the trusted pure getter. External imports retain their stricter gate.
         if (scope !== 'builtin' && !inspected.compatible || !['bilingual', facts.language].includes(inspected.metadata.language))
             fail('GENERATION_SKILL_INCOMPATIBLE');
         skills.push({ stage, identity: id, hash: hash(bundled.length ? JSON.stringify([text, ...bundled]) : text) });
@@ -595,7 +568,6 @@ export function buildGenerationSourceBinding(deps: GenerationSourceBindingDepend
     const plotOutlineSource = outlinePolicy ? input.plotOutlineSource ?? { version: 1 as const, core: facts.core as PlotOutlineSource['core'] } : undefined;
     if (plotOutlineSource && outlinePolicy) {
         const expected = plotOutlineExpected(plotOutlineSource);
-        // 冻结的来源开跑时已按当时的规则判过；重建时再按现行规则判，升级前的任务就连「来源是否未变」都比不了。续写与写回各自按现行规则拒绝。
         if (!input.plotOutlineSource) plotOutlineConfirmedPrefix(expected, outlinePolicy.range);
         add('plot-outline:origin', 0, stable(plotOutlineSource), 'author-constraint', 'main captured original project facts and synopsis for final outline compare-and-set');
     }
@@ -648,9 +620,6 @@ export function buildGenerationSourceBinding(deps: GenerationSourceBindingDepend
             slot: 'unconfirmed-continuity', reason: 'restored portable receipt identity; not prose or execution authority' });
     }
     const contextSourcesHash = hash(stable(contextSources.map(({ ref, ...entry }) => ({ ...entry, ref: without(ref as unknown as Record<string, unknown>, ['epoch']) }))));
-    // S10B 步骤 3：准入裁决折进冻结上下文哈希。没有裁决时逐字节保持原来的口径，
-    // 避免改动无关操作的指纹；有裁决时同一份 source 集配上不同准入也必须
-    // 得到不同的 contextSnapshotId，恢复无法悄悄换一份材料裁决继续。
     const contextHash = materialDecisionHash ? hash(stable([contextSourcesHash, materialDecisionHash])) : contextSourcesHash;
     const context: ContextSnapshot = { projectId: input.projectId, epoch: input.epoch, id: `context:${contextHash}`, hash: contextHash, ...(transferAuthority ? { transferAuthority } : {}), sources: contextSources, omissions: (editorInlineContext?.materials?.omitted ?? []).map(item => ({ sourceId: `editor-context:${item.kind}`, reason: item.reason, required: false })), estimate: { methodVersion: 'utf8-bytes-v1', inputUnits: materials.reduce((sum, item) => sum + Buffer.byteLength(item.text), 0) } };
     const fingerprint = { chapterBriefHash: hash(stable(facts.brief)), authorGuidanceHash: hash(stable(authorInputs.length ? [facts.core, authorInputs] : facts.core)), dependencyHash: hash(stable(materials.filter(item => /^(draft|finalized):/.test(item.ref.sourceId)).map(item => ({ ...item.ref, epoch: undefined })))), contextSnapshotHash: contextHash, templateHash: hash(stable(assets)), skillSnapshotHash: hash(stable(skills)), modelLeaseRevision: hash(stable(modelReceipt)), policyHash: hash(stable(input.policy)), outputContractHash: hash(stable(input.outputContract)) };

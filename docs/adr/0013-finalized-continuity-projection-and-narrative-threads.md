@@ -73,3 +73,31 @@
 ### `src/components/stage/chapter/ReplacementImpactNotices.tsx`
 
 - `OwnImpactNotice`：检查后续蓝图要等后处理把新章的人物状态记进时间线；失败、中断或没有记录时也能查，只是依据可能不全。 「知道了」只收起替换提示，按钮和没处理的建议卡留着。
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/migrations/__tests__/m08-installed-lane.test.ts`
+
+- `EXPECTED_BASELINE`：生效章取最大的未删定稿章：第 4 章在回收站，所以是 3。
+
+### `electron/migrations/m08-continuity-foundation.ts`
+
+- `insertContinuityBaseline`：节点号由来源行确定，重复执行被 OR IGNORE 吸收；不写时间，恢复旧包时重试才得到相同的字节。
+
+### `electron/repositories/summary-repository.ts`
+
+- 派生投影过期时以不可变定稿原文作为确定性回退。（原文：Raw immutable prose is the deterministic fallback when a derived projection is stale.）
+
+### `electron/services/graph-generation-source.ts`
+
+- `captureGraphGenerationContext`：只有主进程效果所有者核验 ACK 后才可提供须忽略的图事件标识。（原文：The ignored IDs are supplied only by the main effect owner after validating its ACKs.）
+- `replacedChapter`：只认这一章现在的定稿；后处理还在把新章的人物状态记进时间线时不能检查，失败或没有记录时照样能查（界面说明可能不全）。
+
+### `electron/services/graph-generation.ts`
+
+- 只有能由本运行原产物证明且现行未变的行才可排除出来源比较。（原文：Only existing, unchanged rows proven by this run's original artifact may be excluded from source comparison.）
+- `provenGraphOwnEventIds`：重建绑定仅排除已同时核对不可变证明和当前实体行的效果。（原文：Binding rebuilds remove only effects already checked against both their immutable proof and actual current rows.）
+
+### `electron/services/main-generation-owner.ts`
+
+- `listContinuitySuggestions`：读时把结果落进建议表，崩溃后重开也只会补齐同一份。

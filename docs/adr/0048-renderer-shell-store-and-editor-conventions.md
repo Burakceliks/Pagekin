@@ -132,3 +132,9 @@
 - `RendererStartup`：规则：主进程与渲染端存储写入方都确认就绪之前，不导入业务模块（原文：Business modules are not imported until main and the renderer storage writer acknowledge readiness.）
 - 规则：App 挂载前没有作者编辑器，之后由 App 持有自己的脏稿守卫（原文：No author editor exists before App mounts. After that App owns its dirty-work guard.）
 - 规则：之后偏好写入失败不能卸载编辑器或丢掉内存里的作者工作（原文：A later preference write failure must not unmount editors or discard in-memory author work.）
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/main.ts`
+
+- `frame`：使用应用内自绘标题栏，避免 Windows 原生标题栏与棕色标题栏重复显示。

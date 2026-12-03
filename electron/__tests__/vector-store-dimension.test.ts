@@ -846,9 +846,6 @@ describe('知识库向量维度', () => {
     }
 
     expect(fs.readFileSync(markerPath, 'utf8')).toBe('must-not-delete')
-    // LanceDB enumerates any `*.lance` directory as a table name even when it
-    // is not a valid table. The important invariant is that the foreign
-    // directory remains untouched and no new generation is allocated.
     expect(embeddingTableNames(await (await getConnection(projectPath)).tableNames())).toEqual(['chunks__space_1'])
     expect(fs.existsSync(path.join(projectPath, '.ai-novel', 'lancedb', 'chunks__space_2.lance'))).toBe(false)
   })

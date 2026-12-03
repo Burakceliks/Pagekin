@@ -95,13 +95,6 @@ function isLegacyMigrationBlockedResult(value: unknown): boolean {
 
 const UNCONFIGURED_EMBEDDING_MODEL: EmbeddingModel = { provider: '', baseUrl: '', apiKey: '' }
 
-/**
- * 解析知识库要用的检索（embedding）模型配置。
- *
- * 优先使用设置里显式配置的检索模型；没有显式配置时，只有 `purposes` 声明了
- * `embedding` 的默认模型才可以顶替（#520）——纯生成模型没有嵌入接口，顶替只会
- * 让每次写作前多发一次注定失败的请求。
- */
 export function getEmbeddingConfig(): { protocol: 'openai' | 'gemini'; model: EmbeddingModel & { modelName: string } } | null {
   const config = readJsonFile<GlobalConfig>(GLOBAL_CONFIG_PATH, DEFAULT_GLOBAL_CONFIG)
   const configuredEmbeddingModelId = config.defaultEmbeddingModelId
@@ -111,8 +104,6 @@ export function getEmbeddingConfig(): { protocol: 'openai' | 'gemini'; model: Em
   const models = normalizeModelProfiles(readJsonFile<StoredModelProfile[]>(MODELS_CONFIG_PATH, []))
   const model = models.find((m) => m.id === targetModelId)
   if (!model) return null
-  // #520：没显式配置检索模型时，只有声明了 embedding 用途的模型才可以被回退选中。
-  // 纯生成模型（例如 DeepSeek 官方）没有嵌入接口，回退只会让每次写作前多一次注定失败的请求。
   if (!configuredEmbeddingModelId && !model.purposes.includes('embedding')) return null
   if (model.protocol === 'anthropic') return null
   return {
@@ -186,7 +177,6 @@ function registerKnowledgeBaseHandler<Args extends unknown[]>(
 }
 
 export function registerKBController() {
-  // 所有 kb:* 操作需携带同一冻结会话；选择文件仍是外部授权能力。
   registerKnowledgeBaseHandler('kb:import-text', async (_event, text: string, fileName: string, expectedProjectPath: string) => {
     const projectPath = requireProjectPath(expectedProjectPath)
     const embConfig = getEmbeddingConfig()
@@ -244,7 +234,6 @@ export function registerKBController() {
         return explainReferenceImportFailure(result, runId)
       })
     } catch (error) {
-      // 运行卡片原样显示这条通道的报错：导入运行的授权与收据校验按导入运行的语言写成说明（#474 B1）。
       const importFailure = explainImportRunFailure(error, () => importRunLocale(runId))
       if (importFailure) return { success: false as const, ...importFailure }
       throw error
@@ -333,8 +322,6 @@ export function registerKBController() {
   registerKnowledgeBaseHandler('kb:get-vector-rebuild-status', async (_event, expectedProjectPath: string) => {
     const projectPath = requireProjectPath(expectedProjectPath)
     const embConfig = getEmbeddingConfig()
-    // Do not cause a provider request, or even offer the action, until the
-    // user has configured a usable embedding model.
     if (!hasUsableEmbeddingConfig(embConfig)) {
       return {
         embeddingConfigured: false,

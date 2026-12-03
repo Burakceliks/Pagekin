@@ -147,3 +147,166 @@
 ### `src/stores/editor-store.ts`
 
 - `reviewId`：原始 AI 审稿报告的数据库标识；人工确认快照与审稿修稿均以此为来源。
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/controllers/db-controller.ts`
+
+- `reviews`：审稿、批注写入各在一个事务里（review-repository.ts、annotation-commit），失败整次撤回。
+- `revisions`：============================================================ 5. revisions — 修稿 ============================================================ 修稿写入各在一个事务里（revision-repository.ts），失败整次撤回，草稿不变。
+
+### `electron/migrations/m03-review-cycle.ts`
+
+- `versionedProofFieldsOk`：证明里随版本不同的那几项。封存只把 v1 的这几项换成 v2 的，其余核对原样； 封存前后这一项都过，循环的结论才不因封存改变（ADR-0031 决定 8）。
+- `canonicalM03FindingSetHash`：发现按身份排序后计算哈希，空 span 明确表示锚点未经验证。（原文：Canonical order is finding identity order; a null span is the explicit unverified-anchor marker.）
+- `applyM03ReviewCycle`：审修迁移由中央事务推进版本，既有审稿不得推断或回填为循环。（原文：The central runner owns the transaction and user_version. Existing reviews are deliberately not inferred or backfilled.）
+- `applyM06ReviewCycleMerge`：Only a still-current, hash-matched v6 merge can supply a historical snapshot. 哈希对不上的合并在 v6 已经验不过，这里不补快照，迁移后照旧验不过；放不放行由通道的校验决定（ADR-0029）。
+- `cycleTables`：v7 起必须有合并快照表。
+- `cycleId`：TEXT 主键允许 NULL；为 NULL 的循环无法按主键放行，总是算新增失败。
+- `structureOk`：为假时 unprovable 为空，整本拒绝。
+- `inspectM03ReviewCycles`：全书校验，只在迁移注册表的校验里跑：升级旧作品、verifyProjectSqlite、备份与导出、存档导入。仓库读写用 verifyM03ReviewCycleById。 验不过的循环列成清单，由调用方按通道决定放不放行（ADR-0029）。
+- TEXT 主键允许 NULL，外键也不查 NULL：无主快照只有这里能拦下。
+- `assertM03ReviewCycle`：结构坏了，或有 `accepted` 之外的循环验不过，就拒绝。`accepted` 不传即从严（导入、恢复）。
+- `unprovableReviewCycleIds`：现在验不过的循环主键。没有循环表或结构坏了时为空：那时由 assertM03ReviewCycle 整本拒绝，不存在可放行的循环。
+- `priorReviewCycleFailures`：迁移前已经验不过的循环，第一次用到时才扫。原地迁移的库，迁移前的校验通过后调 `freezeIfUnread()`： 那次校验没取它，迁移前就没有坏循环，迁移新弄坏的不能算成已有的。
+- `cycleLocation`：这条循环属于哪一章。循环自己的审稿证据要指向这次审稿，冻结的来源（草稿、章号、版本）要与审稿行和草稿行一致， 才报章节；任何一处对不上或读不出，就不报，免得指错章。
+- `verifyM03ReviewCycleById`：只校验这一条循环；全库外键和结构检查已在打开作品时做过，见 verifyOpenedSchema。
+- 已合并 ⇔ 有合并快照行；孤儿快照由全书校验的 foreign_key_check 挡。
+- 证据尝试都在这条根下；封存的根里是占位值，不能当证据。
+
+### `electron/migrations/m11-review-proof-v2.ts`
+
+- `createM11Migration`：不改表。版本号让 11 及更早的书童拒开新版写入的 v2 审修证明（ADR-0031）。
+
+### `electron/migrations/sqlite-schema-adapter.ts`
+
+- 升级前已验不过的审修循环（no-new-failures）；不传即从严。
+
+### `electron/repositories/__tests__/review-cycle-repository.test.ts`
+
+- `statementsPerEntry`：每个仓库入口执行的语句数（只计入口本身，造数不计）。
+- 写复核前循环尚无复核，入口检查只核回执字段；复核产物被改只有写后 M03 看得到。
+
+### `electron/repositories/review-cycle-repository.ts`
+
+- `candidates`：缺少引文的历史发现项在 M03 中保留未验证状态。（原文：The old finding has no quote and remains unverified in M03.）
+
+### `electron/repositories/review-repository.ts`
+
+- ReviewRepository — 审稿 (reviews 表 + contents 联动) 审稿是对某版草稿的评审反馈报告。
+- `tx`：事务内原子分配 review_index，避免 getNextIndex + create 竞态
+
+### `electron/repositories/revision-repository.ts`
+
+- RevisionRepository — 修稿 (revisions 表 + contents 联动) 修稿是基于某一版草稿的探索分支。 状态流转：pending → merged / discarded
+- `recheckOnMerge`：合并后会自动复验：修稿属于审修循环，且循环不是恢复前的（#702）。与 mergedReviewCycle 同一判别；只有待合并列表带它。
+- `mergedReviewCycle`：恢复前的循环复验必然失败，所以回执不带它，免得自动发起复验（#702）。
+- 原子替换同一草稿的 pending 修稿：新修稿创建失败时，旧 pending 状态与内容池分配会随整个 SQLite 事务一起回滚。
+- 将人工确认的合并正文、草稿状态和修订关系作为一个 SQLite 提交写入。 revisionId 同时是天然的幂等身份：已完成的同一合并只返回读回结果， 不会再次覆盖之后产生的正文。
+
+### `electron/services/__tests__/corrupt-review-cycle-export.test.ts`
+
+- `shareRoot`：应用写不出同根多循环（每次首审都建新根），只能用 SQL 把第 2 章并到第 1 章的根下。
+
+### `electron/services/__tests__/generation-source-binding.test.ts`
+
+- 回归（s10b-2）：冻结的审修上下文绝不携带会话租约，否则重开项目（新 epoch）后重建 binding 会以 GENERATION_REVIEW_CONTEXT_CHANGED 假失败，审稿/修稿的续跑随之被破坏。
+- `f`：捕获走现代 schema（审修材料来自 contents/drafts/characters 等表），用迁到当前桌面版本的库。
+- `resumed`：项目重开：活跃租约改变（会话-2）。重建必须成功，且冻结上下文逐字节不变。
+- 旧的第一版已被审过的第二版取代：改它不应让使用第二版的运行判定来源变化。
+
+### `electron/services/__tests__/portable-schema11-restore.test.ts`
+
+- `SCHEMA11_REVIEW_ARCHIVE`：从 26cb66a26（库版本 11）导出的真实便携包，带一条已保存的审稿与修稿循环（v1 证明）。
+
+### `electron/services/__tests__/project-archive-service.test.ts`
+
+- `seedOwnerCycle`：走真实的审修 owner，保证续写分段的落库形态与线上一致。 failedFirst：修稿首个请求失败且没有结束原因，作者重试；返回修稿各段的尝试编号。
+
+### `electron/services/__tests__/restored-review-revision.test.ts`
+
+- `freezeAsV1`：置真时模拟升级前的书童：审修证明一律冻结成库版本 12 之前的 v1 全文。
+- `oldBook`：老书的设定写得长：v1 证明连同副本超过整理的 64 KB 预筛。
+- `reopen`：关闭后重新打开，校验与整理在 worker 里完成。
+- `upgrade`：不经 worker 整理，所以 64 KB 以下的 v1 证明原样留在源库（review-proof-tidy 只封存更大的）。
+
+### `electron/services/__tests__/review-proof-seal-export.test.ts`
+
+- `priorChapters`：升级前的书童把前文全部定稿原文冻结进每条审修证明。
+- `tamperedArchive`：解开存档，改存档库里某条运行的绑定或收据，再重签转移凭据、重新打包：否则恢复在 M03 之前就因凭据不符被拒。
+- `editReviewProof`：改第 1 章审稿运行的审修证明；write 决定是否把清单里的哈希和作者输入改成与改后上下文自洽。
+
+### `electron/services/__tests__/review-proof-source-tidy.test.ts`
+
+- `priorChapters`：v1 证明：前文全部定稿原文冻结在每条证明里。
+- `reopen`：关闭后再打开：校验与整理在 worker 里完成。
+- `stillFull`：验收口径：已保存、前文全文还在、超过 64 KB 的行。
+- `rewriteProof`：改证明里的上下文，再把清单哈希、作者输入副本和收据哈希一起改到自洽。
+- 封存时假值的 confirmation 会被丢掉：显式 null 在 M03 里验不过，丢了就验得过。
+- 封存会丢掉 history：整理前这个循环验不过、导出时排除，封了就成了验得过的。
+
+### `electron/services/__tests__/review-proof-tidy.test.ts`
+
+- 同一本老书的两份副本：一份被打断后再打开，一份一次做完。
+
+### `electron/services/__tests__/review-proof-v2.test.ts`
+
+- `deadCharacterContext`：前文每章当前投影里都记着「林岚已经死亡」，待审章蓝图仍让林岚出场：每章命中一条预检。
+
+### `electron/services/__tests__/review-revision-context.test.ts`
+
+- `PROJECT_ID`：捕获身份与会话无关：主进程只交项目 id，会话租约不进入冻结材料（活跃租约在使用点补上）。
+- 只增不减：每条材料额外带上选择契约所需的最小身份，旧字段一字不改。
+
+### `electron/services/__tests__/review-revision-generation.test.ts`
+
+- `legacyApp`：置真时模拟升级前的书童：审修证明一律冻结成 v1 全文。
+- `legacy`：构造保留的 v1 字节时须独立于新解析器，以检验真实历史输入。（原文：Retained v1 bytes are constructed independently of the new parser.）
+- `frozenAdmission`：审修先开运行、后选材：收据绑定前额度来自运行冻结的模型。
+- `paragraph`：反例须达长度且不同于原稿，但重复同一长段落以检验组合拒绝。（原文：Long enough and different from the source, but the same long paragraph appears twice.）
+- `recovery`：作者重开的是已被第一次执行拒绝的同一组合，不能重新当作可用候选。（原文：The author reopens the run after the first execution rejected this exact composition.）
+- 便携导出保留尝试行，但机器用量收据会被投影成 SQL NULL。（原文：Portable export retains the attempt row while projecting its machine usage receipt to SQL NULL.）
+- 升级前开跑并保存的复核是整份 v1 证明，复核契约也是 v1。
+- `content`：历史严格解析可能保留完整封装产物却保存无效输出报告，回归须覆盖这组状态。（原文：Historical strict parsing kept this complete wrapped artifact but saved an invalid-output report.）
+- `frozen`：升级前的版本按第 1 版语义保存：同一份复核输出存成已解决。
+
+### `electron/services/generation-source-binding.ts`
+
+- `reviewRevisionContext`：持久化主进程签发的审修输入，以便恢复时复核原始选择。（原文：Main-issued inputs persisted so recovery can revalidate the original selection.）
+
+### `electron/services/project-archive-service.ts`
+
+- `REVIEW_CONTEXT_V2_FIELDS`：v2 证明不带整份材料，v1 才有的字段出现在 v2 里同样拒绝（ADR-0031）。
+- `omittedReviewCycles`：验不过、没放进存档的审修循环所在的章（ADR-0029）。
+- 修稿续写时效果收据只落在最后一段，前面各段只有产物身份和结束原因；循环校验会逐段读这两项，所以不能丢。 投影不过的就不带：没被组合用到的尝试本来就不是证据，被用到的会在副本最后的从严校验里被拦下。
+- `draftThreadTaskProofs`：未审稿件的审稿目标要读写稿运行冻结的线索任务（见 review-revision-context.ts 的 draftThreadTasks），导出时别把这两处一并清空。
+- `omittedRoots`：必须在算 reviewRoots 之前删，删掉后这条根才会按普通根投影。验不过的循环自己的链接不可信，只取它的根。
+- `artifactRoots`：对不上根的产物不归章，也不按审稿证据投影。
+- `accepted`：校验时才知道有没有验不过的审修循环，有才再扫一遍取清单放行；健康的书只扫一遍。
+
+### `electron/services/project-sqlite-worker.ts`
+
+- 此时主进程还没持有这本书，可以独占改写；改过就重新校验。
+
+### `electron/services/review-proof-tidy.ts`
+
+- `SAVED_REVIEW_RUNS`：已保存的审修运行及收据里的上下文哈希。此时账本还没进门，读不出的收据直接跳过。
+- 能封存的行和封存后的绑定，只读。已保存、验过、收据对得上的 v1，封存前后 M03 的版本相关核对都过、其余字段不变： 循环原来验不过的，封了也不能变成验得过。64 KB 以下的不动：留着也是合法的 v1，导出时照样封存。
+- 封存丢掉假值的 confirmation、recheck；M03 判显式的假值为坏、缺省为好，丢了会改结论。
+- `sealSavedReviewProofs`：就地封存，只换证明三项。按 run_id 写回：rowid 可能超出 JS 的安全整数。单事务提交，中途出错整批不落。
+- `tidyReviewProofs`：打开作品时在 worker 里整理源库：封存旧证明，空闲页过半就 VACUUM（只看空闲页，封存后被打断，下次打开照样缩）。 先用只读连接看有没有要做的：可写连接关闭时会把遗留的 WAL 并回主文件，改掉内容身份。 失败只记警告，不挡打开。返回是否开过可写连接，开过则调用方要重算内容身份。
+
+### `electron/services/review-revision-context.ts`
+
+- `draftThreadTasks`：写出这份草稿的写稿运行在开跑时冻结的线索任务。修稿合并与作者改稿都沿用同一个草稿 id， 版本恢复等另起新草稿的路径找不到记录，与旧草稿一样不加线索目标。
+- `reviewRevisionRequest`：重建只恢复作者原先的选择，不以新稿或新确认替换。（原文：Reconstruct only the original author selection, never a newer manuscript or confirmation.）
+- `captureReviewRevisionContext`：捕获以主进程库和项目号为准，调度、恢复、保存重新读材料，活租约仅在使用点附加。（原文：Captured DB is the authority. The returned material is also re-read on dispatch/resume/save. Only the project id enters the captured identity: the session lease (`epoch`) is deliberately NOT an input, so the result is a pure function of `(db, request)` and therefore identical across a reopen. The live lease is attached to the `SourceRef` at the point of use instead.）
+- `materialIdentity`：只增不减：身份走共享选择契约，不改变任何现有消费方读取的字段。 有终稿 outbox 凭据的是已证明的定稿；否则是旧版定稿（legacy），两者都不是 author。 身份**不含会话租约**：租约由使用方按当前会话补上，重开后同一份材料身份逐字段不变。
+- `dependencies`：前驱取草稿已经记录的作者选择，不得按时间找一个更新的替代行。（原文：The draft already records the author's selected predecessor. Never substitute a newer row.）
+
+### `electron/services/review-revision-generation.ts`
+
+- `ReviewRevisionGeneration`：准入上下文仅供当次使用，恢复及正式效果的权威事实保存在既有运行账本。（原文：Admission contexts are disposable; recovery and formal-effect truth live in the existing run ledger.）
+- contextHash 是收据里应记的哈希：封存的证明取原 v1 哈希，不能重算，只和收据比（ADR-0031 决定 7）。
+- 正式效果封存其引用的证明，已存 ACK 的重试只能回读。（原文：Formal effects seal the proof they reference. Retrying their saved ACK remains read-only.）
+- 已确认审稿仅证明谱系，不能替新修稿阶段确定模型。（原文：The confirmed review proves lineage, not the model choice of a new revision stage.）

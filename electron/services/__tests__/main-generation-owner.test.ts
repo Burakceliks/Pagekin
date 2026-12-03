@@ -139,10 +139,6 @@ function acceptOutline(owner: ReturnType<typeof fixture>['owner'], handle: Param
   return owner.composeVisible(handle, [...(progress.composition?.artifactIds ?? []), ...progress.cursor.artifactIds], textHash(text), PLOT_OUTLINE_PROTOCOL)
 }
 const outlineEntry = (chapter: number) => `## 第${chapter}章：线索${chapter}\n林岚确认第${chapter}份证词，与同伴商议下一步。`
-/**
- * 旧版本开跑时不查章号顺序：冻结来源与正式大纲都换成 legacy，整份绑定（指纹、上下文快照、来源引用）按它重算，
- * 已生成章节的指纹随之改写，等同升级前在这份大纲上开跑并落库的任务。
- */
 function freezeLegacyOutline(f: ReturnType<typeof fixture>, runId: string, legacy: string) {
   f.db.prepare("UPDATE generation_runs SET binding_json=json_set(binding_json,'$.sourceManifest.plotOutlineSource.core.synopsis',?) WHERE run_id=?").run(legacy, runId)
   f.db.prepare('UPDATE project_core SET synopsis=?').run(legacy)
@@ -347,7 +343,6 @@ describe('chapter outline main authority', () => {
     expect(() => f.owner.composeVisible(run.handle, ids, textHash(cursor.text), PLOT_OUTLINE_PROTOCOL)).toThrow(/ARTIFACT_INTEGRITY_FAILED|GENERATION_COMPOSITION_SOURCE_INVALID|GENERATION_PLOT_OUTLINE_ENTRY_INVALID/u)
   })
 
-  // 不测 200 章：每章重扫整个根，全量里贴着超时上限；作者一批最多 10 章（PLANNING_ACTION_CHAPTER_LIMIT），下一批是新的根运行。
   it.each([10, 50])('accepts exactly %i chapters through persisted artifacts across reopen including the old 32 artifact boundary', async chapters => {
     const dispatch = vi.fn<GenerationRunServiceDependencies['dispatch']>(async (request, options) => {
       const purpose = (request as { task: GenerationTask }).task.purpose
@@ -635,7 +630,6 @@ describe('explicit planning recovery with real SQLite', () => {
     const legacy = renderPlotOutlineSynopsis([1, 5, 2, 3, 4].map(outlineEntry).join('\n\n'), 5, expected)
     freezeLegacyOutline(f, run.handle.runId, legacy)
     const repository = new GenerationRunRepository(() => f.db)
-    // 旧版本照当时的规则存下了作者对第 3 章的编辑：回执与正式大纲一起落库，渲染端的快照还停在待确认。
     const saved = legacy.replace('林岚确认第3份证词', '作者改写了第3份证词')
     f.db.transaction(() => {
       repository.recordPlotOutlineAuthorEdit(repository.plotOutlineAuthorEditReceipt(run.handle.runId, 'saved-before-upgrade', { from: 3, to: 3 }, textHash(saved)))
@@ -1384,7 +1378,6 @@ describe('S07 durable task budget diagnostics', () => {
     expect(saved.outcome.receipt).toMatchObject({ failureCode: 'GENERATION_PROVIDER_FAILED' })
     expect(JSON.stringify(saved.outcome)).not.toContain('synthetic-private-key')
   })
-  // 断网时真实 OpenAI provider 也要让回执记成网络失败；ENETUNREACH 不在诊断的安全码表里，不能靠诊断兜底（#484）。
   it('records an OpenAI request rejected by the network as a network failure', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed',
       { cause: Object.assign(new Error('connect ENETUNREACH 203.0.113.1:443'), { code: 'ENETUNREACH' }) })))
@@ -1417,7 +1410,6 @@ describe('S07 durable task budget diagnostics', () => {
     expect(f.db.prepare('SELECT prompt_tokens AS input, completion_tokens AS output, total_tokens AS total FROM llm_calls').all())
       .toEqual([{ input: 50, output: 12, total: 62 }])
   })
-  // 实测 gemini-3.8-flash：输入 20、正文 60、思考 830、总量 910。调用记录的「输出」要和 OpenAI 一样含思考（#484）。
   it.each([
     ['separately-billed', 60],
     ['included-in-completion', 890],
@@ -1432,7 +1424,6 @@ describe('S07 durable task budget diagnostics', () => {
     expect(f.db.prepare('SELECT prompt_tokens AS input, completion_tokens AS output, total_tokens AS total FROM llm_calls').all())
       .toEqual([{ input: 20, output: 890, total: 910 }])
   })
-  // 预算证据是供应商原样报的字段；不是整数时「输出」记为未知，不能拼成 60830（PR #493 复验）。
   it('records an unknown output when the reported reasoning tokens are not a number', async () => {
     const f = fixture(async (_request, options) => {
       options.onVisible({ kind: 'delta', text: '正文' })
@@ -1511,7 +1502,6 @@ describe('durable directory commit and remaining stage', () => {
     return { ...f, fixture: f, selection, run, dispatch, request, commit }
   }
   it('ADR-0030 跨记录认运行只看身份键：open_key 的操作不是蓝图目录的运行，清空蓝图时不按绑定认它、不退役', async () => {
-    // 写入时绑定的操作与点击一致（assertClickOperation），这种行只能是改坏的库。
     const f = directoryFixture('chapter-blueprint-directory'), range = { startChapter: 1, endChapter: 3 }
     await f.owner.execute({ handle: f.run.handle, invocationNonce: 'original', task: directoryTask })
     f.commit(f.owner, f.run.handle, f.request('cleared-prefix', 1, 2), range)
@@ -2061,7 +2051,6 @@ describe('材料额度（ADR-0026）', () => {
 })
 
 it('freezes a valid material decision into the run and rejects a malformed one before any budget', () => {
-  // S10B 步骤 3：写稿入口把脱敏准入收据交给主进程，主进程校验后冻进 sourceManifest。
   const f = fixture()
   const decision: NonNullable<BeginGenerationRequest['materialDecision']> = {
     version: 1, verdict: 'admitted', promptHash: textHash(task.messages[0].content),
@@ -2078,7 +2067,6 @@ it('freezes a valid material decision into the run and rejects a malformed one b
   expect(binding.sourceManifest.materialDecisionHash).toMatch(/^[a-f0-9]{64}$/)
   expect(binding.contextSnapshotId).toBe(`context:${binding.fingerprint.contextSnapshotHash}`)
   expect(f.db.prepare('SELECT COUNT(*) FROM generation_roots').pluck().get()).toBe(1)
-  // 非法裁决在开出任何预算/运行之前就被拒绝：形状校验先于 DB 事务。
   expect(() => f.owner.begin({ ...f.begin, uiActionNonce: 'click:invalid',
     materialDecision: { ...decision, verdict: 'capacity-conflict' } as unknown as BeginGenerationRequest['materialDecision'] }))
     .toThrow('GENERATION_MATERIAL_DECISION_INVALID')
@@ -2130,7 +2118,6 @@ describe('pre-draft finalized reconciliation binding', () => {
     const { f, run } = setup()
     const reconciled = await f.owner.execute({ handle: run.handle, invocationNonce: 'reconcile', task: reconcileTask() })
     expect(reconciled.outcome.content).toBe(output)
-    // 对账产物只作依据：不能作为正文候选组合。
     expect(reconciled.run.artifacts[0]).toMatchObject({ text: output, compositionEligible: false })
     expect(() => f.owner.composeVisible(run.handle, [reconciled.outcome.receipt.visibleArtifact.artifactId], textHash(output), DRAFT_VISIBLE_TEXT_VERSION))
       .toThrow('GENERATION_COMPOSITION_SOURCE_INVALID')
@@ -2147,7 +2134,6 @@ describe('pre-draft finalized reconciliation binding', () => {
   })
 
   it('does not offer the reconciliation to recovery when the first draft was sent without its block', async () => {
-    // 例如对账已在主进程完成，但渲染层 IPC 报错后按无对账发出了首稿。
     const { f, run } = setup()
     await f.owner.execute({ handle: run.handle, invocationNonce: 'reconcile', task: reconcileTask() })
     expect(f.owner.readContext(run.handle).draftReconciliation?.completedOutput).toBe(output)
@@ -2745,7 +2731,6 @@ describe('durable character proposals from actual generation artifacts', () => {
     const readEnvelope = () => f.fixture.db.prepare('SELECT raw_value,source_hash FROM character_identity_proposals WHERE proposal_id=?')
       .get(batch.proposalBatchId) as { raw_value: string; source_hash: string }
     if (version === 1) {
-      // Historical fixture: the old release persisted this proof without a derivation marker.
       const envelope = JSON.parse(readEnvelope().raw_value)
       envelope.proof = proveCharacterProposal(f.fixture.db, new GenerationRunRepository(() => f.fixture.db), 'project', f.source, false, () => {}, 1)
       envelope.batch.items = envelope.proof.items.map((item: { selectionKey: string }) => ({ ...item,
@@ -2779,7 +2764,6 @@ describe('durable character proposals from actual generation artifacts', () => {
     const again = f.reopen()
     expect(again.characterProposals.read(batch.proposalBatchId)).toEqual(approved.batch)
     expect(again.characterProposals.approve(request)).toEqual(approved)
-    // Adoption changes the roster source; a stage replay must retain its write-currentness gate.
     expect(() => again.characterProposals.stage(f.source)).toThrow('CHARACTER_PROPOSAL_SOURCE_CHANGED')
     expect(readEnvelope()).toEqual(approvedEnvelope)
     expect(again.read(f.source.handle).artifacts).toEqual(f.artifacts)
@@ -3695,7 +3679,6 @@ describe('main draft persistence and batch lineage', () => {
     expect(budget).toEqual({ maxPhysicalRequests: 80, maxTokenLiability: 5_242_880, maxOutputPerRequest: 32_768, maxActiveElapsedMs: 9_000_000 })
     const generated = await generate(f, { ...f.begin, authorInputs, batchId: batch.batchId, parentRootActionId: batch.rootHandle.rootActionId })
     expect(generated.run.ledger?.policy.maxPhysicalRequests).toBe(80)
-    // 每章最低 4 次（对账、首稿、notes、cards）× 10 = 40；典型每章 6 次 = 60；新上限 80 全部可用。
     for (let request = 2; request <= 80; request++) {
       const result = await f.owner.execute({ handle: generated.run.handle, invocationNonce: `batch-request-${request}`, task: { ...task, purpose: 'chapter-draft-continuation' } })
       if ([40, 60, 80].includes(request)) expect(result.run.ledger?.physicalRequests).toBe(request)
@@ -3703,7 +3686,6 @@ describe('main draft persistence and batch lineage', () => {
     await expect(f.owner.execute({ handle: generated.run.handle, invocationNonce: 'batch-request-81', task: { ...task, purpose: 'chapter-draft-continuation' } }))
       .rejects.toThrow('ROOT_BUDGET_EXHAUSTED')
     expect(f.dispatch).toHaveBeenCalledTimes(80)
-    // 单章非批量根不变。
     expect(f.owner.begin({ ...f.begin, authorInputs, uiActionNonce: 'single' }).ledger?.policy.maxPhysicalRequests).toBe(MAIN_GENERATION_POLICY.budget.maxPhysicalRequests)
   }, 60_000)
   it('waits for the exact finalization postprocess before advancing an automatic batch', async () => {
@@ -3809,7 +3791,6 @@ describe('main draft persistence and batch lineage', () => {
       expect(locked()).toEqual(new Set([1]))
     })
     it('ADR-0030 跨记录认运行只看身份键：批次运行的 open_key 读得出但操作不是批量写稿，不列这个批次，写过的章也不锁', async () => {
-      // 写入时绑定的操作与点击一致（assertClickOperation），这种行只能是改坏的库。
       const f = drafting()
       f.db.exec("INSERT INTO blueprints(chapter_number,title) VALUES(2,'第二章')")
       const batch = f.owner.beginBatch({ mode: 'draft_review', range: { startChapter: 1, endChapter: 2 }, targetUnits: 20,
@@ -4131,7 +4112,6 @@ describe('main draft persistence and batch lineage', () => {
         .run(draft.run.handle.runId)
       expect(runIds(f.reopen().listRecovery().drafts)).toEqual([unsaved.run.handle.runId, draft.run.handle.runId])
     })
-    // 启动恢复和恢复列表按尝试的 JSON 跨记录选根、选运行；读不出的格子在打开时已由准入换成中性值，这两条语句不会读到坏 JSON。
     it.each(['attempt_json', 'usage_receipt_json'] as const)('已保存运行的尝试 %s 读不出：重开后启动恢复与恢复列表照常', async column => {
       vi.spyOn(console, 'warn').mockImplementation(() => {})
       const f = reviewing(), { draft } = await savedChapter(f, 1)
@@ -4226,11 +4206,9 @@ describe('next chapter after editing a reviewed batch draft (#438)', () => {
     const finalize = (draftId: number, chapterNumber: number, content: string) => FinalizationRepository.commit({
       finalizationId: `finalization-${chapterNumber}`, draftId, chapterNumber, chapterTitle: `第${chapterNumber}章`, content,
       contentHash: textHash(content), contentRevision: 1, targetFileName: `chapter-${chapterNumber}.md` })
-    // 「留作草稿，等我审稿」批次：第 2 章以第 1 章候选稿为前驱。
     const first = DraftRepository.create({ chapterNumber: 1, source: 'write', content: '第一章原稿。', wordCount: 6 })
     const second = DraftRepository.create({ chapterNumber: 2, source: 'write', content: '第二章原稿。', wordCount: 6,
       sourceDependencies: [{ kind: 'candidate', draftId: first, contentHash: textHash('第一章原稿。') }] })
-    // 作者审稿时改了第 1 章（编辑保存或合并修稿都是原地改正文），然后逐章定稿。
     DraftRepository.updateContent(first, '第一章作者改过的稿。', 10)
     finalize(first, 1, '第一章作者改过的稿。')
     finalize(second, 2, '第二章原稿。')
@@ -4281,7 +4259,6 @@ describe('大纲恢复稿是否已写进正式大纲', () => {
   })
 })
 
-// llama-server 不加 --alias 时模型列表里的 id 就是 -m 给的模型文件路径（#594）。
 describe('local model file path as the model name', () => {
   it.each([
     ['D:\\models\\qwen.gguf', 'qwen.gguf'],

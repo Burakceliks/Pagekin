@@ -6,11 +6,9 @@ import { OFFICIAL_HOMEPAGE_URL } from '../services/official-homepage-navigation'
 export { OFFICIAL_HOMEPAGE_URL } from '../services/official-homepage-navigation'
 
 export interface OfficialHomepageControllerOptions {
-  /** Test-only dependency seam used by the offline packaged qualification. */
   openExternal?: (url: string) => Promise<void>
 }
 
-/** Registers the fixed, no-argument intent for opening the project's official homepage. */
 export function registerOfficialHomepageController({
   openExternal = url => shell.openExternal(url),
 }: OfficialHomepageControllerOptions = {}) {

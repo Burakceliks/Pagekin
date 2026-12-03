@@ -166,3 +166,174 @@
 ### `src/stores/llm-store.ts`
 
 - `discoverModels`：以当前表单中的端点和凭据主动发现 provider 模型。
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/controllers/__tests__/kb-controller-project-context.test.ts`
+
+- `useDefaultGenerationModel`：#520: 没显式配置检索模型时，只有声明了 embedding 用途的模型才允许被回退选中。 纯生成模型（例如只配了 DeepSeek 官方）没有嵌入接口，回退只会让每次写作前多一次注定失败的请求。
+
+### `electron/controllers/__tests__/llm-controller-proxy.test.ts`
+
+- 代理端口确实没人听：说明只能来自这次失败本身，不能来自代理此刻通不通。
+
+### `electron/controllers/kb-controller.ts`
+
+- `getEmbeddingConfig`：解析知识库要用的检索（embedding）模型配置。 优先使用设置里显式配置的检索模型；没有显式配置时，只有 `purposes` 声明了 `embedding` 的默认模型才可以顶替（#520）——纯生成模型没有嵌入接口，顶替只会 让每次写作前多发一次注定失败的请求。
+- #520：没显式配置检索模型时，只有声明了 embedding 用途的模型才可以被回退选中。 纯生成模型（例如 DeepSeek 官方）没有嵌入接口，回退只会让每次写作前多一次注定失败的请求。
+
+### `electron/controllers/llm-controller.ts`
+
+- `connectionTestTimeoutMs`：本机模型冷启动要先把权重载入显存，常常超过 30 秒；云端卡住多是网络或代理问题，早点报出来。
+- 先清除引用，再删除被引用对象。若第二个文件写入失败，回滚配置； 即使回滚也失败，配置中只会缺少默认值，不会悬空指向已删除模型。
+- `timeoutMs`：网络卡住时 undici 默认要等 300 秒才报 fetch failed；连接测试自己的截止时间会真正取消请求。
+- `maxTokens`：推理模型可能先消耗 reasoning tokens；预算过小会把可用连接误判为截断失败。
+
+### `electron/embedding.ts`
+
+- 用户指定的 /api 路径不能推断为标准 OpenAI 根。（原文：A user-provided /api path is not an inferred OpenAI-compatible root.）
+
+### `electron/llm/__tests__/anthropic-provider.test.ts`
+
+- `full`：第一个事件用 CRLF 行终止符，正文里带多字节 UTF-8 字符，专门打解析边界。
+- `cutCr`：切点一：第一处 \r 与 \n 之间。
+- `cutText`：切点二：「正」的 UTF-8 字节中间（E6 AD A3 的第二个字节后）。
+- `cutLine`：切点三：其后 message_delta 的 data 行 JSON 中间。
+- `oversized`：一条不换行、超过上限的 data 行：解析器必须按无效流终止，而不是继续累积。
+- `lines`：合并后的事件 = 各 data 行 + 行间换行；空 data 行不占字符，却同样让事件变大、数组变长。
+
+### `electron/llm/__tests__/gemini-provider.test.ts`
+
+- Gemini 流式要和 OpenAI 一样经 onDiagnostics 上报 HTTP 状态、阶段与结束原因（#484）。
+- 作者取消后读流可能以非 AbortError 结束；取消要按调用方的 signal 判断，不能报成可重试的网络失败（PR #493 审计）。
+- 实测 gemini-3.8-flash 流式：总量 910 = 输入 20 + 正文 60 + 思考 830（#484）。
+- 预算按这份证据结算：思考单独计费，实际用量就是 Google 报的总量。
+- usageMetadata 是未校验的 JSON；网关改写出的非数字不能拼成字符串或 NaN 流进调用记录（PR #493 审计）。
+
+### `electron/llm/__tests__/openai-provider.test.ts`
+
+- 读流被传输层拒绝交出网络失败码，主进程据此按网络失败重试与提示（#484）。
+
+### `electron/llm/__tests__/owner-visible-stream.test.ts`
+
+- 交给调用记录的输出含思考 7；预算证据仍按正文 20、思考 7 分开报（#484）。
+
+### `electron/llm/anthropic-provider.ts`
+
+- `MAX_STREAM_EVENT_CHARS`：单个 SSE 事件允许保留的最大字符数（半行缓冲与 data 行合计共用此上限）。 正常事件远小于该值；超过即视为异常或恶意端点，按无效流终止，避免内存被无限占住。
+- `anthropicInputTokens`：input_tokens 不含提示缓存的写入与命中，三者之和才是本次输入；缓存栏缺省按 0 计。
+- `anthropicTokenUsage`：输出栏已含思考块，总量按输入与输出之和回填。
+- `toAnthropicTurns`：Anthropic Messages 要求 user/assistant 交替出现；相邻同角色的消息按段落合并， system 消息抽出来走顶层 system 字段。空消息一律丢弃，端点不接受空 content。
+- 剥离网关在正文里内联输出的 <think> 段，与 OpenAI 兼容协议保持一致。
+- x-api-key 是 Anthropic Messages 的标准鉴权头；同时带 Bearer 以兼容 只认 Authorization 的 Anthropic 兼容网关，两者都取同一把 Key。 跨源重定向只剥掉 Authorization、不剥 x-api-key，所以两处请求都带 redirect: 'error'。
+- `max_tokens`：Anthropic 要求 max_tokens 必填，且不接受 0。
+- Anthropic Messages 没有 response_format 等价参数；JSON 输出依赖提示词约束。
+- `reasoningTokens`：Anthropic 不单列思考 token；output_tokens 已含思考块。
+- 与 OpenAI 兼容协议一致：坏事件在两种模式下都终止流，不能丢掉中间的正文后仍报完成。
+- 每行多计一个字符：合并时的换行符，也让空 data 行同样计入上限。
+
+### `electron/llm/gemini-provider.ts`
+
+- `geminiTokenUsage`：交给调用记录的用量与 OpenAI 一致：输出含思考消耗（OpenAI 的 completion_tokens 本就含 reasoning_tokens）。 Gemini 的 candidatesTokenCount 只算正文，思考在 thoughtsTokenCount 里另报。
+- `count`：usageMetadata 是未校验的 JSON，只认非负整数；没报的分项按 0 计，报了却不是数字就整项不记。
+- 非 data 行与异常保活可忽略，要求有效流的所有者须按更严格口径处理。（原文：Ignore non-data SSE lines and malformed keepalives unless the owner needs a valid stream.）
+- 预算结算按 Gemini 的计费方式：正文与思考分开报，总量含思考。
+
+### `electron/llm/generation-parameter-policy.ts`
+
+- `temperature`：temperature 为 undefined 时服务商请求须省略该字段。（原文：`undefined` means the provider must omit this request field.）
+- `CLAUDE_NO_SAMPLING_MODEL_PREFIXES`：这些模型对非默认 temperature/top_p/top_k 回 400（官方 Thinking 文档「Sampling parameters」一节）。
+- `resolveGenerationParameters`：只有模型档案能提供采样温度，工作流调用方只选功能和输出预算。（原文：Resolves the effective provider request parameters from one model profile. Model-profile temperature is the only user-visible sampling input; callers may select workflow features and output budget but cannot override it.）
+- Anthropic Messages 的 temperature 文档范围是 0–1，设置页允许到 2。
+
+### `electron/llm/openai-provider.ts`
+
+- `OutputTokenField`：opencode Go 用会话标识做路由及缓存，缺失时每次请求独立，避免与创作运行共用。（原文：opencode Go requires a stable per-conversation session id for routing and prompt caching. The caller supplies that conversation scope; a missing scope degrades to a per-request id so one-off operations never share session affinity with creative runs.）
+- `namesSentField`：拒收文案常把两个字段都写上（Use 'x' instead），排在前面的才是被拒的那个。
+- 采样策略已解析温度，undefined 表示刻意省略，服务商层不得回填模型默认值。（原文：Temperature has already been resolved by generation-parameter-policy. Never fall back to model.temperature here: undefined is an intentional instruction to omit the field for provider/model combinations that own it.）
+- 禁用思考时省略数值字段，服务商可能拒绝零预算。（原文：A disabled request omits the numeric field: zero need not be a legal provider budget.）
+- OpenAI 流需显式请求尾部用量，NovelAI 沿用自身较窄的载荷。（原文：The OpenAI streaming API only sends the final usage chunk when this is explicitly requested. Keep NovelAI's narrower compatibility payload.）
+- `cancellation`：本地取消应立即释放任务，无须等待远端流收尾。（原文：Do not wait for a remote stream to settle before releasing the local task.）
+
+### `electron/llm/provider.interface.ts`
+
+- `LLMResponse`：服务商只有拿到明确的语义停止证据才能报告成功。（原文：A provider may report success only with explicit semantic stop evidence.）
+- `temperature`：temperature 缺省要求服务商从载荷中省略温度。（原文：`undefined` means the provider must omit temperature from its payload.）
+- `outputTokenParameter`：经主进程核验的 OpenAI 输出总上限包括推理消耗。（原文：Main-owner verified OpenAI total output cap, including reasoning.）
+- `conversationId`：网关按调用方会话保持亲和性，缺少标识时只绑定单次请求。（原文：Caller-scoped logical session identity, forwarded verbatim to gateways that require per-conversation routing affinity (opencode Go). Providers must treat a missing value as a single-request scope, never a shared process default.）
+- `InBandReasoningStream`：内联推理解析须与可见流使用相同标签边界，以免跨块泄露。（原文：Mirrors the visible filter's tag boundary so split in-band thoughts remain private.）
+
+### `electron/llm/transport-diagnostics.ts`
+
+- `StreamTransportDiagnostics`：一次流式请求的传输诊断：各 provider 共用同一份形状与上报节奏。 只记阶段、计时、HTTP 状态和稳定码，不记任何报错原文。
+- 请求或读流被传输层拒绝；provider 据此交出 LLM_STREAM_NETWORK_FAILED，而不是笼统的失败。
+- undici 把连接、DNS、TLS 失败统一报成「fetch failed」；请求头或地址不合法另有报错，那是请求本身的问题。
+- 记下稳定码，随后由 interrupted 一并上报。
+- 不经异常就结束的失败，例如 HTTP 错误或没有响应体。
+
+### `electron/llm/visible-stream.ts`
+
+- `VisibleStreamFilter`：可见流只处理内联标签，保留待判定的半截标签以免暴露推理前缀。（原文：Incremental filtering for the main owner's visible-only stream. Protocol reasoning fields never enter this filter. A partial tag is held until it can be classified, so a split opening tag cannot leak a reasoning prefix.）
+- 未完成的标签和思考段不得进入已公开正文。（原文：Pending partial markup and an unfinished thought stay undisclosed.）
+
+### `electron/network-proxy.ts`
+
+- `applyNetworkProxy`：主进程的 fetch 不读 HTTP(S)_PROXY 环境变量，要装成全局代理才生效。新地址非法时装回原来的再抛；返回的函数撤销这次更换。
+- `failedAtProxy`：fetch 失败时，连不上的端点在 cause 里（主机名解析出多个地址时在 cause.errors）；只有它正是当前代理，才是代理连不上。
+
+### `electron/services/__tests__/finalization-generation.test.ts`
+
+- `byId`：「synthetic-b」是作者换上的第二个分工模型，其余 id 都按原夹具模型处理。
+
+### `electron/services/__tests__/main-generation-model-change.test.ts`
+
+- `model`：与用户现场一致：硅基流动的同一个模型条目，途中只改了模型名。
+
+### `electron/services/__tests__/main-generation-owner.test.ts`
+
+- 断网时真实 OpenAI provider 也要让回执记成网络失败；ENETUNREACH 不在诊断的安全码表里，不能靠诊断兜底（#484）。
+- 实测 gemini-3.8-flash：输入 20、正文 60、思考 830、总量 910。调用记录的「输出」要和 OpenAI 一样含思考（#484）。
+- 预算证据是供应商原样报的字段；不是整数时「输出」记为未知，不能拼成 60830（PR #493 复验）。
+- llama-server 不加 --alias 时模型列表里的 id 就是 -m 给的模型文件路径（#594）。
+
+### `electron/services/__tests__/model-discovery-service.test.ts`
+
+- `geminiCatalog`：节选自 2026-10-24 真实 Gemini models 接口：TTS、图像、转写、音乐与实时模型同样声明 generateContent。
+
+### `electron/services/__tests__/provider-stream-failure.test.ts`
+
+- `classify`：用真实 provider 跑一次流式请求，把它交出的报错按主进程生成的分类判一次。
+- `connectFailure`：undici 的真实报错形状：连接、DNS、TLS 失败是带 cause 的「fetch failed」，读流中途断开是带 cause 的「terminated」（#484）。
+
+### `electron/services/generation-run-service.ts`
+
+- `trusted`：trusted 只能由已知协议的可信服务商适配器设置。（原文：Set only by the trusted provider adapter for a known protocol.）
+- `reasoning`：这次请求实际发给服务商的推理参数；null 表示没发，用服务商默认。
+- 只信服务商报告且算术一致的总量，协议名称不足以证明未知供应商的计费口径。（原文：Trust only a reported, arithmetically consistent total. The adapter's protocol label cannot establish an unknown supplier's billing rules.）
+
+### `electron/services/generation-source-binding.ts`
+
+- `recordedModelName`：llama-server 不加 --alias 时，模型 id 就是模型文件路径。
+
+### `electron/services/main-generation-owner.ts`
+
+- `providerStreamFailureCode`：Provider 流式失败的分类：上下文超长单列；请求或读流被传输层拒绝、拿不到响应流、流在完成标记前断开与原生网络错误都算网络失败，其余算供应商失败。
+- `count`：调用记录的「输出」与 OpenAI 一致含思考消耗；思考分开计费的协议（Gemini）在这里加回来。 证据字段是供应商原样报的，不是非负整数就记为未知。
+
+### `electron/services/model-discovery-service.ts`
+
+- `resolveAnthropicModelsUrl`：Anthropic Models API：GET {base}/v1/models，默认每页 20 条，显式放宽到接口上限。
+- `GEMINI_NON_WRITING_MODEL`：TTS、图像（Nano Banana）、转写、音乐（Lyria）、音频模型，以及电脑操作、深度研究、Antigravity 与机器人这类代理模型， 在 models 接口里同样声明 generateContent，只能按 Google 的命名区分；它们不是用来写正文的。
+- 自建网关可能不返回方法字段，这时无法判断用途，保留给作者自己选。
+- `parseGeminiModels`：listed 是端点列出的模型数，用来区分「端点没有模型」和「没有适合当前用途的模型」。
+- `parseAnthropicModels`：Anthropic Models 的返回形如 {data: [{id, display_name}]}；只认声明过的文本字段。
+- `ModelDiscoveryService`：主进程可用未保存的表单做模型发现，服务商细节归约为固定结果再返回。（原文：Main-process model discovery boundary. The current form reaches this trusted boundary without being saved, and provider details are reduced to a fixed result.）
+- `x-api-key`：与 AnthropicProvider 的生成请求同一套鉴权，只认 Bearer 的网关也能拉到列表。
+- Anthropic Messages 协议没有嵌入端点；列出的都是对话模型。
+- `fitsPurpose`：OpenAI 兼容接口不说明模型用途，只能按名字把合用途的模型排前面。
+
+### `electron/services/model-execution-lease.ts`
+
+- `featureFlags`：单独声明支持 JSON 不能证明整组功能均已经验证。（原文：A separately declared JSON feature does not verify the whole feature group.）
+- `createModelExecutionLeaseReceipt`：注册表与验证适配器共用同一不可变档案工厂，生成无密钥执行收据以保持容量规划一致。（原文：Build the authoritative, secret-free execution receipt from one immutable profile snapshot. The registry and in-process qualification adapter both use this factory so capability planning cannot drift between execution seams.）
+- `ModelExecutionLeaseRegistry`：不可变模型执行快照只由主进程持有。（原文：Main-process-only store for immutable model execution snapshots.）

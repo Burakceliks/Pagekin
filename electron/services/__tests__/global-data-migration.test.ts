@@ -173,7 +173,6 @@ describe('single global generation cutover using synthetic roots only', () => {
   it('accepts canonical-only data and empty installations with a receipt, not directory inference', () => {
     for (const mode of ['canonical', 'empty']) {
       const roots = fixture(); if (mode === 'canonical') populate(roots.canonicalTarget)
-      // Unknown canonical objects require explicit adjudication even when known config is valid.
       if (mode === 'canonical') fs.rmSync(path.join(roots.canonicalTarget, 'shared-other-tool'), { recursive: true })
       const result = runGlobalDataMigration(roots); expect(result.state).toBe('ready')
     }

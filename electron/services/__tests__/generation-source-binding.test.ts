@@ -395,15 +395,11 @@ describe('main rebuilt generation sources', () => {
         f.db.prepare("UPDATE project_core SET ai_sources=? WHERE id='main'").run(JSON.stringify({ worldSetting: { kind: 'filled', hash: '0000abcd' } }));
         expect(compareGenerationSourceBindings(before.binding, rebuildGenerationSourceBinding(f.deps, before.binding, 'next').binding)).toBe(true);
     });
-    // 回归（s10b-2）：冻结的审修上下文绝不携带会话租约，否则重开项目（新 epoch）后重建
-    // binding 会以 GENERATION_REVIEW_CONTEXT_CHANGED 假失败，审稿/修稿的续跑随之被破坏。
     it('resumes a review/refine run after a reopen because the frozen review context carries no session lease', () => {
-        // 捕获走现代 schema（审修材料来自 contents/drafts/characters 等表），用迁到当前桌面版本的库。
         const f = fixture(true);
         const request: PrepareReviewRevisionRequest = { operation: 'review-chapter', draftId: 1,
             expectedDraft: { chapterNumber: 2, version: 1, status: 'draft', contentHash: textHash('原文\r\n汉字。') },
             authorInputs: [], uiLocale: 'zh-CN' };
-        // 主进程在**会话-1** 捕获；项目 id 与会话无关，租约不进身份。
         const { frozen: reviewRevisionContext, materials } = captureReviewRevisionContext(f.db, request, f.input.projectId);
         expect(materials.history[0]!.identity).toMatchObject({ projectId: 'p', sourceId: 'finalized:3', revision: 3, provenance: 'finalized' });
         expect(materials.history[0]!.identity).not.toHaveProperty('epoch');
@@ -411,7 +407,6 @@ describe('main rebuilt generation sources', () => {
             selectedDraftIds: [1], selectedFinalizedDraftIds: [], promptKeys: ['consistency_check'], skillStages: ['review'],
             reviewRevisionContext };
         const original = buildGenerationSourceBinding(f.deps, input);
-        // 项目重开：活跃租约改变（会话-2）。重建必须成功，且冻结上下文逐字节不变。
         const resumed = rebuildGenerationSourceBinding(f.deps, original.binding, 'next-epoch');
         expect(resumed.binding.epoch).toBe('next-epoch');
         expect(resumed.binding.sourceManifest.reviewRevisionContext).toEqual(reviewRevisionContext);
@@ -575,13 +570,6 @@ it('rejects an empty prompt selection before reading assets', () => {
     expect(() => f.build()).toThrow('GENERATION_PROMPT_SELECTION_REQUIRED');
 });
 
-/**
- * S10B 步骤 3：章节材料准入裁决的脱敏收据必须被**恢复指纹**绑定。
- *
- * 收据由渲染层产出（写稿路径的准入先于运行开启），主进程只校验形状、原样冻进
- * `sourceManifest`，并把它的哈希折进 `contextSnapshotHash`。这样同一份冻结来源配上
- * 另一份准入裁决就得到另一个 `contextSnapshotId`，恢复无法悄悄对着别的材料裁决继续。
- */
 describe('material decision receipt binding (S10B step 3)', () => {
     const decision = (over: Partial<MaterialDecisionReceipt> = {}): MaterialDecisionReceipt => ({
         version: MATERIAL_DECISION_RECEIPT_VERSION, verdict: 'admitted', promptHash: hash('初始用户提示词'),
@@ -607,16 +595,13 @@ describe('material decision receipt binding (S10B step 3)', () => {
         const after = f.build();
         expect(after.binding.contextSnapshotId).not.toBe(before.binding.contextSnapshotId);
         expect(after.binding.fingerprint.contextSnapshotHash).not.toBe(before.binding.fingerprint.contextSnapshotHash);
-        // 只有上下文快照分项改变：模板、Skill、模型租约、策略、输出契约与依赖哈希逐字节不变。
         for (const key of Object.keys(before.binding.fingerprint) as (keyof typeof before.binding.fingerprint)[]) {
             if (key === 'contextSnapshotHash') continue;
             expect(after.binding.fingerprint[key]).toBe(before.binding.fingerprint[key]);
         }
-        // 冻结来源（= 提示词材料的身份）完全不变，收据是旁路证据，不是第二份材料。
         expect(after.binding.sourceRefs).toEqual(before.binding.sourceRefs);
         expect(decisionOf(after.binding)).toEqual(decision());
         expect(after.binding.sourceManifest.materialDecisionHash).toMatch(/^[a-f0-9]{64}$/);
-        // 脱敏：持久化结构里没有材料正文，也没有渲染层没给过的自由文本。
         expect(JSON.stringify(after.binding.sourceManifest)).not.toContain('必需作者资料');
     });
 
@@ -630,7 +615,6 @@ describe('material decision receipt binding (S10B step 3)', () => {
         const f = receiptFixture();
         f.input.materialDecision = decision();
         const original = f.build();
-        // 更窄的准入：可选来源被整条排除。
         f.input.materialDecision = decision({ omitted: [{ sourceId: 'reference:0', revision: 1,
             contentHash: hash('被预算省略的参考材料'), reason: 'budget', category: 'reference', required: false }] });
         const narrower = f.build();
@@ -638,7 +622,6 @@ describe('material decision receipt binding (S10B step 3)', () => {
         expect(narrower.binding.contextSnapshotId).not.toBe(original.binding.contextSnapshotId);
         expect(narrower.binding.sourceManifest.materialDecisionHash).not.toBe(original.binding.sourceManifest.materialDecisionHash);
         expect(compareGenerationSourceBindings(original.binding, narrower.binding)).toBe(false);
-        // 更隐蔽的一种：来源集合与字节数都没变，但纳入的**正文**换了（哈希不同）。
         f.input.materialDecision = decision({ included: [{ sourceId: 'author:required', revision: 1, contentHash: hash('作者改了这段'), category: 'author', required: true, units: 12 }] });
         expect(compareGenerationSourceBindings(original.binding, f.build().binding)).toBe(false);
     });
@@ -766,7 +749,6 @@ it('leaves a draft superseded by a newer reviewed version out of the continuity 
     f.db.exec("INSERT INTO blueprints(chapter_number,title,user_guidance) VALUES(3,'第三章','章指导'); INSERT INTO contents(id,body) VALUES(4,'审过的第二版'); INSERT INTO drafts_all(id,chapter_number,version,status,content_id) VALUES(4,2,2,'reviewed',4)");
     Object.assign(f.input, { operation: 'chapter-draft', chapterNumber: 3, selectedDraftIds: [4], selectedFinalizedDraftIds: [] });
     const before = f.build();
-    // 旧的第一版已被审过的第二版取代：改它不应让使用第二版的运行判定来源变化。
     f.db.exec("UPDATE contents SET body='改过的旧稿' WHERE id=1");
     expect(f.build().binding.contextSnapshotId).toBe(before.binding.contextSnapshotId);
     f.db.exec("UPDATE contents SET body='改过的第二版' WHERE id=4");

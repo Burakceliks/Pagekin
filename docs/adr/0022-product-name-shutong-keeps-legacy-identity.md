@@ -92,3 +92,13 @@ exe 和 `.app` 使用中文名已在 1.3.0 及更早版本中经过验证（`AI�
 
 - `setDefaultModel`：设置默认生成模型（持久化到 ~/.vela/config.json）
 - `setDefaultEmbeddingModel`：设置默认向量模型（持久化到 ~/.vela/config.json）
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/main.ts`
+
+- 必须早于下面的单实例锁：锁按 userData 路径区分，新旧版本要锁同一处才会互斥。
+
+### `electron/services/app-data-locator.ts`
+
+- `resolveDefaultUserData`：设置目录（Electron userData）。打包版一直按 package.json 的 name 落在这里，与 productName 无关； 显式写死，免得以后改产品名或加 productName 时把老用户切到空目录（ADR-0022）。

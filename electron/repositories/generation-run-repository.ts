@@ -46,7 +46,6 @@ export interface DurableGenerationRun {
     binding: RunBinding;
     status: string;
 }
-/** 角色名单返回后，按名单实际人数给根加的额。 */
 export interface CharacterRosterBudget {
     manifestArtifactId: string;
     characters: number;
@@ -66,7 +65,6 @@ export interface GenerationUsageReceipt {
     reasoningTokens?: number;
     actualTokens?: number;
     trusted: boolean;
-    /** Main-parsed execution control, never part of the visible novel artifact. */
     agentResponse?: { version: 1; visibleText: string; toolCalls: { name: string; arguments: Record<string, unknown> }[] };
 }
 export interface GenerationExecutionReceipt {
@@ -110,7 +108,6 @@ const receiptSelect = `SELECT t.attempt_id,t.run_id,t.rowid AS ordinal,t.attempt
     a.artifact_id,a.run_id AS artifact_run_id,a.artifact_json,a.revision,a.status AS artifact_status
     FROM generation_attempts t LEFT JOIN generation_artifacts a ON a.attempt_id=t.attempt_id`;
 export const textHash = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
-/** 封存的根是终态：列举跳过它，阻断码也不再改写。 */
 export const UNSEALED_ROOT = `blocked_code IS NOT '${GENERATION_LEDGER_UNREADABLE}'`;
 const encode = (value: unknown): string => JSON.stringify(value);
 const authorEffectPath = '$."$runEffects"';
@@ -124,7 +121,6 @@ function binding(request: RunBinding): RunBinding {
         fail('GENERATION_BINDING_INVALID');
     return JSON.parse(encode({ projectId: request.projectId, epoch: request.epoch, fingerprint: request.fingerprint, contextSnapshotId: request.contextSnapshotId, sourceManifest: request.sourceManifest, sourceRefs: request.sourceRefs }));
 }
-/** `$` 开头的键是运行上的记账，不属于冻结绑定；重写冻结绑定时必须带回。 */
 function splitStoredBinding(json: unknown): { frozen: RunBinding; records: Record<string, unknown> } {
     const entries = Object.entries(parseLedgerObject(json) ?? fail(GENERATION_LEDGER_UNREADABLE));
     return { frozen: Object.fromEntries(entries.filter(([key]) => !key.startsWith('$'))) as unknown as RunBinding,
@@ -134,8 +130,6 @@ export class GenerationRunRepository {
     private readonly database: Database.Database | null;
     constructor(getDb: () => Database.Database | null = getProjectDb, private readonly now: () => number = Date.now,
         private readonly isFrozen: (table: PortableRuntimeFreezeTable, recordId: string) => boolean = () => false) {
-        // Capture this project's admitted handle once. A later project switch
-        // must never redirect in-flight generation writes into another DB.
         this.database = getDb();
     }
     private db(): Database.Database {
@@ -155,7 +149,6 @@ export class GenerationRunRepository {
         this.assertUnsealed(row.root_action_id);
         return { runId: row.run_id, rootActionId: row.root_action_id, binding: splitStoredBinding(row.binding_json).frozen, status: row.status };
     }
-    /** 列举用：绑定读不出或根被封存的运行略过，只有读写它的操作报错。 */
     readableRun(runId: string): DurableGenerationRun | undefined {
         try { return this.get(runId); }
         catch (error) {
@@ -163,10 +156,6 @@ export class GenerationRunRepository {
             throw error;
         }
     }
-    /**
-     * 列举用的身份，按主键只取五个字段：审稿绑定动辄几百 KB，整条读进 JS 解析要慢几倍。
-     * 绑定读不出或根被封存时为 undefined；读得出但缺字段（如导出时中性化成 {} 的历史）照常返回，由调用方按作品号筛掉。
-     */
     runIdentity(runId: string): RunIdentity | undefined {
         const row = this.db().prepare(`SELECT root_action_id AS rootActionId, status, ${readableLedgerJson('binding_json')} AS ok, json_extract(CASE WHEN ${readableLedgerJson('binding_json')} THEN binding_json END,
             '$.projectId','$.epoch','$.sourceManifest.operation','$.sourceManifest.batchId','$.sourceManifest.batchIntent') AS identity FROM generation_runs WHERE run_id=?`).get(runId) as
@@ -177,10 +166,6 @@ export class GenerationRunRepository {
         return { runId, rootActionId: row.rootActionId, status: row.status, projectId: text(projectId), epoch: text(epoch), operation: text(operation),
             batchId: text(batchId) ?? null, batchRoot: Boolean(batchIntent) };
     }
-    /**
-     * 跨记录认运行（ADR-0030）：点击对得上的，加上点击号读不出、按主键读绑定由 recognize 认出的，按开出的先后排。
-     * 绑定读不出（含封存）的交给 unreadable：返回 [] 是略过，抛错是失败关闭；默认略过。
-     */
     recognizedRuns(matches: (click: GenerationClick) => boolean, recognize: (binding: RunBinding) => boolean,
         unreadable: (entry: RunIndexEntry) => DurableGenerationRun[] = () => []): DurableGenerationRun[] {
         const { hits, unidentified } = runIndexOf(this.db()).lookup(matches);
@@ -190,10 +175,6 @@ export class GenerationRunRepository {
             return entry.click !== undefined || recognize(run.binding) ? [run] : [];
         });
     }
-    /**
-     * 某种操作的运行：身份对上、根没封存的，加上身份读不出、按主键读绑定认得出是这种操作（和这个作品）的。
-     * 绑定也读不出的认不出，不算。给拿到候选就直接动手、后面不再按绑定筛的查找用。
-     */
     runsOfOperation(operation: string, projectId?: string): string[] {
         const { hits, unidentified } = runIndexOf(this.db()).lookup(click => click.operation === operation && (projectId === undefined || click.projectId === projectId));
         const recognized = unidentified.filter(entry => {
@@ -202,7 +183,6 @@ export class GenerationRunRepository {
         });
         return [...hits.filter(entry => !entry.sealed), ...recognized].sort(byOrder).map(entry => entry.runId);
     }
-    /** 按主键取绑定里的一个值；绑定读不出时报封存码，不让 SQLite 的解析错误漏给作者。 */
     private bindingAt(runId: string, path: string): { type: string | null; value: unknown } | undefined {
         const row = this.db().prepare(`SELECT ${readableLedgerJson('binding_json')} AS ok, json_type(CASE WHEN ${readableLedgerJson('binding_json')} THEN binding_json END,?) AS type,
             json_extract(CASE WHEN ${readableLedgerJson('binding_json')} THEN binding_json END,?) AS value FROM generation_runs WHERE run_id=?`).get(path, path, runId) as { ok: number; type: string | null; value: unknown } | undefined;
@@ -225,16 +205,11 @@ export class GenerationRunRepository {
     hasSealedRoot(): boolean {
         return !!this.db().prepare(`SELECT 1 FROM generation_roots WHERE NOT (${UNSEALED_ROOT}) LIMIT 1`).get();
     }
-    /**
-     * 封存的树里有没有某次点击：只读身份键两列，不读任何 JSON 内容列。
-     * 身份键也读不出时认不出是哪次点击，按占用处理。`root` 是开这棵树的那次点击。
-     */
     sealedClaims(claims: (click: GenerationClick, root: GenerationClick | undefined) => boolean): boolean {
         const rows = this.db().prepare(`SELECT g.root_action_id AS root_id,g.idempotency_key AS root_key,r.open_key FROM generation_roots g LEFT JOIN generation_runs r ON r.root_action_id=g.root_action_id
             WHERE NOT (g.${UNSEALED_ROOT})`).all() as { root_id: string | null; root_key: string; open_key: string | null }[];
         return rows.some(row => {
             const root = clickOfRootKey(row.root_key);
-            // 主键为 NULL 的根挂不上运行，认不出的键也撞不上新点击的键。
             const unclaimable = row.root_id === null && root === undefined;
             if (unclaimable) return false;
             return [root, ...(row.open_key === null ? [] : [clickOfOpenKey(row.open_key)])].some(click => click === undefined || claims(click, root));
@@ -248,7 +223,6 @@ export class GenerationRunRepository {
         const rootId = this.db().prepare('SELECT root_action_id FROM generation_runs WHERE run_id=?').pluck().get(runId) as string | undefined;
         return rootId !== undefined && this.anyInTree(rootId, '$.sourceManifest.policy.planning.outlineProtocol', 'chapter-parts-v2');
     }
-    /** 树里有没有一条运行的绑定在 path 上有值（给了 equals 时要等于它）；树里有读不出的绑定时报封存码，不按「没有」放行。 */
     private anyInTree(rootId: string, path: string, equals?: string): boolean {
         const found = this.db().prepare(`SELECT max(CASE WHEN NOT ${readableLedgerJson('binding_json')} THEN 2
             WHEN @equals IS NULL AND json_type(binding_json,@path) IS NOT NULL OR json_extract(binding_json,@path)=@equals THEN 1 ELSE 0 END)
@@ -304,7 +278,6 @@ export class GenerationRunRepository {
             || receipt.sourceHandle.runId !== runId || receipt.sourceHandle.rootActionId !== source.rootActionId
             || receipt.sourceHandle.projectId !== source.binding.projectId || receipt.nextHandle.projectId !== source.binding.projectId
             || receipt.nextHandle.rootActionId === source.rootActionId) fail('GENERATION_PLANNING_CONTINUATION_INVALID');
-        // 续写出的那次生成被封存了或绑定读不出：续写确实发生过，回执照存的给出。读写那次生成的操作自己报封存码。
         if (this.sealed(receipt.nextHandle.rootActionId)) return receipt;
         const next = this.readableRun(receipt.nextHandle.runId);
         if (!next) return receipt;
@@ -355,7 +328,6 @@ export class GenerationRunRepository {
         if (result.changes !== 1) fail('GENERATION_PLANNING_CONTINUATION_CONFLICT');
         this.readPlanningContinuation(receipt.sourceHandle.runId);
     }
-    /** 开根时冻结的预算，不含名单返回后加的额。 */
     frozenBudget(rootId: string): RootBudget {
         const budget = this.db().prepare('SELECT budget_json FROM generation_roots WHERE root_action_id=?').pluck().get(rootId) as string | undefined;
         return budget === undefined ? fail('GENERATION_ROOT_MISSING') : JSON.parse(budget);
@@ -365,7 +337,6 @@ export class GenerationRunRepository {
             FROM generation_runs WHERE root_action_id=? ORDER BY rowid`).all(rootId) as { run_id: string; roster: string | null }[];
         return rows.flatMap(row => row.roster === null ? [] : [{ runId: row.run_id, ...JSON.parse(row.roster) as CharacterRosterBudget }]);
     }
-    /** 每个角色运行只记一次；budget_json 不改，加额只在这份记账里。 */
     recordCharacterRoster(runId: string, roster: CharacterRosterBudget): void {
         this.transaction(() => {
             const binding = JSON.parse(this.db().prepare('SELECT binding_json FROM generation_runs WHERE run_id=?').pluck().get(runId) as string);
@@ -388,7 +359,6 @@ export class GenerationRunRepository {
         const attempts = this.db().prepare('SELECT attempt_json FROM generation_attempts WHERE root_action_id=? ORDER BY rowid').all(rootId) as {
             attempt_json: string;
         }[];
-        // 每份名单记的是按冻结额度算出的整根额度；同一根下有几份名单（如 Agent 回合开了两次架构），就把各自多出的部分都加上。
         const frozen = JSON.parse(row.budget_json) as RootBudget;
         const policy = this.characterRosters(rootId).reduce<RootBudget>((sum, { budget }) => ({ ...sum,
             maxPhysicalRequests: sum.maxPhysicalRequests + budget.maxPhysicalRequests - frozen.maxPhysicalRequests,
@@ -411,7 +381,6 @@ export class GenerationRunRepository {
             const key = rootActionIdempotencyKey(action);
             const openKey = encode([key, request.parentRootActionId ?? null]);
             if (request.operation === 'chapter-blueprint-directory') {
-                // 封存的兄弟不在这里拦：精确命中由 get() 报封存码，新运行由 sealedClaims 拦。
                 const priorRuns = this.db().prepare(`SELECT r.run_id FROM generation_runs r JOIN generation_roots root ON root.root_action_id=r.root_action_id
                     WHERE json_extract(root.action_json,'$.projectId')=? AND json_extract(root.action_json,'$.operation')=?
                     AND json_extract(root.action_json,'$.uiActionNonce')=? AND root.${UNSEALED_ROOT}`).all(request.projectId, request.operation, request.uiActionNonce) as { run_id: string }[];
@@ -447,7 +416,6 @@ export class GenerationRunRepository {
             return this.get(runId);
         });
     }
-    /** 跨记录认运行只看 open_key 里的点击（ADR-0030），所以绑定的 sourceManifest.operation 和点击不一致的不许写进库。 */
     private assertClickOperation(runId: string, next: RunBinding): void {
         const click = clickOfOpenKey(this.db().prepare('SELECT open_key FROM generation_runs WHERE run_id=?').pluck().get(runId));
         if (click && click.operation !== next.sourceManifest.operation) fail('GENERATION_BINDING_INVALID');
@@ -487,7 +455,6 @@ export class GenerationRunRepository {
             if (!nonce || !isContentHash(requestHash))
                 fail('GENERATION_INVOCATION_INVALID');
             const run = this.get(runId), budget = this.budget(run.rootActionId);
-            // 根已被阻断时，阻断才是拒绝的原因，哪怕之后又取消了；只有取消挡住的请求才报取消码。
             if (budget.blockedCode)
                 fail('GENERATION_DISPATCH_BLOCKED');
             if (run.status === 'cancelled')
@@ -582,7 +549,6 @@ export class GenerationRunRepository {
         if (!policy) return null;
         if (composition === undefined) composition = this.compositionFrom(read);
         const sourceExpected = plotOutlineExpected(run.binding.sourceManifest.plotOutlineSource);
-        // 升级前开跑的任务可能冻结了现行规则判无效的大纲（章节乱序或重复）：读取照常，判为不能继续；开跑与写回仍按现行规则拒绝。
         let confirmedPrefix: string | null = null;
         try { confirmedPrefix = plotOutlineConfirmedPrefix(sourceExpected, policy.range); } catch { /* source-invalid */ }
         const acceptedCount = composition?.chapters?.length ?? 0;
@@ -776,12 +742,10 @@ export class GenerationRunRepository {
     createdAtMs(runId: string): number {
         return this.db().prepare('SELECT created_at_ms FROM generation_runs WHERE run_id=?').pluck().get(runId) as number;
     }
-    /** 作者点「不再恢复」时这次运行列出的输出（artifactId → 字数）；没放弃或已撤销为 null。 */
     recoveryAbandonment(runId: string): Readonly<Record<string, number>> | null {
         const shown = this.bindingAt(runId, '$."$recoveryAbandonment"')?.value as string | null | undefined;
         return shown == null ? null : JSON.parse(shown) as Record<string, number>;
     }
-    /** 只在运行上记一笔，冻结的绑定、尝试、候选原文都不动；从别处导入的冻结历史不写。 */
     recordRecoveryAbandonment(runId: string, shown: Readonly<Record<string, number>>): void {
         if (this.portableFrozenRoot(this.get(runId).rootActionId)) fail('GENERATION_PLANNING_HISTORY_READ_ONLY');
         this.db().prepare(`UPDATE generation_runs SET binding_json=json_set(binding_json,'$."$recoveryAbandonment"',json(?)) WHERE run_id=?`).run(JSON.stringify(shown), runId);
@@ -790,7 +754,6 @@ export class GenerationRunRepository {
         if (this.portableFrozenRoot(this.get(runId).rootActionId)) fail('GENERATION_PLANNING_HISTORY_READ_ONLY');
         this.db().prepare(`UPDATE generation_runs SET binding_json=json_remove(binding_json,'$."$recoveryAbandonment"') WHERE run_id=?`).run(runId);
     }
-    /** 选区建议发出了请求、气泡还没回执显示过。升级前的运行没有这一笔。 */
     editorInlineAwaitingDelivery(runId: string): boolean {
         return this.bindingAt(runId, '$."$editorInlineAwaitingDelivery"')?.type != null;
     }
@@ -811,7 +774,6 @@ export class GenerationRunRepository {
         if (!this.db().inTransaction) fail('GENERATION_DIRECTORY_TRANSACTION_REQUIRED');
         const rows = this.db().prepare('SELECT run_id,root_action_id FROM generation_runs WHERE run_id IN (SELECT value FROM json_each(?))')
             .all(this.blueprintDirectoryCandidates()) as { run_id: string; root_action_id: string }[];
-        // 绑定读不出的运行续跑不了（get() 先报封存码），不用退役。
         const available = rows.filter(row => !this.portableFrozenRoot(row.root_action_id) && this.readableBlueprintRecovery(row.run_id)?.kind === 'available');
         const retire = this.db().prepare(`UPDATE generation_runs SET binding_json=json_set(binding_json,'$."$blueprintRetirement"','blueprints-cleared') WHERE run_id=?`);
         for (const row of available) retire.run(row.run_id);

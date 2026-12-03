@@ -4,11 +4,8 @@ import { GeminiProvider } from '../gemini-provider'
 import type { ModelProfile } from '../../../src/shared/ipc-channels'
 import samples from './provider-context-length-samples.json'
 
-// DeepSeek 与硅基流动 2026-10-25 实测返回的错误体（删去 request_id）；流式与非流式相同。
-// Gemini 没有 key，未实测；取自 Gemini API 对超长输入的公开报错形状。
 const DEEPSEEK_400 = JSON.stringify(samples.deepseek)
 const SILICONFLOW_400 = JSON.stringify(samples.siliconflow)
-// 同一个 32K 模型、短提示词、max_tokens 65,536（2026-10-26 实测）。
 const SILICONFLOW_MAX_TOKENS_400 = JSON.stringify(samples.siliconflowMaxTokens)
 const GEMINI_400 = JSON.stringify(samples.gemini)
 const UNRELATED_400 = '{"error":{"message":"Invalid model name","type":"invalid_request_error","param":null,"code":"invalid_request_error"}}'

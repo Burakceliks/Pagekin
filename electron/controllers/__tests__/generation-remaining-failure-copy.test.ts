@@ -37,7 +37,6 @@ const model: ModelProfile = { id: 'fixture', name: '合成模型', provider: 'op
 const sender = { isDestroyed: () => false, send: vi.fn() }
 let root = '', session: ProjectSessionContext
 
-/** 渲染端经 Electron 收到的样子：只有 message 过 IPC，前面加上调用通道。 */
 function invokeOverElectron(channel: string, ...args: unknown[]): Promise<unknown> {
   return Promise.resolve(mocks.handlers.get(channel)!({ sender }, ...args)).catch((error: unknown) => {
     throw new Error(`Error invoking remote method '${channel}': ${String(error)}`)

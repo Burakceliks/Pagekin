@@ -36,3 +36,16 @@
 
 - `proseTab`：正文里 Tab 插入两个 em 空格（U+2003，2em 正好是中文首行缩进两字，不依赖 CJK 字体），键盘用户因此出不去编辑区： 先按 Esc 打开 CodeMirror 的 tab-focus 模式，下一次 Tab 或 Shift+Tab 就按正常焦点顺序移出、不插空格； 中间按了别的键或编辑区失焦就关掉，Tab 恢复插空格。CodeMirror 自带的 Esc 只开 2 秒，这里不限时。 Esc 本身不拦，搜索框、沉浸写作等对 Esc 的处理照旧。
 - 排在按键绑定之前：方向键等被绑定处理掉的键也要关掉 tab-focus 模式
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/services/editor-inline-generation.ts`
+
+- `textAfter`：选区后最前 maxChars 字，截到其中最后一个句末；截过就标明后面还有，免得模型把摘录末尾当成章末。
+- `occurrence`：同一段原文在章里出现不止一次时，批注针对的是第几处。
+- `followingOpening`：有后文的续写插在中间，后文第一句就是停止点；选区在末尾时没有。
+
+### `electron/services/generation-source-binding.ts`
+
+- `editorInlineContext`：重建时从清单带回，沿用开跑时冻结的材料。
+- `editorInlineOriginEpoch`：主进程冻结选区操作初始身份，以便丢失响应后跨恢复定位。（原文：Main freezes the initial identity for lost-response navigation across resume.）

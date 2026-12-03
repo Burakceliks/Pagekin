@@ -155,3 +155,138 @@
 ### `src/components/run/use-model-calls.ts`
 
 - `useModelCalls`：这部作品最近的模型调用记录，每 2 秒刷新一次。数据与读取时的会话绑在一起： 旧请求晚到也不会显示到新会话，界面上永远只有当前会话的统计。
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/controllers/__tests__/fs-controller-project-boundary.test.ts`
+
+- `testFileSystem`：夹具暴露租约核验时机，并保留 Windows 句柄替换前的提交边界。（原文：The production controller has no Node fs fallback. This seam makes the lease timing visible while preserving the same beforeReplace commit boundary that the Windows handle helper exposes.）
+
+### `electron/controllers/__tests__/kb-controller-project-context.test.ts`
+
+- `confirmedProjectPath`：确认框冻结项目 A 后主库可能切到 B，接受操作仍须按冻结身份校验。（原文：The renderer freezes A before showing the confirmation. By the time the user accepts, the main-process database is already bound to B.）
+
+### `electron/controllers/__tests__/project-controller-context.test.ts`
+
+- #702：长篇升级要半分钟，放在 worker 里跑；期间旧书照常开着，验完才换库。
+- 即便路径一致，再次打开也会签发新租约并使旧操作快照失效。（原文：Same root, but a later open has already issued a new lease. The old operation's snapshot is no longer trusted even though its path matches.）
+- `shmStillMapped`：#702：强杀书童后马上重开，旧进程还没拆掉 project.db-shm 的映射段，SQLite 首个连接截断它时报这个错。
+
+### `electron/controllers/character-avatar-controller.ts`
+
+- 返回头像服务之前必须校验事件、作品号、租约和规范根目录。（原文：Must validate event + projectId + leaseId + canonical root before returning.）
+
+### `electron/controllers/db-controller.ts`
+
+- `lease`：导出 worker 还在读这本书时不能关库；等它停完后作品可能已换或被重新打开，路径和会话都再核对一次。 导出登记用的是会话作品根；传入路径的大小写可能与它不同。
+
+### `electron/controllers/finalization-controller.ts`
+
+- `registerFinalizationController`：#23 的窄 IPC 边界。这里不复用 db-controller 的路径兼容调用，也不向 shared IPC 增加宽泛路径 API；每个动作都必须带 #21 的当前项目会话并由 ProjectAccess 重新验证。
+
+### `electron/controllers/kb-controller.ts`
+
+- 所有 kb:* 操作需携带同一冻结会话；选择文件仍是外部授权能力。
+
+### `electron/controllers/project-controller.ts`
+
+- `FILES_BUSY_RETRY_MS`：SQLite 3.53 的 Windows 实现截断不了别的进程还映射着的 project.db-shm，报 SQLITE_IOERR_TRUNCATE。 强杀书童后旧进程先放开锁、过一会儿才拆映射，这段空档里打开就会撞上；失败的那次不改作品文件。
+- `stopExportsOfClosingProject`：换库前等当前这本书的在途导出停完：worker 还在读它时关库，会读到半关的库。
+- `TrustedProjectRollbackSnapshot`：回滚只使用变更前主进程核准的状态，渲染端记忆的路径仅供响应展示。（原文：A rollback boundary may only use authority observed and validated by the main process before this create/open operation changes the database. The renderer's remembered path is response metadata, never restoration input.）
+- `sameRecentProjectPath`：最近项目是导航元数据，删除后目录可能已经不存在，不能只依赖 realpath。 用主进程 canonical root 优先，失败时退回与渲染端一致的 Windows 词法路径键。
+- `assertRequiredProjectSession`：项目配置读写必须显式携带当前会话租约，路径本身不是授权。
+- 回滚快照缺失、过期或恢复失败时，不能留下指向半切换项目的数据库或租约。 close 先于 invalidate，避免后续 IPC 将旧租约误认为仍可写。
+- `activeSession`：同路径重开也会更换租约，产生文件或数据库副作用前须验证冻结租约。（原文：A matching path is not enough: reopening it creates a fresh lease. Check the frozen lease before any filesystem/database side effect.）
+- 首次启动没有旧项目可恢复。创建只负责落盘，因此显式关闭刚创建的 数据库并清空租约，保持 renderer 随后调用 project:open 前的中立态。
+- `registerRecentProject`：最近项目导航元数据的唯一写入口。
+- `databaseState`：创建只提交磁盘数据；渲染进程随后通过同一串行队列执行打开。 在此之前恢复旧项目，避免主进程与仍显示旧项目的界面身份分裂。
+- 让已经发出的后续打开请求先登记身份，避免旧请求抢先切换全局数据库。
+- `projectPath`：最近项目条目是主进程管理的引用，不能用于授权任意路径。（原文：Persisted recent entries are main-owned project references, not arbitrary path authority.）
+- `verified`：重开当前这本时主进程正持有它，不另起 worker 校验（它已是当前版本）。
+- 校验期间旧书照常开着、可能又起了导出，所以紧挨换库再停。
+- 等待期间别的请求要看到一本开着的书：先回到打开前的状态再等。
+- `folderName`：如果是从空目录新建并打开，尝试初始化
+- 初始化与读取期间若同步触发了更新请求，旧事务必须恢复渲染进程仍展示的项目。 此处不再主动让出事件循环，避免其他项目级进程通信观察到尚未提交的数据库连接。
+- 保存/更新项目配置 注意：这个接口前端可能还传入许多小说配置字段，需要映射到数据库。
+- 最近项目是导航便利数据，不属于项目核心提交。写入失败不能把已经 已提交的数据库保存即使被误报为失败，也不能让渲染进程保留过期草稿。
+- 项目配置更新遵循相同规则。
+- 在途导出占着知识库闸门和源库句柄，先停掉再关库删目录；等待期间作品可能被切走、目录可能被换，停完按删除授权重新核对。
+- `directoryDeleted`：删除目录是不可逆提交点。rmSync 即使抛错也可能已经完成删除， 因此必须以磁盘事实决定返回语义，而不是只看异常。
+- 删目录时没占着打开队列，期间可能已经开了另一本书。
+
+### `electron/database.ts`
+
+- `initProjectDatabase`：已有项目须先完成验证，再取得可写句柄或执行会话隔离。（原文：Existing projects are verified before acquiring a writable handle or fencing.）
+- `content`：句柄还未执行语句时未开启 WAL，先比对身份才能在拒绝时安全关闭而不触发检查点。（原文：Compare before any statement: an unused handle has not opened the WAL, so closing it on refusal cannot checkpoint.）
+- `onProjectDatabaseBeforeClose`：主进程所有者须同步记录暂停或取消并停止调度，关库前由外层等待异步工作结束。（原文：Main owners must synchronously persist pause/cancel and stop new dispatch. Async work must be awaited by their own outer lifecycle before asking to close.）
+- `closingDatabase`：先清进程可见身份再关原生句柄，关闭失败也不会继续使用半关闭的库。（原文：Clear the process-visible identity before closing the native handle. If the close itself throws, callers still fail closed instead of treating a half-closed database as the active project.）
+- `fenceProjectSession`：会话所有权的更新独立于数据库结构迁移。（原文：Session ownership changes are separate from schema migration.）
+
+### `electron/migrations/baseline-schema.ts`
+
+- 打开项目划分新会话，旧句柄持有的运行必须先隔离才能由新渲染层恢复。（原文：Opening a project database is a process/session boundary. Any persisted running owner belonged to the previous handle and must be fenced before a new renderer can resume the run.）
+
+### `electron/repositories/generation-run-repository.ts`
+
+- 在开始操作时捕获已准入的项目句柄，防止换书将未完成写入导向新库。（原文：Capture this project's admitted handle once. A later project switch must never redirect in-flight generation writes into another DB.）
+
+### `electron/repositories/project-core-repository.ts`
+
+- 初始化项目配置（创建项目时调用）
+
+### `electron/services/__tests__/chapter-trash.test.ts`
+
+- `otherProject`：另开一部作品 B（模拟复制出来的作品：收据或定稿 ID 与 A 相同），返回它的根目录。
+
+### `electron/services/__tests__/generation-source-binding.test.ts`
+
+- 主进程在**会话-1** 捕获；项目 id 与会话无关，租约不进身份。
+
+### `electron/services/__tests__/project-access.test.ts`
+
+- Windows 可把临时父目录的 8.3 短名展开，项目身份须按规范根比较。（原文：Windows may canonicalize a temporary parent from its short (8.3) form to its long form. Project identity is the canonical root, not spelling.）
+
+### `electron/services/__tests__/project-open-verification.test.ts`
+
+- `unfinishedProject`：新建作品建库中途失败或被强杀：清单写好了，库文件是空的或还没建出来。
+
+### `electron/services/chapter-deletion-service.ts`
+
+- 排队等到的工作开始前、跨过 await 之后，都要确认打开的还是发起它的那部作品；作品换了就拒绝，不碰另一部作品的库。 清理中途被拒时，原作品的收据停在待续跑，重新打开后照常重试（清理本身是幂等的）。
+
+### `electron/services/character-asset-service.ts`
+
+- `storageRoot`：角色资产根须是会话解析器已授权的规范 .ai-novel 目录。（原文：Explicit canonical .ai-novel root authorized by the session resolver.）
+
+### `electron/services/finalization-service.ts`
+
+- `projectRoot`：已由 ProjectAccess 验证并 canonicalize 的项目根目录。
+- `projectRoot`：已由 ProjectAccess 验证并 canonicalize 的项目根目录。
+
+### `electron/services/project-access.ts`
+
+- `ProjectRootRequiredError`：所选目录缺少有效项目清单或可信旧版指纹。
+- `ProjectSessionStaleCode`：请求携带的会话已被换开或重开的作品取代；属于预期竞态，不是故障。 租约不符、声称的项目根不符、主进程当前数据库不符分开记码，便于反馈定位；界面按同一种情况说明。
+- `ProjectSessionCredential`：渲染层只传递租约的公开凭证，不取得以规范根路径直接授权的能力。（原文：Renderer-visible portion of a lease. #21 can pass this through additional project-level IPC channels without exposing the canonical root as authority.）
+- 主进程返回冻结租约副本作为回滚候选，真正使用前仍须核对当前会话。（原文：Capture the main-process lease currently trusted for a rollback boundary. The caller receives a frozen copy so it cannot mutate the authority kept by this service; it must still call assertCurrentSession before using it.）
+- 验证 IPC 携带的完整项目会话上下文：租约、声称的项目根和主进程当前数据库 必须全部指向同一个 canonical root。路径从不单独构成授权。
+- `projectAccess`：主进程唯一租约登记处；后续业务 IPC 通过 assertCurrentSession 逐步迁移。
+
+### `electron/services/project-archive-service.ts`
+
+- 排队等闸门期间作品可能被关掉或换掉，取快照前重查。
+
+### `electron/services/project-data-locator.ts`
+
+- `getNewProjectDatabasePath`：新建项目时验证规范身份只允许确定新库位置，不授予数据库访问权。（原文：New-project creation checks the canonical identity, but grants no DB access.）
+- `activateCanonicalProjectData`：业务存储准入必须执行真实只读 SQLite 验证，形状或清单本身不足以授权。（原文：Admission always performs the real read-only SQLite verifier; shape-only objects or a forged manifest cannot grant a business storage locator.）
+
+### `electron/services/project-format-migration.ts`
+
+- `databaseName`：数据库名和规范清单定位由唯一中央所有者验证提供。（原文：Validated canonical manifest/DB locator, supplied by the single central owner.）
+
+### `electron/utils/project-context.ts`
+
+- `assertRequiredExpectedProjectPath`：对可能修改或读取项目数据的通道，调用方必须显式携带冻结的项目身份。
+- `assertProjectFilePath`：使用 realpath 后的项目根与目标比较，拒绝 junction/symlink 指向项目外部。 existing 适用于读取/枚举；writable 适用于允许目标尚未存在的写入/建目录。
+- 先做词法边界检查，避免对明显越界且不存在的路径暴露 ENOENT， 再通过 realpath 检查项目目录内的 junction/symlink 是否实际指向外部。

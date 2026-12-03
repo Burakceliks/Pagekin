@@ -117,3 +117,106 @@
 ### `src/components/stage/architecture/StageArchitecture.tsx`
 
 - `useCastSummary`：角色名单一节的摘要。角色卡在打开作品后单独载入（角色多时要几百毫秒），载完之前只这一节写「正在读取」，其余三节照常可用。
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/migrations/baseline-schema.ts`
+
+- 角色事实继续存放于 characters；这里仅建立 revision、迁移与幂等元数据。 旧角色图谱原文在首次打开时只归档，不自动解析或改写。
+
+### `electron/migrations/m02-character-identity.ts`
+
+- 历史关系字符串不能证明目标身份，即便名字唯一也不能据此绑定。（原文：The old string has no source-bound target authority, even if a name is unique.）
+- 迁移事务内核对旧字段并独存原值，以允许日后作者合法编辑。（原文：Check every old field while the migration still owns the transaction. Later verification must allow legitimate author edits, so immutable originals persist separately.）
+
+### `electron/repositories/__tests__/character-roster-identity-fact-hash.property.test.ts`
+
+- `Database`：属性测试：S09C P1 的公开事实哈希必须在「同名角色」和「关系重指向」这类 组合空间里真的可区分。这些正是手工 fixture 最容易漏掉的角落。 每个 run 都要一个干净的物理库，但每次重跑迁移太慢，所以先建一份模板库， 之后每个用例只复制文件 —— 仍然是真实 SQLite，不是内存替身。
+- 两次提交的显示名完全一致，只有稳定目标 ID 不同。
+- 身份项目里两个契约必须真的不同，否则 P1 的区分没有意义。
+- 中途改过一次又改回来：事实相同就必须得到相同的哈希，不能被隐性历史污染。
+
+### `electron/repositories/__tests__/character-roster-identity-fact-hash.test.ts`
+
+- `fixture`：两个同名角色加一个观察者，用来证明公开 factHash 以稳定 ID 而不是显示名取事实。
+- `retarget`：观察者指向某个同名目标，显示名在两次提交中完全相同。
+- `observer`：两次提交的可见事实在显示名层面完全相同，只有稳定目标 ID 不同。
+
+### `electron/repositories/__tests__/character-roster-repository.test.ts`
+
+- 将元数据刻意置为“待修复”而数据库已有卡，代表损坏/不一致状态。
+
+### `electron/repositories/__tests__/import-global-facts-legacy-receipt.test.ts`
+
+- 身份 schema 项目里两者必须真的不同，否则本文件的区分就没有意义。
+
+### `electron/repositories/blueprint-repository.ts`
+
+- `rosterReceipt`：名单回执只记录哈希与版本，事实表保有权威快照。（原文：Hash/revision evidence only; the authoritative roster snapshot stays in its fact tables.）
+
+### `electron/repositories/character-repository.ts`
+
+- CharacterRepository — 角色卡 (characters 表) currentState 子结构已拍平为 cs_* 前缀列，杜绝 JSON 大字段。
+
+### `electron/repositories/character-roster-repository.ts`
+
+- `requiredTextOrFiniteNumber`：只有领域允许数字标量表达的字段才能走文本或有限数的规范化。（原文：Only fields whose domain explicitly permits numeric scalar expression use this normalizer.）
+- `normalizeAuthorRosterEntry`：标量验证可共用，作者提交的关系必须另按稳定身份校验。（原文：Shared scalar validation; the author boundary validates relationships by ID separately.）
+- `renderCharacterRosterMarkdown`：只从结构化角色名单生成展示 Markdown。此函数绝不读取或解释旧 Markdown。
+- `clearLegacyCharacterArchitecture`：清空故事架构时丢弃升级遗留的角色架构原文，再按当前 ID 事实重建投影。
+- `refreshCharacterIdentityProjection`：兼容展示文本只由 ID 事实派生，不能反向写入身份。（原文：Compatibility prose is derived from ID facts and never acts as an identity write source.）
+- `identityEntries`：身份 schema 项目额外读取带稳定 ID 的事实，用于公开 DTO 与公开事实哈希。 持久化 meta.fact_hash 仍是姓名版本，ready 校验不受影响。
+- `commitCharacterIdentities`：只有主进程审批边界能提供 authorize，旧姓名提交不得进入身份写入入口。（原文：Only the main approval boundary supplies authorize. Legacy name-only commits never reach this API.）
+- `prior`：采用生成文字时须逐字段合并来源，未改动的作者字段保留原归属。（原文：Field provenance is merged so adopting generated text never relabels untouched author fields.）
+- 通用旧关系解析不能改写不可变定稿快照或版本化提议封装。（原文：Generic legacy resolution cannot mutate immutable finalization snapshots or versioned proposal envelopes.）
+
+### `electron/repositories/character-roster-schema.ts`
+
+- `ensureCharacterRosterSchema`：结构化角色名单只保存并发控制、迁移和投影元数据。 角色条目本身始终留在已有的 characters 表中，避免建立并列 JSON 事实源。
+- `initializeCharacterRosterMetadata`：复制后分类已有角色事实，不执行 DDL，也不改写既有名单收据。（原文：Classify copied facts without DDL or rewriting an existing roster receipt.）
+
+### `electron/repositories/project-clear-repository.ts`
+
+- session 是清空角色卡所需的作者身份；角色走与作者删除相同的退休路径，历史身份记录保留。
+
+### `electron/services/__tests__/finalized-character-generation.test.ts`
+
+- 显式确认角色身份不能用历史标签覆盖作者后来改过的名字。（原文：Explicit identity confirmation must not write the historical label back over a later author rename.）
+
+### `electron/services/__tests__/legacy-project-copy-import.test.ts`
+
+- 旧 ready 哈希应通过既有名单提交路径生成，使夹具保留真实来源。（原文：Produce old ready hashes through the existing roster commit path.）
+
+### `electron/services/__tests__/main-generation-owner.test.ts`
+
+- 采用提议会改变名单来源，重放阶段仍须通过写入时效校验。（原文：Adoption changes the roster source; a stage replay must retain its write-currentness gate.）
+
+### `electron/services/character-asset-service.ts`
+
+- 崩溃遗留的资产只登记为可回收孤儿，不在扫描时删除。（原文：Records crash leftovers as recoverable orphans; it never deletes them.）
+
+### `electron/services/character-proposal-service.ts`
+
+- 提议来源与持久封装使用同一 JSON 表示，可选字段的省略方式也要一致。（原文：The source and durable envelope share one JSON representation, including omitted optional fields.）
+- 提出它的蓝图或生成来源变了，接受必然失败；这里抛错就不列出。
+- 定稿里的历史显示名不能授权覆盖作者后来改过的角色名。（原文：A finalized occurrence carries a historical display label, not permission to rename an existing identity.）
+- `findCharacterProposalEvidence`：提议证据必须精确匹配持久来源，不能用最近的同名角色或提议替代。（原文：Find an exact durable source, never a latest-name or latest-proposal fallback.）
+
+### `electron/services/character-roster-author.ts`
+
+- `field`：校验须原样保留未修改的作者字段及留存的旧文本。（原文：Validation must not trim unchanged author fields or rewrite preserved legacy text.）
+- `commitAuthorCharacterRoster`：作者提交只接受捕获会话的主进程 IPC，不许可生成或仅凭姓名的提交。（原文：Called only by the captured main project-session author IPC. No generation or name-only admission.）
+
+### `electron/services/finalized-character-generation.ts`
+
+- `batch`：未命名的出现项保留在持久产物内，不能为采用它而编造姓名。（原文：Nameless occurrences remain visible in the durable artifact; never invent a name for adoption.）
+
+### `electron/services/generation-character-proposal-proof.ts`
+
+- `last`：补卡失败后不再有请求，最后那次失败的补卡没有可用输出，它那批人按没补出算。
+- `assertDirectoryBlueprintsUnchanged`：只拦列出、检查和接受，不拦登记：作者改过提出它的那章后，提议照样能登记，但不能再接受。
+
+### `electron/services/legacy-roster-source.ts`
+
+- `factsHash`：factsHash 按实际行计算，涵盖退休身份和作者状态，不采用元表的存储哈希。（原文：Actual rows, including retired identities and author state, not stored meta.fact_hash.）
+- `receipt`：首次确认和每次持久化重放须返回相同 JSON 表示。（原文：Return the same JSON representation on the first ACK and every persisted replay.）

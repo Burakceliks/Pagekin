@@ -55,3 +55,55 @@ Windows 和 macOS 共享 GitHub 最新正式 Release 作为版本源，但执行
 - 活跃任务集合中标记为已完成或失败的任务，也可能正处在最终落盘和移入历史之间， 因此不能只检查运行中、已暂停或等待中的状态。
 - 用户停留在未保存确认框期间也可能启动任务，最终安装动作前必须再次检查。
 - `dismiss`：只关掉指定的拦截：确认放弃后重查到任务时已换成任务拦截，随后确认框自己的关闭不能把它也关掉。
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/controllers/update-controller.ts`
+
+- `UpdateIpcRegistrar`：可替换的 IPC 注册边界，便于独立验证，不把 Electron 对象传入服务层。
+- 由主进程提供，负责向已有窗口广播状态。
+- `registerUpdateController`：注册更新功能的 IPC 通道。 更新器只存在于主进程；渲染进程只能读取普通数据、请求检查、延后提示和显式安装。
+
+### `electron/main.ts`
+
+- 更新功能失败不能阻断作者进入应用；窗口先于更新运行时创建。
+
+### `electron/services/electron-updater-adapter.ts`
+
+- `ElectronUpdaterLike`：仅描述本项目实际使用的 electron-updater 表面，便于在单测中替换。
+- `configureElectronUpdater`：配置 GitHub 正式版更新器。 更新源由 Electron Builder 写入 app-update.yml；下载由 UpdateService 显式驱动， 安装只允许由 `requestInstall` 调用。
+- `quitAndInstall`：“立即重启更新”应当完成无人值守替换并自动拉起新版本；Electron 默认参数会打开 assisted NSIS 向导并且安装后不重启应用。
+- `createElectronUpdaterBackend`：仅由已安装的 Electron 主进程调用。 electron-updater 保持为 package.json 中的真实运行时依赖；这里的 createRequire 只是让纯服务单测不加载 Electron 运行时。
+
+### `electron/services/github-release-update-backend.ts`
+
+- `createGitHubReleaseUpdateBackend`：macOS 更新检查只取 GitHub 元数据，打开固定下载页面是另一个主进程动作。（原文：macOS uses GitHub metadata only; opening the fixed download page is a separate main-process action.）
+
+### `electron/services/update-preferences-store.ts`
+
+- `GlobalConfigUpdatePreferencesStore`：更新偏好只能写入已准入的规范全局数据世代。（原文：Updates only the configuration in the admitted canonical global generation.）
+
+### `electron/services/update-runtime.ts`
+
+- `isWindowsUpdateRuntimeEnabled`：只有已安装的 Windows 应用才允许触达 GitHub Release 更新器。
+- `hasWindowsUpdateConfiguration`：Electron Builder 将发布更新源写入 resources/app-update.yml。解压测试包没有 这个文件时，不能把本地配置缺失误导为网络故障，更不能启动更新器探测。
+
+### `electron/services/update-service.ts`
+
+- 主进程中的更新检查服务。 该文件只依赖一个可替换的更新后端；Electron 的 autoUpdater 适配器位于单独文件， 从而避免把更新器对象或其错误直接暴露给渲染进程。
+- 返回 false 表示偏好未能被安全持久化。
+- `updateConfiguration`：打包测试或解压构建可能没有 app-update.yml，配置状态须能表示缺失。（原文：A packaged test/unpacked build may lack Electron Builder's app-update.yml.）
+- `UpdateService`：更新服务的最小公共行为：在已打包的应用中，成功自动检查每天最多一次； 用户手动检查始终可以绕过该频率限制。
+- 订阅经过净化的更新状态；回调不会接触 autoUpdater 或原始错误对象。
+- 无法读取或保存检查日期时，不自动联网，避免每次重启都绕过“每天一次”的上限。
+- 串行队列内须再查下载状态，因为早先排队的检查可能已经开始或完成下载。（原文：Re-check inside the serialized queue: an earlier queued check may have started or completed the download after this operation passed its public guard.）
+- Windows 下载仅由渲染端的显式请求启动。（原文：Windows only: download starts after an explicit renderer request.）
+- macOS 只经注入操作打开唯一可信的固定 Releases 地址。（原文：macOS only: the injected closure opens one fixed, trusted Releases URL.）
+- 只响应渲染进程明确发出的安装请求。
+- 写入失败不能让后台更新或手动检查演变为未处理异常。
+- 自动检查失败只留在主进程；不向渲染进程提供打扰性错误状态。
+
+### `electron/services/update-startup.ts`
+
+- `startUpdateRuntime`：启动更新功能，但绝不让更新器成为应用启动的前置条件。 Electron 的窗口已先创建；这里任何依赖加载、配置读取或自动检查失败都会降级为 更新功能不可用，而不是中断作者继续使用本地工作区。
+- 保留 packaged 状态，以便手动检查能显示配置缺失的可行动错误；但绝不创建 electron-updater 或进行自动网络检查。

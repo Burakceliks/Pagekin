@@ -248,9 +248,6 @@ describe.runIf(process.platform === 'win32')('Windows handle-bound secure file s
     fs.writeFileSync(legacyTarget, 'inside', 'utf8')
     fs.writeFileSync(path.join(outsideRoot, 'secret.txt'), 'outside', 'utf8')
 
-    // This mirrors the old controller flow: it validates a string path, then
-    // performs a separate path-based read. The validation succeeds before the
-    // attacker swaps the guarded segment.
     expect(fs.realpathSync.native(legacyTarget)).toContain('selected')
     replaceWithOutsideJunction(selectedRoot, outsideRoot)
 

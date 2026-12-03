@@ -3,21 +3,11 @@ import { existsSync, realpathSync, statSync } from 'node:fs'
 import path from 'node:path'
 import * as electron from 'electron'
 
-/**
- * Windows exposes these as the volume serial number and 64-bit file index of
- * the root directory handle. The values are captured when authority is issued,
- * never re-sampled when the helper performs I/O.
- */
 export interface SecureRootIdentity {
   readonly volumeSerialNumber: string
   readonly fileIndex: string
 }
 
-/**
- * A path capability is intentionally root-relative. Callers must never turn it
- * back into a host path for I/O: the platform helper opens every component from
- * a root directory handle without following symlinks or reparse points.
- */
 export interface SecureFileCapability {
   rootPath: string
   relativePath: string
@@ -43,10 +33,6 @@ export interface SecureFileSystem {
   listDirectory(capability: SecureFileCapability): Promise<SecureDirectoryEntry[]>
 }
 
-/**
- * Historical compatibility name. New production code should use
- * `SecureFileSystem`, which is implemented by both Windows and Darwin helpers.
- */
 export type WindowsSafeFileSystem = SecureFileSystem
 
 type HelperOperation = 'read' | 'write' | 'rename' | 'mkdir' | 'exists' | 'list'
@@ -71,7 +57,6 @@ interface HelperResponse {
 }
 
 export interface WindowsSafeFileSystemOptions {
-  /** Test seam. Production always launches the bundled helper. */
   invoke?: (request: HelperRequest) => Promise<HelperResponse>
   helperPath?: string
   timeoutMs?: number
@@ -142,11 +127,6 @@ function validateRootIdentity(identity: unknown): SecureRootIdentity {
   return Object.freeze({ volumeSerialNumber, fileIndex })
 }
 
-/**
- * Snapshot the resolved root directory's Windows identity at the authorization
- * boundary. A later junction substitution can resolve the same rootPath to a
- * different directory, but cannot forge this handle identity.
- */
 export function captureSecureRootIdentity(rootPath: string): SecureRootIdentity {
   try {
     const canonicalRoot = realpathSync.native(rootPath)
@@ -180,10 +160,6 @@ function assertSafeSegment(segment: string): void {
   }
 }
 
-/**
- * Keeps the lexical component of the capability deliberately boring. The
- * helper repeats this validation because its JSON input is a security boundary.
- */
 export function normalizeSecureRelativePath(relativePath: string): string {
   if (
     typeof relativePath !== 'string'
@@ -269,15 +245,12 @@ function defaultHelperPath(options: {
   if (packagedPath && existsSync(packagedPath)) return packagedPath
   if (options.isPackaged) throw secureError('SECURE_FS_HELPER_UNAVAILABLE')
 
-  // Development and tests may execute directly from the source tree.
   const sourcePath = path.resolve(options.cwd, 'electron', 'security', helperFileName(options.platform))
   if (existsSync(sourcePath)) return sourcePath
   throw secureError('SECURE_FS_HELPER_UNAVAILABLE')
 }
 
 function electronAppIsPackaged(): boolean {
-  // Vitest/Node do not expose Electron's main-process `app` export. The
-  // production Electron namespace does, and app.isPackaged is authoritative.
   try {
     return electron.app.isPackaged === true
   } catch {
@@ -346,12 +319,9 @@ async function invokeBundledHelper(
         finish(() => reject(secureError('SECURE_FS_HELPER_INVALID_RESPONSE')))
       }
     })
-    // stderr is intentionally not surfaced: it may contain host paths or
-    // provider-specific diagnostics that must not travel back to the renderer.
     child.stderr.resume()
     child.once('close', () => finish(() => {
       try {
-        // 整段收完再解码，跨块的多字节字符才不会被拆坏。
         resolve(parseResponse(Buffer.concat(chunks).toString('utf8').trim()))
       } catch (error) {
         reject(error)
@@ -361,11 +331,6 @@ async function invokeBundledHelper(
   })
 }
 
-/**
- * The helper keeps the temporary file and both directory handles open while
- * this callback runs. That preserves the project-lease revalidation point
- * immediately before replacement without reopening a path by name.
- */
 async function invokeBundledAtomicWrite(
   request: HelperRequest,
   platform: SecureFileSystemPlatform,
@@ -647,10 +612,8 @@ export function createSecureFileSystem(
   }
 }
 
-/** Historical compatibility factory; prefer createSecureFileSystem in new code. */
 export const createWindowsSafeFileSystem = createSecureFileSystem
 
-/** The only production implementation. There is intentionally no Node fs fallback. */
 export const windowsSafeFileSystem = createSecureFileSystem({
   isPackaged: electronAppIsPackaged(),
 })

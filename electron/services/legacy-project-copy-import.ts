@@ -104,7 +104,6 @@ function hasTransferredRuntimeAuthority(databasePath: string): boolean {
   } finally { db.close() }
 }
 
-/** A11 keeps readable call history without transferring model configuration or raw errors. */
 function captureLegacyCalls(databasePath: string) {
   const db = new Database(databasePath, { readonly: true, fileMustExist: true })
   try {
@@ -139,7 +138,6 @@ function restoreSafeLegacyDiagnostics(databasePath: string, calls: ReturnType<ty
   } finally { db.close() }
 }
 
-/** Adopt only complete originals already inside the copied legacy project. */
 async function adoptLegacyKnowledgeOriginals(sourceRoot: string, copiedRoot: string, builtRoot: string, storage: string): Promise<void> {
   const directory = path.join(storage, 'lancedb')
   if (!exists(directory)) return
@@ -183,7 +181,6 @@ async function adoptLegacyKnowledgeOriginals(sourceRoot: string, copiedRoot: str
   } finally { connection.close() }
 }
 
-/** Only the qualified offline copy has the old primary-key rows as target authority. */
 async function adoptCopiedLegacyCards(db: import('better-sqlite3').Database, oldDatabase: string): Promise<void> {
   const initial = readLegacyRosterSource(db)
   const readySource = initial.snapshot.migrationState === 'ready'
@@ -198,8 +195,6 @@ async function adoptCopiedLegacyCards(db: import('better-sqlite3').Database, old
   try {
     if (readySource && !(old.prepare('PRAGMA table_info(characters)').all() as { name: string }[])
       .some(column => column.name === 'cs_provenance')) {
-      // Qualified v1.0 lacks this later column. Reuse the full roster validator
-      // on a disposable snapshot so its legacy DDL cannot write the old copy.
       rosterCheckPath = path.join(path.dirname(oldDatabase), `.roster-check-${randomUUID()}.db`)
       await old.backup(rosterCheckPath)
       rosterCheck = new Database(rosterCheckPath, { fileMustExist: true })
@@ -214,7 +209,6 @@ async function adoptCopiedLegacyCards(db: import('better-sqlite3').Database, old
         || initial.identityRevision !== 0 || db.prepare('SELECT 1 FROM character_relationships LIMIT 1').get()) reject()
       const mapped = rows.map((row, index) => {
         const origin = origins.find(item => item.source_key === `legacy:characters:${index}`)
-        // The qualified v1.0 adapter adds this empty provenance column before M02.
         const original = JSON.parse(serialize({ ...row, cs_provenance: 'cs_provenance' in row ? row.cs_provenance : '{}' })) as unknown
         if (!origin || !isDeepStrictEqual(JSON.parse(origin.original_row_json), original) || origin.original_hash !== hash(origin.original_row_json)
           || typeof row.name !== 'string' || !row.name.trim()) return reject()
@@ -262,7 +256,6 @@ async function adoptCopiedLegacyCards(db: import('better-sqlite3').Database, old
           bindings.push({ ...binding, relation: edge.relation, sourceName: row.name })
         }
       }
-      // Chapter planning names are preserved verbatim; only exact old roster keys bind.
       const blueprints = old.prepare('SELECT chapter_number,characters FROM blueprints').all() as { chapter_number: number; characters: string }[]
       for (const blueprint of blueprints) {
         if (!blueprint.characters) continue
@@ -293,7 +286,6 @@ async function adoptCopiedLegacyCards(db: import('better-sqlite3').Database, old
         if (source.snapshot.migrationState !== 'ready' || source.snapshot.status !== 'ready') reject()
       } else adoptLegacyCards(db, { operationId: 'offline-project-copy', expectedRevision: source.snapshot.revision,
         expectedLegacyHash: source.legacyHash, expectedIdentityRevision: source.identityRevision, expectedFactsHash: source.factsHash })
-      // 旧卡里的关系在 M08 之后才落表，补它们的基线节点；已有节点被 OR IGNORE 吸收。
       insertContinuityBaseline(db)
     }).immediate()
   } finally {
@@ -303,14 +295,9 @@ async function adoptCopiedLegacyCards(db: import('better-sqlite3').Database, old
   }
 }
 
-/** Explicit offline import. Caller prompts the user to close the old editor/sync
- * processes, owns the new target choice, and registers the result only on ready.
- * All SQLite/Lance writes occur inside an attempt-owned copy.
- */
 export async function importLegacyProjectCopy(options: {
   sourceRoot: string
   targetRoot: string
-  /** Native path-limit override for isolated tests. Production leaves this unset. */
   preflightOptions?: ProjectStoragePreflightOptions
   checkpoint?: (phase: string) => void
 }): Promise<{ state: 'ready'; projectId: string; targetRoot: string } | { state: 'blocked'; code: string }> {
@@ -367,7 +354,6 @@ export async function importLegacyProjectCopy(options: {
     const originalSchema = probeProjectSqlite({ databasePath: oldDatabase })
     if (originalSchema.schemaVersion !== 0) fail('LEGACY_IMPORT_UNSUPPORTED_SOURCE')
     const migratedSchema = await backupProjectSqlite({ sourceDatabasePath: oldDatabase, targetDatabasePath: newDatabase })
-    // The qualified v1.0/v1.1 adapter verifies every old table and column inside backupProjectSqlite.
     if (migratedSchema.schemaVersion !== CURRENT_DESKTOP_SCHEMA_VERSION) fail('LEGACY_IMPORT_SQLITE_CONTENT_CHANGED')
     const hasHistory = hasTransferredRuntimeAuthority(newDatabase)
     checkpoint('sqlite-converted')
@@ -397,8 +383,6 @@ export async function importLegacyProjectCopy(options: {
     if (parseCanonicalProjectManifest(JSON.parse(fs.readFileSync(path.join(storage, 'project.json'), 'utf8'))).projectId !== projectId) fail('LEGACY_IMPORT_IDENTITY_INVALID')
     if (hasHistory) {
       const snapshotGeneration = randomUUID()
-      // Manifest-less legacy projects have no project UUID. Start a new lineage at this
-      // target identity rather than attributing historical rows to an inferred source.
       const lineageRootId = sourceProjectId ?? projectId
       const legacyCalls = captureLegacyCalls(newDatabase)
       const { history } = sanitizePortableDatabase(newDatabase)

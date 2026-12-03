@@ -9,12 +9,10 @@ import { handle } from '../ipc/handle'
 import { applyNetworkProxy } from '../network-proxy'
 
 export function registerConfigController() {
-  /** 读取全局配置 */
   handle('config:get', async () => {
     return readJsonFile<GlobalConfig>(GLOBAL_CONFIG_PATH, DEFAULT_GLOBAL_CONFIG)
   })
 
-  /** 保存全局配置 */
   handle('config:set', async (_event, config: Partial<GlobalConfig>) => {
     let undoProxy: (() => void) | undefined
     try {

@@ -44,3 +44,39 @@
 
 - `writingSkills`：字段用途：启动时冻结的写作 Skill 的安全展示元数据（原文：Safe display metadata for workflow-start-frozen writing skills.）
 - `writingSkills`：现行规则：完整不可变内容在第一步开始前冻结一次（原文：Full immutable content frozen once before the first workflow step starts.）
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/controllers/__tests__/writing-skill-app-data.test.ts`
+
+- 设置页经由 Skill 注册中心读取 skills:list-user；这里把渲染层的 IPC 直接接到主进程处理器上。
+- `settingsView`：设置页看到的已安装 Skill：经注册中心解析 skills:list-user 的结果。
+
+### `electron/controllers/app-data-controller.ts`
+
+- `installUserWritingSkill`：把已确认的候选写入全局用户 Skill 库。GitHub 导入只写 SKILL.md（bundle 为 undefined，与旧版一致）； 本机导入另写并入的附带文件和安装清单，清单为空也写，列表与生成据此只读清单里的文件。
+- 清单先写：安装中途崩溃时目录被判为「已损坏」而不是按旧规则「兼容」却缺了附带内容。
+- `withoutContent`：回给渲染层的检查结果不带提示词正文，安装时以主进程重新读取的内容为准。
+- `registerAppDataController`：已准入全局 generation 的提示词和用户 Skill 只能由此固定根目录控制器访问；渲染层不接收 任意 app-data 路径，也不借用外部文件授权。
+- `localCandidates`：每个渲染进程最多保留一个待安装的本机候选，新的选择会替换旧的。
+- 确认后须重新获取 GitHub 内容，不信任渲染端提交的检查结果。（原文：Refetch after confirmation. Renderer-provided inspection data is never trusted as install input.）
+- `loaded`：确认后重新读盘，只安装与检查时逐字节相同的内容。
+
+### `electron/services/generation-source-binding.ts`
+
+- 内置 Skill 由可信纯读取器选择，外部导入继续走更严格的准入。（原文：Bundled skills are an existing product capability, selected through the trusted pure getter. External imports retain their stricter gate.）
+
+### `electron/services/writing-skill-package.ts`
+
+- `bundledFiles`：并入提示词的附带文件原文，顺序与 inspection.bundledFiles 相同；安装时原样写盘并记入清单。
+- `readTextFile`：读取一个普通 UTF-8 文本文件；链接、非普通文件、超限或非 UTF-8 一律拒绝。
+- `skillDirectoryFileReader`：按刚选中的 Skill 文件夹读取附带文本。逐段 lstat，路径上任何一段是链接或不是目录都视为不存在。
+- `listFolderFiles`：列出文件夹内的文件（POSIX 相对路径），遇到链接整体拒绝；以点开头的条目（如 .git）不计入。
+- `loadLocalWritingSkill`：读取并检查一个本机 SKILL.md 文件或 Skill 文件夹；只读，不写任何位置。
+- `bundledLower`：引用写法与磁盘上的大小写可以不同（`](Forms.md)` 读到 forms.md），比对时不分大小写。
+- `WRITING_SKILL_BUNDLE_MANIFEST`：本机导入写进 Skill 目录的安装清单。以点开头，再次从这个目录导入时会被忽略。
+- `writingSkillBundleManifest`：清单记录并入文件的相对路径（按引用顺序）与安装时写下的 UTF-8 字节的 SHA-256。
+- `parseBundleManifest`：清单来自磁盘，按不可信输入解析；任何一项不合规都返回 null。
+- `readInstalledWritingSkillBundle`：读取已安装 Skill 的附带文件：只读清单列出的文件，逐个比对哈希。 read 返回 null 表示文件不存在，抛错表示不安全或读不到。设置页的列表与生成来源绑定共用这一条判定。
+- `readInstalledSkillFile`：按已安装 Skill 目录读取一个文件，规则与生成来源绑定的读取相同： 路径上任何一段是链接、中间段不是目录、末段不是只有一个硬链接的普通文件，都抛错；不存在返回 null。
+- 不依赖调用方先校验：`.`/`..` 片段一律拒绝，读取不会越出 Skill 目录。

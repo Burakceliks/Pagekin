@@ -11,7 +11,6 @@ import { readReviewProof } from '../../../src/shared/review-proof'
 import { exportPortableProject } from '../project-archive-service'
 import { restorePortableProject } from '../project-restore-service'
 
-/** 从 26cb66a26（库版本 11）导出的真实便携包，带一条已保存的审稿与修稿循环（v1 证明）。 */
 const SCHEMA11_REVIEW_ARCHIVE = path.resolve('test/fixtures/portable/schema11-review-cycle.ainovel')
 const roots: string[] = []
 

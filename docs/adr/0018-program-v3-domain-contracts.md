@@ -21,3 +21,69 @@ C17只转移可读authority，不转移执行权限。B01新projectId/epoch，�
 迁移数值与安装状态、portable字段签署参见S01 migration owner交付。M00–M05尚未安装的业务迁移不可用占位函数前进版本。schema verified不等于已fence或开放业务；未知高版本、未知来源fingerprint/字段、未证明平台flush/rename时拒绝。Windows/macOS物理持久与旧版重开仍归S04/S14C实测。
 
 接线请求与唯一owner见[模块登记](0018-module-ownership.md)。本片通过只证明类型可编译和合成拒绝路径，生产持久/真实模型/桌面/升级/完整项目恢复均未获资格；原80次实验帽及post-UI预留保持S00协议。
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/migrations/__tests__/runner.test.ts`
+
+- `migrationRegistry`：夹具刻意使用空注册表，生产必须使用已安装的桌面迁移表。（原文：Deliberately empty fixture registry; production uses getDesktopMigrationRegistry().）
+- 测试签名固定在历史 M00 结构，不能随当前桌面迁移版本变化。（原文：This signature is deliberately the frozen M00 domain, not the latest installed lane.）
+
+### `electron/migrations/desktop-registry.ts`
+
+- `getDesktopMigrationRegistry`：桌面迁移目录只从空内存库和受控 DDL 生成，未覆盖的历史结构须单独验证。（原文：Single installed desktop lane. Its source catalog is generated solely from the checked-in baseline DDL in an empty in-memory DB, never from author files. S04 recognizes the current baseline with/without the two legacy lazy tables. Historical binaries and other schema variants require their own qualification.）
+
+### `electron/migrations/m00-baseline.ts`
+
+- `createM00Migration`：M00 只占业务迁移位置，DDL 由中央数据库模块统一提供。（原文：Central database owner supplies the single baseline schema implementation. This slice owns only the M00 business slot, never a second copy of its DDL.）
+
+### `electron/migrations/m01-generation-runs.ts`
+
+- `M01_GENERATION_SQL`：M01 仅经桌面注册表安装，仓储不得执行建表语句。（原文：M01 is installed only by the desktop registry; repositories never execute DDL.）
+
+### `electron/migrations/registry.ts`
+
+- `MIGRATION_LANE`：桌面迁移版本 0 表示未编号的旧库，不能视为已知结构。（原文：The desktop-only schema lane. Version 0 is unversioned legacy, not a known schema.）
+- `SchemaReader`：适配器只收已授权的独占暂存库，只读方法不得建文件、取租约、隔离会话或调用仓储。（原文：This adapter is supplied for an already authorized, exclusive staging DB by S04. Read methods must not create files, take leases, fence sessions or run repositories.）
+- 迁移步骤的业务变更及 user_version 必须在同一事务提交或回滚。（原文：All changes, including PRAGMA user_version, commit together or roll back on throw.）
+- `verify`：领域校验只读，失败须回滚该步改动和版本。（原文：Read-only domain invariants; failure rolls back this step and its version.）
+- `fingerprint`：结构指纹不得包含用户数据、路径、密钥引用或凭据哈希。（原文：Safe structural digest only, never user data, paths, secretRef or credential hashes.）
+- `createMigrationRegistry`：业务步骤和已验证结构只能由中央集成入口注册。（原文：Only the central integration owner installs the business functions and proven schemas.）
+- 桌面生产步骤统一在 desktop-registry 安装，空测试表复用工厂且不能形成第二条运行路径。（原文：Installed business steps live exclusively in desktop-registry.ts. Tests can construct an empty registry with the same factory without a second runtime lane.）
+
+### `electron/migrations/runner.ts`
+
+- `probeSchema`：结构探测只读，已知版本号本身不能授权写入。（原文：Read-only probe. A familiar version number alone never authorizes writes.）
+- 仅 runner 可推进 user_version，业务步骤不能跳过版本。（原文：The runner alone owns version advancement; business functions cannot skip the lane.）
+
+### `electron/repositories/review-cycle-repository.ts`
+
+- 恢复会换新 projectId，以此认出恢复前的循环（ADR-0018 C17）。
+
+### `electron/services/portable-current-authority.ts`
+
+- `readPortableCurrentAuthority`：转移凭据只证明可读回执身份，不转移源正文或原运行的执行权限。（原文：Returns only receipt identity; it never grants old execution authority or source prose.）
+
+### `electron/services/portable-project-assets.ts`
+
+- `createPortableProjectAssetProvider`：生产资产提供方按规范原件白名单及严格文本投影选择导出内容。（原文：Production provider for the canonical raw allowlist plus a strict canonical-text projection.）
+
+### `electron/services/portable-project-format.ts`
+
+- `getPortableFieldPolicy`：未知字段必须拒绝，调用方按登记的校验器和消费者处理，不能透传不透明 JSON。（原文：Unknown fields fail closed. Callers must obey the returned validator/consumer instead of copying opaque JSON.）
+
+### `electron/services/portable-runtime-freeze.ts`
+
+- `readPortableRuntimeFreeze`：项目边界读取便携冻结标记，缺少标记表示普通项目。（原文：Reads the portable history sidecar at the project trust boundary. No marker means a normal project.）
+
+### `electron/services/project-archive-service.ts`
+
+- `sanitizePortableDatabase`：Shared C17 copy-only history projection. Call only on an isolated target staging DB. omitReviewCycles：导出时验不过的审修循环。按根处理，与审修循环的校验同一单位：这些循环所在的根下的全部循环，投影前连同意见与合并快照从副本里删掉； 最后的校验仍从严，证明存档里没有坏循环。删掉以后根仍过不了投影，就带着这个根的定位报 MIGRATION_VERIFICATION_FAILED（指不出章节时定位不带章节）；其他失败原样抛出。 返回的 omittedReviewCycles 每个删掉的根一项，一根下有多条循环时不带章节。 verifiedSchema：调用方已对字节相同的库跑过 assertPortableExportSource 时传它的结果，这里不再重验。
+
+### `electron/services/sqlite-project-migration.ts`
+
+- `upgradeProjectSqlite`：规范库升级先验证清单并排除业务写者，探测不打开源库，迁移事务由唯一通道管理。（原文：Canonical-only upgrade seam. Caller validates its manifest and excludes business writers first. Probe never opens the source; the single lane owns the transaction.）
+
+### `electron/vector-store.ts`
+
+- `parsePortableKnowledgeSnapshot`：便携知识库只接受不可执行的文本投影，拒收路径、向量及嵌入身份。（原文：Strict non-executable projection: paths, vectors and embedding identities are not accepted.）

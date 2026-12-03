@@ -13,7 +13,6 @@ const CHARACTER_ID = /^[a-zA-Z0-9_-]{1,128}$/u
 export interface CharacterAssetProjectScope {
   projectId: string
   sessionLease: string
-  /** Explicit canonical .ai-novel root authorized by the session resolver. */
   storageRoot: string
   database: Database.Database
 }
@@ -181,7 +180,6 @@ export class CharacterAssetService {
     if (previous) this.reclaim(previous, `runtime-remove:${characterId}`)
   }
 
-  /** Records crash leftovers as recoverable orphans; it never deletes them. */
   recordReclaimableOrphans(): number {
     const avatarRoot = path.join(this.root, 'avatars')
     if (!fs.existsSync(avatarRoot)) return 0

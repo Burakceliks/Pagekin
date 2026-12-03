@@ -85,3 +85,73 @@
 
 - 现行规则：这是主进程真正的启动协调器，渲染端的回退永远不能造出 ready（原文：Main's real startup coordinator. Renderer fallback must never manufacture ready.）
 - 现行规则：主进程校验发送方、来源与代际，再记录这条回读确认（原文：Main validates sender/origin and generation, then records this read-back acknowledgement.）
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/controllers/__tests__/generation-failure-copy.test.ts`
+
+- `invokeOverElectron`：渲染端经 Electron 收到的样子：只有 message 过 IPC，前面加上调用通道。
+
+### `electron/controllers/__tests__/generation-remaining-failure-copy.test.ts`
+
+- `invokeOverElectron`：渲染端经 Electron 收到的样子：只有 message 过 IPC，前面加上调用通道。
+
+### `electron/controllers/__tests__/kb-controller-failure-reason.test.ts`
+
+- `shownAfterIpc`：Electron 只把 message 带过 IPC，渲染端看到的是这个外壳。
+
+### `electron/controllers/official-homepage-controller.ts`
+
+- `registerOfficialHomepageController`：打开官网是无参数的固定意图，调用方不能指定地址。（原文：Registers the fixed, no-argument intent for opening the project's official homepage.）
+
+### `electron/controllers/stage-notification-controller.ts`
+
+- `shown`：Windows 上通知对象被回收后点击不再回调，显示期间要留住引用。
+- 横幅超时收进操作中心后对象可能已被回收，实例的 click 不再触发；这个回调不依赖实例。
+
+### `electron/controllers/startup-controller.ts`
+
+- 全局数据迁移完成后的世代；还没就绪时为 null。
+- `isTrustedStartupSender`：仅允许主框架原始渲染文档确认自己的存储。（原文：Only the original renderer document in the main frame can acknowledge its own storage.）
+
+### `electron/electron-env.d.ts`
+
+- `VITE_PUBLIC`：VITE_PUBLIC 根据运行环境指向 dist 或 public。（原文：/dist/ or /public/）
+- `Window`：Window 上的渲染端能力由 preload.ts 暴露。（原文：Used in Renderer process, expose in `preload.ts`）
+
+### `electron/ipc-handlers.ts`
+
+- `registerIPCHandlers`：注册所有 IPC 通道 — 在主进程启动时调用 (采用多控制器路由模式，解耦各个模块的庞大逻辑)
+
+### `electron/ipc/__tests__/handle.test.ts`
+
+- `rejectedAfterIpc`：Electron 只把 message 带过 IPC，渲染端看到的是这个外壳。
+
+### `electron/ipc/handle.ts`
+
+- `handle`：注册 IPC 处理器的唯一入口。没登记的失败，原文和堆栈只写主进程日志，渲染端拿到 IPC_HANDLER_FAILED。 每次调用时才取 ipcMain.handle：main.ts 启动时用慢调用日志和 guardIpcRegistration 替换了它。
+- `guardIpcRegistration`：之后经 ipc 注册的处理器，不是 handle() 发起的，交给 onUnlisted，连同这次用的原注册方法（handle 或 handleOnce）。 拦的是 ipc 对象本身，经 electron['ipcMain'] 或注入的 ipc 注册的同样被拦。
+- `rejectUnlistedIpc`：打包版降级为套上 handle() 的失败处理再注册，避免已发布应用因漏登记而打不开。
+
+### `electron/main.ts`
+
+- Electron 41 在部分 Windows 环境中无法启动受限 GPU 子进程（0xC0000135）， 随后会触发 Chromium 的致命检查。仅放宽 GPU 子进程，保持 renderer 隔离策略不变。
+- 诊断窗口没有编辑器或业务关闭响应者，因此无需安装关闭守卫。（原文：A diagnostic-only window has no editor and no business close responder.）
+- 普通窗口、默认配置写入和业务控制器均须晚于全局准入。（原文：No ordinary renderer, default config writer, or business controller precedes this gate.）
+
+### `electron/mcp/mcp-ipc-bridge.ts`
+
+- MCP IPC 桥接 在 Electron 主进程注册 MCP 相关的 IPC 处理器， 让渲染进程能够通过 IPC 管理和调用 MCP 服务器。
+- `registerMCPHandlers`：注册所有 MCP IPC 处理器 在 main.ts 中调用
+
+### `electron/preload.ts`
+
+- AI Novel Preload Script — 安全地暴露 IPC 通信能力到渲染进程 通过 contextBridge 暴露类型安全的 API，避免直接暴露 ipcRenderer
+
+### `electron/services/ipc-slow-call-log.ts`
+
+- `installIpcSlowCallLog`：之后注册的每个 invoke 处理函数都计时：同步段（调用到处理函数返回）超过阈值，写一行通道名和耗时。 主进程被同步段占住时整个应用假死，异步等待不占主进程，所以不计。 异步处理函数在 await 之后的同步段也会占住主进程，单个调用的计时看不到它； 所以另按 EVENT_LOOP_SAMPLE_MS 采样事件循环，迟到超过阈值时写一行迟到多久，和这一段里开始或结束的通道： 结束前的最后一个同步段落在这一段里也算；整段都在等待的通道没占主线程，不算。
+
+### `electron/services/worker-electron-stub.ts`
+
+- `stubElectron`：worker 线程没有 electron 内置模块，打包后也没有 npm 的 electron 包。主进程这边有模块在加载时 import 了 electron， 只在主进程里调用它的 API；这里把它解析成同名导出全为 undefined 的空模块，真调用到会直接报错。

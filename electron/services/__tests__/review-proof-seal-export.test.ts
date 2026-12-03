@@ -44,7 +44,6 @@ afterEach(() => {
 })
 
 const prose = (chapter: number) => `第${chapter}章。` + '林岚走进北塔，灯火照亮了石阶。'.repeat(40)
-/** 升级前的书童把前文全部定稿原文冻结进每条审修证明。 */
 const priorChapters = (chapter: number): ReviewFinalizedMaterial[] => Array.from({ length: chapter - 1 }, (_, index) => ({
   draftId: 10_000 + index, chapterNumber: index + 1, chapterTitle: `第${index + 1}章`, content: prose(index + 1) }))
 
@@ -99,7 +98,6 @@ function savedProofs(db: import('better-sqlite3').Database): SavedProof[] {
 
 const verifiedStrictly = (db: import('better-sqlite3').Database) => inspectM03ReviewCycles(db)
 
-/** 解开存档，改存档库里某条运行的绑定或收据，再重签转移凭据、重新打包：否则恢复在 M03 之前就因凭据不符被拒。 */
 async function tamperedArchive(archivePath: string, edit: (db: import('better-sqlite3').Database) => void): Promise<string> {
   const unpacked = await extractPortableProjectArchive({ archivePath, stagingParentPath: fs.mkdtempSync(path.join(base, 'unpack-')) })
   const file = (entryPath: string) => path.join(unpacked.stagingPath, ...entryPath.split('/'))
@@ -128,7 +126,6 @@ async function tamperedArchive(archivePath: string, edit: (db: import('better-sq
   return target
 }
 
-/** 改第 1 章审稿运行的审修证明；write 决定是否把清单里的哈希和作者输入改成与改后上下文自洽。 */
 function editReviewProof(db: import('better-sqlite3').Database, change: (context: Record<string, unknown>) => void, write: 'self-consistent' | 'context-only') {
   const json = db.prepare("SELECT binding_json FROM generation_runs WHERE run_id='run-review-ch1'").pluck().get() as string
   const binding = JSON.parse(json)

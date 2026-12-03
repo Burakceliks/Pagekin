@@ -35,7 +35,6 @@ function snapshotMatchesContext(
     && snapshot.projectSession.projectPath === context.projectPath
 }
 
-/** 服务回的原因可能是 SQLite 或文件系统原文，只把已登记的码交给渲染端，原文进主进程日志。 */
 function publicResult(channel: string, { error, ...result }: FinalizationResult): FinalizationIpcResult {
   if (error === undefined) return result
   const code = registeredErrorCode(error) as FailureCode | undefined
@@ -43,11 +42,6 @@ function publicResult(channel: string, { error, ...result }: FinalizationResult)
   return { ...result, failure: { code: code ?? IPC_HANDLER_FAILED } }
 }
 
-/**
- * #23 的窄 IPC 边界。这里不复用 db-controller 的路径兼容调用，也不向 shared
- * IPC 增加宽泛路径 API；每个动作都必须带 #21 的当前项目会话并由 ProjectAccess
- * 重新验证。
- */
 export function registerFinalizationController(): void {
   handle('finalization:commit', async (
     _event,

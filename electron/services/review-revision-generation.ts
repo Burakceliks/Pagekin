@@ -27,12 +27,10 @@ interface AttemptRow { attempt_id: string; run_id: string; usage_receipt_json: s
 const handleOf = (run: DurableGenerationRun): MainGenerationRunHandle => ({ projectId: run.binding.projectId,
   epoch: run.binding.epoch, rootActionId: run.rootActionId, runId: run.runId })
 
-/** 审稿或修稿的来源稿已进回收站。恢复列表跳过它，不算读取失败。 */
 export class ReviewSourceDeletedError extends Error {
   constructor() { super('GENERATION_REVIEW_SOURCE_DELETED') }
 }
 
-/** Admission contexts are disposable; recovery and formal-effect truth live in the existing run ledger. */
 export class ReviewRevisionGeneration {
   private readonly contexts = new Map<string, PreparedReviewRevisionContext>()
   constructor(private readonly db: Database.Database, private readonly runs: GenerationRunRepository,
@@ -45,13 +43,11 @@ export class ReviewRevisionGeneration {
     this.contexts.set(prepared.contextId, prepared)
     return structuredClone(prepared)
   }
-  /** 数据库里的材料变了就拒绝。 */
   private recapture(context: ReviewRevisionContext): ReviewRevisionMaterials {
     const current = captureReviewRevisionContext(this.db, reviewRevisionRequest(context), this.scope.projectId, context.recheck?.version)
     if (!isDeepStrictEqual(context, current.frozen)) throw new Error('GENERATION_REVIEW_CONTEXT_CHANGED')
     return current.materials
   }
-  /** contextHash 是收据里应记的哈希：封存的证明取原 v1 哈希，不能重算，只和收据比（ADR-0031 决定 7）。 */
   private proof(run: DurableGenerationRun): { context: ReviewRevisionContext; contextHash: string } {
     const proof = readReviewProof(run.binding.sourceManifest, textHash)
     if (proof.kind === 'absent' || proof.kind === 'unproven' || proof.context.operation !== run.binding.sourceManifest.operation
@@ -66,7 +62,6 @@ export class ReviewRevisionGeneration {
     return (runId ? this.db.prepare('SELECT attempt_id,run_id,usage_receipt_json FROM generation_attempts WHERE run_id=? ORDER BY rowid').all(runId)
       : this.db.prepare('SELECT attempt_id,run_id,usage_receipt_json FROM generation_attempts ORDER BY rowid').all()) as AttemptRow[]
   }
-  /** Formal effects seal the proof they reference. Retrying their saved ACK remains read-only. */
   assertMutable(runId: string): void {
     if (this.attempts(runId).some(row => JSON.parse(row.usage_receipt_json)?.reviewRevisionEffect))
       throw new Error('GENERATION_REVIEW_ALREADY_SAVED')
@@ -190,7 +185,6 @@ export class ReviewRevisionGeneration {
       || !isDeepStrictEqual(selection.authorInputs, [{ id: 'review-revision-context', text: JSON.stringify(context) }])
       || (prepared.parentRootActionId !== undefined && selection.parentRootActionId !== prepared.parentRootActionId)
       || (prepared.parentRootActionId === undefined && selection.parentRootActionId !== undefined)
-      // The confirmed review proves lineage, not the model choice of a new revision stage.
       || !context.confirmation && prepared.modelId && selection.modelId !== prepared.modelId) throw new Error('GENERATION_REVIEW_CONTEXT_MISMATCH')
     this.recapture(context)
     if (!isDeepStrictEqual(this.parent(context), prepared.parentRootActionId ? { parentRootActionId: prepared.parentRootActionId, modelId: prepared.modelId } : {}))
@@ -296,8 +290,6 @@ export class ReviewRevisionGeneration {
   readRecovery(handle: MainGenerationRunHandle, sourcesMatch: (run: DurableGenerationRun) => boolean,
     snapshot: (run: DurableGenerationRun) => MainGenerationSnapshot | undefined): ReviewRevisionRecovery {
     const run = this.requireRun(handle), context = this.context(run)
-    // 源稿进了回收站或被彻底删除（删除收据保留）：它的审稿、修稿不再读出，恢复稿里的原文也不再显示或续写；
-    // 放回原位后照常可读。没有删除收据就消失的是被删的工作稿，照旧按来源冲突恢复。
     if (this.sourceDeleted(context.source.id)) throw new ReviewSourceDeletedError()
     const saved = this.saved(run)?.receipt
     const current = ignoreFailureSync(`Failed to check review revision sources for run ${run.runId}, keeping original candidate`, () => sourcesMatch(run)) ?? false

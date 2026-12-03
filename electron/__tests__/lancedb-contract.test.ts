@@ -8,10 +8,6 @@ import { removeDirectoryWithWindowsRetry } from '../utils/remove-directory'
 
 const TEST_SPACE = { modelFingerprint: 'test/embedding' }
 
-/**
- * Lance 数据文件末 8 字节是 major(u16 LE)、minor(u16 LE)、'LANC'。
- * 2.0 格式按历史编号写成 0.3（legacy 是 0.2，2.1 起写作 2.1），0.22.3 实测如此。
- */
 const LANCE_2_0_FOOTER = '0.3'
 const FIXTURE_ROOT = path.resolve('scripts/fixtures/s14c-official-old-sources')
 

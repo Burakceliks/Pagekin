@@ -45,11 +45,6 @@ interface RunningExport {
 const running = new Set<RunningExport>()
 const projectKey = (root: string) => process.platform === 'win32' ? path.resolve(root).toLowerCase() : path.resolve(root)
 
-/**
- * 导出在 worker 线程里跑，主进程只应答 worker 的提问并转发进度。
- * 主进程在 attemptParentPath 下建一个 .pe- 目录交给 worker。结束后不论成败（含取消、worker 崩溃），
- * 都等 worker 真正退出才放开闸门、删目录、注销在途登记：退出应用和关库靠在途登记判断还要不要等。
- */
 export async function exportPortableProjectInWorker(
   input: PortableExportInWorkerInput,
   { workerScript = WORKER_SCRIPT, electronExports = Object.keys(electron) }: Partial<PortableExportWorkerOptions> = {},
@@ -114,7 +109,6 @@ export async function exportPortableProjectInWorker(
         }
       })
       thread.once('error', error => {
-        // 报错原文可能含用户名或作品目录，只记类型与错误码。
         console.error('[portable-export] worker 出错', (error as Error).name, (error as NodeJS.ErrnoException).code)
         fail(new ProjectArchiveServiceError('PORTABLE_EXPORT_INTERRUPTED'))
       })
@@ -141,14 +135,9 @@ async function removeRunRoot(root: string, identity: fs.BigIntStats): Promise<vo
   }
 }
 
-/**
- * 终止在途导出（不给作品路径就是全部），等 worker 退出、临时目录删完。
- * 主线程实现在作品关闭后的下一次会话核对报 PORTABLE_CONTEXT_INVALID，这里报同一个码。
- */
 export async function stopPortableExports(sourceProjectRoot?: string): Promise<void> {
   const key = sourceProjectRoot === undefined ? undefined : projectKey(sourceProjectRoot)
   const matching = () => [...running].filter(entry => key === undefined || entry.sourceProjectRoot === key)
-  // 等待期间可能又起了新的导出，停到这本书一个不剩为止。
   for (let entries = matching(); entries.length > 0; entries = matching()) {
     for (const entry of entries) entry.stop(new ProjectArchiveServiceError('PORTABLE_CONTEXT_INVALID'))
     await Promise.all(entries.map(entry => entry.cleaned))

@@ -304,7 +304,6 @@ describe('portable project restore service', () => {
     expect(reopened.success && DraftRepository.getFull(reopened.draftId)).toMatchObject({ status: 'draft', content: trashedBody })
 
     const deleting = await service.delete(f.targetRoot, { draftId: keptDraft, chapterNumber: 3 })
-    // 夹具里这份定稿没有后处理记录，先走旧定稿的人工核对再删。
     expect(deleting).toMatchObject({ success: false, failure: { code: 'CHAPTER_DELETE_LEGACY_KNOWLEDGE_CHECK_REQUIRED' } })
     expect(await service.confirmLegacyKnowledgeAbsent(f.targetRoot, 'trash-after-import')).toMatchObject({ success: true, committed: true })
     expect(read()?.originProjectId).toBe(f.sourceProjectId)
@@ -1004,7 +1003,6 @@ describe('副本已建好后收尾失败（#702）', () => {
   })
 })
 
-// ReFS（部分 Windows CI runner 的 D: 盘、开发驱动器）上，多链接文件的 realpath 可能报另一条链接的路径（#1005，CI 实测）。
 function withReFsHardLinkNames(reports: 'existing' | 'created' = 'existing', moved = new Map<string, string>()): () => void {
   const realpath = fs.realpathSync.native
   const link = fs.linkSync

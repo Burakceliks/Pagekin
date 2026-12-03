@@ -309,3 +309,162 @@ S2 第三个 PR 把绑定移出清单后，同一夹具、同一方法（修前�
 ### `src/components/panels/GenerationBudgetDiagnostics.tsx`
 
 - `GenerationBudgetDiagnostics`：契约：只读、不含密钥的投影，数据来自主进程已结算的收据（原文：Read-only, secret-free projection of receipts already settled by the main owner.）
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/controllers/__tests__/generation-budget-split-ipc.test.ts`
+
+- dispatch 前不 reserve：根账本没有物理请求，也没有持久化 attempt。
+
+### `electron/database.ts`
+
+- `admission`：worker 在同一份字节上扫过账本（上面核对过内容身份），干净就不再扫。
+- `admitWholeLedgerOfOpenProject`：只在开着的这本书的句柄上跑；书没开着时导出自己会拒绝，这里不动。
+
+### `electron/llm/provider.interface.ts`
+
+- `onUsageEvidence`：协议用量只是证据，不能据此释放预留。（原文：Protocol metadata is evidence, not permission to release a reservation.）
+
+### `electron/repositories/__tests__/generation-binding-admission.test.ts`
+
+- `settledRun`：一次生成跑完一轮后作品关闭：根暂停、尝试落到终态，这棵树静止。
+
+### `electron/repositories/__tests__/generation-ledger-sql-guard.test.ts`
+
+- `LEDGER_TABLES`：跨记录（没有主键或外键条件）的账本语句要解析的 JSON 列，必须都在进门清单里： 进门只保证清单里的列读得出，清单外的列坏一格就会让无关的扫描整条失败（ADR-0030）。 binding_json 不在清单里，只能按主键或按根解析（ADR-0030 决定 7）。 这是按字符串字面量做的正则启发式：拼接出来的 SQL、跨几个字面量的语句、 以及在 JS 里 JSON.parse 跨记录取出的列都查不到，所以末尾另有按文件的文本扫描兜底。
+- `BINDING_FILES`：文本扫描不解析 SQL，不会漏报；新文件要读绑定，就该改走仓库的按主键或按根读法。
+- 按主键读写；跨记录只扫进门清单里的收据列。
+- `UNIQUE_KEYS`：每张表的唯一键；整个键都等值限定了，才算只取一条记录。
+- `splitSubqueries`：把顶层的 (SELECT …) 换成 (?) 并单独取出：子查询里的主键条件不限定外层语句。
+- `table`：主键等值只在没有 OR 时才把语句限定到一条记录上。
+- `from`：联表时主键条件可能只限定了另一张表。
+- `runs`：绑定可以按根解析：一棵树的运行有限，读不出时仓库报封存码（ADR-0030 决定 7）。别的列按根仍算跨记录。 联表时，根条件要约束到运行表：直接钉运行表的根，或经 ON 用运行表的主键或根与别的表的同名列对上。CROSS JOIN、逗号联表、ON 里带 OR 都约束不到。
+- `selected`：open_key、idempotency_key 是身份字符串，原样取出不算解析。
+
+### `electron/repositories/generation-ledger-admission.ts`
+
+- `sealingsOf`：这个句柄上进门封存过几次。作品开着时导出前的全量进门也会封存，缓存了封存集合的一方据此重读。
+- `OWNERS`：四张表的主键都是可为 NULL 的 TEXT PRIMARY KEY，定位行一律用 rowid。
+- 契约类型的合法取值，并且不会被任何跨记录查询的条件选中。
+- `BINDING`：绑定只按树检查：打开时查没静止的树，导出与备份前查全部（ADR-0030 决定 1）。
+- `UNSETTLED_ROOTS`：没静止、没封存的根：启动恢复要落到暂停与终态的，也是打开作品时要查绑定的树。两处共用这一条。
+- `readableLedgerJson`：rowid 是 64 位整数，超过 2^53 时按 number 读会落到相邻行，扫描和定位一律按 bigint 读。 BLOB 里的合法 JSON 过不了导出投影，`null` 过得了 json_valid；合法对象后跟 NUL 时 json_valid 只看到 NUL 之前，JSON.parse 看全部。 NUL 按字符查：UTF-16 库里转成 BLOB 的健康文本也带零字节。
+- `parseLedgerObject`：readableLedgerJson 的 JS 写法，按主键读出整格时用，免得再让 SQLite 解析一遍。
+- `sealing`：封存要往它们的绑定里记原始字节，所以这两类运行的绑定另外查。
+- `sealedRootCount`：这次打开新封存的根数，主键为 NULL 的根也算。
+- `ledgerNeedsAdmission`：只读，可在任意连接上跑。
+- 选没静止的树要读 action_json、attempt_json，它们读得出才能查绑定。
+- `admitGenerationLedger`：读不出的格子就地换成中性值，所属的根改写 blocked_code 并停表，原始字节和根上原来的阻断码记进所属运行绑定的 `$ledgerUnreadable`。 打开作品、拿到可写句柄之后按 `open` 调一次，绑定只查没静止的树；导出与备份前按 `whole` 调，绑定查全部。
+- `bad`：拿到写锁后重扫：扫描到加锁之间别的连接可能已经修好了某一格。
+- `kept`：中性值全部写完再记账：记账那条运行自己的绑定可能也在这批坏格子里。 原值按文本存：包成对象再放进数组会加深两层，可能超过 SQLite 的嵌套上限。
+- 没有运行的根无处记账，原始字节不保留。
+- `settle`：封存的根不会再推进，进行中的尝试按「没发出」或「不知道发没发出」落到终态。
+- `rootRows`：找不到所属根的坏格子（孤儿行）只换中性值，没有根可封存。
+
+### `electron/repositories/generation-run-index.ts`
+
+- `RunIndexEntry`：一条运行的身份，只取插入后不变的列，不读任何绑定。
+- `order`：rowid，表示创建先后。可能超过 2^53，所以是 bigint。
+- `sealed`：所在的根被进门封存。
+- `hits`：身份对上的运行，旧的在前，封存的也在里面。
+- `unidentified`：身份读不出、不知道对不对得上的运行。不含封存的树，那归 sealedClaims 管。
+- `candidateRunIds`：给 `run_id IN (SELECT value FROM json_each(?))` 绑定的参数：身份对上、根没封存的运行。跨记录认运行只看身份键（ADR-0030）。 身份读不出的运行要不要算，由查找方决定：之后逐条按主键读绑定再筛的（列表、可续批次）传 `unidentified: 'include'`； 拿候选直接动手的不传。
+- `keys`：open_key 排在绑定后面，按表读要走绑定的溢出页；按 open_key 排序让查询只扫唯一索引。
+- `entries`：运行只增不删，身份列插入后不变，封存只发生在进门（打开作品、导出与备份前）。所以按句柄缓存已提交的条目，进门封存过就重读， 行数或最大 rowid 变了就补读。事务里读到的行可能随回滚消失、rowid 被重用，只用不存。
+- rowid 到顶以后 SQLite 会挑更小的空号，补读看不到，这时整表重读。
+- `all`：run_id 可为 NULL（改坏的库）：按主键读不到，不当候选。
+
+### `electron/repositories/generation-run-repository.ts`
+
+- `UNSEALED_ROOT`：封存的根是终态：列举跳过它，阻断码也不再改写。
+- `splitStoredBinding`：`$` 开头的键是运行上的记账，不属于冻结绑定；重写冻结绑定时必须带回。
+- 列举用：绑定读不出或根被封存的运行略过，只有读写它的操作报错。
+- 列举用的身份，按主键只取五个字段：审稿绑定动辄几百 KB，整条读进 JS 解析要慢几倍。 绑定读不出或根被封存时为 undefined；读得出但缺字段（如导出时中性化成 {} 的历史）照常返回，由调用方按作品号筛掉。
+- 跨记录认运行（ADR-0030）：点击对得上的，加上点击号读不出、按主键读绑定由 recognize 认出的，按开出的先后排。 绑定读不出（含封存）的交给 unreadable：返回 [] 是略过，抛错是失败关闭；默认略过。
+- 某种操作的运行：身份对上、根没封存的，加上身份读不出、按主键读绑定认得出是这种操作（和这个作品）的。 绑定也读不出的认不出，不算。给拿到候选就直接动手、后面不再按绑定筛的查找用。
+- 按主键取绑定里的一个值；绑定读不出时报封存码，不让 SQLite 的解析错误漏给作者。
+- 封存的树里有没有某次点击：只读身份键两列，不读任何 JSON 内容列。 身份键也读不出时认不出是哪次点击，按占用处理。`root` 是开这棵树的那次点击。
+- `unclaimable`：主键为 NULL 的根挂不上运行，认不出的键也撞不上新点击的键。
+- 树里有没有一条运行的绑定在 path 上有值（给了 equals 时要等于它）；树里有读不出的绑定时报封存码，不按「没有」放行。
+- 续写出的那次生成被封存了或绑定读不出：续写确实发生过，回执照存的给出。读写那次生成的操作自己报封存码。
+- `priorRuns`：封存的兄弟不在这里拦：精确命中由 get() 报封存码，新运行由 sealedClaims 拦。
+- 跨记录认运行只看 open_key 里的点击（ADR-0030），所以绑定的 sourceManifest.operation 和点击不一致的不许写进库。
+- `available`：绑定读不出的运行续跑不了（get() 先报封存码），不用退役。
+
+### `electron/services/__tests__/agent-generation.test.ts`
+
+- 重开会把在途工具置为结果不明；改用进门封存一棵无关的树，让运行索引从库里重读。
+
+### `electron/services/__tests__/corrupt-review-cycle-export.test.ts`
+
+- 正常关闭过的书：根都暂停、尝试都已落定，这些树静止，打开时不查它们的绑定。
+
+### `electron/services/__tests__/finalization-generation.test.ts`
+
+- open_key 插入后不变，运行索引按句柄缓存它；在开着的句柄上改它不是作品里会出现的状态，所以重开再查。
+- `f`：写入时绑定与点击一致（open 断言操作，槽位号与点击号同源），这种行只能是改坏的库。
+- `forgeSlotRetry`：照抄一条运行，open_key 里的点击号换成别的槽位：绑定的槽位不变，键仍读得出。
+
+### `electron/services/__tests__/graph-generation.test.ts`
+
+- ADR-0030：开树点击读不出、绑定读得出，重开后自己确认过的事件仍认得出。
+
+### `electron/services/__tests__/import-generation.test.ts`
+
+- `f`：写入时绑定与点击一致，这种行只能是改坏的库。
+- 作者取消了那次导入，它的树静止；之后它的绑定坏了，打开时的进门不查静止树。
+- `forgeSlotRetry`：照抄一条运行，open_key 里的点击号换成别的槽位：绑定的槽位不变，键仍读得出。
+
+### `electron/services/__tests__/main-generation-owner.test.ts`
+
+- `f`：写入时绑定的操作与点击一致（assertClickOperation），这种行只能是改坏的库。
+- `f`：写入时绑定的操作与点击一致（assertClickOperation），这种行只能是改坏的库。
+- 启动恢复和恢复列表按尝试的 JSON 跨记录选根、选运行；读不出的格子在打开时已由准入换成中性值，这两条语句不会读到坏 JSON。
+
+### `electron/services/__tests__/statement-log.ts`
+
+- `bindingReads`：读绑定的语句落在哪些运行或根上：参数里出现的运行号、根号，加上参数里 JSON 数组列出的号。 参数里既没有已知的号、也没有号的列表，按全表算（返回 'all'）。
+
+### `electron/services/agent-generation.ts`
+
+- 点击号读不出的轮次按绑定认回，漏认会把已发出的一轮当成没开始，再付一次费；点击认得出、绑定读不出的报封存码。
+
+### `electron/services/finalization-generation-source.ts`
+
+- `finalizationSlotClick`：跨记录认定稿运行只看这个槽位的点击（ADR-0030）。
+
+### `electron/services/finalization-generation.ts`
+
+- 点击号读不出的运行认不出是不是前驱，按主键读它的绑定，是这个槽位的就报冲突。
+
+### `electron/services/graph-generation.ts`
+
+- `operations`：绑定读不出的运行略过：它自己确认过的事件会被当成外部改动报冲突，不放行。
+
+### `electron/services/import-generation-source.ts`
+
+- `importSlotClick`：跨记录认导入运行只看这个槽位的点击（ADR-0030）。
+
+### `electron/services/import-generation.ts`
+
+- `anotherImport`：导入的运行只挂在同一次导入的根下，所以开树点击能证明整棵树属于别的导入；证明不了就算这一次的。
+- 同一次导入的各阶段互相检查前一阶段的效果，绑定被封存后按槽位查不到，所以这一次导入的封存树挡住它的全部阶段。
+- 点击号读不出，认不出是不是前驱；不能证明属于别的导入的，只能读绑定判断。
+- 开树点击（根的 idempotency_key，进门清单里的列）证明这次运行不属于这次导入。
+- `records`：绑定读不出的阶段，开树点击证明不是这次导入就略过；证明不了就报封存码，这次导入停下，不跳过它的效果检查。
+
+### `electron/services/main-generation-owner.ts`
+
+- `runSummaries`：读不出的运行略过并调 unreadable，列举本身不报错，只有读写它的操作才报错。
+- `sameClick`：同一次点击开出的树里的运行：按根认点击（根的 action_json 在进门清单里），封存的根是中性值，认不上。
+- 封存的生成不列出，列表因此不全。
+- `rows`：打开页面时走这里：先只取 run_id，从新到旧找第一份读得出的结论，不一次解析全部 binding（#536）。
+
+### `electron/services/project-archive-service.ts`
+
+- 进门要写主进程持有的库，worker 里跑时由主进程代做。
+- `bindingOf`：跨记录只按收据选（ADR-0030）。
+
+### `electron/services/project-sqlite-worker.ts`
+
+- `open`：账本扫描结果随内容身份一起交回，主进程据此省掉一次整库扫描。

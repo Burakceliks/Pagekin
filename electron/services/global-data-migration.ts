@@ -7,15 +7,12 @@ import { retryWhileWindowsFileBusy } from '../utils/windows-file-busy-retry'
 import type { StartupBlockedCode } from '../../src/shared/startup-contract'
 
 export const GLOBAL_OBJECTS = ['config.json', 'models.json', 'recent-projects.json', 'mcp_config.json', 'prompts', 'skills', 'skins'] as const
-/** No verified product writer owns arbitrary contents of these shared legacy directories. */
 export const GLOBAL_PRESERVED_OBJECTS = ['logs', 'metadata', 'update'] as const
 type Ready = { state: 'ready'; globalGeneration: string; dataRoot: string; legacySourceIgnored: boolean; preservedUnknownCount: number }
 type Blocked = { state: 'blocked'; code: string; errno?: string }
 export type GlobalMigrationResult = Ready | Blocked
 export interface GlobalMigrationOptions extends GlobalDataRoots {
-  /** Main must hold the unchanged application single-instance lock before calling. */
   exclusiveAccess: boolean
-  /** Deterministic fixture seam; errors model process interruption at durable boundaries. */
   checkpoint?: (step: string) => void
 }
 interface Journal { version: 1; generation: string; phase: 'prepared' | 'verified'; source: 'legacy' | 'canonical' | 'empty' }
@@ -31,8 +28,6 @@ function parse(file: string): unknown {
   try { return JSON.parse(text) } catch { return fail('GLOBAL_JSON_INVALID') }
 }
 function syncDirectory(directory: string): void {
-  // Windows directory handles do not support fsync through Node. Files are flushed
-  // before same-volume rename; restart verifies physical state against the journal.
   if (process.platform === 'win32') return
   const fd = fs.openSync(directory, 'r'); try { fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
 }
@@ -92,7 +87,7 @@ function selectedFiles(root: string): string[] {
   }).sort()
 }
 function validate(root: string): void {
-  const names = selectedFiles(root) // Link/type proof precedes every JSON or image read.
+  const names = selectedFiles(root)
   const configPath = path.join(root, 'config.json'), modelsPath = path.join(root, 'models.json')
   const config = fs.existsSync(configPath) ? parse(configPath) : {}
   const models = fs.existsSync(modelsPath) ? parse(modelsPath) : []
@@ -138,12 +133,11 @@ function conflictCode(legacy: string, target: string): string {
     const a = parse(aPath) as Record<string, unknown>[], b = parse(bPath) as Record<string, unknown>[]
     for (const model of a) {
       const other = b.find(item => item.id === model.id)
-      if (other && !isDeepStrictEqual(model.apiKey, other.apiKey)) return 'GLOBAL_MODEL_CREDENTIALS_DIFFER' // No values, IDs, or hashes escape.
+      if (other && !isDeepStrictEqual(model.apiKey, other.apiKey)) return 'GLOBAL_MODEL_CREDENTIALS_DIFFER'
     }
   }
   return 'GLOBAL_DUAL_ROOT_CONFLICT'
 }
-/** Source stays read-only. Receipt, not directory existence, is the cutover authority. */
 export function runGlobalDataMigration(options: GlobalMigrationOptions): GlobalMigrationResult {
   try {
     if (!options.exclusiveAccess) fail('GLOBAL_EXCLUSIVE_ACCESS_REQUIRED')
@@ -190,7 +184,6 @@ export function runGlobalDataMigration(options: GlobalMigrationOptions): GlobalM
       journal = value as unknown as Journal
       if (pendingJournal && journal.phase !== 'prepared') fail('GLOBAL_JOURNAL_INVALID')
     } else {
-      // An unknown half-generation is preserved for explicit adjudication.
       if (fs.existsSync(generations) || fs.existsSync(control)) fail('GLOBAL_PARTIAL_TARGET_UNKNOWN')
       if (fs.existsSync(target) && fs.readdirSync(target).some(name => ![...GLOBAL_OBJECTS, ...GLOBAL_PRESERVED_OBJECTS].includes(name as typeof GLOBAL_OBJECTS[number]))) fail('GLOBAL_TARGET_UNKNOWN')
       journal = { version: 1, generation: randomUUID(), phase: 'prepared', source: legacyFiles.length ? 'legacy' : targetFiles.length ? 'canonical' : 'empty' }
@@ -207,7 +200,7 @@ export function runGlobalDataMigration(options: GlobalMigrationOptions): GlobalM
     const staging = path.join(generations, `${journal.generation}.staging`), installed = path.join(generations, journal.generation)
     if (!fs.existsSync(installed)) {
       safeRoot(staging); fs.mkdirSync(staging, { recursive: true })
-      const stagedFiles = files(staging) // Reject links planted in a retained interrupted staging before opening any file.
+      const stagedFiles = files(staging)
       const names = selectedFiles(source)
       for (const name of journal.phase === 'prepared' ? stagedFiles : []) {
         const destination = name.replace(temporarySuffix, '')
@@ -218,13 +211,10 @@ export function runGlobalDataMigration(options: GlobalMigrationOptions): GlobalM
       }
       if (fs.readdirSync(staging).some(name => !GLOBAL_OBJECTS.includes(name as typeof GLOBAL_OBJECTS[number]))) fail('GLOBAL_STAGING_UNKNOWN_OBJECT')
       if (journal.phase === 'verified' && !equalSelected(source, staging)) fail('GLOBAL_VERIFIED_SOURCE_CHANGED')
-      // An interrupted write is retried only for this journal-owned staging.
       for (const name of journal.phase === 'prepared' ? names : []) {
         const destination = path.join(staging, name)
         safeRoot(path.dirname(destination))
         fs.mkdirSync(path.dirname(destination), { recursive: true })
-        // Never truncate a retained inode: it may have acquired another hard link.
-        // Exclusive temp creation + rename also keeps partial writes unobservable.
         const temporary = `${destination}.${randomUUID()}.tmp`
         const bytes = fs.readFileSync(path.join(source, name)), fd = fs.openSync(temporary, 'wx', 0o600)
         try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd) } finally { fs.closeSync(fd) }

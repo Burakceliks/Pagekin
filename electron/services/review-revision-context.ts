@@ -23,10 +23,6 @@ import { GenerationRunRepository, textHash } from '../repositories/generation-ru
 export const REVIEW_REVISION_OPERATIONS = ['review-chapter', 'refine-draft', 'refine-from-review'] as const
 const fail = (): never => { throw new Error('GENERATION_REVIEW_CONTEXT_INVALID') }
 
-/**
- * 写出这份草稿的写稿运行在开跑时冻结的线索任务。修稿合并与作者改稿都沿用同一个草稿 id，
- * 版本恢复等另起新草稿的路径找不到记录，与旧草稿一样不加线索目标。
- */
 function draftThreadTasks(db: Database.Database, draftId: number, chapterNumber: number): readonly ChapterThreadTask[] {
   const runIds = db.prepare(`SELECT run_id FROM generation_attempts WHERE json_extract(usage_receipt_json,'$.draftCommit.id')=?
       AND json_extract(usage_receipt_json,'$.draftCommit.chapterNumber')=?`).pluck().all(draftId, chapterNumber) as string[]
@@ -37,7 +33,6 @@ function draftThreadTasks(db: Database.Database, draftId: number, chapterNumber:
   return tasks ?? []
 }
 
-/** Reconstruct only the original author selection, never a newer manuscript or confirmation. */
 export function reviewRevisionRequest(context: Pick<ReviewRevisionMaterials, 'operation' | 'source' | 'sourceHash' | 'authorInputs'
   | 'uiLocale' | 'confirmation' | 'recheck'>): PrepareReviewRevisionRequest {
   return { operation: context.operation, draftId: context.source.id,
@@ -48,13 +43,6 @@ export function reviewRevisionRequest(context: Pick<ReviewRevisionMaterials, 'op
     ...(context.recheck ? { reviewCycleId: context.recheck.cycleId, expectedMergedHash: context.recheck.mergedHash } : {}) }
 }
 
-/**
- * Captured DB is the authority. The returned material is also re-read on dispatch/resume/save.
- *
- * Only the project id enters the captured identity: the session lease (`epoch`) is deliberately
- * NOT an input, so the result is a pure function of `(db, request)` and therefore identical across
- * a reopen. The live lease is attached to the `SourceRef` at the point of use instead.
- */
 export function captureReviewRevisionContext(db: Database.Database, request: PrepareReviewRevisionRequest,
   projectId: string, frozenRecheckVersion?: 1 | 2): { frozen: ReviewRevisionContextV2; materials: ReviewRevisionMaterials } {
   if (!request || Object.keys(request).some(key => !['operation', 'draftId', 'expectedDraft', 'reviewSourceId', 'confirmedReviewContent', 'reviewCycleId', 'expectedMergedHash', 'authorInputs', 'uiLocale'].includes(key))
@@ -121,16 +109,12 @@ export function captureReviewRevisionContext(db: Database.Database, request: Pre
       const contentHash = textHash(row.body)
       const sourceIdentity = row.finalization_id ? { draftId: row.id, finalizationId: row.finalization_id, chapterNumber: row.chapter_number, contentHash } : undefined
       const projection = projections.find(item => item.draftId === row.id && item.sourceStatus === 'current' && isDeepStrictEqual(item.source, sourceIdentity))
-      // 只增不减：身份走共享选择契约，不改变任何现有消费方读取的字段。
-      // 有终稿 outbox 凭据的是已证明的定稿；否则是旧版定稿（legacy），两者都不是 author。
-      // 身份**不含会话租约**：租约由使用方按当前会话补上，重开后同一份材料身份逐字段不变。
       const materialIdentity: ReviewMaterialIdentity = { projectId,
         sourceId: `finalized:${row.id}`, revision: row.id, contentHash,
         provenance: row.finalization_id ? 'finalized' : 'legacy' }
       return { draftId: row.id, chapterNumber: row.chapter_number, chapterTitle: row.chapter_title ?? '', content: row.body,
         identity: materialIdentity, ...(sourceIdentity ? { source: sourceIdentity } : {}), ...(projection ? { projection } : {}) }
     })
-    // The draft already records the author's selected predecessor. Never substitute a newer row.
     const dependencies = JSON.parse(db.prepare('SELECT source_dependencies FROM drafts WHERE id=?').pluck().get(source.id) as string)
     if (!Array.isArray(dependencies)) throw new Error('GENERATION_REVIEW_HISTORY_CHANGED')
     let predecessor: ReviewRevisionMaterials['predecessor']
@@ -150,7 +134,6 @@ export function captureReviewRevisionContext(db: Database.Database, request: Pre
     }
     const activeIds = new Set((db.prepare('SELECT character_id FROM characters WHERE retired=0').all() as { character_id: string }[]).map(row => row.character_id))
     const authorCards = CharacterRepository.getAll(db).filter(card => card.characterId && activeIds.has(card.characterId))
-    // 按被审章节读时间线：作者选了更晚生效章的状态，审更早的章时还不成立。
     const authorStates = new Map(latestNodesBefore(readCharacterStateNodes(db, authorCards.map(card => card.characterId!)), source.chapterNumber).states
       .filter(node => node.provenance.kind === 'author' || node.provenance.kind === 'adopted' || (node.provenance.kind === 'legacy' && node.provenance.authorChapter !== undefined))
       .map(node => [JSON.stringify([node.subjectId, node.aspect]), node]))

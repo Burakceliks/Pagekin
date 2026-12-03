@@ -141,7 +141,6 @@ function authorityFingerprint(rows: AuthorityRow[]): string {
   }))))
 }
 
-/** 留有删除收据的章号：这些章的缺口是作者删掉的，不是误导入。 */
 function deletedChapterNumbers(): Set<number> {
   const current = getProjectDb()
   if (!current) throw new Error('PROJECT_NOT_OPEN')
@@ -231,10 +230,6 @@ function verifyStoredFacts(
   }
 }
 
-/**
- * 导入小说的不可分割数据库提交：正文、finalized 草稿与发布 outbox 要么全部
- * 成功，要么全部回滚。operationId 只允许重放完全相同的规范化载荷。
- */
 export class FinalizedDraftImportRepository {
   static authoritySequence(): AuthoritativeChapterSequence {
     return sequenceFromRows(authorityRows())

@@ -52,3 +52,18 @@ ADR-0023 取消了发送前按自估 token 拒绝，提示词放不放得下由�
 - `MaterialDecisionDraft`：渲染层完成材料选择后、最终 prompt 尚未组装时的内部裁决。
 - `materialAdmission`：写稿、审修运行的选材依据；其他运行没有。
 - `materialDecision`：S10B 章节材料准入裁决（脱敏收据）。写稿在 begin 时提供；审稿/修稿在运行已开出、 首个物理请求尚未产生时通过受控绑定 IPC 补入。主进程校验后冻进 sourceManifest。
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/services/generation-source-binding.ts`
+
+- `editorInlineInputTokens`：开跑时按写正文同一份额度（resolveMaterialBudget）算出的输入额度；重建沿用冻结材料，不用它。
+- `continuityInputTokens`：只决定放多少章，绝不用来拒绝发送（ADR-0026）。
+
+### `electron/services/main-generation-owner.ts`
+
+- `materialAdmissionOf`：已绑收据的运行沿用收据；审修在选材之前才开运行，尚无收据时按运行冻结的模型现算。
+
+### `electron/services/main-generation-plan.ts`
+
+- 范围过大时不分配预算也不发送，调用方须在保留必要输入的前提下重建较小范围。（原文：No reservation or dispatch occurs for a larger semantic scope. The caller rebuilds an exact smaller scope, preserving every required input byte.）
