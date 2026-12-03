@@ -100,10 +100,10 @@ export default function ExportDialog({ isOpen, onClose }: Props) {
 
   return (
     <Dialog open={isOpen} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-[480px]">
-        <DialogHeader>
+      <DialogContent style={{ width: 'calc(100vw - 48px)', maxWidth: 480, maxHeight: 'none', overflow: 'auto' }}>
+        <DialogHeader style={{ flexDirection: 'column', gap: 2, paddingRight: 56 }}>
           <DialogTitle className="flex items-center gap-2">
-            <Download size={16} className="text-[var(--color-accent)]" />
+            <Download size={16} className="text-[var(--accent)]" />
             {text('导出项目', 'Export project')}
           </DialogTitle>
           <DialogDescription>{text('选择导出格式和目标目录', 'Choose a format and destination folder.')}</DialogDescription>
@@ -118,25 +118,25 @@ export default function ExportDialog({ isOpen, onClose }: Props) {
                 className={cn(
                   'flex items-center gap-3 p-3 rounded-lg cursor-pointer transition-colors border',
                   format === opt.value
-                    ? 'bg-[var(--color-active)] border-[var(--color-accent)]'
-                    : 'bg-[var(--color-panel)] border-[var(--color-border)] hover:bg-[var(--color-hover)]'
+                    ? 'bg-[var(--accent-soft)] border-[var(--accent)]'
+                    : 'bg-[var(--surface-2)] border-[var(--rule-strong)] hover:bg-[var(--sunken)]'
                 )}
               >
                 <div className={cn(
                   'transition-colors',
-                  format === opt.value ? 'text-[var(--color-accent)]' : 'text-[var(--color-text-secondary)]'
+                  format === opt.value ? 'text-[var(--accent)]' : 'text-[var(--ink-2)]'
                 )}>
                   {opt.icon}
                 </div>
                 <div>
-                  <div className="text-xs font-medium text-[var(--color-text)]">{opt.label}</div>
-                  <div className="text-xs text-[var(--color-text-muted)]">{opt.desc}</div>
+                  <div className="text-xs font-medium text-[var(--ink)]">{opt.label}</div>
+                  <div className="text-xs text-[var(--ink-3)]">{opt.desc}</div>
                 </div>
               </div>
             ))}
           </div>
 
-          <label className="flex items-center gap-2 text-xs cursor-pointer text-[var(--color-text-secondary)]">
+          <label className="flex items-center gap-2 text-xs cursor-pointer text-[var(--ink-2)]">
             <input type="checkbox" checked={includeOutline} onChange={(e) => setIncludeOutline(e.target.checked)} />
             {text('包含故事大纲', 'Include story outline')}
           </label>
@@ -144,7 +144,7 @@ export default function ExportDialog({ isOpen, onClose }: Props) {
           {result && (
             <div className={cn(
               'p-3 rounded-lg text-xs',
-              result.success ? 'bg-green-500/10 text-[var(--color-success-text)]' : 'bg-red-500/10 text-[var(--color-error-text)]'
+              result.success ? 'bg-green-500/10 text-[var(--ok)]' : 'bg-red-500/10 text-[var(--danger)]'
             )}>
               {result.success ? <CheckCircle2 size={14} className="inline mr-1" /> : <XCircle size={14} className="inline mr-1" />}
               {result.success ? text(`已导出到：${result.path}`, `Exported to: ${result.path}`) : result.error}
@@ -152,7 +152,7 @@ export default function ExportDialog({ isOpen, onClose }: Props) {
           )}
         </div>
 
-        <DialogFooter className="justify-end">
+        <DialogFooter>
           <Button variant="primary" size="sm" onClick={handleExport} disabled={exporting}>
             <Download size={13} />
             {exporting ? text('导出中...', 'Exporting...', '書き出し中...') : text('选择目录并导出', 'Choose folder and export', 'フォルダーを選んで書き出す')}
