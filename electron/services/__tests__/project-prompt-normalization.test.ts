@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { SecureFileSystem } from '../../security/windows-safe-file-system'
+import { createSecureFileSystem, type SecureFileSystem } from '../../security/windows-safe-file-system'
 import { nodeTestSecureFileSystem } from '../../../test/helpers/node-test-secure-file-system'
 import { listTemporaryDirectory } from '../../../test/helpers/temporary-directory'
 import { normalizeProjectPrompts } from '../prompt-file-normalization'
@@ -151,6 +151,29 @@ describe('作品提示词规整（主进程打开时）', () => {
     await normalizeProjectPrompts(projectRoot, racing)
     expect(snapshot()['.legacy/draft.json.bak']).toBe(original)
     expect(snapshot()['draft.json']).toBe(edited)
+  })
+
+  it.runIf(process.platform === 'win32' || process.platform === 'darwin')('旧文件离开原位前一刻的外部编辑不会被清掉', async () => {
+    seed({ 'draft.json': original, 'draft.zh-CN.json': edited })
+    const externalEdit = '{"key":"draft","content":"外部编辑"}'
+    const editDraft = (capability: { relativePath: string }) => {
+      if (capability.relativePath.split(/[\\/]/).at(-1) === 'draft.json') fs.writeFileSync(path.join(promptsDirectory, 'draft.json'), externalEdit)
+    }
+    const helper = createSecureFileSystem()
+    const racing: SecureFileSystem = {
+      ...helper,
+      writeTextAtomically: (capability, content, beforeReplace) => helper.writeTextAtomically(capability, content, async () => {
+        await beforeReplace?.()
+        editDraft(capability)
+      }),
+      renameWithoutReplacing: async (capability, targetRelativePath) => {
+        editDraft(capability)
+        await helper.renameWithoutReplacing(capability, targetRelativePath)
+      },
+    }
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    await normalizeProjectPrompts(projectRoot, racing)
+    expect(Object.values(snapshot())).toContain(externalEdit)
   })
 
   it('一组备份失败时保留原文件，其他组照常规整', async () => {
