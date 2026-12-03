@@ -63,6 +63,7 @@ describe('agent artifact open session ownership', () => {
   })
 
   it('fails closed when a legacy artifact has no frozen project session', async () => {
+    useLocaleStore.setState({ interfaceLocale: 'ja-JP', locale: 'en-US' })
     const invoke = vi.fn(async () => ({ success: true, content: 'should not be read' }))
     vi.stubGlobal('window', {
       aiNovelAPI: {
@@ -85,7 +86,10 @@ describe('agent artifact open session ownership', () => {
 
     expect(invoke).not.toHaveBeenCalled()
     expect(useEditorStore.getState().tabs).toEqual([])
-    expect(mocks.alertError).toHaveBeenCalledOnce()
+    expect(mocks.alertError).toHaveBeenCalledExactlyOnceWith(
+      '生成元のプロジェクト情報がないため、安全に開けません。',
+      { title: '生成物を開けません' },
+    )
   })
 
   it('fails closed for an artifact from an older lease of the same project path', async () => {
