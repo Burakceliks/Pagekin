@@ -452,7 +452,10 @@ function pipeProcessOutput(child, stdoutPath, stderrPath) {
   }
 }
 
-function waitForChild(child) {
+export function waitForChild(child) {
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return Promise.resolve({ code: child.exitCode, signal: child.signalCode })
+  }
   return new Promise((resolvePromise, rejectPromise) => {
     child.once('error', rejectPromise)
     child.once('exit', (code, signal) => resolvePromise({ code, signal }))
