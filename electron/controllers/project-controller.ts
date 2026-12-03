@@ -35,6 +35,7 @@ import { sanitizeProjectName } from './project-path'
 import { stopPortableExports } from '../services/portable-export-host'
 import { projectStoragePreflightFailure } from '../services/project-storage-preflight'
 import { verifyCanonicalProjectData } from '../services/project-data-locator'
+import { normalizeProjectPrompts } from '../services/prompt-file-normalization'
 import type { LedgerAdmission } from '../repositories/generation-ledger-admission'
 import { projectPeekService } from '../services/project-peek'
 import { probeProjectSqlite } from '../services/sqlite-project-migration'
@@ -686,6 +687,8 @@ export function registerProjectController(options: ProjectControllerOptions = {}
         }
         const staleBeforeSwitch = () =>
           ({ success: false, project: null, requestToken, stale: true, ...databaseStateForRollbackBoundary(rollbackBoundary) })
+        await normalizeProjectPrompts(resolvedProjectPath)
+        if (!isLatestRequest()) return staleBeforeSwitch()
         let admission: LedgerAdmission | undefined
         let busySince: number | undefined
         for (let attempt = 1; !admission; attempt++) {

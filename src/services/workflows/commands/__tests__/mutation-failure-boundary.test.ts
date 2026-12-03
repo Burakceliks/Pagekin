@@ -9,6 +9,7 @@ import { useProjectStore } from '../../../../stores/project-store'
 import {
   buildFinalizePostProcessSteps,
   FinalizeChapterCommand,
+  RunFinalizePostProcessCommand,
   type FinalizePostProcessGeneration,
 } from '../finalize-chapter.command'
 import { RefineDraftCommand as RuntimeRefineDraftCommand } from '../refine-draft.command'
@@ -450,6 +451,41 @@ describe('workflow mutation failure boundaries', () => {
       expect.objectContaining({ content: '编辑器冻结正文', contentRevision: 8 }),
     )
     expect(stepCallbacks.log).not.toHaveBeenCalledWith(expect.stringContaining('发布实体稿'))
+  })
+
+  it.each([
+    ['zh-CN', '后处理失败，批量创作已停止：导入知识库、章节剧情要点'],
+    ['en-US', 'Post-processing failed, so batch creation was stopped: Import into knowledge base, Chapter plot notes'],
+    ['ja-JP', '後処理（ナレッジベースに取り込む、章のプロット要点）に失敗したため、一括執筆を停止しました。'],
+  ] as const)('reports failed batch post-processing steps in %s', async (locale, expected) => {
+    stubVelaIpc(async channel => {
+      if (channel === 'db:draft-get-meta') return { id: 1, version: 1, status: 'draft', source: 'write' }
+      throw new Error(`unexpected IPC: ${channel}`)
+    })
+    finalizationClient.commitFinalizationSnapshot.mockResolvedValue({
+      success: true, committed: true, ...finalizedSource(1, 1, '正文'),
+    })
+    const failed = { ok: false, critical: false, lastAttemptAt: '', attemptCount: 1 }
+    vi.spyOn(RunFinalizePostProcessCommand.prototype, 'execute').mockResolvedValue({
+      scope: 'chapter_1_finalize', sourceLabel: '第1章定稿', createdAt: '', updatedAt: '', allCriticalPassed: true,
+      steps: {
+        kb_import: { ...failed, storedLabel: '导入知识库' },
+        chapter_notes: { ...failed, storedLabel: '章节剧情要点' },
+      },
+    })
+    const command = new FinalizeChapterCommand({
+      draftPath: 'ai-novel://draft/1',
+      draftContent: '正文',
+      chapterNumber: 1,
+      chapterInfo: { ...chapterInfo(), characters: ['林岚'] },
+      stopOnPostProcessFailure: true,
+    })
+
+    await expect(command.execute({
+      step: {},
+      context: { ...context(), uiLocale: locale === 'zh-CN' ? 'zh-CN' : 'en-US', interfaceLocale: shown(locale) },
+      callbacks: callbacks(),
+    })).rejects.toMatchObject({ message: expected })
   })
 
   it('stops the chapter-notes post-process step when blueprint persistence fails', async () => {

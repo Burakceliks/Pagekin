@@ -908,18 +908,8 @@ describe('新外壳的普通对话框', () => {
   })
 })
 
-describe('新外壳下的旧按钮变体', () => {
-  it('旧 asChild 按钮在新外壳下仍渲染成它包着的元素，带纸墨类名', async () => {
-    container = document.createElement('div')
-    container.className = 'paper-ink'
-    document.body.append(container)
-    root = createRoot(container)
-    await act(async () => root!.render(<Button asChild variant="outline"><a href="#export">导出</a></Button>))
-    const link = container.querySelector('a')!
-    expect([link.textContent, link.classList.contains('pi-btn--secondary'), container.querySelector('button')]).toEqual(['导出', true, null])
-  })
-
-  it('旧对话框与旧面板里的默认、AI、描边、幽灵、危险、图标按钮换成纸墨六种，主按钮与页面同为黛蓝', async () => {
+describe('纸墨按钮变体', () => {
+  it('对话框按钮使用对应的变体与尺寸，主按钮使用页面强调色', async () => {
     container = document.createElement('div')
     container.className = 'paper-ink'
     container.dataset.theme = 'light'
@@ -929,12 +919,12 @@ describe('新外壳下的旧按钮变体', () => {
       <Dialog open onOpenChange={onOpenChange}>
         <DialogContent>
           <DialogHeader><DialogTitle>导出</DialogTitle></DialogHeader>
-          <Button size="lg">导出</Button>
-          <Button variant="ai" size="sm">AI 生成</Button>
-          <Button variant="outline">选择文件夹</Button>
-          <Button variant="ghost">取消</Button>
-          <Button variant="destructive">取消当前云操作</Button>
-          <Button variant="ghost" size="icon" aria-label="折叠">×</Button>
+          <Button variant="primary">导出</Button>
+          <Button variant="primary" size="sm">AI 生成</Button>
+          <Button variant="secondary" size="sm">选择文件夹</Button>
+          <Button variant="text" size="sm">取消</Button>
+          <Button variant="danger-solid" size="sm">取消当前云操作</Button>
+          <Button variant="icon" size="sm" aria-label="折叠">×</Button>
         </DialogContent>
       </Dialog>,
     ))

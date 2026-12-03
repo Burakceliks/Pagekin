@@ -1,4 +1,4 @@
-import { planPromptNormalization } from '../shared/prompt-file-normalization'
+import { mapBounded, PROMPT_FILE_READ_CONCURRENCY } from '../shared/bounded-map'
 import { CANONICAL_PROJECT_DIRECTORY } from '../shared/project-format'
 import { isValidPromptTemplate } from '../shared/prompt-template-validity'
 import type { PromptLoadDiagnostic, ProjectSessionContext } from '../shared/ipc-channels'
@@ -341,12 +341,10 @@ function projectPromptFiles(session: ProjectSessionContext, dirPath: string) {
     const result = await ipc.invokeWithProjectSession(session, 'fs:write-file', path, content, session.projectPath)
     if (!result.success) throw result.failure
   }
-  const backup = async (name: string, original?: string) => {
+  const backup = async (name: string) => {
     const file = `${dirPath}/${name}`
-    if (original === undefined) {
-      if (!await exists(file)) return
-      original = await read(file)
-    }
+    if (!await exists(file)) return
+    const original = await read(file)
     if (!original.trim()) return
     const legacyDir = `${dirPath}/.legacy`
     if (!await exists(legacyDir)) {
@@ -365,35 +363,7 @@ function projectPromptFiles(session: ProjectSessionContext, dirPath: string) {
     if (await read(file) !== original) throw new Error('PROMPT_LEGACY_CHANGED')
     await write(file, '')
   }
-  return { read, write, backup }
-}
-
-async function normalizeProjectPrompts(session: ProjectSessionContext, dirPath: string): Promise<void> {
-  const { read, write, backup } = projectPromptFiles(session, dirPath)
-  try {
-    const entries = await ipc.invokeWithProjectSession(session, 'fs:list-dir', dirPath, session.projectPath)
-    const originals = new Map<string, string>()
-    for (const entry of entries) {
-      if (entry.isDir || !entry.name.endsWith('.json')) continue
-      originals.set(entry.name, await read(entry.path))
-    }
-    const files = Array.from(originals, ([name, content]) => ({ name, content }))
-    for (const group of planPromptNormalization(files)) {
-      try {
-        for (const step of group) {
-          if (step.kind === 'write') {
-            await write(`${dirPath}/${step.name}`, JSON.stringify(step.value, null, 2))
-          } else {
-            await backup(step.name, originals.get(step.name))
-          }
-        }
-      } catch {
-        console.error('[prompts] 规整提示词失败:', `${dirPath}/${group[0].name}`)
-      }
-    }
-  } catch {
-    console.error('[prompts] 规整提示词失败:', dirPath)
-  }
+  return { write, backup }
 }
 
 export const ipcPromptPersistence: PromptPersistence = {
@@ -412,24 +382,22 @@ export const ipcPromptPersistence: PromptPersistence = {
     )
     if (!exists) return { templates: [], diagnostics: [] }
 
-    await normalizeProjectPrompts(projectSession, dirPath)
     const files = await ipc.invokeWithProjectSession(
       projectSession,
       'fs:list-dir',
       dirPath,
       projectSession.projectPath,
     )
-    const prompts: PromptTemplate[] = []
-    const diagnostics: PromptLoadDiagnostic[] = []
-    for (const file of files.filter((entry) => !entry.isDir && entry.name.endsWith('.json'))) {
-      const damaged = (failure: Failure | undefined) => diagnostics.push({
+    const jsonFiles = files.filter((entry) => !entry.isDir && entry.name.endsWith('.json'))
+    const loaded = await mapBounded(jsonFiles, PROMPT_FILE_READ_CONCURRENCY, async (file): Promise<{ prompt?: PromptTemplate, diagnostic?: PromptLoadDiagnostic }> => {
+      const damaged = (failure: Failure | undefined) => ({ diagnostic: {
         key: promptKeyFromFilename(file.name),
         ...(promptLanguageFromFilename(file.name)
           ? { writingLanguage: promptLanguageFromFilename(file.name) }
           : {}),
         path: file.path,
         ...diagnosticOf(failure),
-      })
+      } })
       try {
         const result = await ipc.invokeWithProjectSession(
           projectSession,
@@ -437,21 +405,20 @@ export const ipcPromptPersistence: PromptPersistence = {
           file.path,
           projectSession.projectPath,
         )
-        if (!result.success) {
-          damaged(resultFailure(result))
-          continue
-        }
-        if (!result.content.trim()) continue
+        if (!result.success) return damaged(resultFailure(result))
+        if (!result.content.trim()) return {}
         const parsed = JSON.parse(result.content) as PromptTemplate
         if (!isValidPromptTemplate(parsed)) throw new Error('PROMPT_TEMPLATE_INVALID')
         const filenameKey = file.name.slice(0, -'.json'.length)
         const expectedFilename = `${parsed.key}.${parsed.writingLanguage}`
         if (expectedFilename !== filenameKey) throw new Error('PROMPT_FILENAME_MISMATCH')
-        prompts.push(parsed)
+        return { prompt: parsed }
       } catch (error) {
-        damaged(caughtFailure(error))
+        return damaged(caughtFailure(error))
       }
-    }
+    })
+    const prompts = loaded.flatMap(item => item.prompt ?? [])
+    const diagnostics = loaded.flatMap(item => item.diagnostic ?? [])
     return {
       templates: prompts,
       diagnostics: diagnostics.filter(item => item.writingLanguage || !prompts.some(
