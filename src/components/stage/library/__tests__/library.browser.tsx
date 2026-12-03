@@ -326,7 +326,7 @@ describe('书房', () => {
     await mount()
     const session = { projectId: 'lighthouse', leaseId: 'lease-1', projectPath: LIGHTHOUSE.path }
     const draft = (chapterNumber: number, wordCount: number) => [{ id: chapterNumber * 10, chapterNumber, version: 1, status: 'draft', wordCount,
-      createdAt: '2026-10-13 20:00:00', updatedAt: '2026-10-13 20:00:00', source: 'write', filePath: `ai-novel://draft/${chapterNumber * 10}`, fileName: 'draft_v1.md' }]
+      createdAt: '2026-10-13 20:00:00', updatedAt: '2026-10-13 20:00:00', source: 'write' }]
     const architecture = { premise: true, characters: true, worldbuilding: true, synopsis: false }
     const primary = () => [...host!.querySelectorAll('.pi-btn--primary')].map(element => element.textContent)
 

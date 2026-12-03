@@ -33,6 +33,9 @@ export function formatResourceUri(resource: ResourceAddress): string {
   if (!parseResourceUri(uri)) throw new Error('INVALID_RESOURCE_URI')
   return uri
 }
+export function draftResourceUri(id: number): string {
+  return formatResourceUri({ kind: 'draft', id })
+}
 export function isResourceUri(value: string): boolean { return parseResourceUri(value) !== null }
 export function resourceWriteAllowed(value: string): boolean {
   const resource = parseResourceUri(value)

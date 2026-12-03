@@ -16,7 +16,7 @@ import { useProjectStore } from '../../../../stores/project-store'
 
 const projectPath = 'C:\\novels\\same-project'
 
-const originalLocale = useLocaleStore.getState().locale
+const originalLocale = useLocaleStore.getState()
 
 function projectWithLease(leaseId: string) {
   return {
@@ -45,7 +45,7 @@ afterEach(() => {
   useEditorStore.getState().clearTabs()
   useProjectStore.setState({ currentProject: null })
   setActiveProjectSessionContext(null)
-  useLocaleStore.setState({ locale: originalLocale })
+  useLocaleStore.setState(originalLocale)
 })
 
 describe('agent artifact open session ownership', () => {
@@ -63,6 +63,7 @@ describe('agent artifact open session ownership', () => {
   })
 
   it('fails closed when a legacy artifact has no frozen project session', async () => {
+    useLocaleStore.setState({ interfaceLocale: 'ja-JP', locale: 'en-US' })
     const invoke = vi.fn(async () => ({ success: true, content: 'should not be read' }))
     vi.stubGlobal('window', {
       aiNovelAPI: {
@@ -85,10 +86,14 @@ describe('agent artifact open session ownership', () => {
 
     expect(invoke).not.toHaveBeenCalled()
     expect(useEditorStore.getState().tabs).toEqual([])
-    expect(mocks.alertError).toHaveBeenCalledOnce()
+    expect(mocks.alertError).toHaveBeenCalledExactlyOnceWith(
+      '生成元のプロジェクト情報がないため、安全に開けません。',
+      { title: '生成物を開けません' },
+    )
   })
 
   it('fails closed for an artifact from an older lease of the same project path', async () => {
+    useLocaleStore.setState({ interfaceLocale: 'ja-JP', locale: 'en-US' })
     const invoke = vi.fn(async () => ({ success: true, content: 'stale artifact' }))
     vi.stubGlobal('window', {
       aiNovelAPI: {
@@ -117,6 +122,9 @@ describe('agent artifact open session ownership', () => {
     expect(result).toBe(false)
     expect(invoke).not.toHaveBeenCalled()
     expect(useEditorStore.getState().tabs).toEqual([])
-    expect(mocks.alertError).toHaveBeenCalledOnce()
+    expect(mocks.alertError).toHaveBeenCalledExactlyOnceWith(
+      'プロジェクトが切り替わったため、元のプロジェクトに戻って生成物を開いてください。',
+      { title: 'プロジェクトが切り替わりました' },
+    )
   })
 })
