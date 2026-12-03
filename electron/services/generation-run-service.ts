@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { ignoreFailureSync } from '../../src/shared/ignore-failure';
 import { isTerminalProviderFailure, safeTransportError, type GenerationTransportDiagnostics } from '../../src/shared/generation-contract';
 import { GenerationRunRepository, type OpenGenerationRunRequest, type RunBinding, type GenerationExecutionReceipt, type GenerationUsageReceipt } from '../repositories/generation-run-repository';
 import type { ProviderUsagePolicy } from '../../src/shared/generation-contract';
@@ -137,10 +138,8 @@ export function createGenerationRunService(deps: GenerationRunServiceDependencie
             catch (error) {
                 if (!/BUDGET|RESERVATION|EPOCH|DISPATCH|INVOCATION|CANCELLED/.test(error instanceof Error ? error.message : '')) {
                     failedRoots.add(run.rootActionId);
-                    try {
-                        deps.repository.block(run.rootActionId, 'GENERATION_STORAGE_FAILED');
-                    }
-                    catch { /* The in-memory failure fence remains authoritative if storage is unavailable. */ }
+                    ignoreFailureSync(`Failed to block root ${run.rootActionId} after reservation failure, retaining in-memory fence`, () =>
+                        deps.repository.block(run.rootActionId, 'GENERATION_STORAGE_FAILED'));
                 }
                 throw error;
             }
@@ -152,10 +151,8 @@ export function createGenerationRunService(deps: GenerationRunServiceDependencie
             let diagnosticsAt = performance.now();
             let agentProtocolText = '';
             const events = new Map<string, string>();
-            const notify = () => { try {
-                deps.onSnapshot?.({ attemptId, visibleText: text, durableText: durable, durableRevision: revision, storageFailed, diagnostics });
-            }
-            catch { /* UI notification cannot alter durable accounting */ } };
+            const notify = () => ignoreFailureSync(`Failed to notify snapshot listener for run ${run.runId}`, () =>
+                deps.onSnapshot?.({ attemptId, visibleText: text, durableText: durable, durableRevision: revision, storageFailed, diagnostics }));
             const flush = () => {
                 if (storageFailed || text === durable)
                     return;
@@ -170,10 +167,8 @@ export function createGenerationRunService(deps: GenerationRunServiceDependencie
                         durableRevision: revision, text: text.slice(durable.length), failureCode: 'GENERATION_STORAGE_FAILED' }));
                     failedRoots.add(run.rootActionId);
                     controller.abort();
-                    try {
-                        deps.repository.block(run.rootActionId, 'GENERATION_STORAGE_FAILED');
-                    }
-                    catch { /* retain copyable tail in memory */ }
+                    ignoreFailureSync(`Failed to block root ${run.rootActionId} after snapshot failure, retaining unsaved tail`, () =>
+                        deps.repository.block(run.rootActionId, 'GENERATION_STORAGE_FAILED'));
                 }
                 notify();
             };
@@ -194,10 +189,8 @@ export function createGenerationRunService(deps: GenerationRunServiceDependencie
                 catch (error) {
                     storageFailed = true;
                     failedRoots.add(run.rootActionId);
-                    try {
-                        deps.repository.block(run.rootActionId, 'GENERATION_STORAGE_FAILED');
-                    }
-                    catch { /* The in-memory failure fence remains authoritative if storage is unavailable. */ }
+                    ignoreFailureSync(`Failed to block root ${run.rootActionId} after dispatch storage failure, retaining in-memory fence`, () =>
+                        deps.repository.block(run.rootActionId, 'GENERATION_STORAGE_FAILED'));
                     throw error;
                 }
                 timer = setInterval(flush, 1000);
@@ -217,8 +210,8 @@ export function createGenerationRunService(deps: GenerationRunServiceDependencie
                         notify();
                     }, onReasoning: chunk => {
                         if (terminal || storageFailed || controller.signal.aborted || !chunk) return;
-                        try { deps.onReasoning?.({ runId: run.runId, rootActionId: run.rootActionId, attemptId, text: chunk }); }
-                        catch { /* A display-only event cannot alter durable generation. */ }
+                        ignoreFailureSync(`Failed to notify reasoning listener for run ${run.runId}`, () =>
+                            deps.onReasoning?.({ runId: run.runId, rootActionId: run.rootActionId, attemptId, text: chunk }));
                     }, onVisible: event => {
                         if (terminal || storageFailed || controller.signal.aborted)
                             return;

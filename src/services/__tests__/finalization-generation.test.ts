@@ -72,6 +72,32 @@ it('取消晚到 begin 会取消原 main run，不执行', async () => {
  await expect(runFinalizationGeneration({ ...setup(invoke), cancelled: () => cancelled })).rejects.toThrow('GENERATION_WORKFLOW_CANCELLED')
  expect(invoke.mock.calls.map(([channel]) => channel)).toEqual(['finalization-generation:read', 'finalization-generation:begin', 'finalization-generation:cancel'])
 })
+it('执行期间取消失败只记一次，并抛出原取消错误', async () => {
+ vi.useFakeTimers()
+ const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+ try {
+  let cancelled = false
+  const failure = new Error('取消请求失败')
+  const invoke = vi.fn(async (channel: string) => {
+   if (channel === 'finalization-generation:read') return null
+   if (channel === 'finalization-generation:begin') return { ...stored, attemptCount: 0, view: { ...view, artifacts: [] } }
+   if (channel === 'finalization-generation:cancel') throw failure
+   if (channel === 'finalization-generation:execute') {
+    cancelled = true
+    await new Promise(resolve => setTimeout(resolve, 400))
+    return { run: view }
+   }
+   throw new Error(channel)
+  })
+  const rejected = expect(runFinalizationGeneration({ ...setup(invoke), cancelled: () => cancelled })).rejects.toBe(failure)
+  await vi.advanceTimersByTimeAsync(400)
+  await rejected
+  expect(warn.mock.calls.filter(([message]) => message === `[ignored] Failed to cancel finalization generation for run ${handle.runId}`)).toHaveLength(1)
+ } finally {
+  warn.mockRestore()
+  vi.useRealTimers()
+ }
+})
 it('提交失败后同 slot 重试仅提交原候选，不消耗新请求', async () => {
  let commits = 0
  const invoke = vi.fn(async (channel: string) => {
