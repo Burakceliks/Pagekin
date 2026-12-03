@@ -72,7 +72,9 @@ export class RepairLegacyCharacterRosterCommand extends BaseWorkflowCommand<stri
     }
     const client = createLegacyRosterGeneration(session, () => { this.assertNotCancelled(context); assertLegacyRepairSessionCurrent(session) })
     const timer = setInterval(() => {
-      if (context.cancelled) void ignoreFailure('legacy roster repair cancellation failed', () => client.cancel())
+      if (!context.cancelled) return
+      clearInterval(timer)
+      void ignoreFailure('legacy roster repair cancellation failed', () => client.cancel())
     }, 50)
     try {
       const modelId = context.generationModelId || routeModelId('legacy-character-roster-repair') || ''
