@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../src/shared/ignore-failure'
 import { InBandReasoningStream, ILLMProvider, LLMGenerateOptions, LLMResponse, LLMStreamOptions } from './provider.interface'
 import type { LLMFinishReason, ModelProfile, TokenUsage } from '../../src/shared/ipc-channels'
 import { resolveOpenAIChatCompletionsUrl } from './openai-compatible-endpoint'
@@ -445,7 +446,8 @@ export class OpenAIProvider implements ILLMProvider {
       }
     } finally {
       // Do not wait for a remote stream to settle before releasing the local task.
-      void reader?.cancel?.().catch(() => {})
+      const cancellation = reader?.cancel?.()
+      if (cancellation) void ignoreFailure('Failed to cancel OpenAI stream reader', () => cancellation)
       reader?.releaseLock?.()
     }
   }

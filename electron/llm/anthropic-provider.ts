@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../src/shared/ignore-failure'
 import { InBandReasoningStream, ILLMProvider, LLMGenerateOptions, LLMResponse, LLMStreamOptions } from './provider.interface'
 import type { LLMFinishReason, ModelProfile, TokenUsage } from '../../src/shared/ipc-channels'
 import { VisibleStreamFilter } from './visible-stream'
@@ -487,7 +488,8 @@ export class AnthropicProvider implements ILLMProvider {
         fail(protocolError ?? (transport.networkFailure ? 'LLM_STREAM_NETWORK_FAILED' : 'LLM_STREAM_FAILED'))
       }
     } finally {
-      void reader?.cancel?.().catch(() => {})
+      const cancellation = reader?.cancel?.()
+      if (cancellation) void ignoreFailure('Failed to cancel Anthropic stream reader', () => cancellation)
       reader?.releaseLock?.()
     }
   }

@@ -1,3 +1,4 @@
+import { ignoreFailureSync } from '../../src/shared/ignore-failure'
 import { getCurrentProjectPath, getProjectDb } from '../database'
 import { readPortableRuntimeFreeze } from '../services/portable-runtime-freeze'
 import { countDraftUnits } from '../../src/shared/draft-units'
@@ -266,12 +267,9 @@ function deleteDraftFacts(
   }
   db.prepare('DELETE FROM drafts_all WHERE id = ?').run(draftId)
   for (const contentId of contentIds) {
-    try {
+    ignoreFailureSync(`chapter content ${contentId} kept, likely still referenced`, () => {
       db.prepare('DELETE FROM contents WHERE id = ?').run(contentId)
-    } catch {
-      // A content row shared by another still-live fact is not a deletion
-      // target. Foreign keys preserve it without weakening this commit.
-    }
+    })
   }
 }
 

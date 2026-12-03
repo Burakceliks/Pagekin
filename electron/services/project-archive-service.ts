@@ -1,3 +1,4 @@
+import { ignoreFailureSync } from '../../src/shared/ignore-failure'
 import fs, { createReadStream } from 'node:fs'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
@@ -360,19 +361,19 @@ function recordOwnedFileIfPresent(attempt: OwnedAttempt, file: string): void {
 
 function cleanupAttempt(attempt: OwnedAttempt): void {
   for (const [file, identity] of [...attempt.files].reverse()) {
-    try {
+    ignoreFailureSync(`Failed to clean up archive file ${file}`, () => {
       const actual = fs.lstatSync(file, { bigint: true })
       if (actual.isFile() && !actual.isSymbolicLink() && sameObject(identity, actual)
         && normalizedPath(fs.realpathSync.native(file)) === normalizedPath(file)) fs.unlinkSync(file)
-    } catch { /* Preserve missing, replaced, linked, or otherwise unknown content. */ }
+    })
   }
   if (attempt.callerOwnsRoot) return
-  try {
+  ignoreFailureSync(`Failed to clean up archive directory ${attempt.root}`, () => {
     const actual = fs.lstatSync(attempt.root, { bigint: true })
     if (actual.isDirectory() && !actual.isSymbolicLink() && sameObject(attempt.rootIdentity, actual)
       && normalizedPath(fs.realpathSync.native(attempt.root)) === normalizedPath(attempt.root)
       && fs.readdirSync(attempt.root).length === 0) fs.rmdirSync(attempt.root)
-  } catch { /* Preserve a replaced or non-empty attempt root. */ }
+  })
 }
 
 function sha256(bytes: Buffer | string): string { return createHash('sha256').update(bytes).digest('hex') }
@@ -1198,11 +1199,11 @@ function publishStagedArchive(stagedArchivePath: string, targetPath: string): fs
   const published = fs.lstatSync(targetPath, { bigint: true })
   if (!published.isFile() || published.isSymbolicLink() || !sameObject(staged, published)
     || normalizedPath(fs.realpathSync.native(targetPath)) !== normalizedPath(targetPath)) {
-    try {
+    ignoreFailureSync(`Failed to clean up published archive ${targetPath}`, () => {
       const current = fs.lstatSync(targetPath, { bigint: true })
       if (current.isFile() && !current.isSymbolicLink() && sameObject(staged, current)
         && normalizedPath(fs.realpathSync.native(targetPath)) === normalizedPath(targetPath)) fs.unlinkSync(targetPath)
-    } catch { /* Preserve an unknown replacement. */ }
+    })
     throw new PortableProjectArchiveError('PORTABLE_ARCHIVE_INVALID')
   }
   return published

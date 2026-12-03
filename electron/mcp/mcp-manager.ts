@@ -10,6 +10,7 @@
  * - 渲染进程通过 IPC 调用 MCP Tool
  */
 
+import { ignoreFailureSync } from '../../src/shared/ignore-failure'
 import { spawn, type ChildProcess } from 'child_process'
 import { readFile } from 'fs/promises'
 import { join } from 'path'
@@ -309,12 +310,10 @@ class MCPManagerImpl {
       const trimmed = line.trim()
       if (!trimmed) continue
 
-      try {
+      ignoreFailureSync('Failed to parse or handle MCP message', () => {
         const msg = JSON.parse(trimmed)
         this.handleMessage(runtime, msg)
-      } catch {
-        // 非 JSON 行，忽略
-      }
+      })
     }
   }
 

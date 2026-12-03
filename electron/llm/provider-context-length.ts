@@ -1,8 +1,10 @@
+import { ignoreFailure } from '../../src/shared/ignore-failure'
 import { parseProviderContextLength } from '../../src/shared/provider-context-length'
 
 export async function providerFailureCode(response: Response, options: { signal: AbortSignal; onContextWindow?: (tokens: number) => void }): Promise<'LLM_CONTEXT_LENGTH_EXCEEDED' | 'LLM_REQUEST_FAILED'> {
   if (response.status !== 400) {
-    void response.body?.cancel().catch(() => {})
+    const cancellation = response.body?.cancel()
+    if (cancellation) void ignoreFailure('Failed to discard provider error response body', () => cancellation)
     return 'LLM_REQUEST_FAILED'
   }
   let body = ''

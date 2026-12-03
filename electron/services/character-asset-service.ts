@@ -1,3 +1,4 @@
+import { ignoreFailureSync } from '../../src/shared/ignore-failure'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
@@ -91,7 +92,11 @@ export class CharacterAssetService {
 
   private reclaim(record: CharacterAssetRecord, sourceReference: string): void {
     if (this.repository.referencedPaths().has(record.relativePath)) return
-    try { fs.rmSync(targetPath(this.root, record.relativePath), { force: true }); return } catch { /* Preserve below. */ }
+    const removed = ignoreFailureSync(`Failed to remove avatar ${record.relativePath}`, () => {
+      fs.rmSync(targetPath(this.root, record.relativePath), { force: true })
+      return true
+    })
+    if (removed) return
     const recordId = hash(JSON.stringify([sourceReference, record.relativePath, record.contentHash]))
     this.scope.database.prepare(`INSERT OR IGNORE INTO character_avatar_unresolved(
       record_id,disposition,source_reference,source_relative_path,preserved_relative_path,
@@ -157,15 +162,15 @@ export class CharacterAssetService {
     if (ids.length > 256 || ids.some(id => !CHARACTER_ID.test(id))) throw new Error('INVALID_CHARACTER_ID')
     const views: CharacterAvatarView[] = []
     for (const record of this.repository.readMany(ids)) {
-      try {
+      ignoreFailureSync(`Failed to read avatar ${record.relativePath}`, () => {
         const file = targetPath(this.root, record.relativePath)
         assertSafePath(file, 'file')
         const bytes = fs.readFileSync(file)
         const extension = detectAvatarExtension(bytes)
-        if (!extension || bytes.length !== record.byteSize || hash(bytes) !== record.contentHash) continue
+        if (!extension || bytes.length !== record.byteSize || hash(bytes) !== record.contentHash) return
         views.push({ characterId: record.characterId, assetRevision: record.assetRevision,
           mime: avatarMime(extension), base64: bytes.toString('base64') })
-      } catch { /* Missing or unsafe assets fall back to the initial avatar. */ }
+      })
     }
     return views
   }

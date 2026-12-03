@@ -1,3 +1,4 @@
+import { ignoreFailureSync } from '../../src/shared/ignore-failure'
 import { safeTransportError, type GenerationTransportDiagnostics } from '../../src/shared/generation-contract'
 import { failedAtProxy } from '../network-proxy'
 
@@ -25,7 +26,7 @@ export class StreamTransportDiagnostics {
     this.value.elapsedMs = this.elapsed()
     if (!force && !this.value.endReason && this.value.elapsedMs - this.notifiedAt < 250) return
     this.notifiedAt = this.value.elapsedMs
-    try { this.onDiagnostics?.({ ...this.value }) } catch { /* Display metadata cannot change generation. */ }
+    ignoreFailureSync('Transport diagnostics callback failed', () => this.onDiagnostics?.({ ...this.value }))
   }
 
   async response(request: Promise<Response>): Promise<Response> {

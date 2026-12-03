@@ -1,3 +1,4 @@
+import { ignoreFailureSync } from '../../src/shared/ignore-failure'
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -73,12 +74,9 @@ export function writeJsonFile(filePath: string, data: unknown) {
     // 若最终仍失败，原文件保持原样，finally 只清理尚未安装的临时文件。
     retryWhileWindowsFileBusy(() => fs.renameSync(temporaryPath, filePath))
   } finally {
-    if (temporaryFile !== undefined) {
-      try {
-        fs.closeSync(temporaryFile)
-      } catch {
-        // 保留原始写入异常；下面仍会尝试清理临时文件。
-      }
+    const descriptor = temporaryFile
+    if (descriptor !== undefined) {
+      ignoreFailureSync(`Failed to close temporary config file ${temporaryPath}`, () => fs.closeSync(descriptor))
     }
     try {
       fs.unlinkSync(temporaryPath)

@@ -8,6 +8,7 @@
  * - 默认：BM25 全文检索（FTS），零配置即可用
  * - 增强：FTS + 向量近邻混合检索（需配置 Embedding 模型）
  */
+import { ignoreFailure } from '../src/shared/ignore-failure'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
@@ -113,10 +114,10 @@ export async function captureWritingKnowledgeSnapshot(query: string, projectPath
   await ensureMigration(projectPath)
   let queryVector: number[] | undefined
   if (configuration && hasRequiredApiKey(configuration.model) && query.trim()) {
-    try {
+    queryVector = await ignoreFailure('Writing query embedding failed; using full-text search', async () => {
       const [vector] = await generateEmbeddings([query], configuration.protocol, configuration.model, configuration.model.embeddingOptions?.batchSize)
-      if (vector?.length) queryVector = vector
-    } catch { /* The established no-embedding path still uses canonical full-text search. */ }
+      return vector?.length ? vector : undefined
+    })
   }
   const { captureGenerationKnowledge, recallGenerationKnowledgeCandidates, freezeGenerationKnowledge } = await import('./services/generation-knowledge-source')
   const { withKnowledgeSourceGate } = await import('./services/knowledge-source-gate')
@@ -163,14 +164,10 @@ export async function searchKnowledge(
   // 可选：生成查询向量
   let queryVector: number[] | undefined
   if (hasRequiredApiKey(model) && query.trim()) {
-    try {
+    queryVector = await ignoreFailure('Knowledge search embedding failed; using full-text search', async () => {
       const [vec] = await generateEmbeddings([query], protocol, model, model.embeddingOptions?.batchSize)
-      if (vec && vec.length > 0) {
-        queryVector = vec
-      }
-    } catch {
-      // Embedding 不可用，降级为 FTS
-    }
+      return vec && vec.length > 0 ? vec : undefined
+    })
   }
 
   return storeSearch(

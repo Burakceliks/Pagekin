@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../src/shared/ignore-failure'
 import { CURRENT_DESKTOP_SCHEMA_VERSION } from '../migrations/desktop-registry'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -335,7 +336,7 @@ export async function migrateProjectFormat<V, A = unknown>(options: {
     journal.phase = 'switched'; writeJson(journalFile, journal); checkpoint('switched')
     return admit({ state: 'ready', projectId: journal.projectId, migrationId: journal.migrationId, storageRoot: target, backupOnlyCount: journal.backupOnlyCount })
   } catch (error) {
-    try { await deps.closeHandles() } catch { /* Fail closed; no root is opened for business. */ }
+    await ignoreFailure(`Failed to close migration handles for ${options.projectId}`, () => deps.closeHandles())
     const code = error instanceof Error && /^PROJECT_MIGRATION_[A-Z_]+$/.test(error.message) ? error.message : 'PROJECT_MIGRATION_IO_FAILED'
     return { state: 'blocked', code }
   }

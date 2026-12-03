@@ -1,3 +1,4 @@
+import { ignoreFailureSync } from '../../src/shared/ignore-failure'
 import type BetterSqlite3 from 'better-sqlite3'
 import { createCipheriv, createHash, randomBytes } from 'node:crypto'
 import { loadApplicationImportSourceSecret } from '../services/import-source-identity-secret'
@@ -986,7 +987,7 @@ export function initializeLegacyBaselineSchema(db: BetterSqlite3.Database, impor
   }
 
   // 兼容旧库：将「无 currentState」的哨兵 0 迁移为 NULL（chapter 0 合法状态不受影响）
-  try {
+  ignoreFailureSync('Failed to migrate legacy character state sentinel', () => {
     db.prepare(`
       UPDATE characters SET cs_updated_at_chapter = NULL
       WHERE cs_updated_at_chapter = 0
@@ -997,9 +998,7 @@ export function initializeLegacyBaselineSchema(db: BetterSqlite3.Database, impor
         AND IFNULL(cs_key_items, '') = ''
         AND IFNULL(cs_recent_events, '') = ''
     `).run()
-  } catch {
-    // 旧库结构差异时忽略
-  }
+  })
 
   migrateDraftUnitCounts(db)
 }

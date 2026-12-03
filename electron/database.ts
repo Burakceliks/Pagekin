@@ -4,6 +4,7 @@
  * 负责 SQLite 实例的连接、生命周期与建表。
  * 具体业务逻辑由 /repositories 提供。
  */
+import { ignoreFailure } from '../src/shared/ignore-failure'
 import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -89,7 +90,7 @@ export function closeProjectDatabase(): void {
       for (const listener of beforeCloseListeners) {
         const result: unknown = listener({ projectPath: currentProjectPath, database: projectDb })
         if (result && typeof (result as { then?: unknown }).then === 'function') {
-          void Promise.resolve(result).catch(() => {})
+          void ignoreFailure('Asynchronous database before-close listener rejected', () => Promise.resolve(result))
           throw new Error('PROJECT_DATABASE_BEFORE_CLOSE_MUST_BE_SYNCHRONOUS')
         }
       }

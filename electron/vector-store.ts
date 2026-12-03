@@ -1,3 +1,4 @@
+import { ignoreFailureSync } from '../src/shared/ignore-failure'
 import { assertKnowledgeSourceIdle, withKnowledgeSourceGate } from './services/knowledge-source-gate'
 import { knowledgeFailureCode } from './services/knowledge-base-failure'
 /**
@@ -259,7 +260,7 @@ export function knowledgeStoreSupportsCommits(projectPath: string): boolean {
   let failure: NodeJS.ErrnoException | undefined
   try { fs.linkSync(source, link) } catch (error) { failure = error as NodeJS.ErrnoException }
   for (const file of failure ? [source] : [link, source]) {
-    try { fs.unlinkSync(file) } catch { /* 删不掉（例如杀毒软件正在扫描）只留下空文件，不该让导入失败。 */ }
+    ignoreFailureSync(`Failed to remove hard-link probe ${file}`, () => fs.unlinkSync(file))
   }
   if (failure && !LINK_UNSUPPORTED_CODES.has(failure.code ?? '')) throw failure
   return !failure
