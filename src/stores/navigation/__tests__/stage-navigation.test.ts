@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ProjectData } from '../../../shared/ipc-channels'
-import type { DraftMeta } from '../../../services/draft-index'
+import type { DraftMeta } from '../../../../electron/repositories/draft-repository'
 import { useDraftStore } from '../../draft-store'
 import { useEditorStore } from '../../editor-store'
 import { useLayoutStore } from '../../layout-store'
@@ -84,8 +84,11 @@ describe('新外壳下 navigate 的落点，调用方与旧外壳相同', () => 
   })
 
   it('写作此章落到已经有稿的章：切到这一稿的标签，写作请求清掉，不留到蓝图页再弹', async () => {
-    const draft = { id: 31, chapterNumber: 3, version: 1, status: 'draft', createdAt: '2026-10-13T08:00:00.000Z',
-      source: 'write' } satisfies DraftMeta
+    const draft = {
+      id: 31, chapterNumber: 3, version: 1, status: 'draft', source: 'write', contentId: 31, wordCount: 1,
+      sourceDependencies: [], dependenciesStale: false, finalizationId: null,
+      createdAt: '2026-10-13T08:00:00.000Z', updatedAt: '2026-10-13T08:00:00.000Z',
+    } satisfies DraftMeta
     useDraftStore.setState({ draftsByChapter: { 3: [draft] } })
     useEditorStore.setState({ tabs: [
       { id: 'draft-tab', name: '第 3 章', type: 'chapter', chapterNumber: 3, filePath: 'ai-novel://draft/31', projectKey: PROJECT_PATH },

@@ -1,7 +1,7 @@
 import { draftResourceUri } from '../../../shared/project-paths'
 import { useEffect, useState, type KeyboardEvent } from 'react'
 import { ChevronDown } from 'lucide-react'
-import type { DraftMeta } from '../../../services/draft-index'
+import type { DraftMeta } from '../../../../electron/repositories/draft-repository'
 import { DRAFT_STATUS_INFO } from '../../../shared/draft-status'
 import { sameProjectSessionContext } from '../../../shared/project-session-context'
 import { sqliteTime } from '../../../shared/sqlite-time'

@@ -16,12 +16,13 @@ import {
   draftAIResourceClaims,
   finalizeResourceClaims,
   parseDraftMeta,
-  type DraftMeta,
   type DraftStatus,
   type FrozenDraftSourceIdentity,
 } from '../../services/workflows/chapter-workflow'
 import { DRAFT_STATUS_INFO } from '../../shared/draft-status'
-import { getPendingRevisions, getReviewsForVersion, type ReviewEntry, type RevisionEntry } from '../../services/draft-index'
+import type { DraftMeta } from '../../../electron/repositories/draft-repository'
+import type { RevisionMeta } from '../../../electron/repositories/revision-repository'
+import type { ReviewMeta } from '../../../electron/repositories/review-repository'
 import { isRevisionSourceCurrent, refreshChapterFacts } from '../../stores/navigation/chapter-facts'
 import { readResourceContent } from '../../services/resource-protocol'
 import { markRestoredPublished, restoredPublicationKey, useRestoredPublicationStore } from '../../stores/restored-publication-store'
@@ -159,8 +160,8 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
   const text = useLocaleStore(s => s.text)
   const projectMatches = currentProject?.path === projectKey
   const tabDraftStatus = editorTab?.draftStatus
-  const [pendingRevisions, setPendingRevisions] = useState<RevisionEntry[]>([])
-  const [reviews, setReviews] = useState<ReviewEntry[]>([])
+  const [pendingRevisions, setPendingRevisions] = useState<RevisionMeta[]>([])
+  const [reviews, setReviews] = useState<ReviewMeta[]>([])
   const [loaded, setLoaded] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
   const [mergeData, setMergeData] = useState<MergeData | null>(null)
@@ -192,8 +193,8 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
       const bp = Array.isArray(bps) ? bps.find((b: unknown) => (b as { chapterNumber?: number }).chapterNumber === m.chapterNumber) : null
       setMeta({ ...m, chapterTitle: bp ? (bp as { title?: string }).title : undefined, createdAt: m.updatedAt ?? m.createdAt })
       const [pending, versionReviews] = await Promise.all([
-        getPendingRevisions(m.chapterNumber, m.version, projectKey),
-        getReviewsForVersion(m.chapterNumber, m.version, projectKey),
+        ipc.invoke('db:revision-get-pending', m.id, projectKey),
+        ipc.invoke('db:review-list', m.id, projectKey),
         refreshChapterFacts([m], projectSession),
       ])
       if (cancelled || !isProjectSessionCurrent(projectSession)) return
@@ -568,7 +569,7 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
   }, [currentProject, isChapterBusy, meta, projectKey, projectMatches, text])
 
   /** 读出待合并修稿与它的真实冻结源，交给合并视图；正文有未保存修改或读取期间变了就不打开。 */
-  const openPendingRevision = async (rev: RevisionEntry) => {
+  const openPendingRevision = async (rev: RevisionMeta) => {
     const request = mergeReads.current.begin()
     const projectSession = captureProjectSession(currentProject)
     if (!meta || !projectSession || !isProjectSessionPath(projectSession, projectKey)) return
