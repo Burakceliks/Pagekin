@@ -51,9 +51,9 @@ export default function ArchitectureConfirmDialog(props: ArchitectureConfirmForm
         <div className="px-5 py-3 space-y-4">
           <div
             className="rounded-lg p-3 space-y-1.5 text-xs"
-            style={{ backgroundColor: 'var(--color-panel)', border: '1px solid var(--color-border)' }}
+            style={{ backgroundColor: 'var(--surface-2)', border: '1px solid var(--rule-strong)' }}
           >
-            <p className="font-medium text-[0.7rem] mb-2" style={{ color: 'var(--color-text-muted)' }}>
+            <p className="font-medium text-[0.7rem] mb-2" style={{ color: 'var(--ink-3)' }}>
               {text('当前配置预览', 'Current configuration')}
             </p>
             <div className="grid grid-cols-2 gap-1">
@@ -65,7 +65,7 @@ export default function ArchitectureConfirmDialog(props: ArchitectureConfirmForm
             {config.coreOutline && (
               <p
                 className="mt-1.5 pt-1.5 text-xs"
-                style={{ borderTop: '1px solid var(--color-border)', color: 'var(--color-text-secondary)' }}
+                style={{ borderTop: '1px solid var(--rule-strong)', color: 'var(--ink-2)' }}
               >
                 {config.coreOutline.slice(0, 80)}{config.coreOutline.length > 80 ? '...' : ''}
               </p>
@@ -74,16 +74,16 @@ export default function ArchitectureConfirmDialog(props: ArchitectureConfirmForm
 
           <div
             className="rounded-lg p-3 space-y-2.5"
-            style={{ backgroundColor: 'var(--color-panel)', border: '1px solid var(--color-border)' }}
+            style={{ backgroundColor: 'var(--surface-2)', border: '1px solid var(--rule-strong)' }}
           >
             <div className="flex items-center justify-between mb-1">
-              <p className="text-xs font-medium" style={{ color: 'var(--color-text-muted)' }}>
+              <p className="text-xs font-medium" style={{ color: 'var(--ink-3)' }}>
                 {text('勾选要生成的步骤', 'Sections to generate')}
               </p>
               <button
                 onClick={() => setAll(true)}
                 className="text-xs underline"
-                style={{ color: 'var(--color-text-muted)' }}
+                style={{ color: 'var(--ink-3)' }}
               >
                 {text('全选', 'Select all')}
               </button>
@@ -102,7 +102,7 @@ export default function ArchitectureConfirmDialog(props: ArchitectureConfirmForm
                     className="w-4 h-4 rounded flex items-center justify-center flex-shrink-0 transition-all"
                     style={{
                       backgroundColor: isChecked ? 'var(--color-accent)' : 'transparent',
-                      border: `1.5px solid ${isChecked ? 'var(--color-accent)' : 'var(--color-border)'}`,
+                      border: `1.5px solid ${isChecked ? 'var(--color-accent)' : 'var(--rule-strong)'}`,
                     }}
                   >
                     {isChecked && (
@@ -110,9 +110,9 @@ export default function ArchitectureConfirmDialog(props: ArchitectureConfirmForm
                     )}
                   </div>
 
-                  <span className="text-xs flex-1" style={{ color: isChecked ? 'var(--color-text)' : 'var(--color-text-muted)' }}>
+                  <span className="text-xs flex-1" style={{ color: isChecked ? 'var(--ink)' : 'var(--ink-3)' }}>
                     {text(...ARCH_STEP_NAMES[f.key])}
-                    <span className="ml-1 text-[0.7rem]" style={{ color: 'var(--color-text-muted)' }}>
+                    <span className="ml-1 text-[0.7rem]" style={{ color: 'var(--ink-3)' }}>
                       — {text(f.desc, f.descEn)}
                     </span>
                   </span>
@@ -121,9 +121,9 @@ export default function ArchitectureConfirmDialog(props: ArchitectureConfirmForm
                     data-mark={mark}
                     className={`text-[0.7rem] px-1.5 py-0.5 rounded flex-shrink-0 ${
                       mark === 'overwrite' || mark === 'invalid'
-                        ? 'bg-yellow-500/15 text-[var(--color-warning-text)]'
+                        ? 'bg-yellow-500/15 text-[var(--warn)]'
                         : mark === 'keep'
-                          ? 'bg-green-500/10 text-[var(--color-success-text)]'
+                          ? 'bg-green-500/10 text-[var(--ok)]'
                           : 'bg-[color-mix(in_srgb,var(--color-accent)_10%,transparent)] text-[var(--color-accent)]'
                     }`}
                   >
@@ -137,21 +137,21 @@ export default function ArchitectureConfirmDialog(props: ArchitectureConfirmForm
           {checked.synopsis && totalChapters > 0 && (
             <div
               className="rounded-lg p-3 space-y-2"
-              style={{ backgroundColor: 'var(--color-panel)', border: '1px solid var(--color-border)' }}
+              style={{ backgroundColor: 'var(--surface-2)', border: '1px solid var(--rule-strong)' }}
             >
-              <div className="flex items-center gap-1.5 text-xs font-medium" style={{ color: 'var(--color-warning-text)' }}>
+              <div className="flex items-center gap-1.5 text-xs font-medium" style={{ color: 'var(--warn)' }}>
                 <AlertTriangle size={13} />
                 {text('情节大纲 · 本次生成范围', 'Plot outline · batch scope')}
               </div>
               <p
                 role="note"
                 className="text-xs leading-relaxed m-0"
-                style={{ color: 'var(--color-text-secondary)' }}
+                style={{ color: 'var(--ink-2)' }}
               >
                   {text(`全书共 ${totalChapters} 章，每次最多生成 ${PLANNING_ACTION_CHAPTER_LIMIT} 章。完成后可继续下一批。`, `The book has ${totalChapters} ${pluralEn(totalChapters, 'chapter')}. Generate up to ${PLANNING_ACTION_CHAPTER_LIMIT} ${pluralEn(PLANNING_ACTION_CHAPTER_LIMIT, 'chapter')} per action, then continue with the next batch.`)}
                 </p>
                 <div className="flex items-center gap-1.5 text-xs">
-                  <span style={{ color: 'var(--color-text-muted)' }}>{text('第', 'From ch.')}</span>
+                  <span style={{ color: 'var(--ink-3)' }}>{text('第', 'From ch.')}</span>
                   <input
                     type="number"
                     min={1}
@@ -162,12 +162,12 @@ export default function ArchitectureConfirmDialog(props: ArchitectureConfirmForm
                     aria-label={text('本次生成范围的起始章', 'First chapter of this batch')}
                     className="w-16 rounded-md px-2 py-1.5 text-xs outline-none transition-colors"
                     style={{
-                      color: 'var(--color-text)',
-                      backgroundColor: 'var(--color-bg)',
-                      border: '1px solid var(--color-border)',
+                      color: 'var(--ink)',
+                      backgroundColor: 'var(--surface)',
+                      border: '1px solid var(--rule-strong)',
                     }}
                   />
-                  <span style={{ color: 'var(--color-text-muted)' }}>{text('章 到第', 'to ch.')}</span>
+                  <span style={{ color: 'var(--ink-3)' }}>{text('章 到第', 'to ch.')}</span>
                   <input
                     type="number"
                     min={1}
@@ -178,12 +178,12 @@ export default function ArchitectureConfirmDialog(props: ArchitectureConfirmForm
                     aria-label={text('本次生成范围的结束章', 'Last chapter of this batch')}
                     className="w-16 rounded-md px-2 py-1.5 text-xs outline-none transition-colors"
                     style={{
-                      color: 'var(--color-text)',
-                      backgroundColor: 'var(--color-bg)',
-                      border: '1px solid var(--color-border)',
+                      color: 'var(--ink)',
+                      backgroundColor: 'var(--surface)',
+                      border: '1px solid var(--rule-strong)',
                     }}
                   />
-                  <span className="text-xs flex-1" style={{ color: 'var(--color-text-muted)' }}>
+                  <span className="text-xs flex-1" style={{ color: 'var(--ink-3)' }}>
                     {text('章', 'chapter')}
                   </span>
                 </div>
@@ -195,33 +195,33 @@ export default function ArchitectureConfirmDialog(props: ArchitectureConfirmForm
                     type="number" min={1} max={PLANNING_TARGET_UNITS_LIMIT} step={1}
                     value={targetUnits} disabled={preferenceLoading}
                     onChange={event => setTargetUnits(event.target.value)}
-                    className="ml-2 w-20 rounded-md border px-2 py-1.5 bg-[var(--color-bg)]"
+                    className="ml-2 w-20 rounded-md border px-2 py-1.5 bg-[var(--surface)]"
                   />
                 </label>
-                <p className="text-xs text-[var(--color-text-muted)]">{text('仅作生成目标，实际内容可多可少。', 'A generation target. Actual content may be longer or shorter.')}</p>
-                {form.synopsisEffectNote && <p className="text-xs m-0" style={{ color: 'var(--color-text-secondary)' }}>{form.synopsisEffectNote}</p>}
-                {form.synopsisRangeIssue && <p role="alert" className="text-xs m-0 text-[var(--color-warning-text)]">{form.synopsisRangeIssue}</p>}
+                <p className="text-xs text-[var(--ink-3)]">{text('仅作生成目标，实际内容可多可少。', 'A generation target. Actual content may be longer or shorter.')}</p>
+                {form.synopsisEffectNote && <p className="text-xs m-0" style={{ color: 'var(--ink-2)' }}>{form.synopsisEffectNote}</p>}
+                {form.synopsisRangeIssue && <p role="alert" className="text-xs m-0 text-[var(--warn)]">{form.synopsisRangeIssue}</p>}
             </div>
           )}
 
           {selectedSteps.length > 0 && (
             <div
               className="rounded-lg overflow-hidden"
-              style={{ border: '1px solid var(--color-border)' }}
+              style={{ border: '1px solid var(--rule-strong)' }}
             >
               <button
                 className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium cursor-pointer"
-                style={{ color: 'var(--color-text-muted)', backgroundColor: 'var(--color-panel)' }}
+                style={{ color: 'var(--ink-3)', backgroundColor: 'var(--surface-2)' }}
                 onClick={() => setShowGuidance(!showGuidance)}
               >
                 {showGuidance ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                 {text('为每个步骤添加补充指导（可选）', 'Add guidance for each section (optional)')}
               </button>
               {showGuidance && (
-                <div className="px-3 pb-3 space-y-3" style={{ backgroundColor: 'var(--color-panel)' }}>
+                <div className="px-3 pb-3 space-y-3" style={{ backgroundColor: 'var(--surface-2)' }}>
                   {ARCH_FILES.filter(f => checked[f.key]).map(f => (
                     <div key={f.key}>
-                      <label className="text-[0.7rem] font-medium mb-1 block" style={{ color: 'var(--color-text-muted)' }}>
+                      <label className="text-[0.7rem] font-medium mb-1 block" style={{ color: 'var(--ink-3)' }}>
                         {text(...ARCH_STEP_NAMES[f.key])}
                       </label>
                       <Textarea
@@ -239,13 +239,13 @@ export default function ArchitectureConfirmDialog(props: ArchitectureConfirmForm
           )}
 
           {noneSelected && (
-            <p className="text-xs px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/20 text-[var(--color-error-text)]">
+            <p className="text-xs px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/20 text-[var(--danger)]">
               <AlertTriangle size={13} className="inline mr-1" />
               {text('请至少勾选一个步骤', 'Select at least one section.')}
             </p>
           )}
           {guardError && (
-            <div className="flex items-start gap-2 px-3 py-2.5 rounded-lg text-xs bg-yellow-500/10 border border-yellow-500/30 text-[var(--color-warning-text)]">
+            <div className="flex items-start gap-2 px-3 py-2.5 rounded-lg text-xs bg-yellow-500/10 border border-yellow-500/30 text-[var(--warn)]">
               <AlertCircle size={13} className="flex-shrink-0 mt-0.5 text-[var(--color-warning)]" />
               <span className="whitespace-pre-line">{guardError}</span>
             </div>
@@ -268,8 +268,8 @@ function ConfigRow({ label, value }: { label: string; value: string }) {
   const text = useLocaleStore(s => s.text)
   return (
     <div className="flex items-center gap-1 text-xs">
-      <span style={{ color: 'var(--color-text-muted)' }}>{label}：</span>
-      <span style={{ color: 'var(--color-text)' }}>{value || text('未填写', 'Not set')}</span>
+      <span style={{ color: 'var(--ink-3)' }}>{label}：</span>
+      <span style={{ color: 'var(--ink)' }}>{value || text('未填写', 'Not set')}</span>
     </div>
   )
 }

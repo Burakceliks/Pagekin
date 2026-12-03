@@ -24,7 +24,7 @@ export function ModelCapabilitySources({ model }: { model: ModelProfile }) {
     const source = modelCapabilitySource(model, key)
     return text(...MODEL_VALUE_SOURCE_LABELS[source === 'unknown' ? 'default' : source])
   }
-  return <div className="text-xs text-[var(--color-text-muted)]" data-capability-sources>
+  return <div className="text-xs text-[var(--ink-3)]" data-capability-sources>
     {([
       ['maxOutputTokens', text('模型输出容量', 'Model output capacity')],
       ['reasoning', text('推理能力', 'Reasoning capability')], ['structuredOutput', text('结构化输出', 'Structured output')],
@@ -50,7 +50,7 @@ export function ProjectCreativeStrategySettings() {
   }
 
   return (
-    <div className="rounded-lg border border-[var(--color-border)] p-3">
+    <div className="rounded-lg border border-[var(--rule)] p-3">
       <Label>{text('创作策略（当前项目）', 'Creative strategy (current project)')}</Label>
       <NativeSelect
         value={creativeStrategy}
@@ -63,7 +63,7 @@ export function ProjectCreativeStrategySettings() {
         <option value="consistency-first">{text('一致性优先', 'Consistency first')}</option>
         <option value="deep-planning">{text('深度规划', 'Deep planning')}</option>
       </NativeSelect>
-      <p className="mt-1 text-[0.7rem] text-[var(--color-text-muted)]">
+      <p className="mt-1 text-[0.7rem] text-[var(--ink-3)]">
         {!currentProject
           ? text('打开项目后可配置；该设置跟随项目，不随模型切换。', 'Open a project to configure this. It follows the project, not the selected model.')
           : projectSaveState === 'saving'
@@ -136,10 +136,10 @@ export function ModelReasoningOverrideSettings({
     resolution: typeof drafting,
   ) => (
     <div className="flex items-center justify-between gap-3 text-xs" data-reasoning-status={resolution.status}>
-      <span className="text-[var(--color-text-muted)]">{label}</span>
-      <span className="text-right text-[var(--color-text)]">
+      <span className="text-[var(--ink-3)]">{label}</span>
+      <span className="text-right text-[var(--ink)]">
         {effortLabel(resolution.requested)} → {effortLabel(resolution.effective)}
-        <span className="ml-1 text-[var(--color-text-muted)]">({statusLabel(resolution.status)})</span>
+        <span className="ml-1 text-[var(--ink-3)]">({statusLabel(resolution.status)})</span>
         {resolution.providerDirective && <span className="ml-1" data-reasoning-wire>
           {resolution.providerDirective.adapter === 'openai-thinking-budget'
             ? `enable_thinking=${resolution.providerDirective.thinkingBudget > 0}${resolution.providerDirective.thinkingBudget > 0 ? `; thinking_budget=${resolution.providerDirective.thinkingBudget}` : ''}`
@@ -175,14 +175,14 @@ export function ModelReasoningOverrideSettings({
           <option value="xhigh">{text('极高', 'XHigh')}</option>
           <option value="max">{text('最高', 'Max')}</option>
         </NativeSelect>
-        <p className="mt-1 text-[0.7rem] text-[var(--color-text-muted)]">
+        <p className="mt-1 text-[0.7rem] text-[var(--ink-3)]">
           {text(
             '这是请求偏好，不是跨服务商的统一质量刻度；实际值取决于已验证的模型映射。',
             'This is a request preference, not a universal quality scale; the effective value depends on a verified model mapping.',
           )}
         </p>
         {mapping?.adapter === 'gemini-thinking-level' && (
-          <p className="mt-1 text-[0.7rem] text-[var(--color-text-muted)]">
+          <p className="mt-1 text-[0.7rem] text-[var(--ink-3)]">
             {text(
               'Gemini 3 无法完全关闭思考。选「关闭」时发送该模型支持的最低一档。',
               'Gemini 3 cannot turn thinking fully off. Off sends the lowest level this model supports.',
@@ -200,7 +200,7 @@ export function ModelReasoningOverrideSettings({
         {mappingError && <p role="alert">{text('映射无效，未应用。请检查适配器、档位和值类型。', 'Invalid mapping; not applied. Check adapter, efforts and value types.')}</p>}
       </details>
 
-      <div className="space-y-1.5 rounded-md bg-[var(--color-bg)] p-2" aria-label={text('实际生效推理强度', 'Effective reasoning effort')}>
+      <div className="space-y-1.5 rounded-md bg-[var(--surface)] p-2" aria-label={text('实际生效推理强度', 'Effective reasoning effort')}>
         <p className="text-xs">{model.reasoningMapping ? text('手动设置', 'Manual setting')
           : mapping ? text('资料匹配', 'Catalog match') : text('未识别 / 服务默认', 'Unknown / provider default')}</p>
         {switchOnly && <p className="text-xs">{text('仅支持思考开关', 'Thinking toggle only')}</p>}
@@ -212,7 +212,7 @@ export function ModelReasoningOverrideSettings({
         {outcome(text('故事规划', 'Story planning'), planning)}
         {outcome(text('审稿与修订', 'Review and revision'), review)}
       </div>
-      <p className="text-[0.7rem] text-[var(--color-text-muted)]">
+      <p className="text-[0.7rem] text-[var(--ink-3)]">
         {text(
           '原始推理不会作为章节正文或写入小说长期记忆。',
           'Raw reasoning is not treated as chapter prose or persisted into long-term novel memory.',
@@ -227,7 +227,7 @@ export default function ReasoningPolicySettings(props: {
   onModelChange: (model: ModelProfile) => void
 }) {
   return (
-    <div className="space-y-3 rounded-lg border border-[var(--color-border)] p-3" data-reasoning-policy-settings>
+    <div className="space-y-3 rounded-lg border border-[var(--rule)] p-3" data-reasoning-policy-settings>
       <ProjectCreativeStrategySettings />
       <ModelReasoningOverrideSettings {...props} />
     </div>

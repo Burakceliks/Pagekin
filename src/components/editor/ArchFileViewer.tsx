@@ -618,18 +618,18 @@ function ArchFileViewerSession({
       <div
         className="flex items-center justify-between gap-2 px-3 h-9 flex-shrink-0"
         style={{
-          borderBottom: '1px solid var(--color-border)',
-          backgroundColor: 'var(--color-editor-bg)',
+          borderBottom: '1px solid var(--rule-strong)',
+          backgroundColor: 'var(--paper)',
         }}
       >
         {/* 左侧：Emoji + 标题 + 描述 */}
         <div className="flex items-center gap-1.5 min-w-0">
-          <span className="flex-shrink-0" style={{ color: 'var(--color-text-muted)', opacity: 0.6 }}>{meta ? renderIcon(meta.iconName, 14) : <FileText size={14} />}</span>
-          <span className="text-xs font-medium flex-shrink-0" style={{ color: 'var(--color-text-secondary)' }}>
+          <span className="flex-shrink-0" style={{ color: 'var(--ink-3)', opacity: 0.6 }}>{meta ? renderIcon(meta.iconName, 14) : <FileText size={14} />}</span>
+          <span className="text-xs font-medium flex-shrink-0" style={{ color: 'var(--ink-2)' }}>
             {meta ? text(...meta.view) : text('架构文档', 'Architecture document')}
           </span>
           {meta && (
-            <span className="text-xs truncate hidden sm:inline" style={{ color: 'var(--color-text-muted)' }}>
+            <span className="text-xs truncate hidden sm:inline" style={{ color: 'var(--ink-3)' }}>
               — {text(meta.desc, meta.descEn)}
             </span>
           )}
@@ -643,7 +643,7 @@ function ArchFileViewerSession({
 
           {/* 字数 */}
           {charCount > 0 && (
-            <span className="text-xs tabular-nums" style={{ color: 'var(--color-text-muted)' }}>
+            <span className="text-xs tabular-nums" style={{ color: 'var(--ink-3)' }}>
               {charCount.toLocaleString()} {text('字', 'characters')}
             </span>
           )}
@@ -726,10 +726,10 @@ function ArchFileViewerSession({
           className="flex items-start gap-2 px-3 py-2 text-xs"
           style={{
             color: rosterPresentation.kind === 'ready' || rosterPresentation.kind === 'empty'
-              ? 'var(--color-text-secondary)'
-              : 'var(--color-warning-text)',
-            backgroundColor: 'var(--color-editor-bg)',
-            borderBottom: '1px solid var(--color-border)',
+              ? 'var(--ink-2)'
+              : 'var(--warn)',
+            backgroundColor: 'var(--paper)',
+            borderBottom: '1px solid var(--rule-strong)',
           }}
         >
           {rosterPresentation.kind === 'ready' || rosterPresentation.kind === 'empty'
@@ -744,9 +744,9 @@ function ArchFileViewerSession({
           role="note"
           className="flex items-center justify-between gap-3 px-3 py-2 text-xs"
           style={{
-            color: 'var(--color-text-secondary)',
-            backgroundColor: 'var(--color-editor-bg)',
-            borderBottom: '1px solid var(--color-border)',
+            color: 'var(--ink-2)',
+            backgroundColor: 'var(--paper)',
+            borderBottom: '1px solid var(--rule-strong)',
           }}
         >
           <span>{text('这是角色名单的只读全文，由名单自动生成。修改角色身份、档案和关系请到「角色名单」页。', 'This is the read-only text of the cast, generated from it. Edit identities, profiles and relationships on the Cast page.')}</span>
@@ -768,9 +768,9 @@ function ArchFileViewerSession({
           role="status"
           className="flex items-center gap-2 px-3 py-2 text-xs"
           style={{
-            color: 'var(--color-warning-text)',
-            backgroundColor: 'var(--color-editor-bg)',
-            borderBottom: '1px solid var(--color-border)',
+            color: 'var(--warn)',
+            backgroundColor: 'var(--paper)',
+            borderBottom: '1px solid var(--rule-strong)',
           }}
         >
           <AlertTriangle size={13} className="flex-shrink-0" />

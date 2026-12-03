@@ -233,9 +233,9 @@
   position: static !important;
   height: auto !important;
   border: none !important;
-  border-bottom: 1px solid var(--color-border) !important;
+  border-bottom: 1px solid var(--rule-strong) !important;
   border-top: none !important;
-  background-color: var(--color-sidebar) !important;
+  background-color: var(--surface-2) !important;
   padding: 0 !important;
   margin: 0 !important;
   order: -1 !important;
@@ -243,7 +243,7 @@
 
 /* panels 容器默认有上边框，强制移除 */
 .cm-editor .cm-panels {
-  border-color: var(--color-border) !important;
+  border-color: var(--rule-strong) !important;
 }
 
 .cm-panel.cm-search {
@@ -252,13 +252,13 @@
   flex-wrap: wrap !important;
   align-items: center;
   padding: 6px 12px 2px 12px !important;
-  background-color: var(--color-sidebar) !important;
+  background-color: var(--surface-2) !important;
   border: none !important;
   border-radius: 0 !important;
   box-shadow: none !important;
   font-family: var(--font-sans);
   font-size: 13px;
-  color: var(--color-text);
+  color: var(--ink);
   width: 100%;
   max-width: none !important;
 }
@@ -276,14 +276,14 @@
 }
 
 .dark .cm-search {
-  background-color: var(--color-sidebar) !important;
+  background-color: var(--surface-2) !important;
   box-shadow: none !important;
 }
 
 .cm-search input.cm-textfield {
-  background: var(--color-bg) !important;
-  border: 1px solid var(--color-border) !important;
-  color: var(--color-text) !important;
+  background: var(--surface) !important;
+  border: 1px solid var(--rule-strong) !important;
+  color: var(--ink) !important;
   border-radius: var(--radius-sm);
   padding: 2px 6px;
   font-size: 12px;
@@ -303,7 +303,7 @@
 .cm-search button {
   background: transparent !important;
   border: 1px solid transparent !important;
-  color: var(--color-text-secondary) !important;
+  color: var(--ink-2) !important;
   cursor: pointer;
   padding: 2px 6px !important;
   border-radius: var(--radius-md);
@@ -319,16 +319,16 @@
 }
 
 .cm-search button:hover {
-  background: var(--color-hover) !important;
-  color: var(--color-text) !important;
-  border-color: var(--color-border) !important;
+  background: var(--sunken) !important;
+  color: var(--ink) !important;
+  border-color: var(--rule-strong) !important;
 }
 
 .cm-search label {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--color-text-secondary);
+  color: var(--ink-2);
   font-size: 12px;
   margin-right: 10px;
   margin-bottom: 4px;
@@ -360,13 +360,13 @@
   justify-content: center;
   width: 24px;
   height: 24px;
-  color: var(--color-text-secondary) !important;
+  color: var(--ink-2) !important;
   transition: background-color var(--transition-fast), color var(--transition-fast) !important;
 }
 
 .cm-search button[name="close"]:hover {
-  background: var(--color-hover) !important;
-  color: var(--color-text) !important;
+  background: var(--sunken) !important;
+  color: var(--ink) !important;
 }
 
 /* 搜索结果高亮 IDEA 风格 */

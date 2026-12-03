@@ -125,27 +125,27 @@ function CandidateCard({ candidate, busy, onInstall }: {
     ? text(`${LOCAL_SOURCE_COPY[local.sourceKind][0]} ${local.sourceName}`, `${LOCAL_SOURCE_COPY[local.sourceKind][1]} ${local.sourceName}`)
     : 'GitHub'
   return (
-    <div role="group" aria-label={text('待安装的 Skill', 'Skill to install')} className="rounded-xl border border-[var(--color-border)] bg-[var(--color-panel)] px-4 py-3">
+    <div role="group" aria-label={text('待安装的 Skill', 'Skill to install')} className="rounded-xl border border-[var(--rule)] bg-[var(--paper)] px-4 py-3">
       <div className="flex items-start gap-3">
         {inspection.compatible
-          ? <ShieldCheck size={17} aria-hidden className="mt-0.5 shrink-0 text-[var(--color-success-text)]" />
-          : <AlertTriangle size={17} aria-hidden className="mt-0.5 shrink-0 text-[var(--color-warning-text)]" />}
+          ? <ShieldCheck size={17} aria-hidden className="mt-0.5 shrink-0 text-[var(--ok)]" />
+          : <AlertTriangle size={17} aria-hidden className="mt-0.5 shrink-0 text-[var(--warn)]" />}
         <div className="min-w-0 flex-1">
-          <div className="break-words text-sm font-medium text-[var(--color-text)]">{inspection.metadata.name}</div>
-          <p className="mt-0.5 break-words text-xs leading-5 text-[var(--color-text-muted)]">{inspection.metadata.description}</p>
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--color-text-secondary)]">
+          <div className="break-words text-sm font-medium text-[var(--ink)]">{inspection.metadata.name}</div>
+          <p className="mt-0.5 break-words text-xs leading-5 text-[var(--ink-3)]">{inspection.metadata.description}</p>
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--ink-2)]">
             <span>{text('来源', 'Source')}: {sourceLabel}</span>
             <span>{text('建议阶段', 'Suggested stage')}: {stageCopy(text, inspection.suggestedStage)}</span>
             <span>{text('语言', 'Language')}: {inspection.metadata.language}</span>
             <span>{text('大小', 'Size')}: {formatBytes(inspection.utf8Bytes)}</span>
           </div>
           {local && local.bundledFiles.length > 0 && (
-            <p className="mt-2 break-words text-xs leading-5 text-[var(--color-text-secondary)]">
+            <p className="mt-2 break-words text-xs leading-5 text-[var(--ink-2)]">
               {text('并入提示词', 'Merged into the prompt')}: {local.bundledFiles.join(text('、', ', '))}
             </p>
           )}
           {local && local.unbundledReferences.length > 0 && (
-            <p className="mt-1 break-words text-xs leading-5 text-[var(--color-text-muted)]">
+            <p className="mt-1 break-words text-xs leading-5 text-[var(--ink-3)]">
               {text(
                 `SKILL.md 引用了这些文件，但它们不会随 Skill 安装，模型看不到：${local.unbundledReferences.join('、')}`,
                 `SKILL.md links to these files, but they are not installed with the skill and the model cannot see them: ${local.unbundledReferences.join(', ')}`,
@@ -153,7 +153,7 @@ function CandidateCard({ candidate, busy, onInstall }: {
             </p>
           )}
           {local && local.skippedFiles.length > 0 && (
-            <p className="mt-1 break-words text-xs leading-5 text-[var(--color-text-muted)]">
+            <p className="mt-1 break-words text-xs leading-5 text-[var(--ink-3)]">
               {text(
                 `不会安装（写作流程只读取提示词，用不到这些文件）：${local.skippedFiles.join('、')}`,
                 `Not installed (writing workflows only read the prompt and cannot use these files): ${local.skippedFiles.join(', ')}`,
@@ -161,7 +161,7 @@ function CandidateCard({ candidate, busy, onInstall }: {
             </p>
           )}
           {!inspection.compatible && (
-            <p role="alert" className="mt-2 text-xs leading-5 text-[var(--color-warning-text)]">
+            <p role="alert" className="mt-2 text-xs leading-5 text-[var(--warn)]">
               {inspection.reasons.map((reason) => {
                 const copy = REASON_COPY[reason]
                 return copy ? text(copy[0], copy[1]) : reason
@@ -329,22 +329,22 @@ export default function SkillSettings() {
     <div className="space-y-5">
       <section className="space-y-3" aria-labelledby="writing-skill-source-title">
         <div>
-          <h3 id="writing-skill-source-title" className="text-sm font-semibold text-[var(--color-text)]">
+          <h3 id="writing-skill-source-title" className="text-sm font-semibold text-[var(--ink)]">
             {text('导入写作 Skill', 'Import a writing skill')}
           </h3>
-          <p className="mt-1 text-xs leading-5 text-[var(--color-text-muted)]">
+          <p className="mt-1 text-xs leading-5 text-[var(--ink-3)]">
             {text(
               '支持单个 SKILL.md，或根目录含 SKILL.md 的文件夹。只并入它和它引用的文本，脚本、hook、子代理和工具调用不会安装。',
               'A single SKILL.md, or a folder with SKILL.md at its root. Only it and the text it references are merged into the prompt; scripts, hooks, subagents, and tool calls are not installed.',
             )}
           </p>
         </div>
-        <div className="overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-panel)]">
+        <div className="overflow-hidden rounded-xl border border-[var(--rule)] bg-[var(--paper)]">
           <div className="flex flex-wrap items-center gap-3 p-4">
-            <FolderOpen size={18} aria-hidden className="shrink-0 text-[var(--color-text-secondary)]" />
+            <FolderOpen size={18} aria-hidden className="shrink-0 text-[var(--ink-2)]" />
             <div className="min-w-0 flex-1 basis-48">
-              <div className="text-sm font-medium text-[var(--color-text)]">{text('本机 Skill', 'Local skill')}</div>
-              <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
+              <div className="text-sm font-medium text-[var(--ink)]">{text('本机 Skill', 'Local skill')}</div>
+              <p className="mt-0.5 text-xs text-[var(--ink-3)]">
                 {text(
                   `Skill 文件夹或单个 .md 文件，合并后不超过 ${MAX_WRITING_SKILL_BYTES / 1024} KiB`,
                   `A skill folder or a single .md file, up to ${MAX_WRITING_SKILL_BYTES / 1024} KiB after merging`,
@@ -362,8 +362,8 @@ export default function SkillSettings() {
               </Button>
             </div>
           </div>
-          <div className="space-y-2 border-t border-[var(--color-border)] p-4">
-            <div className="flex items-center gap-2 text-xs font-medium text-[var(--color-text-secondary)]">
+          <div className="space-y-2 border-t border-[var(--rule)] p-4">
+            <div className="flex items-center gap-2 text-xs font-medium text-[var(--ink-2)]">
               <Link2 size={13} aria-hidden />
               {text('从 GitHub 导入', 'Import from GitHub')}
             </div>
@@ -385,15 +385,15 @@ export default function SkillSettings() {
           </div>
         </div>
         {candidate && <CandidateCard candidate={candidate} busy={busy} onInstall={installCandidate} />}
-        {error && <p role="alert" className="text-xs text-[var(--color-error-text)]">{error}</p>}
+        {error && <p role="alert" className="text-xs text-[var(--danger)]">{error}</p>}
       </section>
 
       <section className="space-y-3" aria-labelledby="writing-skill-bindings-title">
         <div>
-          <h3 id="writing-skill-bindings-title" className="text-sm font-semibold text-[var(--color-text)]">
+          <h3 id="writing-skill-bindings-title" className="text-sm font-semibold text-[var(--ink)]">
             {text('当前项目阶段绑定', 'Current project stage bindings')}
           </h3>
-          <p className="mt-1 text-xs text-[var(--color-text-muted)]">
+          <p className="mt-1 text-xs text-[var(--ink-3)]">
             {projectSession
               ? text('每个阶段最多启用一个 Skill；工作流启动时会冻结当次内容。', 'Each stage uses at most one skill; its content is frozen when the workflow starts.')
               : text('请先打开项目再绑定 Skill。', 'Open a project to bind skills.')}
@@ -401,7 +401,7 @@ export default function SkillSettings() {
         </div>
         <div className="grid grid-cols-2 gap-3">
           {WRITING_SKILL_STAGES.map(stage => (
-            <label key={stage} className="space-y-1 text-xs text-[var(--color-text-secondary)]">
+            <label key={stage} className="space-y-1 text-xs text-[var(--ink-2)]">
               <span>{stageCopy(text, stage)}</span>
               <NativeSelect
                 value={bindings[stage] ?? ''}
@@ -420,11 +420,11 @@ export default function SkillSettings() {
       </section>
 
       <section className="space-y-2" aria-labelledby="writing-skill-library-title">
-        <h3 id="writing-skill-library-title" className="text-sm font-semibold text-[var(--color-text)]">
+        <h3 id="writing-skill-library-title" className="text-sm font-semibold text-[var(--ink)]">
           {text('Skill 库', 'Skill library')}
         </h3>
         {skills.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[var(--color-border)] py-8 text-center text-xs text-[var(--color-text-muted)]">
+          <div className="rounded-xl border border-dashed border-[var(--rule)] py-8 text-center text-xs text-[var(--ink-3)]">
             {text('暂无可用 Skill', 'No skills available')}
           </div>
         ) : skills.map(skill => {
@@ -434,24 +434,24 @@ export default function SkillSettings() {
           if (skill.writingSkill.compatible) statusLabel = text('兼容', 'Compatible')
           else if (damaged) statusLabel = text('已损坏', 'Damaged')
           return (
-            <div key={skill.skillId} className="flex items-start gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-panel)] px-4 py-3">
+            <div key={skill.skillId} className="flex items-start gap-3 rounded-xl border border-[var(--rule)] bg-[var(--paper)] px-4 py-3">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-medium text-[var(--color-text)]">{localizedSkillLabel(skill, text)}</span>
-                  <span className="rounded-full bg-[var(--color-hover)] px-2 py-0.5 text-[0.68rem] text-[var(--color-text-muted)]">
+                  <span className="text-sm font-medium text-[var(--ink)]">{localizedSkillLabel(skill, text)}</span>
+                  <span className="rounded-full bg-[var(--sunken)] px-2 py-0.5 text-[0.68rem] text-[var(--ink-3)]">
                     {text(SOURCE_COPY[skill.source][0], SOURCE_COPY[skill.source][1])}
                   </span>
-                  <span className={`text-[0.68rem] ${skill.writingSkill.compatible ? 'text-[var(--color-success-text)]' : 'text-[var(--color-warning-text)]'}`}>
+                  <span className={`text-[0.68rem] ${skill.writingSkill.compatible ? 'text-[var(--ok)]' : 'text-[var(--warn)]'}`}>
                     {statusLabel}
                   </span>
                 </div>
-                <p className="mt-1 text-xs leading-5 text-[var(--color-text-muted)]">{localizedSkillDescription(skill, text)}</p>
+                <p className="mt-1 text-xs leading-5 text-[var(--ink-3)]">{localizedSkillDescription(skill, text)}</p>
                 {damaged && (
-                  <p className="mt-1 text-xs leading-5 text-[var(--color-warning-text)]">
+                  <p className="mt-1 text-xs leading-5 text-[var(--warn)]">
                     {text(REASON_COPY['bundle-damaged'][0], REASON_COPY['bundle-damaged'][1])}
                   </p>
                 )}
-                <div className="mt-1 flex flex-wrap gap-x-4 text-[0.7rem] text-[var(--color-text-secondary)]">
+                <div className="mt-1 flex flex-wrap gap-x-4 text-[0.7rem] text-[var(--ink-2)]">
                   <span>{text('版本', 'Version')}: {skill.metadata.version ?? '—'}</span>
                   <span>{text('语言', 'Language')}: {skill.writingSkill.metadata.language}</span>
                   <span>{text('大小', 'Size')}: {formatBytes(skill.writingSkill.utf8Bytes)}</span>

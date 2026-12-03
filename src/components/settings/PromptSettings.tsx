@@ -24,9 +24,9 @@ import { useLocaleStore } from '../../stores/locale-store'
 import { leaveSettings, useUnsavedSettings } from './unsaved-settings'
 
 const SOURCE_CONFIG = {
-  builtin: { label: '内置', labelEn: 'Built-in', color: 'var(--color-text-muted)', bg: 'var(--color-hover)' },
+  builtin: { label: '内置', labelEn: 'Built-in', color: 'var(--ink-3)', bg: 'var(--sunken)' },
   global: { label: '全局', labelEn: 'Global', color: 'var(--color-info)', bg: 'color-mix(in srgb, var(--color-info) 10%, transparent)' },
-  project: { label: '项目', labelEn: 'Project', color: 'var(--color-success-text)', bg: 'color-mix(in srgb, var(--color-success) 10%, transparent)' },
+  project: { label: '项目', labelEn: 'Project', color: 'var(--ok)', bg: 'color-mix(in srgb, var(--color-success) 10%, transparent)' },
 } as const
 
 type PromptDraft = { systemRole: string; taskGuidance: string }
@@ -172,7 +172,7 @@ export default function PromptSettings() {
   return (
     <div className="space-y-2">
       {globalLoadError && (
-        <div className="px-3 py-2 rounded-lg text-xs bg-red-500/10 text-[var(--color-error-text)] border border-red-500/20">
+        <div className="px-3 py-2 rounded-lg text-xs bg-red-500/10 text-[var(--danger)] border border-red-500/20">
           <AlertTriangle size={13} className="inline mr-1" />
           {globalLoadError}
         </div>
@@ -180,27 +180,27 @@ export default function PromptSettings() {
       {projectLoadError
         && projectLoadError.projectId === projectSession?.projectId
         && projectLoadError.leaseId === projectSession.leaseId && (
-        <div className="px-3 py-2 rounded-lg text-xs bg-red-500/10 text-[var(--color-error-text)] border border-red-500/20">
+        <div className="px-3 py-2 rounded-lg text-xs bg-red-500/10 text-[var(--danger)] border border-red-500/20">
           <AlertTriangle size={13} className="inline mr-1" />
           {projectLoadError.message}
         </div>
       )}
       <div
         className="flex items-start gap-2 px-3 py-2.5 rounded-lg text-xs mb-4"
-        style={{ backgroundColor: 'var(--color-hover)', color: 'var(--color-text-muted)' }}
+        style={{ backgroundColor: 'var(--sunken)', color: 'var(--ink-3)' }}
       >
-        <span className="flex-shrink-0 mt-0.5" style={{ color: 'var(--color-text-muted)' }}>{text('提示', 'Note')}</span>
+        <span className="flex-shrink-0 mt-0.5" style={{ color: 'var(--ink-3)' }}>{text('提示', 'Note')}</span>
         <span>
           {text('自定义提示词仅修改 AI 的创作指导策略，输出格式约束（如 JSON schema）会自动追加，不受自定义影响。支持两级覆盖：全局（所有小说生效）和项目（仅当前小说生效）。', 'Custom prompts change AI writing guidance only. Output constraints such as JSON schemas are appended automatically. Overrides can be global for all novels or project-specific.')}
         </span>
       </div>
 
-      <label className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg border border-[var(--color-border)]">
+      <label className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg border border-[var(--rule)]">
         <span>
-          <span className="block text-xs font-medium text-[var(--color-text)]">
+          <span className="block text-xs font-medium text-[var(--ink)]">
             {text('编辑的写作语言', 'Writing language to edit')}
           </span>
-          <span className="block text-[0.68rem] text-[var(--color-text-muted)]">
+          <span className="block text-[0.68rem] text-[var(--ink-3)]">
             {text('中英文覆盖独立保存，不会互相串用。', 'Chinese and English overrides are stored independently.')}
           </span>
         </span>
@@ -210,7 +210,7 @@ export default function PromptSettings() {
             const writingLanguage = event.target.value as WritingLanguage
             leaveSettings(() => setLanguageSelection({ projectId: projectId ?? null, writingLanguage }))
           }}
-          className="rounded-md px-2.5 py-1.5 text-xs bg-[var(--color-panel)] text-[var(--color-text)] border border-[var(--color-border)]"
+          className="rounded-md px-2.5 py-1.5 text-xs bg-[var(--paper)] text-[var(--ink)] border border-[var(--rule)]"
           aria-label={text('编辑的写作语言', 'Writing language to edit')}
         >
           <option value="zh-CN">{text('简体中文', 'Chinese (Simplified)')}</option>
@@ -368,22 +368,22 @@ function TemplateItem({
     <div
       className="rounded-xl overflow-hidden transition-colors"
       style={{
-        border: `1px solid ${isExpanded ? 'var(--color-accent)' : 'var(--color-border)'}`,
-        backgroundColor: 'var(--color-panel)',
+        border: `1px solid ${isExpanded ? 'var(--color-accent)' : 'var(--rule)'}`,
+        backgroundColor: 'var(--paper)',
       }}
     >
       <button
-        className="w-full flex items-center gap-2.5 px-4 py-3 text-left transition-colors hover:bg-[var(--color-hover)] outline-none focus:outline-none"
+        className="w-full flex items-center gap-2.5 px-4 py-3 text-left transition-colors hover:bg-[var(--sunken)] outline-none focus:outline-none"
         onClick={onToggle}
       >
         {isExpanded ? (
-          <ChevronDown size={14} style={{ color: 'var(--color-text-muted)', flexShrink: 0 }} />
+          <ChevronDown size={14} style={{ color: 'var(--ink-3)', flexShrink: 0 }} />
         ) : (
-          <ChevronRight size={14} style={{ color: 'var(--color-text-muted)', flexShrink: 0 }} />
+          <ChevronRight size={14} style={{ color: 'var(--ink-3)', flexShrink: 0 }} />
         )}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>
+            <span className="text-sm font-medium" style={{ color: 'var(--ink)' }}>
               {text(builtinTemplate.name, PROMPT_META_EN[builtinTemplate.key]?.name ?? builtinTemplate.name)}
             </span>
             {sourceConf && (
@@ -395,16 +395,16 @@ function TemplateItem({
               </span>
             )}
           </div>
-          <p className="text-xs mt-0.5 truncate" style={{ color: 'var(--color-text-muted)' }}>
+          <p className="text-xs mt-0.5 truncate" style={{ color: 'var(--ink-3)' }}>
             {text(builtinTemplate.description, PROMPT_META_EN[builtinTemplate.key]?.description ?? builtinTemplate.description)}
           </p>
         </div>
       </button>
 
       {isExpanded && source && (
-        <div className="px-4 pb-4 space-y-3" style={{ borderTop: '1px solid var(--color-border)' }}>
+        <div className="px-4 pb-4 space-y-3" style={{ borderTop: '1px solid var(--rule)' }}>
           <div className="pt-3">
-            <p className="text-[0.68rem] font-medium mb-1.5" style={{ color: 'var(--color-text-muted)' }}>
+            <p className="text-[0.68rem] font-medium mb-1.5" style={{ color: 'var(--ink-3)' }}>
               {text('可用变量（点击插入到光标位置）', 'Available variables (click to insert)')}
             </p>
             <div className="flex flex-wrap gap-1.5">
@@ -417,9 +417,9 @@ function TemplateItem({
                     title={text(desc, englishDescription)}
                     className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[0.68rem] transition-colors hover:bg-[var(--color-accent)] hover:text-white outline-none focus:outline-none"
                     style={{
-                      backgroundColor: 'var(--color-hover)',
-                      color: 'var(--color-text-secondary)',
-                      border: '1px solid var(--color-border)',
+                      backgroundColor: 'var(--sunken)',
+                      color: 'var(--ink-2)',
+                      border: '1px solid var(--rule)',
                     }}
                   >
                     <code className="font-mono">{`{{${varName}}}`}</code>
@@ -431,7 +431,7 @@ function TemplateItem({
           </div>
 
           <label className="block">
-            <span className="block text-[0.68rem] font-medium mb-1.5 text-[var(--color-text-muted)]">
+            <span className="block text-[0.68rem] font-medium mb-1.5 text-[var(--ink-3)]">
               {text('创作角色定位', 'Creative role')}
             </span>
             <textarea
@@ -439,9 +439,9 @@ function TemplateItem({
               onChange={(event) => edit({ systemRole: event.target.value })}
               className="w-full rounded-lg px-3 py-2.5 text-xs resize-y outline-none focus:border-[var(--color-accent)]"
               style={{
-                backgroundColor: 'var(--color-editor-bg)',
-                color: 'var(--color-text)',
-                border: '1px solid var(--color-border)',
+                backgroundColor: 'var(--paper)',
+                color: 'var(--ink)',
+                border: '1px solid var(--rule)',
                 minHeight: '84px',
                 lineHeight: 1.6,
               }}
@@ -450,7 +450,7 @@ function TemplateItem({
           </label>
 
           <div>
-            <p className="text-[0.68rem] font-medium mb-1.5 text-[var(--color-text-muted)]">
+            <p className="text-[0.68rem] font-medium mb-1.5 text-[var(--ink-3)]">
               {text('补充创作指导', 'Additional creative guidance')}
             </p>
             <textarea
@@ -461,16 +461,16 @@ function TemplateItem({
               placeholder={text('例如：优先通过角色行动体现冲突，避免概括式说明。', 'For example: reveal conflict through character action instead of summary.')}
               className="w-full rounded-lg px-3 py-2.5 text-xs font-mono resize-y outline-none focus:outline-none"
               style={{
-                backgroundColor: 'var(--color-editor-bg)',
-                color: 'var(--color-text)',
-                border: '1px solid var(--color-border)',
+                backgroundColor: 'var(--paper)',
+                color: 'var(--ink)',
+                border: '1px solid var(--rule)',
                 minHeight: '140px',
                 maxHeight: '500px',
                 lineHeight: 1.6,
                 transition: 'border-color 0.15s ease',
               }}
               onFocus={(e) => { e.currentTarget.style.borderColor = 'var(--color-accent)' }}
-              onBlur={(e) => { e.currentTarget.style.borderColor = 'var(--color-border)' }}
+              onBlur={(e) => { e.currentTarget.style.borderColor = 'var(--rule)' }}
               spellCheck={false}
             />
           </div>
@@ -514,8 +514,8 @@ function TemplateItem({
               className={cn(
                 'text-xs px-3 py-1.5 rounded-lg',
                 saveResult.type === 'success'
-                  ? 'bg-green-500/10 text-[var(--color-success-text)] border border-green-500/20'
-                  : 'bg-red-500/10 text-[var(--color-error-text)] border border-red-500/20'
+                  ? 'bg-green-500/10 text-[var(--ok)] border border-green-500/20'
+                  : 'bg-red-500/10 text-[var(--danger)] border border-red-500/20'
               )}
             >
               {saveResult.type === 'success'

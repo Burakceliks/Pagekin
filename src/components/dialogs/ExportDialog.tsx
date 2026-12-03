@@ -118,25 +118,25 @@ export default function ExportDialog({ isOpen, onClose }: Props) {
                 className={cn(
                   'flex items-center gap-3 p-3 rounded-lg cursor-pointer transition-colors border',
                   format === opt.value
-                    ? 'bg-[var(--color-active)] border-[var(--color-accent)]'
-                    : 'bg-[var(--color-panel)] border-[var(--color-border)] hover:bg-[var(--color-hover)]'
+                    ? 'bg-[var(--accent-soft)] border-[var(--color-accent)]'
+                    : 'bg-[var(--surface-2)] border-[var(--rule-strong)] hover:bg-[var(--sunken)]'
                 )}
               >
                 <div className={cn(
                   'transition-colors',
-                  format === opt.value ? 'text-[var(--color-accent)]' : 'text-[var(--color-text-secondary)]'
+                  format === opt.value ? 'text-[var(--color-accent)]' : 'text-[var(--ink-2)]'
                 )}>
                   {opt.icon}
                 </div>
                 <div>
-                  <div className="text-xs font-medium text-[var(--color-text)]">{opt.label}</div>
-                  <div className="text-xs text-[var(--color-text-muted)]">{opt.desc}</div>
+                  <div className="text-xs font-medium text-[var(--ink)]">{opt.label}</div>
+                  <div className="text-xs text-[var(--ink-3)]">{opt.desc}</div>
                 </div>
               </div>
             ))}
           </div>
 
-          <label className="flex items-center gap-2 text-xs cursor-pointer text-[var(--color-text-secondary)]">
+          <label className="flex items-center gap-2 text-xs cursor-pointer text-[var(--ink-2)]">
             <input type="checkbox" checked={includeOutline} onChange={(e) => setIncludeOutline(e.target.checked)} />
             {text('包含故事大纲', 'Include story outline')}
           </label>
@@ -144,7 +144,7 @@ export default function ExportDialog({ isOpen, onClose }: Props) {
           {result && (
             <div className={cn(
               'p-3 rounded-lg text-xs',
-              result.success ? 'bg-green-500/10 text-[var(--color-success-text)]' : 'bg-red-500/10 text-[var(--color-error-text)]'
+              result.success ? 'bg-green-500/10 text-[var(--ok)]' : 'bg-red-500/10 text-[var(--danger)]'
             )}>
               {result.success ? <CheckCircle2 size={14} className="inline mr-1" /> : <XCircle size={14} className="inline mr-1" />}
               {result.success ? text(`已导出到：${result.path}`, `Exported to: ${result.path}`) : result.error}
