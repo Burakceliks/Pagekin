@@ -68,7 +68,7 @@ const SHEET_PAGES = [
   ['settings', stage.openSettings],
 ]
 
-const crushedText = page => page.evaluate(() => {
+export const crushedText = page => page.evaluate(() => {
   const area = document.querySelector('.stage-body')
   const found = new Set()
   const check = (target, text) => {
@@ -97,7 +97,7 @@ const areaWidths = page => page.evaluate(() => {
 
 const SHEET_VIEWPORTS = [[1440, 900], [1280, 800], [1152, 720], [1024, 768], [820, 640], [683, 512]]
 
-async function resize(page, width, height) {
+export async function resize(page, width, height) {
   await page.setViewportSize({ width, height })
   await page.waitForFunction(expected => innerWidth === expected, width)
 }
@@ -167,8 +167,7 @@ export const VISUAL_SCENARIOS = {
         await settle(page)
         const crushed = await crushedText(page)
         measured[`${name}-${width}`] = { ...await areaWidths(page), crushed }
-        const owned = name === 'settings' && width < 820
-        if (crushed.length && !owned) failures.push(`${name} @${width}：${crushed.join('、')}`)
+        if (crushed.length) failures.push(`${name} @${width}：${crushed.join('、')}`)
         await shoot(`rdv-sheet-${name}-${width}`)
         if (name === 'settings') await stage.closeSettings(page, { dispatch: true })
       }
