@@ -58,7 +58,7 @@ const postButtons = (page, region) => page.getByRole('region', { name: region })
   .getByRole('button', { name: /^(重试|重试失败步骤|Retry|Retry failed steps)$/u }).count()
 
 const failedDetail = (page, region) => page.getByRole('region', { name: region }).locator('li[data-state="failed"]')
-  .filter({ has: page.locator('b', { hasText: /^角色状态更新$/u }) }).locator('.stage-ch-post-detail')
+  .filter({ has: page.locator('b', { hasText: region === 'Post-finalization steps' ? /^Update character state$/u : /^角色状态更新$/u }) }).locator('.stage-ch-post-detail')
 
 export const F484_SCENARIOS = {
   'f484-field-conflict': { model: true, setup: seedStageSample, run: async context => {

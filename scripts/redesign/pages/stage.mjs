@@ -103,6 +103,7 @@ export const capsule = page => root(page).getByRole('button', { expanded: false 
 
 export const settingsNav = page => root(page).getByRole('navigation', { name: '设置分组' })
 export const settingsLink = (page, name) => settingsNav(page).getByRole('button', { name, exact: true })
+export const settingsPageSelect = page => settingsNav(page).getByRole('combobox', { name: '切换设置页' })
 
 export async function openSettings(page) {
   if (await spine(page).isVisible()) await spine(page).getByRole('button', { name: '设置', exact: true }).click()

@@ -6,9 +6,9 @@ import { seedStageSample } from './scenarios.mjs'
 import { openChapter } from './f491-scenarios.mjs'
 
 const RETRY_BUTTONS = /^(重试|重试失败步骤|Retry|Retry failed steps)$/u
-const KB_IMPORT = '导入知识库'
+const kbImportName = locale => locale === 'en-US' ? 'Import into knowledge base' : '导入知识库'
 const region = (page, locale) => page.getByRole('region', { name: locale === 'en-US' ? 'Post-finalization steps' : '定稿后处理' })
-const kbRow = (page, locale) => region(page, locale).locator('li').filter({ has: page.locator('b', { hasText: new RegExp(`^${KB_IMPORT}$`, 'u') }) })
+const kbRow = (page, locale) => region(page, locale).locator('li').filter({ has: page.locator('b', { hasText: new RegExp(`^${kbImportName(locale)}$`, 'u') }) })
 
 async function volumeWithoutHardLinks(app, enabled) {
   assert.ok(await app.evaluate((_electron, on) => {
@@ -36,7 +36,7 @@ const settled = (page, locale) => page.waitForFunction(({ label, name }) => {
   return rows.some(row => row.querySelector('b')?.textContent === label)
     && rows.every(row => ['success', 'failed', 'retired'].includes(row.dataset.state))
     && !document.querySelector('.stage-capsule:not([data-tone="ok"])')
-}, { label: KB_IMPORT, name: locale === 'en-US' ? 'Post-finalization steps' : '定稿后处理' }, { timeout: 90_000 })
+}, { label: kbImportName(locale), name: locale === 'en-US' ? 'Post-finalization steps' : '定稿后处理' }, { timeout: 90_000 })
 
 async function readCard(page, locale) {
   await settled(page, locale)
@@ -86,7 +86,7 @@ export const F571_SCENARIOS = {
     }
     await kbRow(page, 'en-US').getByRole('button', { name: 'Retry', exact: true }).click()
     await page.waitForFunction(label => [...document.querySelectorAll('[aria-label="Post-finalization steps"] li')]
-      .some(row => row.querySelector('b')?.textContent === label && row.dataset.state === 'success'), KB_IMPORT, { timeout: 90_000 })
+      .some(row => row.querySelector('b')?.textContent === label && row.dataset.state === 'success'), kbImportName('en-US'), { timeout: 90_000 })
     const movedToSupportedVolume = await readCard(page, 'en-US')
     await context.shoot('f571-volume-unsupported-retried')
 

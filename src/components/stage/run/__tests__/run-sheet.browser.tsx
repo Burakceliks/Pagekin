@@ -501,7 +501,7 @@ describe('运行侧页', () => {
     const draft = (runId: string, text: string) => ({ view: { handle: run(runId), status: 'cancelled', artifacts: [piece(runId, text)] },
       recovery: { draftSave: { kind: 'absent' }, handle: run(runId), operation: 'chapter-draft', chapterNumber: Number(runId), modelId: '原模型', authorInputs: [], attemptedPurposes: ['chapter-draft'] } })
     const everyKind = {
-      planning: [{ handle: run('蓝图'), operation: 'chapter-blueprint-directory', blueprintRecovery: { writeState: 'ready' },
+      planning: [{ handle: run('蓝图'), operation: 'chapter-blueprint-directory', blueprintRecovery: { writeState: 'ready', draft: '蓝图草稿' },
         planningDraft: { requestedRange: { from: 3, to: 4 }, createdAtMs: new Date(2026, 10, 7, 9, 32).getTime(), standing: 'open' },
         planningContinuation: { state: 'ready', remainingRange: { from: 4, to: 4 } } }],
       editors: [{ view: { handle: run('选区'), status: 'paused', artifacts: [piece('选区', '钟声停在半空', 'failed')], ledger: { physicalRequests: 1 } },
@@ -1092,7 +1092,7 @@ describe('运行侧页的规划恢复稿（#608）', () => {
   const at = (hour: number) => new Date(2026, 10, 7, hour, 32).getTime()
   const planning = (runId: string, from: number, to: number, hour: number) => ({
     handle: { projectId: session.projectId, epoch: session.leaseId, rootActionId: `根${runId}`, runId }, operation: 'chapter-blueprint-directory',
-    blueprintRecovery: { writeState: 'ready' }, planningDraft: { requestedRange: { from, to }, createdAtMs: at(hour), standing: 'open' },
+    blueprintRecovery: { writeState: 'ready', draft: '蓝图草稿' }, planningDraft: { requestedRange: { from, to }, createdAtMs: at(hour), standing: 'open' },
     planningContinuation: { state: 'ready', remainingRange: { from: to, to } },
   })
   const dismissed = () => invoke.mock.calls.filter(([channel]) => channel === 'generation:set-recovery-abandoned')

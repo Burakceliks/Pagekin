@@ -176,7 +176,9 @@ const afterLoadError = { model: true, run: async context => {
   const loadError = page.getByRole('alertdialog').filter({ hasText: '项目已打开，部分数据加载失败' })
   await loadError.waitFor({ state: 'visible', timeout: 30_000 })
   const measured = { landed, loadError: await loadError.innerText(), promptLayersWhileErrorOpen: await promptLayers(page) }
-  assert.match(measured.loadError, /最近作品读不出/u)
+  assert.match(measured.loadError, /项目已打开，部分数据加载失败/u)
+  assert.match(measured.loadError, /出了意外问题，暂时说不清原因。请再试一次。/u)
+  assert.doesNotMatch(measured.loadError, /最近作品读不出/u)
   assert.equal(measured.promptLayersWhileErrorOpen, 1, '报错框开着时只有它一层，封存提示没挂上')
   await settle(page)
   await context.shoot('sealed702-order-1-load-error')

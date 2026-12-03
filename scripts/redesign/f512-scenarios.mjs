@@ -148,7 +148,7 @@ export const F512_SCENARIOS = {
     const zh = await readCard(page, 'zh-CN', '角色状态更新')
     await context.shoot('f512-retired-character-zh')
     await switchToEnglish(page)
-    const en = await readCard(page, 'en-US', '角色状态更新')
+    const en = await readCard(page, 'en-US', 'Update character state')
     await context.shoot('f512-retired-character-en')
 
     assert.equal(zh.state, 'failed', JSON.stringify(zh))

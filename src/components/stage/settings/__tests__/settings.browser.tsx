@@ -1,5 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { page } from 'vitest/browser'
 import type { StoreApi } from 'zustand'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -45,10 +46,10 @@ function Shortcuts({ library }: { library: boolean }) {
   return null
 }
 
-async function mount(library = false) {
+async function mount(library = false, width = 1200) {
   host = document.createElement('div')
   host.className = 'paper-ink stage-shell'
-  host.style.cssText = 'width: 1200px; height: 860px; display: flex;'
+  host.style.cssText = `width: ${width}px; height: 860px; display: flex;`
   document.body.append(host)
   root = createRoot(host)
   await act(async () => root!.render(<><Shortcuts library={library} /><StageSettings library={library} /></>))
@@ -118,6 +119,60 @@ describe('设置页', () => {
     await click(byName('关于与更新'))
     expect(useLayoutStore.getState().settingsSection).toBe('about')
     expect(heading()).toBe('关于与更新')
+  })
+
+  it('设置区窄于 680px：分组导航收成内容上方的一行，只留返回和分组下拉；680px 起是 232px 的侧栏', async () => {
+    await mount(false, 679)
+    const nav = () => host!.querySelector<HTMLElement>('.stage-set-nav')!.getBoundingClientRect()
+    const body = () => host!.querySelector<HTMLElement>('.stage-set-body')!.getBoundingClientRect()
+    const pages = page.getByRole('combobox', { name: '切换设置页' })
+    const link = page.getByRole('button', { name: '外观', exact: true })
+
+    await expect.element(pages).toBeVisible()
+    await expect.element(page.getByRole('button', { name: '返回作品' })).toBeVisible()
+    expect(link.query()).toBeNull()
+    expect(Math.round(nav().width)).toBe(679)
+    expect(body().top).toBeGreaterThanOrEqual(nav().bottom)
+    expect(Math.round(body().width)).toBe(679)
+    expect([...pages.element().querySelectorAll('optgroup')].map(group => ({
+      group: group.label,
+      pages: [...group.querySelectorAll('option')].map(option => option.textContent),
+    }))).toEqual([
+      { group: '常用', pages: ['AI 模型 · 必需', '检索模型 · 未配置', '外观'] },
+      { group: '高级', pages: ['分工模型', '网络代理', '提示词模板', '写作 Skills'] },
+      { group: '其他', pages: ['项目备份', '关于与更新'] },
+    ])
+    expect((pages.element() as HTMLSelectElement).value).toBe('llm')
+
+    host!.style.width = '680px'
+    await expect.element(link).toBeVisible()
+    expect(pages.query()).toBeNull()
+    expect(Math.round(nav().width)).toBe(232)
+    expect(Math.round(body().left)).toBe(Math.round(nav().right))
+  })
+
+  it('设置区窄时用分组下拉换页；有没保存的输入时先确认，继续编辑后下拉仍停在当前页，放弃才换页', async () => {
+    useLayoutStore.setState({ settingsSection: 'skills' })
+    await mount(false, 400)
+    const pages = page.getByRole('combobox', { name: '切换设置页' })
+    const value = () => (pages.element() as HTMLSelectElement).value
+    expect(value()).toBe('skills')
+
+    await act(async () => { await pages.selectOptions('proxy') })
+    expect(heading()).toBe('网络代理')
+    expect(value()).toBe('proxy')
+
+    await click(host!.querySelector<HTMLElement>('[role="switch"]')!)
+    await act(async () => { await pages.selectOptions('about') })
+    expect(discardDialog()?.textContent).toContain('这一页有还没保存的修改，离开后会丢失。')
+    await click(dialogButton('继续编辑'))
+    expect(useLayoutStore.getState().settingsSection).toBe('proxy')
+    expect(value()).toBe('proxy')
+
+    await act(async () => { await pages.selectOptions('about') })
+    await click(dialogButton('放弃修改'))
+    expect(heading()).toBe('关于与更新')
+    expect(value()).toBe('about')
   })
 
   it('AI 模型与检索模型标为必需，没配默认模型时导航和页头都标「未配置」', async () => {
@@ -342,7 +397,7 @@ describe('设置页', () => {
     useLocaleStore.setState({ interfaceLocale: 'zh-CN', locale: 'zh-CN' })
     useLayoutStore.setState({ settingsSection: 'appearance' })
     await mount()
-    const select = () => host!.querySelector<HTMLSelectElement>('select.stage-select')!
+    const select = () => host!.querySelector<HTMLSelectElement>('.stage-set-body select.stage-select')!
     const choose = async (value: string) => act(async () => {
       Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select(), value)
       select().dispatchEvent(new Event('change', { bubbles: true }))
@@ -412,7 +467,7 @@ describe('设置页', () => {
   it('下拉框、复选框、单选上的 Esc 照常关闭设置页；有没保存的输入时先确认', async () => {
     useLayoutStore.setState({ settingsSection: 'appearance' })
     await mount()
-    const language = host!.querySelector<HTMLSelectElement>('select')!
+    const language = host!.querySelector<HTMLSelectElement>('.stage-set-body select')!
     language.focus()
     await key('Escape', language)
     expect(useLayoutStore.getState().settingsOpen).toBe(false)
@@ -430,7 +485,7 @@ describe('设置页', () => {
     await act(async () => useLayoutStore.setState({ settingsOpen: true }))
     await click(byName('网络代理'))
     await click(host!.querySelector<HTMLElement>('[role="switch"]')!)
-    const proxyType = host!.querySelector<HTMLSelectElement>('select')!
+    const proxyType = host!.querySelector<HTMLSelectElement>('.stage-set-body select')!
     await key('Escape', proxyType)
     expect(discardDialog()).toBeTruthy()
     expect(useLayoutStore.getState().settingsOpen).toBe(true)
