@@ -605,6 +605,12 @@ export function missingPrerequisites(scenario, options, env = process.env, platf
   ]
 }
 
+function fixtureModelLine(name) {
+  const scenario = SCENARIOS[name]
+  const usage = scenario?.real ? '否（真实模型）' : scenario?.model ? '是' : '否'
+  return `场景 ${name} 夹具模型：${usage}`
+}
+
 export async function driveSessions({ sessions, options, realKey, run = runSession, makeRoots = () => createIsolatedRoots(scratchParent()) }) {
   const results = []
   const outBefore = realKey ? fileStamps(options.out) : null
@@ -613,6 +619,7 @@ export async function driveSessions({ sessions, options, realKey, run = runSessi
     let roots
     try {
       roots = makeRoots()
+      for (const name of names) process.stderr.write(`${fixtureModelLine(name)}\n`)
       sessionResults = await run(sessionName, names, options, realKey, roots)
     } catch (error) {
       sessionResults = names.map(scenario => ({ scenario, theme: options.theme, session: sessionName, isolationRoot: roots?.root,
