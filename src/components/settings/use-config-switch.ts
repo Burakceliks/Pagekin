@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../shared/ignore-failure'
 import { useEffect, useState } from 'react'
 import { ipc } from '../../services/ipc-client'
 import { currentInterfaceLocale } from '../../stores/locale-store'
@@ -13,9 +14,10 @@ export function useConfigSwitch(key: SwitchKey, fallback: boolean, failure: (rea
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    ipc.invoke('config:get').then((config: GlobalConfig) => {
-      setEnabled(config[key] ?? fallback)
-    }).catch(() => {})
+    ignoreFailure(`configuration switch ${key} unavailable`, () =>
+      ipc.invoke('config:get').then((config: GlobalConfig) => {
+        setEnabled(config[key] ?? fallback)
+      }))
   }, [key, fallback])
 
   const set = async (checked: boolean) => {

@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../shared/ignore-failure'
 import { useState, useRef, useEffect, useEffectEvent, useCallback, useMemo, useLayoutEffect } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import CodeMirror, { ReactCodeMirrorRef, EditorView, ViewUpdate } from '@uiw/react-codemirror'
@@ -746,7 +747,8 @@ export default function CodeMirrorEditor({
   }
 
   const handleRejectAI = () => {
-    void inlineRef.current?.cancel().catch(() => {})
+    const client = inlineRef.current
+    if (client) void ignoreFailure('inline generation cancellation failed', () => client.cancel())
     aiRequestSequenceRef.current += 1
     aiTargetRef.current = null
     setAiResult(null)
@@ -823,7 +825,8 @@ export default function CodeMirrorEditor({
         // 捕获 Cmd+S 保存
         if ((e.metaKey || e.ctrlKey) && e.key === 's') {
           e.preventDefault()
-          void Promise.resolve(onSave?.(lastEmittedContentRef.current)).catch(() => undefined)
+          const save = Promise.resolve(onSave?.(lastEmittedContentRef.current))
+          void ignoreFailure('editor shortcut save failed', () => save)
         }
       }}>
       <div hidden={Boolean(inlineReview)} className={fitContent ? 'relative' : 'flex-1 relative min-h-0 min-w-0 overflow-hidden'}>
@@ -847,7 +850,7 @@ export default function CodeMirrorEditor({
       {inlineReview && onCommitAnnotations && <InlineAnnotationReview before={inlineReview.before} after={inlineReview.after} annotations={inlineReview.annotations}
         onCancel={() => setInlineReview(null)} onCommit={async after => {
           if (filePath !== inlineReview.filePath || inlineReview.sessionKey !== JSON.stringify(getActiveProjectSessionContext()) || editorRef.current?.view?.state.doc.toString() !== inlineReview.before) throw new Error('SOURCE_DRAFT_CHANGED')
-          const run = await inlineReview.client.read().catch(() => null)
+          const run = await ignoreFailure('inline review run unavailable', () => inlineReview.client.read())
           if (draftReadonlyRef.current) throw new Error('DRAFT_NOT_WRITABLE')
           if (!editableRef.current) throw new Error('DRAFT_NOT_EDITABLE')
           if (!run || run.sourceStatus !== 'current' || run.view.status === 'cancelled'

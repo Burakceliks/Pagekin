@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../shared/ignore-failure'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { archOutlineSource, readArchCheckpointWithOutline } from '../../services/architecture-service'
 import { useProjectStore } from '../../stores/project-store'
@@ -155,15 +156,15 @@ export function useArchitectureOverview(projectKey: string) {
       for (const kind of ['worldbuilding', 'synopsis'] as const) {
         const handle = architectureRecoveryHandle(partial, kind, projectSession.projectId)
         if (!handle) continue
-        try {
+        await ignoreFailure(`recoverable ${kind} composition unavailable`, async () => {
           if (kind === 'synopsis' && outline?.plotOutlineRecovery) {
             recoveredPlanning = outline
             recoveredSynopsisCandidate = outline.plotOutlineRecovery.draft
             confirmedSynopsisHandle = handle
-            continue
+            return
           }
           const composition = await ipc.invokeWithProjectSession(projectSession, 'generation:read-visible-composition', handle)
-          if (composition?.algorithm !== 'visible-append-v1' || !composition.text) continue
+          if (composition?.algorithm !== 'visible-append-v1' || !composition.text) return
           if (kind === 'worldbuilding') {
             recoveredWorldBuildingCandidate = composition.text
             confirmedWorldHandle = handle
@@ -171,7 +172,7 @@ export function useArchitectureOverview(projectKey: string) {
             recoveredSynopsisCandidate = composition.text
             confirmedSynopsisHandle = handle
           }
-        } catch { /* Preserve the readable mirror; it does not authorize continuation. */ }
+        })
       }
       progress = outlineProgress(dbSynopsis, partial, writingLanguage, totalChapters)
       recoveryFailed = progress.kind === 'unresumable'

@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../shared/ignore-failure'
 import type { DirectoryGenerationProgress } from '../../shared/generation-owner-contract'
 import { DEFAULT_PLANNING_TARGET_UNITS } from '../../shared/plot-outline-contract'
 import type { MainGenerationRunHandle } from '../generation/generation-runtime'
@@ -260,9 +261,8 @@ export async function getBlueprintCount(
 
 async function uncommittedFailureNote(context: WorkflowContext): Promise<AuthorNote> {
   const handle = context.mainGenerationRunHandle
-  const recovery = handle
-    ? await ipc.invokeWithProjectSession(requireWorkflowProjectSession(context), 'generation:read-context', { handle }).catch(() => null)
-    : null
+  const read = handle && ipc.invokeWithProjectSession(requireWorkflowProjectSession(context), 'generation:read-context', { handle })
+  const recovery = read && await ignoreFailure('blueprint failure recovery context unavailable', () => read)
   const kept = recovery && planningRecoverable(recovery)
   return catalogNote(kept ? 'error.blueprintGenerationFailedRecoveryKept' : 'error.blueprintGenerationFailedNothingKept')
 }

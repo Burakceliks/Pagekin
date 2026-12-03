@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../../shared/ignore-failure'
 import { draftResourceUri } from '../../../shared/project-paths'
 import { useEffect, useState, type KeyboardEvent } from 'react'
 import { ChevronDown } from 'lucide-react'
@@ -78,18 +79,15 @@ export default function VersionSwitcher({ tab, current, label, title, disabled, 
     const draft = pending
     if (!draft) return
     setBusy(true)
-    try {
+    await ignoreFailure('draft save or version switch failed', async () => {
       if (save) {
         await onSave()
         if (useEditorStore.getState().tabs.find(candidate => candidate.id === tab.id)?.dirty) return
       }
       setPending(null)
       await swapTo(draft)
-    } catch {
-      // 保存失败的原因已由保存提示给出；留在这一稿，修改还在。
-    } finally {
-      setBusy(false)
-    }
+    })
+    setBusy(false)
   }
 
   const moveFocus = (event: KeyboardEvent<HTMLDivElement>) => {

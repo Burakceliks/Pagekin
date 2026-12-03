@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../shared/ignore-failure'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { ipc } from '../../services/ipc-client'
@@ -94,12 +95,10 @@ export function useUpdateState() {
 
     let active = true
     const cancel = scheduleReminderRefresh(state.reminderUntil, async () => {
-      try {
+      await ignoreFailure('scheduled update status refresh failed', async () => {
         const refreshed = await ipc.invoke('update:get-state')
         if (active) setState(refreshed)
-      } catch {
-        // 下一次主进程状态事件或手动检查仍可恢复；不制造误导性错误卡。
-      }
+      })
     })
     return () => {
       active = false
