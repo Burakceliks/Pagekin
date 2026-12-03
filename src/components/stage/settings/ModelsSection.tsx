@@ -35,18 +35,16 @@ export default function ModelsSection({ purposes, header }: { purposes: ModelPro
     return (
       <>
         {header(null)}
-        <div className="stage-set-legacy">
-          <ModelForm
-            key={section.editingModel.id}
-            model={section.editingModel}
-            onChange={section.setEditingModel}
-            onSave={() => void section.save()}
-            onCancel={section.cancelEdit}
-            saving={section.saving}
-            purposeOptions={purposes}
-            presets={BUILTIN_PRESETS}
-          />
-        </div>
+        <ModelForm
+          key={section.editingModel.id}
+          model={section.editingModel}
+          onChange={section.setEditingModel}
+          onSave={() => void section.save()}
+          onCancel={section.cancelEdit}
+          saving={section.saving}
+          purposeOptions={purposes}
+          presets={BUILTIN_PRESETS}
+        />
       </>
     )
   }

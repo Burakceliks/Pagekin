@@ -71,10 +71,6 @@ function PageHeader({ page, action }: { page: SettingsSection; action?: ReactNod
   )
 }
 
-function Legacy({ children }: { children: ReactNode }) {
-  return <div className="stage-set-legacy">{children}</div>
-}
-
 function PageBody({ page }: { page: SettingsSection }) {
   switch (page) {
     case 'llm':
@@ -94,11 +90,11 @@ function PageBody({ page }: { page: SettingsSection }) {
     case 'proxy':
       return <><PageHeader page={page} /><ProxySection /></>
     case 'prompts':
-      return <><PageHeader page={page} /><Legacy><PromptSettings /></Legacy></>
+      return <><PageHeader page={page} /><PromptSettings /></>
     case 'skills':
-      return <><PageHeader page={page} /><Legacy><SkillSettings /></Legacy></>
+      return <><PageHeader page={page} /><SkillSettings /></>
     case 'backup':
-      return <><PageHeader page={page} /><Legacy><ProjectBackupPanel /></Legacy></>
+      return <><PageHeader page={page} /><ProjectBackupPanel /></>
     case 'about':
       return <><PageHeader page={page} /><AboutSection /></>
   }

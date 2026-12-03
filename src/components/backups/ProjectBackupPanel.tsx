@@ -19,6 +19,7 @@ import { randomUUID } from '../../utils/id'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { Label } from '../ui/Label'
+import { SETTINGS_FIELD } from '../settings/settings-field'
 
 type Notice = { kind: 'error' | 'success' | 'info'; text: string } | null
 
@@ -349,10 +350,10 @@ function ProjectBackupPanelSession({
       {bindingRefreshFailed && <p role="alert" className="text-sm text-[var(--danger)]">{text('本机凭据已清除，但绑定状态刷新失败。请关闭并重新打开设置后再连接。', 'The local credential was cleared, but the binding state could not be refreshed. Close and reopen settings before connecting.', 'このコンピューターの認証情報は削除しましたが、紐付けの状態を更新できませんでした。設定を閉じて開き直してから接続してください。')}</p>}
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <div><Label htmlFor="backup-endpoint">{text('WebDAV 地址', 'WebDAV endpoint', 'WebDAV のアドレス')}</Label><Input id="backup-endpoint" value={endpoint} onChange={event => setEndpoint(event.target.value)} /></div>
-        <div><Label htmlFor="backup-username">{text('用户名', 'Username', 'ユーザー名')}</Label><Input id="backup-username" value={username} onChange={event => setUsername(event.target.value)} /></div>
-        <div><Label htmlFor="backup-secret">{text('密码或应用密钥', 'Password or app secret', 'パスワードまたはアプリパスワード')}</Label><Input id="backup-secret" type="password" value={secret} onChange={event => setSecret(event.target.value)} /></div>
-        <div><Label htmlFor="backup-cloud-book">{text('云书标识', 'Cloud book ID', 'クラウドブック ID')}</Label><Input id="backup-cloud-book" value={cloudBookId} onChange={event => {
+        <div><Label htmlFor="backup-endpoint">{text('WebDAV 地址', 'WebDAV endpoint', 'WebDAV のアドレス')}</Label><Input className={SETTINGS_FIELD} id="backup-endpoint" value={endpoint} onChange={event => setEndpoint(event.target.value)} /></div>
+        <div><Label htmlFor="backup-username">{text('用户名', 'Username', 'ユーザー名')}</Label><Input className={SETTINGS_FIELD} id="backup-username" value={username} onChange={event => setUsername(event.target.value)} /></div>
+        <div><Label htmlFor="backup-secret">{text('密码或应用密钥', 'Password or app secret', 'パスワードまたはアプリパスワード')}</Label><Input className={SETTINGS_FIELD} id="backup-secret" type="password" value={secret} onChange={event => setSecret(event.target.value)} /></div>
+        <div><Label htmlFor="backup-cloud-book">{text('云书标识', 'Cloud book ID', 'クラウドブック ID')}</Label><Input className={SETTINGS_FIELD} id="backup-cloud-book" value={cloudBookId} onChange={event => {
           setCloudBookId(event.target.value)
           if (event.target.value.trim() !== cloudBookId.trim()) {
             setGenerationSource(null)
@@ -378,14 +379,14 @@ function ProjectBackupPanelSession({
 
       {generations.length > 0 && <ul className="space-y-2">
         {generations.map(generation => <li key={generation.generationId} className="rounded border border-[var(--rule)] p-2 text-xs">
-          <label className="flex items-center gap-2 text-[var(--ink)]"><input type="radio" name="restore-generation" value={generation.generationId} checked={selectedGenerationId === generation.generationId} onChange={() => setSelectedGenerationId(generation.generationId)} /><strong>{generation.generationId}</strong></label>
+          <label className="flex items-center gap-2 text-[var(--ink)]"><input className="focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]" type="radio" name="restore-generation" value={generation.generationId} checked={selectedGenerationId === generation.generationId} onChange={() => setSelectedGenerationId(generation.generationId)} /><strong>{generation.generationId}</strong></label>
           <p>{new Date(generation.createdAt).toLocaleString()} · {generation.archiveByteSize.toLocaleString()} bytes · SHA-256 {generation.archiveSha256.slice(0, 12)}…</p>
           <p>{text('备份点', 'Backup point', 'バックアップポイント')}: {generation.portableSnapshotGeneration} · {generation.hasSibling ? text(`分支同级：${generation.siblingGenerationIds.join(', ')}`, `Branch siblings: ${generation.siblingGenerationIds.join(', ')}`, `分岐した兄弟世代：${generation.siblingGenerationIds.join(', ')}`) : text('无分支同级', 'No branch sibling', '分岐した兄弟世代なし')}</p>
-          <label className="mt-1 flex items-center gap-2"><input type="checkbox" checked={parentIds.includes(generation.generationId)} onChange={() => toggleParent(generation.generationId)} />{text('作为下次备份父世代', 'Use as parent for the next backup', '次回のバックアップの親世代にする')}</label>
+          <label className="mt-1 flex items-center gap-2"><input className="focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]" type="checkbox" checked={parentIds.includes(generation.generationId)} onChange={() => toggleParent(generation.generationId)} />{text('作为下次备份父世代', 'Use as parent for the next backup', '次回のバックアップの親世代にする')}</label>
         </li>)}
       </ul>}
 
-      <label className="flex items-start gap-2 text-xs text-[var(--ink-2)]"><input type="checkbox" name="cloud-disclosure" checked={disclosureConfirmed} onChange={event => setDisclosureConfirmed(event.target.checked)} /><span>{text('我确认：此备份不是端到端加密，内容对我的云端服务可见，并包含项目正文、配置和便携资产。', 'I understand this backup is not end-to-end encrypted, is visible to my cloud provider, and includes the manuscript, configuration, and portable assets.', 'このバックアップはエンドツーエンド暗号化されておらず、内容はクラウドサービスから見える状態になり、本文、設定、ポータブルアセットが含まれることを確認しました。')}</span></label>
+      <label className="flex items-start gap-2 text-xs text-[var(--ink-2)]"><input className="focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]" type="checkbox" name="cloud-disclosure" checked={disclosureConfirmed} onChange={event => setDisclosureConfirmed(event.target.checked)} /><span>{text('我确认：此备份不是端到端加密，内容对我的云端服务可见，并包含项目正文、配置和便携资产。', 'I understand this backup is not end-to-end encrypted, is visible to my cloud provider, and includes the manuscript, configuration, and portable assets.', 'このバックアップはエンドツーエンド暗号化されておらず、内容はクラウドサービスから見える状態になり、本文、設定、ポータブルアセットが含まれることを確認しました。')}</span></label>
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="secondary" size="sm" onClick={() => void backupNow()} disabled={busy || !writable}>{text('立即云备份', 'Back up now', '今すぐバックアップ')}</Button>
         <Button type="button" variant="secondary" size="sm" onClick={() => void restoreCloudCopy()} disabled={busy || !selectedGenerationId}>{text('恢复所选云端世代为副本', 'Restore selected cloud generation as a copy', '選んだクラウド世代をコピーとして復元')}</Button>

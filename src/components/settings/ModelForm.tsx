@@ -17,6 +17,7 @@ import type { Failure } from '../../shared/failure'
 import { ModelReasoningOverrideSettings, ModelCapabilitySources, ProjectCreativeStrategySettings } from './ReasoningPolicySettings'
 import { openModelProviderResource } from './model-provider-resource'
 import { ModelNameField } from './ModelNameField'
+import { SETTINGS_FIELD } from './settings-field'
 
 /** 停止输入 base_url 或 API Key 这么久之后自动获取模型列表。 */
 const AUTO_DISCOVERY_DELAY_MS = 500
@@ -388,7 +389,7 @@ export function ModelForm({
 
   return (
     <div
-      className="rounded-xl p-5 space-y-4"
+      className="rounded-[var(--radius-panel)] p-5 space-y-4"
       style={{ border: '1.5px solid var(--accent)', backgroundColor: 'var(--paper)' }}
     >
       <h3 className="text-sm font-semibold" style={{ color: 'var(--ink)' }}>
@@ -398,7 +399,7 @@ export function ModelForm({
       {/* 显示名称 */}
       <div>
         <Label>{text('显示名称', 'Display name')}</Label>
-        <Input
+        <Input className={SETTINGS_FIELD}
           value={model.name}
           onChange={(e) => up('name', e.target.value)}
           placeholder={text('如：DeepSeek 主力 / GPT-4o 备用', 'e.g. DeepSeek primary / GPT-4o backup')}
@@ -409,7 +410,7 @@ export function ModelForm({
       <div className={usage === 'rerank' ? undefined : 'grid grid-cols-2 gap-3'}>
         <div>
           <Label>{text('服务商', 'Provider')}</Label>
-          <NativeSelect
+          <NativeSelect className={SETTINGS_FIELD}
             value={model.provider}
             onChange={(e) => handleProviderChange(e.target.value as ModelProfile['provider'])}
           >
@@ -419,7 +420,7 @@ export function ModelForm({
         {usage !== 'rerank' && (
           <div>
             <Label>{text('调用协议', 'Protocol')}</Label>
-            <NativeSelect
+            <NativeSelect className={SETTINGS_FIELD}
               value={model.protocol}
               onChange={(e) => up('protocol', e.target.value as ModelProfile['protocol'])}
             >
@@ -434,7 +435,7 @@ export function ModelForm({
       {/* Base URL */}
       <div>
         <Label>{text('base_url', 'base_url')}</Label>
-        <Input
+        <Input className={SETTINGS_FIELD}
           value={model.baseUrl}
           onChange={(e) => up('baseUrl', e.target.value)}
           placeholder="https://api.openai.com"
@@ -455,7 +456,7 @@ export function ModelForm({
             value={model.apiKey}
             onChange={(e) => up('apiKey', e.target.value)}
             placeholder={isLocalModelEndpoint(model) ? text('本地部署可留空', 'Optional for local deployment') : 'sk-...'}
-            className="pr-9"
+            className={cn("pr-9", SETTINGS_FIELD)}
           />
           <button
             type="button"
@@ -508,7 +509,7 @@ export function ModelForm({
               </span>
             )}
           </div>
-          <Input
+          <Input className={SETTINGS_FIELD}
             aria-label={text('上下文窗口', 'Context Window')}
             type="number"
             min={0}
@@ -559,7 +560,7 @@ export function ModelForm({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <Label>{text('温度', 'Temperature')}</Label>
-                  <Input
+                  <Input className={SETTINGS_FIELD}
                     aria-label={text('温度', 'Temperature')}
                     type="number" min={0} max={2} step={0.1}
                     value={model.temperature}
@@ -575,7 +576,7 @@ export function ModelForm({
                 </div>
                 <div>
                   <Label>{text('最大输出 Tokens', 'Max output tokens')}</Label>
-                  <Input
+                  <Input className={SETTINGS_FIELD}
                     aria-label={text('最大输出 Tokens', 'Max output tokens')}
                     type="number"
                     min={0}
@@ -588,7 +589,7 @@ export function ModelForm({
                 </div>
                 <div>
                   <Label>{text('模型输出容量', 'Model output capacity')}</Label>
-                  <Input aria-label={text('模型输出容量', 'Model output capacity')} type="number" min={1}
+                  <Input className={SETTINGS_FIELD} aria-label={text('模型输出容量', 'Model output capacity')} type="number" min={1}
                     value={currentCapabilities.maxOutputTokens}
                     onChange={event => updateCapabilities({ maxOutputTokens: Number(event.target.value) })} />
                 </div>
@@ -622,17 +623,17 @@ export function ModelForm({
           <div className="grid grid-cols-3 gap-3">
             <div>
               <Label>{text('分块字符数', 'Chunk characters')}</Label>
-              <Input type="number" min={100} max={4000} value={embeddingOptions.chunkSize}
+              <Input className={SETTINGS_FIELD} type="number" min={100} max={4000} value={embeddingOptions.chunkSize}
                 onChange={(e) => up('embeddingOptions', normalizeEmbeddingOptions({ ...embeddingOptions, chunkSize: Number(e.target.value) }))} />
             </div>
             <div>
               <Label>{text('重叠字符数', 'Overlap characters')}</Label>
-              <Input type="number" min={0} max={embeddingOptions.chunkSize - 1} value={embeddingOptions.chunkOverlap}
+              <Input className={SETTINGS_FIELD} type="number" min={0} max={embeddingOptions.chunkSize - 1} value={embeddingOptions.chunkOverlap}
                 onChange={(e) => up('embeddingOptions', normalizeEmbeddingOptions({ ...embeddingOptions, chunkOverlap: Number(e.target.value) }))} />
             </div>
             <div>
               <Label>{text('请求批量', 'Request batch')}</Label>
-              <Input type="number" min={1} max={50} value={embeddingOptions.batchSize}
+              <Input className={SETTINGS_FIELD} type="number" min={1} max={50} value={embeddingOptions.batchSize}
                 onChange={(e) => up('embeddingOptions', normalizeEmbeddingOptions({ ...embeddingOptions, batchSize: Number(e.target.value) }))} />
             </div>
           </div>

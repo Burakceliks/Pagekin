@@ -22,6 +22,7 @@ import { Button } from '../ui/Button'
 import { cn } from '../../lib/utils'
 import { useLocaleStore } from '../../stores/locale-store'
 import { leaveSettings, useUnsavedSettings } from './unsaved-settings'
+import { SETTINGS_AREA, SETTINGS_FIELD } from './settings-field'
 
 const SOURCE_CONFIG = {
   builtin: { label: '内置', labelEn: 'Built-in', color: 'var(--ink-3)', bg: 'var(--sunken)' },
@@ -210,7 +211,7 @@ export default function PromptSettings() {
             const writingLanguage = event.target.value as WritingLanguage
             leaveSettings(() => setLanguageSelection({ projectId: projectId ?? null, writingLanguage }))
           }}
-          className="rounded-md px-2.5 py-1.5 text-xs bg-[var(--paper)] text-[var(--ink)] border border-[var(--rule)]"
+          className={cn("rounded-md px-2.5 py-1.5 text-xs bg-[var(--paper)] text-[var(--ink)] border border-[var(--rule)]", SETTINGS_FIELD)}
           aria-label={text('编辑的写作语言', 'Writing language to edit')}
         >
           <option value="zh-CN">{text('简体中文', 'Chinese (Simplified)')}</option>
@@ -366,7 +367,7 @@ function TemplateItem({
 
   return (
     <div
-      className="rounded-xl overflow-hidden transition-colors"
+      className="rounded-[var(--radius-panel)] overflow-hidden transition-colors"
       style={{
         border: `1px solid ${isExpanded ? 'var(--accent)' : 'var(--rule)'}`,
         backgroundColor: 'var(--paper)',
@@ -437,7 +438,7 @@ function TemplateItem({
             <textarea
               value={editRole}
               onChange={(event) => edit({ systemRole: event.target.value })}
-              className="w-full rounded-lg px-3 py-2.5 text-xs resize-y outline-none focus:border-[var(--accent)]"
+              className={cn("w-full rounded-lg px-3 py-2.5 text-xs resize-y outline-none focus:border-[var(--accent)]", SETTINGS_AREA)}
               style={{
                 backgroundColor: 'var(--paper)',
                 color: 'var(--ink)',
@@ -459,7 +460,7 @@ function TemplateItem({
               value={editGuidance}
               onChange={(e) => edit({ taskGuidance: e.target.value })}
               placeholder={text('例如：优先通过角色行动体现冲突，避免概括式说明。', 'For example: reveal conflict through character action instead of summary.')}
-              className="w-full rounded-lg px-3 py-2.5 text-xs font-mono resize-y outline-none focus:outline-none"
+              className={cn("w-full rounded-lg px-3 py-2.5 text-xs font-mono resize-y outline-none focus:outline-none", SETTINGS_AREA)}
               style={{
                 backgroundColor: 'var(--paper)',
                 color: 'var(--ink)',

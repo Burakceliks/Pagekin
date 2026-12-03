@@ -25,6 +25,8 @@ import { confirm as confirmAction } from '../ui/Confirm'
 import { useUnsavedSettings } from './unsaved-settings'
 import { authorError, displayedErrorMessage, IPC_HANDLER_FAILED, resultFailure } from '../../i18n/app-errors'
 import { note, type AuthorNote, type Failure } from '../../shared/failure'
+import { SETTINGS_FIELD } from './settings-field'
+import { cn } from '../../lib/utils'
 
 const STAGE_COPY: Record<WritingSkillStage, readonly [string, string]> = {
   planning: ['设定与规划', 'Planning'],
@@ -125,7 +127,7 @@ function CandidateCard({ candidate, busy, onInstall }: {
     ? text(`${LOCAL_SOURCE_COPY[local.sourceKind][0]} ${local.sourceName}`, `${LOCAL_SOURCE_COPY[local.sourceKind][1]} ${local.sourceName}`)
     : 'GitHub'
   return (
-    <div role="group" aria-label={text('待安装的 Skill', 'Skill to install')} className="rounded-xl border border-[var(--rule)] bg-[var(--paper)] px-4 py-3">
+    <div role="group" aria-label={text('待安装的 Skill', 'Skill to install')} className="rounded-[var(--radius-panel)] border border-[var(--rule)] bg-[var(--paper)] px-4 py-3">
       <div className="flex items-start gap-3">
         {inspection.compatible
           ? <ShieldCheck size={17} aria-hidden className="mt-0.5 shrink-0 text-[var(--ok)]" />
@@ -339,7 +341,7 @@ export default function SkillSettings() {
             )}
           </p>
         </div>
-        <div className="overflow-hidden rounded-xl border border-[var(--rule)] bg-[var(--paper)]">
+        <div className="overflow-hidden rounded-[var(--radius-panel)] border border-[var(--rule)] bg-[var(--paper)]">
           <div className="flex flex-wrap items-center gap-3 p-4">
             <FolderOpen size={18} aria-hidden className="shrink-0 text-[var(--ink-2)]" />
             <div className="min-w-0 flex-1 basis-48">
@@ -374,7 +376,7 @@ export default function SkillSettings() {
                   onChange={event => setSourceUrl(event.target.value)}
                   placeholder="https://github.com/owner/repository"
                   aria-label={text('GitHub Skill 地址', 'GitHub skill URL')}
-                  className="w-full"
+                  className={cn("w-full", SETTINGS_FIELD)}
                 />
               </div>
               <Button variant="secondary" size="sm" onClick={inspectSource} disabled={busy || !sourceUrl.trim()}>
@@ -403,7 +405,7 @@ export default function SkillSettings() {
           {WRITING_SKILL_STAGES.map(stage => (
             <label key={stage} className="space-y-1 text-xs text-[var(--ink-2)]">
               <span>{stageCopy(text, stage)}</span>
-              <NativeSelect
+              <NativeSelect className={SETTINGS_FIELD}
                 value={bindings[stage] ?? ''}
                 onChange={event => updateBinding(stage, event.target.value)}
                 disabled={busy || !projectSession}
@@ -424,7 +426,7 @@ export default function SkillSettings() {
           {text('Skill 库', 'Skill library')}
         </h3>
         {skills.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[var(--rule)] py-8 text-center text-xs text-[var(--ink-3)]">
+          <div className="rounded-[var(--radius-panel)] border border-dashed border-[var(--rule)] py-8 text-center text-xs text-[var(--ink-3)]">
             {text('暂无可用 Skill', 'No skills available')}
           </div>
         ) : skills.map(skill => {
@@ -434,7 +436,7 @@ export default function SkillSettings() {
           if (skill.writingSkill.compatible) statusLabel = text('兼容', 'Compatible')
           else if (damaged) statusLabel = text('已损坏', 'Damaged')
           return (
-            <div key={skill.skillId} className="flex items-start gap-3 rounded-xl border border-[var(--rule)] bg-[var(--paper)] px-4 py-3">
+            <div key={skill.skillId} className="flex items-start gap-3 rounded-[var(--radius-panel)] border border-[var(--rule)] bg-[var(--paper)] px-4 py-3">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-medium text-[var(--ink)]">{localizedSkillLabel(skill, text)}</span>

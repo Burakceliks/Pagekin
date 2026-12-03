@@ -7,6 +7,7 @@ import { cn } from '../../lib/utils'
 import { useLocaleStore } from '../../stores/locale-store'
 import { isComposing } from '../stage/shortcut-keys'
 import type { DiscoveredModel } from '../../shared/ipc-channels'
+import { SETTINGS_FIELD } from './settings-field'
 
 function displayName(model: DiscoveredModel): string | undefined {
   return model.name !== model.value && model.name !== model.id ? model.name : undefined
@@ -131,7 +132,7 @@ export function ModelNameField({
             spellCheck={false}
             value={value}
             placeholder={placeholder}
-            className="pr-8"
+            className={cn("pr-8", SETTINGS_FIELD)}
             onChange={(event) => {
               onInput(event.target.value)
               show(event.target.value)

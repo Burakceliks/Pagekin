@@ -17,6 +17,8 @@ import { useLocaleStore } from '../../stores/locale-store'
 import { useProjectStore } from '../../stores/project-store'
 import { Label } from '../ui/Label'
 import { NativeSelect } from '../ui/NativeSelect'
+import { SETTINGS_AREA, SETTINGS_FIELD } from './settings-field'
+import { cn } from '../../lib/utils'
 
 export function ModelCapabilitySources({ model }: { model: ModelProfile }) {
   const text = useLocaleStore(state => state.text)
@@ -52,7 +54,7 @@ export function ProjectCreativeStrategySettings() {
   return (
     <div className="rounded-lg border border-[var(--rule)] p-3">
       <Label>{text('创作策略（当前项目）', 'Creative strategy (current project)')}</Label>
-      <NativeSelect
+      <NativeSelect className={SETTINGS_FIELD}
         value={creativeStrategy}
         disabled={!currentProject || projectSaveState === 'saving'}
         onChange={event => { void updateCreativeStrategy(event.target.value as CreativeStrategy) }}
@@ -159,7 +161,7 @@ export function ModelReasoningOverrideSettings({
     <div className="space-y-3" data-model-reasoning-override-settings>
       <div>
         <Label>{text('模型推理覆盖', 'Model reasoning override')}</Label>
-        <NativeSelect
+        <NativeSelect className={SETTINGS_FIELD}
           value={model.reasoningOverride ?? 'auto'}
           onChange={event => onModelChange({
             ...model,
@@ -193,7 +195,7 @@ export function ModelReasoningOverrideSettings({
       <details>
         <summary className="text-xs cursor-pointer">{text('高级参数映射', 'Advanced parameter mapping')}</summary>
         <p className="text-xs">{text('仅按服务文档填写现有适配器映射；应用后再保存配置。清空恢复自动匹配。', 'Use documented adapter mappings. Apply, then save the profile. Clear to restore automatic matching.')}</p>
-        <textarea aria-label={text('推理参数映射 JSON', 'Reasoning mapping JSON')} className="w-full font-mono text-xs" rows={6}
+        <textarea aria-label={text('推理参数映射 JSON', 'Reasoning mapping JSON')} className={cn("w-full font-mono text-xs", SETTINGS_AREA)} rows={6}
           value={mappingDraft ?? JSON.stringify(model.reasoningMapping ?? null, null, 2)}
           onChange={event => { setMappingDraft(event.target.value); setMappingError(false) }} />
         <button type="button" onClick={applyMapping}>{text('应用映射', 'Apply mapping')}</button>
