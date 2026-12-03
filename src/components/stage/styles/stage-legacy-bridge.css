@@ -13,21 +13,5 @@
 }
 
 .stage-shell :where(.stage-content, .stage-library, .stage-sheet-slot, .stage-set-legacy), .pi-overlay-host {
-  --color-bg: var(--surface);
-  --color-sidebar: var(--surface-2);
-  --color-panel: var(--surface-2);
-  --color-hover: var(--sunken);
-  --color-active: var(--accent-soft);
-  --color-text: var(--ink);
-  --color-text-secondary: var(--ink-2);
-  --color-text-muted: var(--ink-3);
-  --color-border: var(--rule-strong);
   --color-accent: var(--stage-legacy-accent);
-  --color-success-text: var(--ok);
-  --color-warning-text: var(--warn);
-  --color-error-text: var(--danger);
-  --color-editor-bg: var(--paper);
-  --color-editor-caret: var(--accent);
-  --color-badge-bg: var(--accent-soft);
-  --color-badge-text: var(--accent);
 }

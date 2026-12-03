@@ -482,11 +482,6 @@
  * 沿用旧组件的几页（提示词模板、写作 Skills、项目备份、模型编辑）向新页的骨架靠：卡片是纸面加细边、14px 圆角，
  * 输入框与下拉 40px 高、大圆角，聚焦用 --focus-ring。按钮外观由 RD-V 的统一视觉层处理，这里不动。
  */
-.stage-shell .stage-set-legacy {
-  --color-panel: var(--paper);
-  --color-border: var(--rule);
-}
-
 .stage-shell .stage-set-legacy .rounded-xl {
   border-radius: var(--radius-panel);
 }
