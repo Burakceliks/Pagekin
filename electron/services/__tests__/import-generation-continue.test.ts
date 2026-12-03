@@ -134,7 +134,7 @@ async function completedSecondBatch(f: ImportGenerationFixture) {
   const { handle, receipt } = generateSlot(f, blueprintSlot(RUN, f.chapters.slice(5)), execution)
   const outcome = (await receipt).outcome
   expect(outcome.status).toBe('completed')
-  return { execution, handle, artifactId: outcome.receipt.visibleArtifact!.artifactId }
+  return { execution, handle, artifactId: outcome.receipt.visibleArtifact.artifactId }
 }
 
 it('模型正常结束但输出没通过校验（渲染端丢弃了候选），「继续导入」重新请求这一批并跑完', async () => {

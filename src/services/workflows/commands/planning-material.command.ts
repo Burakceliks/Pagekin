@@ -128,7 +128,7 @@ export class ExtractPlanningMaterialCharactersCommand extends BaseWorkflowComman
     const entries = characterRosterEntriesFromCards(cards)
     this.assertNotCancelled(context)
     const handle = context.data.planningMaterialGenerationHandle as MainGenerationRunHandle | undefined
-    const artifacts = (extraction.receipt.acceptedArtifacts ?? []).map(({ artifact }) => ({ artifactId: artifact.artifactId, revision: artifact.revision, textHash: artifact.textHash }))
+    const artifacts = extraction.receipt.acceptedArtifacts.map(({ artifact }) => ({ artifactId: artifact.artifactId, revision: artifact.revision, textHash: artifact.textHash }))
     if (!handle || artifacts.length === 0) throw new Error('CHARACTER_PROPOSAL_GENERATION_ARTIFACT_REQUIRED')
     const batch = await ipc.invokeWithProjectSession(projectSession, 'character-proposal:stage', {
       source: { kind: 'generation', inputKind: 'planning-material', handle, artifacts },
