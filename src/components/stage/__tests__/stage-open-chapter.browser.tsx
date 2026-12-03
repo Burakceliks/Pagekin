@@ -110,8 +110,11 @@ describe('在新外壳里打开一章', () => {
 
   it('草稿已按这次会话载入完时直接用 store 里的草稿，不再单独读', async () => {
     installDrafts({})
-    useDraftStore.setState({ dataProjectSession: SESSION, loading: false, draftsByChapter: { 4: [{ id: 41, chapterNumber: 4, version: 1, status: 'draft',
-      createdAt: '2026-10-12T00:00:00Z', source: 'write' }] } })
+    useDraftStore.setState({ dataProjectSession: SESSION, loading: false, draftsByChapter: { 4: [{
+      id: 41, chapterNumber: 4, version: 1, status: 'draft', source: 'write', contentId: 41, wordCount: 1,
+      sourceDependencies: [], dependenciesStale: false, finalizationId: null,
+      createdAt: '2026-10-12T00:00:00Z', updatedAt: '2026-10-12T00:00:00Z',
+    }] } })
     navigate({ kind: 'chapter', chapterNumber: 4 })
     await vi.waitFor(() => expect(activeTab()?.chapterNumber).toBe(4))
     const invoke = (window as unknown as { aiNovelAPI: { invoke: ReturnType<typeof vi.fn> } }).aiNovelAPI.invoke

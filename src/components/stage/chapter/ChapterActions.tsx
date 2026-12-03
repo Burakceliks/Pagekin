@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { BadgeCheck, MoreHorizontal, PencilLine, Search, Sparkles } from 'lucide-react'
 import type { ReviewCycleProjection } from '../../../shared/review-cycle'
-import type { RevisionEntry } from '../../../services/draft-index'
+import type { RevisionMeta } from '../../../../electron/repositories/revision-repository'
 import { reopenFinalizedChapter } from '../../../services/chapter-reopen'
 import type { HumanConfirmedReviewSnapshot } from '../../../shared/human-confirmed-review'
 import { chapterLabel } from '../../../shared/chapter-label'
@@ -140,7 +140,7 @@ export default function ChapterActions({ sheetSlot, tab, stage, chapterNumber, t
   const pending = draft.pendingRevisions.find(revision => revision.id === facts?.mergeable.at(-1))
   const stale = draft.pendingRevisions.filter(revision => facts?.stale.some(entry => entry.id === revision.id))
   const staleReasons = new Set(facts?.stale.map(entry => entry.reason))
-  const [opened, setOpened] = useState<RevisionEntry | null>(null)
+  const [opened, setOpened] = useState<RevisionMeta | null>(null)
   const versionLabel = text(`草稿 v${meta.version}`, `Draft v${meta.version}`)
   const editable = stage === 'draft' || stage === 'reviewed' || stage === 'merge' || stage === 'revised'
   const reopening = editable && isOpenReopenDraft(meta)
@@ -153,7 +153,7 @@ export default function ChapterActions({ sheetSlot, tab, stage, chapterNumber, t
   // 有待合并的修稿时直接摆出合并视图；作者选了稍后再合并就留在正文，直到再点「打开修稿合并」。
   // 每份修稿只自动打开一次：正文有未保存修改时打开会被拒绝并提示，不能每次渲染都再提示。
   const { mergeData, openPendingRevision } = draft
-  const openRevision = useCallback((revision: RevisionEntry) => {
+  const openRevision = useCallback((revision: RevisionMeta) => {
     setOpened(revision)
     void openPendingRevision(revision)
   }, [openPendingRevision])
