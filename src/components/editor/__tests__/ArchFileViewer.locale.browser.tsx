@@ -174,8 +174,11 @@ describe('ArchFileViewer locale', () => {
     expect(submit().disabled).toBe(true)
   })
 
-  it('reports a rejected save without clearing the draft and rejects exit-save', async () => {
-    useLocaleStore.setState({ locale: 'zh-CN' })
+  it.each([
+    ['zh-CN', '保存（Cmd+S）', '没能保存架构文件，请再试一次。', '保存失败', '有未保存的修改'],
+    ['ja-JP', 'Save (Cmd+S)', '物語の構成の保存に失敗しました。もう一度お試しください。', 'Save failed', 'Unsaved changes'],
+  ] as const)('reports a rejected save without clearing the draft and rejects exit-save (%s)', async (locale, title, expected, failed, unsaved) => {
+    useLocaleStore.setState({ interfaceLocale: locale, locale: locale === 'ja-JP' ? 'en-US' : 'zh-CN' })
     const errorToast = vi.spyOn(toast, 'error').mockImplementation(() => {})
     invoke.mockResolvedValue({ success: false, error: '磁盘已满' })
     useEditorStore.setState({ tabs: [{
@@ -187,14 +190,14 @@ describe('ArchFileViewer locale', () => {
       <ArchFileViewer tabId="arch-save-error" filePath="ai-novel://core/premise"
         projectKey={PROJECT_PATH} content="未保存的故事前提" savedContent="" />,
     ))
-    await act(async () => (container.querySelector('[title="保存（Cmd+S）"]') as HTMLButtonElement).click())
-    expect(errorToast).toHaveBeenCalledWith('没能保存架构文件，请再试一次。')
-    expect(container.textContent).toContain('保存失败')
+    await act(async () => container.querySelector<HTMLButtonElement>(`[title="${title}"]`)!.click())
+    expect(errorToast).toHaveBeenCalledWith(expected)
+    expect(container.textContent).toContain(failed)
     expect(container.textContent).toContain('未保存的故事前提')
-    expect(container.querySelector('[title="有未保存的修改"]')).not.toBeNull()
+    expect(container.querySelector(`[title="${unsaved}"]`)).not.toBeNull()
     expect(useEditorStore.getState().tabs[0]).toMatchObject({ dirty: true, savedContent: '' })
     await act(async () => {
-      await expect(saveDirtyEditorChangesForExit(PROJECT_PATH)).rejects.toThrow('没能保存架构文件，请再试一次。')
+      await expect(saveDirtyEditorChangesForExit(PROJECT_PATH)).rejects.toThrow(expected)
     })
     expect(useEditorStore.getState().tabs[0].dirty).toBe(true)
   })

@@ -1,7 +1,5 @@
-import { formatResourceUri } from '../../shared/project-paths'
 import { parseResourceUri } from '../../shared/project-paths'
 import type { DraftMeta } from '../draft-index'
-import type { DraftStatus } from '../../shared/draft-status'
 import type { ProjectSessionContext } from '../../shared/ipc-channels'
 import { ipc } from '../ipc-client'
 
@@ -28,11 +26,8 @@ export async function readWorkflowDraftMeta(
     if (!dbMeta) return null
     return {
       ...dbMeta,
-      status: dbMeta.status as DraftStatus,
-      source: dbMeta.source as 'write' | 'rewrite',
-      fileName: `draft_v${dbMeta.version}.md`,
-      filePath: formatResourceUri({ kind: 'draft', id: dbMeta.id }),
-    } as DraftMeta
+      source: dbMeta.source as DraftMeta['source'],
+    }
   }
 
   const versionMatch = filePath.match(/v(\d+)(?:\.md)?$/)
@@ -46,5 +41,6 @@ export async function readWorkflowDraftMeta(
     chapterNumber,
     expectedProjectPath,
   )
-  return (drafts as unknown as DraftMeta[]).find(draft => draft.version === version) ?? null
+  const draft = drafts.find(d => d.version === version)
+  return draft ? { ...draft, source: draft.source as DraftMeta['source'] } : null
 }

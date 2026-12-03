@@ -1,7 +1,7 @@
 import type { DraftMeta } from '../../../services/draft-index'
 import { chapterTabName } from '../../../shared/chapter-label'
 import type { ProjectSessionContext } from '../../../shared/ipc-channels'
-import { isResourceUri, parseResourceUri } from '../../../shared/project-paths'
+import { draftResourceUri, isResourceUri, parseResourceUri } from '../../../shared/project-paths'
 import { getActiveProjectSessionContext, sameProjectPathKey, sameProjectSessionContext } from '../../../shared/project-session-context'
 import { fetchChapterDrafts, useDraftStore } from '../../../stores/draft-store'
 import { useEditorStore, type EditorTab } from '../../../stores/editor-store'
@@ -81,7 +81,7 @@ async function showDraft(filePath: string, chapterNumber: number, session: Proje
     if (state.activeTabId !== previous.activeTabId) switched = true
   })
   try {
-    const draft = (await fetchChapterDrafts(chapterNumber, session)).find(candidate => candidate.filePath === filePath)
+    const draft = (await fetchChapterDrafts(chapterNumber, session)).find(candidate => draftResourceUri(candidate.id) === filePath)
     if (!draft) {
       // 指向的稿已经删掉，标签也已关掉：说明一句，落到这一章现在的稿（没有稿就是待写页），而不是什么也不打开。
       // 读稿期间换了作品就不再动；作者去过别处，一直到真正打开前都不把他拉回这一章。
@@ -145,7 +145,7 @@ export function installChapterTabRouting(): () => void {
 
     const isNewDraft = active.type === 'chapter' && target?.kind === 'draft' && !previous.tabs.some(tab => tab.id === active.id)
     if (!isNewDraft) return
-    const chapterNumber = active.chapterNumber ?? Object.values(useDraftStore.getState().draftsByChapter).flat().find(draft => draft.filePath === active.filePath)?.chapterNumber
+    const chapterNumber = active.chapterNumber ?? Object.values(useDraftStore.getState().draftsByChapter).flat().find(draft => draftResourceUri(draft.id) === active.filePath)?.chapterNumber
     if (chapterNumber === undefined) return
     const planId = chapterPlanTabId(chapterNumber, session.projectPath)
     if (!state.tabs.some(tab => tab.id === planId)) return

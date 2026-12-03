@@ -1,3 +1,4 @@
+import { draftResourceUri } from '../../../shared/project-paths'
 import type { DraftMeta } from '../../../stores/draft-store'
 import { useDraftStore } from '../../../stores/draft-store'
 import { ipc } from '../../../services/ipc-client'
@@ -32,7 +33,7 @@ export async function deleteDraftVersion({ draft, displayName, projectKey, proje
     draftId: draft.id,
     chapterNumber: draft.chapterNumber,
     displayName,
-    tabFilePath: draft.filePath,
+    tabFilePath: draftResourceUri(draft.id),
     surface: 'draft',
   })
   const projectSession = captureProjectSession(project)
