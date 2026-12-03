@@ -55,3 +55,124 @@
 - `authorInference`：作者原稿：创建运行时冻结的「同时反推设定、架构、角色和蓝图」。
 - `unfinishedSourceDisplay`：仍需用户重新授权的来源的安全显示事实（原文：Safe display facts for sources that still need user reauthorization.）
 - `inspection`：由主进程冻结清单派生的、有界且渲染端安全的视图（原文：Bounded renderer-safe view derived from the main-process frozen manifest.）
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/controllers/__tests__/generation-controller.test.ts`
+
+- `index`：导入后的冻结历史原样带着原作品号：只有原作品号能在索引里认出它。
+
+### `electron/controllers/__tests__/import-controller-persistence.test.ts`
+
+- 重选同一来源应续接已存的英文运行，即便界面换成中文并签发新运行号。（原文：An ordinary re-selection uses a fresh UI run id and current Chinese UI locale, but matching source identity must resume the durable English run.）
+
+### `electron/controllers/__tests__/kb-controller-project-context.test.ts`
+
+- 导入运行的授权与收据校验（#474 B1）：先于写入抛出的与知识库交回的码都按导入运行的语言说明。
+
+### `electron/controllers/import-controller.ts`
+
+- `defaultFileIdentity`：原文件身份仅留在主进程内存，项目持久化只接收加盐 HMAC。（原文：Raw identities never leave main-process memory; project storage only receives a salted HMAC.）
+- `selectedFileIdentity`：解析所选文件的路径在安全文件层之前，系统拒绝时 Node 只给错误号。
+- 在第一个章节标题之前的内容 → 创建前言/序章
+- `hasChapterHeadings`：如果内容中没有匹配到任何章节标题，则整文件视为一章
+- 选择、限量读取和检查合为一次主进程操作，对外只给检查令牌及安全展示信息。（原文：Selection, bounded reading, and inspection are one main-process operation. The renderer receives only the final inspection token and safe display facts.）
+- 重选按来源身份续接未完成运行，解析文案及失败均沿用持久化运行的语言。（原文：An ordinary selection may discover an unfinished run by source identity even when the renderer supplied a fresh run id and a changed UI locale. From this point onward, the durable run owns user-facing parsing copy as well as persisted failures.）
+- `numbered`：预览编号仅供渲染层展示，稳定全局章号由 SQLite 按来源及源内章号分配。（原文：Preview numbers are renderer-only. Stable global numbers are assigned later from (opaque source id, source-local chapter number) in SQLite.）
+
+### `electron/controllers/import-run-failure.ts`
+
+- `importErrorLocale`：导入的运行语言来自请求或运行记录，界面语言取主进程配置。
+
+### `electron/knowledge-base.ts`
+
+- `importReferenceText`：稳定来源身份只用于参照导入，普通文本与定稿导入继续沿用各自身份规则。（原文：Reference-import-only seam with a stable identity; ordinary/finalized text keeps legacy behavior.）
+
+### `electron/migrations/baseline-schema.ts`
+
+- `importRunColumns`：早期导入表分次引入字段，升级既有库须补齐租约和清单约束。（原文：Import-run columns were introduced incrementally during pre-release development. Existing project databases must receive the same lease and manifest invariants.）
+
+### `electron/migrations/m04-import-effect-ledger.ts`
+
+- `applyM04ImportEffectLedger`：中央事务负责 M04 和版本推进，旧完成字段须逐字节保留作证据。（原文：The central runner owns the transaction and user_version. Old completion fields remain byte-for-byte evidence.）
+
+### `electron/repositories/__tests__/import-run-author-inference-integration.test.ts`
+
+- `runRemainingStages`：照导入对话框建的工作流，按运行冻结的阶段表从当前阶段一路跑到完成。
+
+### `electron/repositories/__tests__/import-run-author-inference.test.ts`
+
+- `authorRunAt`：作者原稿已定稿后，把运行推到某个反推阶段。
+
+### `electron/repositories/finalized-draft-import-repository.ts`
+
+- `deletedChapterNumbers`：留有删除收据的章号：这些章的缺口是作者删掉的，不是误导入。
+- `FinalizedDraftImportRepository`：导入小说的不可分割数据库提交：正文、finalized 草稿与发布 outbox 要么全部 成功，要么全部回滚。operationId 只允许重放完全相同的规范化载荷。
+
+### `electron/repositories/import-global-facts-repository.ts`
+
+- `ImportGlobalFactsRepository`：导入配置、非角色架构及名单事实必须原子提交。（原文：Atomic import seam for config, non-character architecture and roster facts.）
+- 历史 ACK 只证明当时提交的操作，不能证明当前项目仍是相同事实。（原文：Historical ACK only: proves the saved operation, not the current project facts.）
+- 已提交的导入效果以只读回执提供权威证据。（原文：Read-only authoritative evidence for a previously committed import operation.）
+
+### `electron/repositories/import-run-repository.ts`
+
+- `RUN_OPTION_STAGE`：运行创建时冻结的选项，占导入账本里的一行，有这一行即选中。 它不是进度：completedBatches 不读它。
+- `nextStageForRun`：完成只能走 complete()，所以 refresh 之后没有可推进的阶段。
+- `ledgerBound`：快照是提交当时的蓝图。作者之后改或删这些章是正常编辑，收据只和提交账本比。
+- 载荷、谱系或元数据任何一项校验不过都按收据损坏处理，不重放。
+- `chaptersMissingBlueprint`：只补空白的运行只为还没有蓝图的章反推，已有蓝图的章不归本次运行。
+- `present`：作者删掉蓝图的章要补回，不算已完成。
+- `recordAuthorInference`：evidence_kind 只能取 M04 的四个值；legacy-checkpoint 是现有直接检查点（无收据）用的那个，校验也认它。
+- `prepareImportsForBlueprintClearWithinTransaction`：清空蓝图前调用，返回要保留的蓝图提交记录；有导入正在运行时抛 BLUEPRINT_CLEAR_IMPORT_RUNNING。
+- `authorManuscriptConflictGuidance`：作者原稿与现有定稿冲突时给作者的说明，带上章节号，按导入运行的语言写。
+- `boundImportSlot`：槽位不合法就不可能开过；封存的运行不算。
+
+### `electron/repositories/import-source-identity-repository.ts`
+
+- `sourceId`：来源以位置为主键以支持原位替换，文件别名把重命名后的文件连回同一不透明身份。（原文：Location is primary so replacing a file in place preserves source identity. The file alias links a later rename to the same opaque id.）
+
+### `electron/services/__tests__/import-generation.test.ts`
+
+- `legacy`：master 上一次补卡可以在同一份 delta 里补完所有悬空端点（最多补到 8 张）。
+
+### `electron/services/character-proposal-service.ts`
+
+- 导入角色提议的操作号是 novel-import-global-<导入运行号>；找不到这次运行时分不出用途，界面用通用说法。
+
+### `electron/services/draft-unit-migration.ts`
+
+- 迁移缺少完整冻结章节集时保留旧汇总，不能用部分章节低估可恢复导入。（原文：Preserve legacy or interrupted source aggregates when their complete frozen chapter set is unavailable. Reconstructing from a partial subset would silently undercount a resumable import.）
+- 原稿运行可只存新提交章而清单含重复章，缺少不可变快照时保留已有汇总。（原文：Some author-manuscript runs intentionally persist only newly committed chapters while the manifest also includes exact duplicates. Those missing immutable source snapshots cannot be reconstructed safely; preserve the existing aggregate instead of inventing a new value.）
+
+### `electron/services/epub-extraction-service.ts`
+
+- `extractEpubChapters`：EPUB 只按阅读顺序提取文字，图片、样式与阅读器排版不纳入导入。（原文：Extracts only the textual EPUB reading order; images, CSS and reader layout are intentionally ignored.）
+
+### `electron/services/import-generation-source.ts`
+
+- `captureImportGenerationContext`：导入生成的不可变材料须从捕获的数据库读取，渲染层样本无权提供。（原文：Read immutable import material from the captured database, not renderer samples.）
+
+### `electron/services/import-generation.ts`
+
+- `SINGLE_BATCH_STAGE`：批次号固定为 done 的阶段：开树点击的槽位键能用导入号重算。
+- `ImportGeneration`：效果归既有导入检查点所有，生成服务只关联相应运行。（原文：Existing import checkpoints own effects; this class only joins their generation runs.）
+- 空白回复没有可提交的内容，结构化批次会拆开重发，所以它不单独拒收运行；只有空白、没有一份可用输出时才拒收。 补卡批次失败后渲染端不再发请求（主进程也不再接），这最后一次补卡不拒收运行，它那批人列进缺卡提示。
+- 导入运行要停在这一阶段且仍在进行；作者已请求取消时报取消码，渲染端才能如实显示已取消。
+- `lineage`：清空蓝图退役了最新的运行，这条根就到头了：重新导入另开一条根，不等旧根上还在途的请求。
+
+### `electron/services/import-inspection-store.ts`
+
+- 每个渲染会话只持有一份待检查结果，重选须撤销先前结果。（原文：One renderer session owns at most one pending inspection; reselection replaces it.）
+
+### `electron/services/import-source-identity-secret.ts`
+
+- `loadApplicationImportSourceSecret`：导入来源 HMAC 密钥属于应用级，项目库不得持有。（原文：Application-level HMAC key. The project DB never receives this value.）
+
+### `electron/services/project-archive-service.ts`
+
+- `PRESERVED_SAFE_ID_FIELDS`：导入效果的命名空间与键由运行号和固定字面量拼成，各行互不相同（receipts 表有唯一约束），校验后保留原值。
+
+### `electron/vector-store.ts`
+
+- `getDocumentIntegrity`：稳定导入须同时复核文档提交行及每个规范分块。（原文：Validate both the document commit row and every canonical chunk for a stable import.）

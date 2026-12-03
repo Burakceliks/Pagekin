@@ -29,3 +29,37 @@ SQLite 中的已定稿章节、不可变正文和定稿收据是事实源；删�
 - `AuthoritativeChapterSequence`：主进程经 IPC 交给渲染端的序列，带上定稿事实的指纹，导入提交时用它判断预览是否过期。
 - `chapterSequenceFrom`：finalizedChapterNumbers 是每一行定稿的章号（同一章多行就出现多次）； deletedChapterNumbers 是留有删除收据的章号。
 - `writableChapterNumbers`：现在能开写的章号，从小到大：每段缺口的第一章，加上下一章。 段内其余章写不了：写作前置检查要求前一章已定稿（workflow-guards 的 guardChapterWriting）。
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/repositories/__tests__/chapter-deletion-repository.test.ts`
+
+- 角色派生字段的改记把「删章记录已离开 authorization_required」当作「这次定稿的事实已经不在」的证明。
+
+### `electron/repositories/chapter-deletion-repository.ts`
+
+- 实体稿还没清理完的删除收据（含旧版本收据）占着的文件名，小写。
+
+### `electron/services/__tests__/chapter-trash.test.ts`
+
+- `fileCleaner`：实体稿用默认清理器的删法；知识库清理不涉及。
+
+### `electron/services/__tests__/project-restore-service.test.ts`
+
+- 夹具里这份定稿没有后处理记录，先走旧定稿的人工核对再删。
+
+### `electron/services/chapter-deletion-service.ts`
+
+- published 是这次定稿发布出的实体稿内容；文件内容不在其中就不是这份定稿的，保留不删。
+- `removeDeletedManuscript`：删除清理删实体稿：只删内容仍是这份定稿发布出的那份，其余（作者的文件、改过的、别的定稿）原样保留。
+- `publishedManuscripts`：这次删除要清理的实体稿当初发布出的内容。同名文件可能已经不是它：作者删后放了别的文件， 或作为旧版本放回的行还记着旧文件名。只删内容一致的；行已彻底删除、读不到快照时一律保留。
+- `operationFailure`：每项投影各自的失败原因留在 operation 的 manuscriptError、knowledgeError 上，由删除清理提示逐项显示。
+
+### `electron/services/finalization-service.ts`
+
+- `reserved`：删除清理还没记完的文件名不能用：续跑那次清理会把新发布的这份删掉。
+
+### `electron/services/manuscript-publisher.ts`
+
+- `reserved`：还没清理完的删除收据占着的文件名（小写）。文件可能还在也可能不在，都不能拿来发布，否则续跑清理会删掉它。
+- `removePublishedManuscript`：删除 outbox 中已冻结的实体稿目标。缺失文件表示投影已经清理，按幂等成功处理。

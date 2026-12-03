@@ -66,3 +66,9 @@
 ### `src/components/settings/PromptSettings.tsx`
 
 - 用户层只追加创作指导；内置任务与输出合同保持隐藏且不可改。
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/services/generation-source-binding.ts`
+
+- 删掉的提示词在渲染端写成空文件，与没有这个文件一样，回退到下一层。

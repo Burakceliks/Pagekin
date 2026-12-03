@@ -39,3 +39,102 @@
 ### `src/components/backups/__tests__/project-backup-panel.browser.tsx`
 
 - `archiveCalls`：渲染进程从不持有也不回传外部路径：归档 IPC 的载荷里只有授权标识，没有路径字段。
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/controllers/__tests__/cloud-backup-controller.test.ts`
+
+- `restoreTarget`：与主进程选择器签发的恢复副本位置授权同形：单次、绑定窗口、精确到用户选定的子目录。
+
+### `electron/controllers/__tests__/external-file-grant-controller.test.ts`
+
+- 夹具先通过授权再替换子项，检验后续写入仍受原导出目录约束。（原文：The grant is valid at this point. Replacing a child after that validation used to redirect the later Node path-based I/O outside exportDirectory.）
+
+### `electron/controllers/cloud-backup-controller.ts`
+
+- 把选择器签发、绑定调用窗口的恢复副本位置授权解析成主进程持有的路径。
+- `targetGrantId`：目标只接受选择器授权；无授权、他窗口、过期或已消费的授权都在下载前被拒绝。
+
+### `electron/controllers/external-file-grant-controller.ts`
+
+- `registerExternalFileGrantController`：授权型外部文件入口。这里永远不接受渲染层提供的绝对路径；路径只来自 主进程文件选择器，并被转换为绑定 webContents 的短期授权标识。
+
+### `electron/controllers/import-controller.ts`
+
+- `selectedBytes`：分配首个文件授权之前，必须完成数量、身份、状态和总大小预检。（原文：Count, identity, stat, and aggregate-size preflight all complete before the first capability is allocated.）
+
+### `electron/controllers/model-provider-resource-controller.ts`
+
+- `registerModelProviderResourceController`：系统浏览器只可打开预先允许的固定服务商目标。（原文：Opens only fixed, allowlisted model-provider destinations in the system browser.）
+
+### `electron/controllers/project-archive-controller.ts`
+
+- `ARCHIVE_GRANT_TTL_MS`：选择器签发的一次性授权；恢复需要连续选择两次，故留出足够的选择时间。
+- `issueSelectedGrant`：选择结果只以不透明授权标识交给渲染进程；授权绑定该窗口，窗口销毁即撤销。
+- `resolveGrantedPath`：归档服务仍以路径为入参，因此授权在服务边界前由主进程解析成路径。 无授权、他窗口授权、操作或范围不符、过期或已消费的授权一律折叠为同一个不含路径的错误码。
+
+### `electron/controllers/project-controller.ts`
+
+- `targetRoot`：副本位置只来自 dialog:select-project-restore-target 签发、绑定本窗口的一次性授权。
+
+### `electron/main.ts`
+
+- 所有新窗口都留在应用外；仅精确匹配的官方仓库可交给系统浏览器。
+- 渲染进程不能把现有主窗口导航到外部内容。
+
+### `electron/migrations/m05-character-assets.ts`
+
+- `isWindowsReparseDirectory`：Windows 联接可能未被 lstat 识别为符号链接，规范路径的差异仍须检查。（原文：Windows exposes junctions as reparse points; realpath differs even when lstat is not a symlink.）
+
+### `electron/rerank.ts`
+
+- `redirect`：跳转后的主机作者没有确认过，Key 不能跟过去。
+
+### `electron/security/__tests__/windows-safe-file-system.test.ts`
+
+- 回归夹具检验路径通过初检后对象仍可能变化，后续 I/O 必须受原授权身份约束。（原文：This mirrors the old controller flow: it validates a string path, then performs a separate path-based read. The validation succeeds before the attacker swaps the guarded segment.）
+
+### `electron/security/file-capability.ts`
+
+- `childFileCapability`：派生子项能力只组合授权内的相对路径，不通过环境文件系统重新解析。（原文：Derive a child without resolving through the ambient filesystem.）
+
+### `electron/security/windows-safe-file-system.ts`
+
+- `SecureRootIdentity`：Windows 根目录句柄的卷序号和 64 位文件索引在授权时捕获，执行 I/O 时不能重新采样。（原文：Windows exposes these as the volume serial number and 64-bit file index of the root directory handle. The values are captured when authority is issued, never re-sampled when the helper performs I/O.）
+- `SecureFileCapability`：能力保持根相对，平台助手逐级从目录句柄打开，调用方不得还原为宿主路径自行读写。（原文：A path capability is intentionally root-relative. Callers must never turn it back into a host path for I/O: the platform helper opens every component from a root directory handle without following symlinks or reparse points.）
+- `captureSecureRootIdentity`：授权时冻结 Windows 根句柄身份，同路径后来解析到其他目录也不能继承原授权。（原文：Snapshot the resolved root directory's Windows identity at the authorization boundary. A later junction substitution can resolve the same rootPath to a different directory, but cannot forge this handle identity.）
+- `normalizeSecureRelativePath`：助手的 JSON 输入也是权限边界，因此须再次校验路径组成。（原文：Keeps the lexical component of the capability deliberately boring. The helper repeats this validation because its JSON input is a security boundary.）
+- `sourcePath`：开发及测试环境允许从源码树定位平台助手。（原文：Development and tests may execute directly from the source tree.）
+- 生产以 Electron 的 app.isPackaged 为准，Vitest 与 Node 环境可能没有 app 导出。（原文：Vitest/Node do not expose Electron's main-process `app` export. The production Electron namespace does, and app.isPackaged is authoritative.）
+- 助手 stderr 可能带宿主路径或服务商诊断，不得交给渲染端。（原文：stderr is intentionally not surfaced: it may contain host paths or provider-specific diagnostics that must not travel back to the renderer.）
+- 整段收完再解码，跨块的多字节字符才不会被拆坏。
+- `invokeBundledAtomicWrite`：替换前回调期间助手保持临时文件及两个目录句柄打开，允许复验租约而不按路径重开。（原文：The helper keeps the temporary file and both directory handles open while this callback runs. That preserves the project-lease revalidation point immediately before replacement without reopening a path by name.）
+- `windowsSafeFileSystem`：生产文件 I/O 只走平台助手，禁止退回 Node 路径操作。（原文：The only production implementation. There is intentionally no Node fs fallback.）
+
+### `electron/services/__tests__/external-file-grant-service.test.ts`
+
+- 单次授权：消费后即删除，不能重放。
+
+### `electron/services/external-file-grant-service.ts`
+
+- `ExternalFileGrantOperation`：短期外部文件授权由主进程签发并保存在内存中。渲染进程只能携带授权标识， 不能借此传入任意绝对路径。
+- `ResolvedExternalFileGrant`：控制器取得的是不透明能力，须交根句柄文件助手执行，不能当作 Node 路径。（原文：This is an opaque main-process capability, not a path approved for Node fs. Controllers must hand it to windowsSafeFileSystem, which opens it from the root handle without following reparse points.）
+- 为用户在保存对话框或“新建文件夹”选择器中选定、可能尚不存在的单一子项签发精确授权。 授权固定父目录与子项名称，渲染进程既不能改名也不能追加子路径。
+- 仅供主进程在同一次已授权业务操作的临界点复核边界；不会新增一次使用。 渲染进程从未得到该服务实例，不能借此绕过有限次数约束。
+- 仅供主进程内仍以路径为入参、并自行做无跟随/防覆盖校验的服务（便携归档导出与恢复）使用： 把一次精确文件授权解析成路径。目录范围授权不能冒充精确授权（且不会被消费）， 并在交出路径前复核授权时的父目录仍是同一个目录。渲染进程拿不到本服务实例。
+- 项目服务自己持有内部路径，此边界只传作者选择的根。（原文：Project services own their internal paths; only the selected root crosses this boundary.）
+- `externalFileGrants`：主进程进程内唯一授权登记处；授权绝不落盘。
+
+### `electron/services/official-homepage-navigation.ts`
+
+- `isOfficialHomepageUrl`：官网只认可精确的官方仓库 URL，不能把相似主机及附加路径或查询视作同一授权。（原文：Matches only the one official repository URL; paths, queries, and lookalike hosts are not trusted.）
+- `createOfficialHomepageWindowOpenHandler`：弹窗不在 Electron 渲染层打开，精确匹配的官网交给系统默认浏览器。（原文：Keeps popup requests out of the Electron renderer. The one exact official homepage is delegated to the operating system's default browser instead.）
+- `preventRendererNavigation`：渲染端发起的导航不得替换应用主框架。（原文：The app never lets renderer-initiated navigation replace its own main frame.）
+
+### `electron/services/writing-skill-package.ts`
+
+- `path`：主进程对话框返回的绝对路径；不接受渲染层传入。
+
+### `electron/utils/remembered-dialog.ts`
+
+- `lastDirectory`：Electron 43 起不给 defaultPath 时对话框固定打开「下载」，系统不再记住上次目录： https://github.com/electron/electron/blob/main/docs/breaking-changes.md#behavior-changed-dialog-methods-default-to-downloads-directory

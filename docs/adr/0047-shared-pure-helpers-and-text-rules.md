@@ -115,3 +115,9 @@
 ### `src/shared/visible-text-integrity.ts`
 
 - `assertMechanicallyCompleteVisibleText`：AI 产出可见文本的唯一机械完整性门：stop 终态不证明文本通过它，所以首次执行、恢复续跑与主进程提交共用（原文：The single mechanical-integrity gate for AI-produced visible prose. A `stop` finish reason does not prove the text passed it, so every path that accepts such text (first execution, recovery resume, main-process commit) shares it.）
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/services/draft-unit-migration.ts`
+
+- `migrateDraftUnitCounts`：每种计数算法版本只重算一次可重建的正文计数，全部成功后才在同事务记版本。（原文：Recalculate every reconstructable cached prose count exactly once per algorithm version. The migration is transactional and fail-closed: the version marker is written only after all count updates succeed.）

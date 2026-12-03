@@ -135,3 +135,51 @@
 - `CandidateNotice`：候选与续写的提示条：世界观或大纲生成到一半停下时，未完成的候选不写入正式内容，作者可以看、复制或接着写。
 - `restart`：来源已变的恢复稿不能写回：主动作是从本批起始章重新生成，打开恢复稿只作查看。
 - `OutlineNotice`：大纲的状态提示：被打断、分批生成还有没写到的章，或正文带分批标记而检查点已对不上。
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/controllers/db-controller.ts`
+
+- `blueprints`：============================================================ 2. blueprints — 章节蓝图 ============================================================ 失败时已有的蓝图都还在：upsert、delete 各是一条语句，批量写、按范围提交、清空各在一个事务里。
+
+### `electron/repositories/blueprint-repository.ts`
+
+- BlueprintRepository — 章节蓝图 (blueprints 表) 取代旧的 chapter-repository.ts，管理章节的规划元数据。
+- `newCharacterCandidates`：候选角色指本蓝图首次引入、之后还将反复出现的重要角色。（原文：Important recurring characters first introduced by this blueprint.）
+- `relationshipHints`：新生成的关系不入可编辑蓝图表，范围提交须将它保存到不可变回执以重放角色同步。（原文：Relationship payload from the just-generated blueprint. It is not part of the editable blueprints table; an atomic range commit retains it in the immutable operation receipt so character sync can be replayed.）
+- `retainedByFillEmpty`：只出现在回执里：fill-empty 没有改动这一章，提示要往前找真正写入它的回执。
+- `characterSyncInput`：重放角色候选同步使用提交时已冻结的生成事实。（原文：Frozen generation facts required to replay character-candidate sync.）
+- `characterSyncOperation`：提交后的角色同步工作项须能跨渲染层或应用重启继续执行。（原文：Durable post-commit work item; it survives renderer/app restarts.）
+- `committedOperationReceipt`：提交之后作者可以改、可以删这些章的蓝图，所以快照取当前还在的行，不要求范围完整。
+- `planningContent`：这两列由定稿写入，不是规划内容。
+- 返回判定函数：这一章现在的规划内容是否就是 afterMs 之后某次正式提交写进去的那份。committed_at 只到秒，同一秒不算。
+- 被检查的内容和回执不同的章不返回：提示不再代表作者的安排。比的是传入的内容，写章前它可能是未保存的表单。 按 rowid 而不是 committed_at 排序：后者只到秒，且排在回执正文之后的列，排序要读穿整份回执。
+- 回读已提交范围只查询操作账本和当前绑定的范围、同步证据，不产生新效果。（原文：Pure read-back of the operation ledger and its currently bound range/sync evidence.）
+- 完整逻辑范围只提交一次，并在同一事务内回读验证后返回收据。 fill-empty 在提交事务里重读：此刻已有蓝图的章保持原样，只写还没有蓝图的章。
+- 已确认操作重放只读，新增效果必须在写事务内复验冻结来源。（原文：An acknowledged operation is read-only on replay. New effects must revalidate frozen sources inside this same write transaction.）
+- 只补当前没有蓝图的章，已有的章不动。补的是提交时记下的那份，角色同步的证据才对得上。
+- 待办的角色同步工作须持久化，以便应用重启后续办。（原文：Lists durable post-commit work that can be resumed after an app restart.）
+
+### `electron/repositories/blueprint-suggestion-repository.ts`
+
+- `BlueprintSuggestionRepository`：建议表没有运行号列：suggestion_id 取「运行号:章号」，同一次检查重放时只补缺的行，作者处理过的行不会被改回。
+
+### `electron/repositories/narrative-thread-repository.ts`
+
+- `moveTargetEnd`：延后和撤销改回收章都走这里。onlyFrom 不为 null 时，回收章已不是它（作者改过）就不动。
+- 撤销延后时还原 restoreEndChapter；回收章已被作者改成别的章就只删记录。
+- 写第 N 章参考的线索：逾期、到期、区间内的必选，区间未到的只在名字命中时选；逾期最久的排最前。状态和事件只算第 N 章之前定稿的章。
+
+### `electron/services/__tests__/main-generation-model-change.test.ts`
+
+- 已接受的第 1 章仍在恢复稿里，不会因为拒绝而丢失。
+
+### `electron/services/__tests__/main-generation-owner.test.ts`
+
+- `saved`：旧版本照当时的规则存下了作者对第 3 章的编辑：回执与正式大纲一起落库，渲染端的快照还停在待确认。
+
+### `electron/services/main-generation-owner.ts`
+
+- `planningSuperseded`：拿不准就列出：多列的一份作者能自己放弃，误藏的一份作者根本不知道还在。 导入原稿的 fill-empty 提交会把原有行原样记账，所以还要求这一章开跑以后确实变过。 大纲只认这次运行的正式写入；升级前写入的没有这一笔，退而看这一批原文是否还在正式大纲里。
+- `writeState`：source-invalid 只出现在情节大纲任务上
+- `findBlueprintRecovery`：蓝图页挂载时要的那份：最新一个还没写完的章节蓝图恢复稿；只读章节蓝图运行，读不出的跳过，不挡更早的恢复稿。 判定同 planningRecoverable，不可恢复的跳过，找更早的。

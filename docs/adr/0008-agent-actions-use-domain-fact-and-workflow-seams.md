@@ -107,3 +107,45 @@ AI 写作助手的普通文件写入只产生助手文件产物，不得以同�
 ### `src/components/panels/agent/SlashCommandMenu.tsx`
 
 - `query`：搜索关键词（/ 后面的文字）
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/controllers/__tests__/agent-generation-controller.test.ts`
+
+- 损坏探针只篡改后续持久化绑定，早先子来源应保持原样。（原文：A corruption probe targets only the later persisted binding. It does not claim this is a normal author edit or change the earlier child source.）
+
+### `electron/repositories/generation-run-repository.ts`
+
+- `agentResponse`：agentResponse 由主进程解析作执行控制，不能混入可见小说产物。（原文：Main-parsed execution control, never part of the visible novel artifact.）
+
+### `electron/services/__tests__/graph-generation.test.ts`
+
+- `saved`：历史候选布局先滤掉 null，首个有效候选的索引因此为零，夹具须保留该布局。（原文：Frozen legacy layout: filtering null made the first valid candidate index 0.）
+- 即便回执哈希自洽，已保存效果也不能移给另一个候选。（原文：A self-consistent receipt hash cannot move a saved effect to another candidate.）
+
+### `electron/services/agent-domain-tool-effect.ts`
+
+- `commitAgentDomainTool`：只有在所捕获项目的事务内并经作者确认实际动作后才能提交领域工具效果。（原文：Called only inside the captured project's transaction, with a confirmed actual action.）
+
+### `electron/services/agent-generation-context.ts`
+
+- 生成动作不能将需确认的工作流注册降级为免确认读取。（原文：The generated action cannot turn workflow registration into an unconfirmed read.）
+- `buildAgentGenerationContext`：身份模板和核心设定必须来自主进程取得的绑定快照。（原文：The identity template and core below were read by main in the binding snapshot.）
+
+### `electron/services/agent-generation.ts`
+
+- `AgentGeneration`：Agent 导航和控制复用既有运行及尝试收据，不另设预算或写入者。（原文：Agent navigation/control lives on existing runs and attempt receipts. No second budget or writer.）
+- 渲染层工具可能在旧所有者关闭前已提交，未完成认领须视为结果未知，不能重跑。（原文：A renderer-owned tool may have crossed its commit point before the old owner closed. Its unfinished claim is an unknown result, never permission to rerun.）
+- 恢复已完成响应只重获控制权，不能改历史输入或重新调模型。（原文：Resume control of a finished response without rewriting that response's historical input binding or dispatching a new model attempt.）
+- 已返回或结果未知的工具，重启后也不得静默重新派发。（原文：A returned/unknown invocation is never silently redispatched, including after restart.）
+- 只有前序工具结果都已落盘才能按当前实际状态绑定新阶段，继续共用父预算。（原文：All prior tools have durable outcomes. A fresh stage binds the resulting actual project state without allocating another parent budget.）
+- 子效果只能由主进程现有正式写入方在所属领域事务内提交。（原文：Only main's existing formal writers call this inside their domain transaction.）
+
+### `electron/services/generation-run-service.ts`
+
+- `agentToolNames`：主进程按冻结的 Agent 工具清单选择输出投影。（原文：Main-only output projection selected from the frozen Agent tool manifest.）
+- XML、DSML 或 JSON 在分类前不能流入用户可见的产物通道。（原文：Protocol may arrive as XML, DSML or raw JSON. Do not stream it through the user-artifact channel before its role is known.）
+
+### `electron/services/generation-source-binding.ts`
+
+- `agentInput`：Agent 输入只供内部准入，不接受通用 generation:begin 提交。（原文：Internal Agent admission input; never accepted through generic generation:begin.）

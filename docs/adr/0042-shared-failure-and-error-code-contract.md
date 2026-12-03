@@ -167,3 +167,191 @@
 - 渲染端读失败走 `resultFailure`：先 `failure`，再旧字段里的码。旧 `error` 里不是码的文字不显示，只进日志。
 - 定稿后处理步骤落库的 `step.error` 列不删：新写入只存步骤表里的码、报错带的稳定码，或 `POST_PROCESS_STEP_FAILED`；旧记录里的原文照旧交给 `planFinalizationRetry` 判重试（认不出按「请重试」），显示处一律按步骤表说明，认不出的给通用说明。
 - 导入运行的失败只在码已登记时带 `failure`。没登记的码由渲染端照旧读 `errorCode`，参照导入的取消判定只凭这个码。
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/__tests__/main-text.typecheck.ts`
+
+- `mainJapaneseCopyComesBeforeParams`：tsc 检查：主进程文案的日文只能写在英文之后，参数对象只能放在最后。
+
+### `electron/controllers/__tests__/chapter-lifecycle-failure-copy.test.ts`
+
+- `shownToAuthor`：有 failure 按 failureText 说明，没有就像侧栏删除、重试清理与重开那样把 error 交给 displayedErrorMessage，同一断言在 master 上才会红。
+
+### `electron/controllers/__tests__/character-finalization-failure-copy.test.ts`
+
+- `finalizationText`：定稿结果有 failure 时按定稿命令的显法（通用码让给概述），没有就像 master 那样把 error 当原因。
+
+### `electron/controllers/__tests__/external-file-grant-controller.test.ts`
+
+- `globalEnvironmentKeys`：项目 I/O 即使被拒，主进程仍须访问已准入的全局数据以解释错误。（原文：Main error localization reads admitted global data even for rejected project IO.）
+
+### `electron/controllers/__tests__/fs-controller-project-boundary.test.ts`
+
+- `expectLocalizedSecurityFailure`：项目边界用例固定安全失败结果，同时允许主进程按开发机语言解释。（原文：Project-boundary failures are deliberately localized by the main process. Keep the exact security outcome under test while allowing either supported user-facing locale, rather than accidentally coupling this safety suite to the developer machine's persisted locale.）
+- `globalEnvironmentKeys`：拒绝项目访问后的错误翻译也要使用已准入的全局配置。（原文：Main error localization reads admitted global data even for rejected project IO.）
+
+### `electron/controllers/__tests__/import-controller-persistence.test.ts`
+
+- `globalEnvironmentKeys`：导入持久化测试须为失败解释准备已准入的全局配置。（原文：Main error localization reads admitted global data even for rejected project IO.）
+
+### `electron/controllers/__tests__/import-controller-secure-file.test.ts`
+
+- `globalEnvironmentKeys`：安全读被拒后的主进程错误本地化仍依赖全局数据。（原文：Main error localization reads admitted global data even for rejected project IO.）
+
+### `electron/controllers/__tests__/kb-controller-failure-reason.test.ts`
+
+- 知识库层可能把原始 error.message 放进失败结果；经 handle() 交出后，作者只看到通用说明。
+
+### `electron/controllers/__tests__/kb-controller-project-context.test.ts`
+
+- 参照导入失败时运行卡片原样显示 result.error：主进程按导入运行的界面语言说明知识库错误码，码另放在 errorCode（#474 B3）。
+- 说明按运行语言给出，不露码；码只放在 errorCode。
+
+### `electron/controllers/__tests__/logged-ipc-code.ts`
+
+- `expectLoggedCode`：handle() 把未登记的码换成 IPC_HANDLER_FAILED，原码只进主进程日志，所以测试只能从日志核对原码。
+
+### `electron/controllers/__tests__/project-controller-context.test.ts`
+
+- `storedLocale`：作者在设置里保存过的界面语言；没保存时主进程按系统语言选。
+
+### `electron/controllers/__tests__/shown-selection-failure.ts`
+
+- `shownSelectionFailure`：把选文件失败换成导入对话框显示给作者的整句，放回 error 字段。
+
+### `electron/controllers/__tests__/update-failure-copy.test.ts`
+
+- `withJapaneseDescription`：master 的日文目录照搬了英文，PR-H2 补了日文：日文说明要是日文，标题和中英文仍与 master 相同。
+
+### `electron/controllers/app-data-controller.ts`
+
+- `SkillRejected`：过 IPC 时只带目录说明，由渲染端按界面语言写成句子。
+- `appDataFailure`：其余失败的原文可能带本机路径，只进日志。
+- 读盘时的系统错误（EACCES 等）带本机路径，界面只给可读说明，原文留在日志里。
+- 文件系统错误（EEXIST、EACCES、ENOSPC 等）带本机路径，界面只给可读说明，原文留在日志里。
+
+### `electron/controllers/character-avatar-controller.ts`
+
+- `FAILURES`：资产服务抛的码换成头像专用的已登记码：同名通用码在别处另有说法。
+
+### `electron/controllers/cloud-backup-controller.ts`
+
+- 仅记录字符串类型的 name/code/syscall，绝不输出 message、路径或服务端文本。
+
+### `electron/controllers/finalization-controller.ts`
+
+- `publicResult`：服务回的原因可能是 SQLite 或文件系统原文，只把已登记的码交给渲染端，原文进主进程日志。
+
+### `electron/controllers/generation-controller.ts`
+
+- `generationIpcErrorCode`：生成 IPC 只向渲染端返回错误码。没有错误码的异常要先留下主进程诊断，再统一成 GENERATION_REQUEST_FAILED；诊断只记通道、异常类型、截断的消息与堆栈，不记请求参数， 因为参数里可能有正文。
+- `stack`：stack 开头带着完整消息，只留调用栈帧，免得绕过消息截断。
+
+### `electron/controllers/import-run-failure.ts`
+
+- `failure`：只在码已登记时带；没登记的码由渲染端照旧读 errorCode。
+- `explainImportRunFailure`：导入对话框与导入运行卡片原样显示主进程交来的 error。 所以在 IPC 边界按导入运行的界面语言写成说明：登记过的码用 app-errors 的文案；没登记的码（导入运行、收据与来源的 完整性校验，以及效果收据提交时生成来源复核交出的 GENERATION_IMPORT_* 等）给带码的通用说明，原码放在 errorCode。 不是码的（已按语言写好的说明）返回 undefined，由调用方照旧交出。 语言可以传函数，只在认出码时才去查，免得查语言本身的失败盖住原来的报错。
+- `importRunFailureOf`：导入运行只存登记码，不存原文；没登记的码存通用码（#942）。
+- 全局设置还读不出来时按系统语言说明，不让查语言的失败盖住导入本身的报错。
+
+### `electron/controllers/kb-controller.ts`
+
+- `importFailure`：运行卡片原样显示这条通道的报错：导入运行的授权与收据校验按导入运行的语言写成说明（#474 B1）。
+
+### `electron/controllers/llm-controller.ts`
+
+- `connectionTestFailure`：供应商返回、结束原因与建议地址出自作者自己配置的端点，不含本机信息，作参数带过 IPC。 网络失败按 cause.code 换成连接码。
+
+### `electron/controllers/project-archive-controller.ts`
+
+- 不是码的报错（SqliteError、带路径的 ENOENT）是英文原文，不交给界面：原错误记进主进程日志，界面按操作说明。 读源和写目标会报同样的 errno，只有出错的路径分得开：落在作品或所选存档上的算读源失败，其余才按 errno 算目标写不进。
+- `exportFailureCode`：打开作品也报 MIGRATION_VERIFICATION_FAILED，说的是别的事；导出时它指有一项数据无法安全打包。
+
+### `electron/controllers/project-controller.ts`
+
+- `text`：按作者保存的界面语言选文案；没保存过时按系统语言，与渲染层一致。
+- `projectCreateFailure`：新建失败交给界面的码：登记过的码原样交出，其余系统报错按作者能做的事归成两类，原文只进日志。
+- `projectRootSelectionFailure`：打开项目时被拒的原因都是错误码，渲染层按 app-errors.ts 登记的文案解释。 旧版项目与「选了上级目录」两种还带 errorCode：渲染层据此分流到导入旧项目，或提示改选项目根。
+- `systemCode`：SQLite 的扩展码或 Node 文件系统的 errno 码（worker 里抛的也带回来了）。
+- `PROJECT_FILE_FAILURES`：按前缀从上往下认，TRUNCATE 要排在别的 IOERR 前面。
+
+### `electron/embedding.ts`
+
+- `embeddingHttpError`：界面按码说明；服务商与 HTTP 状态留在异常上，供日志定位。
+
+### `electron/i18n.ts`
+
+- `getMainInterfaceLocale`：主进程界面语言优先读取保存的设置，缺省采用系统语言。（原文：Interface language of the main process: the stored setting, else the system language.）
+- `mainErrorDisplayLocale`：主进程查报错目录用的界面语言；全局设置读不出时按系统语言，不让查语言的失败盖住原来的报错。
+- `getMainLocale`：主进程界面语言对应的文案语言：ja-JP 读 en-US。
+
+### `electron/ipc/handle.ts`
+
+- `publicIpcError`：处理器抛出的错误交给渲染端的样子：已登记的码照传，其余换成通用码。 Electron 只把 message 带过 IPC，所以 code 属性上的码要放进 message。
+
+### `electron/repositories/__tests__/recovery-candidate-repository.test.ts`
+
+- 已处理的恢复稿再保存或再处理：稳定码，界面按语言说明（#474）。
+- 重复点击或两个窗口各采用一次：第二次要说「已处理」，不能说来源变了、让作者重新生成（#484）。
+
+### `electron/repositories/import-run-repository.ts`
+
+- 诊断码说明旧数据为什么无法确认，只进日志；作者看到的是按码写好的说明。
+
+### `electron/services/__tests__/finalization-generation.test.ts`
+
+- #552：提交时坏 JSON 也报合同码，后处理面板才能给出说明，而不是露出 SyntaxError 原文。
+
+### `electron/services/__tests__/finalization-service.test.ts`
+
+- `error`：只带原因：「定稿已提交、实体稿待发布」由各显示处按界面语言写（#474）。
+
+### `electron/services/__tests__/provider-stream-failure.test.ts`
+
+- main-generation-owner 曾按「无法读取响应流」「完成标记前结束」的中文原文判断网络失败（#474 B6），provider 改交码后仍要分对。
+
+### `electron/services/error-stack-frames.ts`
+
+- `errorStackFrames`：只取异常的调用栈帧，用于主进程诊断日志。 V8 的 stack 以 `${name}: ${message}` 开头，消息可能多行，其中的行也可能以 `at ` 开头， 所以不能按行首筛栈帧。这里先去掉与 Error.prototype.toString 一致的头部， 剩下的才是栈帧；头部对不上（例如读过 stack 之后又改了 message）就不记栈， 宁可少一条诊断也不把正文写进日志。
+
+### `electron/services/finalization-service.ts`
+
+- `message`：committed: true 已表明定稿已提交、实体稿待发布，各显示处自己写这句；error 只带原因（错误码或系统报错）。
+
+### `electron/services/finalized-character-generation-proof.ts`
+
+- `parseCharacterArtifact`：坏 JSON 报合同码 FINALIZED_CHARACTER_UPDATES_INVALID，后处理面板据此给出说明；其他错误原样抛出。
+
+### `electron/services/generation-run-service.ts`
+
+- `networkCode`：只持久化稳定失败类别，服务商原文可能含凭据或提示词。（原文：Persist only stable categories, never provider text that may contain credentials or prompts.）
+
+### `electron/services/main-generation-owner.ts`
+
+- `RENDERER_SAFE_FAILURE_CODES`：回执里交给渲染端的失败码：供应商与网络失败、上下文超长，以及阻断根的活动时长用完、写入失败。
+- `guidance`：修复指导只能按自有错误码选固定文案，不能带入模型输出或异常细节。（原文：Only our own error codes select fixed guidance; model text and error details never enter the message.）
+
+### `electron/services/main-generation-plan.ts`
+
+- `TaskBudgetPreflightError`：只有主进程产生的语义准入裁决允许穿过 IPC 错误过滤。（原文：Only main-created semantic decisions may cross the IPC error filter.）
+
+### `electron/services/model-execution-lease.ts`
+
+- `ModelExecutionLeaseError`：消息就是错误码（#474）：经 IPC 的 String(error) 后渲染层仍能按码说明。
+
+### `electron/services/portable-export-host.ts`
+
+- 报错原文可能含用户名或作品目录，只记类型与错误码。
+
+### `electron/services/project-sqlite-host.ts`
+
+- `SerializedWorkerError`：跨线程会丢掉错误的名字和 code；带回这两样，打开失败的报错与在主线程跑时一字不差。
+
+### `electron/services/project-storage-preflight.ts`
+
+- `isProjectStoragePreflightError`：预检错误接受本模块或其他 realm 的 Error 实例，不能把普通对象视为可信异常。（原文：Accept the local class and Errors crossing a module/realm seam, never plain objects.）
+
+### `electron/services/update-service.ts`
+
+- `classifyUpdateFailure`：更新器失败须映射为固定、可向渲染层公开的类别。（原文：Maps unsafe updater failures to a fixed, renderer-safe classification.）

@@ -812,3 +812,16 @@
 - 377 R1：蓝图页改了第 5 章标题并「保存此章」，流程脊的章节列表随之显示新标题。
 - 377 R2：点了第 4 章、正文还没读完就去设定，读完后第 4 章不把标签抢回来。
 - 记下界面发给主进程的最近一次带项目会话的调用参数，驱动用同一会话读数据库。
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/main.ts`
+
+- `explicitUserData`：安装包验证须让 Electron 定位器与 Chromium 的 profile 参数一致，普通启动沿用既有目录。（原文：Qualification already supplies this Chromium profile flag. Keep the same profile in Electron's locator too; ordinary launches retain their existing userData path.）
+- 即便验证使用隔离配置，也须排除对该配置的并发写者。（原文：The profile is isolated, but competing writers to that profile still require exclusion.）
+- 验证诊断只打印受控固定码，不得输出配置值。（原文：Controlled qualification errors have safe fixed codes; never print config values.）
+
+### `electron/services/release-official-homepage-smoke.ts`
+
+- `response`：主页验证跨渲染边界只发送固定无参意图，不传凭据、URL 或任意渲染数据。（原文：The string contains only the fixed no-argument trusted intent. The token, URL, and any arbitrary renderer data never cross this renderer boundary.）
+- `runReleaseOfficialHomepageSmoke`：安装包主页验证用隐藏本地文档及真实 preload，替换外链打开操作以保持离线。（原文：Runs from the packaged Electron main entry. It opens only a hidden local document with the packaged preload bridge; `openExternal` is substituted at the controller seam so this qualification cannot launch a browser or use a network connection.）

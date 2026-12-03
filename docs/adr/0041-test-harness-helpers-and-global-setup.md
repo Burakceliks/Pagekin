@@ -381,3 +381,115 @@
 ### `src/components/ui/__tests__/viewport.ts`
 
 - `resizeViewport`：viewport() 返回时尺寸已变，resize 却要等下一次渲染才派发；不等它，它会落在之后打开浮层的那一刻，被 use-anchored-layer 当成窗口变化把浮层关掉。
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/__tests__/creative-strategy-migration.test.ts`
+
+- 旧根目录不能通过生产准入，历史规范化用显式夹具句柄，正式激活另测。（原文：Historical normalization regressions use an explicit fixture handle. Production rejects these unqualified old roots; canonical activation is tested separately.）
+
+### `electron/__tests__/finalization-outbox-migration.test.ts`
+
+- 定稿发件箱的历史夹具显式持有句柄，生产拒收这种根目录，激活另测。（原文：Historical normalization regressions use an explicit fixture handle. Production rejects these unqualified old roots; canonical activation is tested separately.）
+
+### `electron/__tests__/main-startup.test.ts`
+
+- 每次重新导入 main 都会再套一层注册守卫；还原成未套的 handle，旧模块的守卫才不会拦新模块经 handle() 的注册。
+
+### `electron/__tests__/narrative-thread-settings-migration.test.ts`
+
+- 叙事线索旧库用显式夹具句柄测升级，生产另验正式项目的激活。（原文：Historical normalization regressions use an explicit fixture handle. Production rejects these unqualified old roots; canonical activation is tested separately.）
+
+### `electron/__tests__/proxy-failure-fixture.ts`
+
+- `connectRefused`：错误形状取自 Electron 44.9.3 主进程实测：fetch 只报 fetch failed，连不上的端点在 cause 里。
+- `dispatcher`：替身：Node 22 没有 http.setGlobalProxyFromEnv。和 Electron 一样先解析地址，非法就抛。
+
+### `electron/__tests__/recovery-candidate-migration.test.ts`
+
+- 恢复候选的历史根用显式句柄测规范化，生产入口另验根目录资格。（原文：Historical normalization regressions use an explicit fixture handle. Production rejects these unqualified old roots; canonical activation is tested separately.）
+
+### `electron/__tests__/revision-source-migration.test.ts`
+
+- 修稿来源迁移用显式历史夹具，正式项目激活另测。（原文：Historical normalization regressions use an explicit fixture handle. Production rejects these unqualified old roots; canonical activation is tested separately.）
+
+### `electron/__tests__/setup-ai-sources-persistence.test.ts`
+
+- `PRE_M10_CORE_KEYS`：origin/master（M10 之前）rowToData 的键与顺序。
+
+### `electron/__tests__/summary-continuity-migration.test.ts`
+
+- 连续性摘要的旧根仅用于迁移夹具，生产激活另行覆盖。（原文：Historical normalization regressions use an explicit fixture handle. Production rejects these unqualified old roots; canonical activation is tested separately.）
+
+### `electron/__tests__/writing-language-migration.test.ts`
+
+- 写作语言旧根用夹具句柄测规范化，正式激活在生产入口另测。（原文：Historical normalization regressions use an explicit fixture handle. Production rejects these unqualified old roots; canonical activation is tested separately.）
+
+### `electron/controllers/__tests__/app-data-controller.test.ts`
+
+- 边界夹具假定协调器已准入，控制器测试从准入之后开始。（原文：This boundary-only fixture supplies an already admitted coordinator gate.）
+
+### `electron/controllers/__tests__/import-controller-persistence.test.ts`
+
+- 导入夹具使用系统临时目录，同时将项目路径控制在生产的 85 字符上限内。（原文：Keep the project fixture below the production 85-character storage limit while respecting the platform's configured temporary directory.）
+
+### `electron/controllers/__tests__/llm-controller-connection-failure.test.ts`
+
+- `fetchFailed`：undici 的 fetch 把底层失败包成 TypeError('fetch failed')，真正的原因在 cause 上（形状取自 Electron 44 实测）。
+
+### `electron/controllers/__tests__/rendered-failure.ts`
+
+- `rendered`：把 failure 按界面语言写成句子放进 error，读句子的断言不用改。
+
+### `electron/ipc/__tests__/ipc-failure-wire.test.ts`
+
+- `received`：用 JSON 往返代替结构化克隆。
+
+### `electron/llm/__tests__/anthropic-provider.test.ts`
+
+- `indexOfBytes`：当前 TS lib 的 Uint8Array.indexOf 不接受字节数组参数，这里手写一个朴素字节查找。
+
+### `electron/repositories/__tests__/character-roster-identity-fact-hash.property.test.ts`
+
+- 先让角色名单 schema 落好，复制出来的库就能直接用。
+
+### `electron/services/__tests__/chapter-trash.test.ts`
+
+- `barrier`：停在异步边界上的屏障：reached 在工作走到这里时兑现，release 之前 wait 一直不返回。
+
+### `electron/services/__tests__/epub-test-fixture.ts`
+
+- `storedZip`：EPUB 测试自行构造微型标准 ZIP，避免用被测读取器生成自己的输入。（原文：Builds a tiny standards-compliant stored ZIP without coupling tests to the production ZIP reader.）
+
+### `electron/services/__tests__/global-data-fixture.ts`
+
+- `prepareGlobalDataFixture`：消费者测试复用真实全局数据协调器，并以三个合成同级目录隔离文件。（原文：Existing consumer tests use the real coordinator with three synthetic siblings.）
+
+### `electron/services/__tests__/legacy-project-copy-import.test.ts`
+
+- `BODY_SETTLE_MS`：超时用例主体可能继续占库，清理必须等主体及子进程退出且不越过钩子期限。（原文：A timed-out case keeps running while afterEach starts. Teardown waits for every case body to stop, so it never deletes a database an abandoned import still holds. The wait covers terminateImportAt's 30 s child wait and ends inside the hook budget, so a late hook never closes or deletes what the next case owns.）
+
+### `electron/services/__tests__/project-peek-readonly.test.ts`
+
+- 等长写入落在同一个时钟刻度里时，文件大小和修改时间都不变（#985）；这里把修改时间钉成同一个整秒值来构造这种情况。
+
+### `electron/services/__tests__/review-proof-source-tidy.test.ts`
+
+- macOS 上只读打开会留下沿用主库 0444 权限的 -wal、-shm，不一并恢复权限，后面的写打开会失败。
+
+### `electron/services/__tests__/sqlite-project-migration.test.ts`
+
+- `projectWithReviewCycles`：fixture 已有第 1 章草稿，审修循环从第 2 章起造。
+
+### `electron/services/__tests__/statement-log.ts`
+
+- `recordExecutions`：action 期间这个库句柄上执行的每条语句与它的绑定参数；同一条语句执行几次记几次。
+
+### `electron/services/__tests__/vector-migration-snapshot.test.ts`
+
+- `nativeCase`：Vitest 超时不会取消原生操作，清理须等用例真正结束以免与目录删除或下一用例争用。（原文：Vitest can time out a case without cancelling its native operations. Keep the full case alive until teardown so its handles never race directory removal or the next case's root. The original test timeout still fails the test.）
+
+### `electron/services/__tests__/webdav-backup-service.test.ts`
+
+- `escapeXml`：WebDAV 替身要像真实服务端一样对回显路径做 XML 转义。（原文：The stub echoes request paths into XML; escape them like a real server would.）
+- `fetchWithArchiveDeadlineOnly`：短期限会同时作用于核对请求；worker 卡顿超过期限时它们先超时，所以只给被测的归档请求留信号。

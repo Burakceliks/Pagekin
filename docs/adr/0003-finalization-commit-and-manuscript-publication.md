@@ -103,3 +103,86 @@
 
 - `getStepPresentation`：规则：新的后处理运行在尝试任何一步之前先持久化每一步，数据库默认 ok = false，所以要靠持久的失败证据把待处理与失败的尝试区分开（原文：A fresh post-process run persists every step before it attempts any of them. The database default is `ok = false`, so distinguish that pending shape from a failed attempt by requiring durable failure evidence.）
 - `usePostProcessStatus`：读一个后处理 scope 的最新一次运行，定稿完成或任一工作流结束时重读。 定稿视图的后处理步骤用它。busy 由忙转闲时也重读：失败的修复不发 WORKFLOW_COMPLETE，否则失败说明会停在上一次。重读期间 refreshing 为真。
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/controllers/__tests__/generation-controller.test.ts`
+
+- `finalizeIntoKnowledge`：照定稿后处理的顺序：先提交定稿，再导入知识库，最后登记文档身份。
+
+### `electron/controllers/db-controller.ts`
+
+- 派生定稿笔记须和产物及 ACK 在同一个主事务提交。（原文：Derived finalization notes are committed with their artifact and ACK in one main transaction.）
+- `postProcess`：定稿先提交（finalize-chapter.command.ts 的 commitFinalizationSnapshot），后处理写失败不影响已保存的定稿。
+
+### `electron/database.ts`
+
+- 后处理在渲染端跑，打开项目时不会有还在跑的跑批。
+
+### `electron/migrations/baseline-schema.ts`
+
+- `outboxColumns`：兼容早期 #23 预览数据库：该表一旦已经存在，CREATE TABLE IF NOT EXISTS 不会补列。正文快照必须留在 outbox，重试时不能再从可变 contents.body 回读。
+- 只在本次确实新增列时回填旧行。之后空正文也可能是合法冻结快照，绝不能在 每次项目重开时又把它替换为可变 contents.body。
+
+### `electron/repositories/__tests__/finalization-repository.test.ts`
+
+- `targetFileName`：第二次调用在物理文件已经出现时可能计算出不同的碰撞候选；不能因此破坏幂等。
+
+### `electron/repositories/chapter-deletion-repository.ts`
+
+- 这次定稿发布实体稿时用的章号、标题和正文快照；行已彻底删除时为 null。
+
+### `electron/repositories/draft-repository.ts`
+
+- DraftRepository — 草稿 (drafts 表 + contents 联动) 草稿是创作栈的主线。status='finalized' 代表定稿。 正文统一存储在 contents 表中，drafts 只持有 content_id 外键。
+- `sealsLineage`：当前权威定稿是作者确认过的事实，只按自身正文与收据判定，不再追溯它当初由哪一稿写成。 否则作者在「留作草稿」批次后改过前面某章再逐章定稿，之后每一章都会被早已确认的 历史永久拒绝保存（#438）。候选稿仍沿整条链追溯。
+- `tx`：事务内原子分配 version，避免 getNextVersion + create 竞态
+- `target`：状态必须与 DELETE 位于同一权威事务；菜单打开时的 renderer 状态 不能授权删除在确认期间已经定稿的事实。
+
+### `electron/repositories/finalization-repository.ts`
+
+- `contentSnapshot`：outbox 内冻结的不可变正文；发布和重试绝不回读 contents.body。
+- `FinalizationRepository`：定稿的数据库事实源。正文、字数、定稿状态与发布 outbox 必须由同一个 SQLite transaction 共同提交；任何一个 statement 失败都会回滚其余变化。
+- 导出按章取最高版本的权威定稿，并在同一事务内冻结。（原文：One transactionally frozen, highest-version finalized fact per chapter.）
+- renderer 可能在主进程已提交而响应丢失后重发同一冻结快照。此时新生成的 finalizationId/碰撞候选文件名都不能破坏幂等性，必须返回原提交。
+- 定稿收进知识库的文档身份到章号；知识库凭它区分定稿章节与作者导入的资料（两者都写项目副本）。
+
+### `electron/repositories/post-process-repository.ts`
+
+- PostProcessRepository — 后处理跑批 (post_process_runs + post_process_steps) 每次后处理产生一个 Run（UUID 主键），下属多个 Step。 通过 trigger_source_type + trigger_source_id 溯源到业务实体。
+- 步骤收据和跑批汇总必须在同一事务里切换为成功。
+- 全量重跑可能把已成功步骤重新置为失败，汇总不能保留旧 true。
+
+### `electron/services/__tests__/finalization-generation.test.ts`
+
+- 确定性夹具只验证既有定稿保存路径，无法证明模型对内容的理解。（原文：Deterministic output proves the existing save path only, not model interpretation.）
+
+### `electron/services/__tests__/finalization-service.test.ts`
+
+- 即使其他路径随后错误地改写了 contents，重试也只能使用 outbox 的冻结快照。
+
+### `electron/services/__tests__/main-generation-owner.test.ts`
+
+- `first`：「留作草稿，等我审稿」批次：第 2 章以第 1 章候选稿为前驱。
+- 作者审稿时改了第 1 章（编辑保存或合并修稿都是原地改正文），然后逐章定稿。
+
+### `electron/services/__tests__/portable-author-file-names.test.ts`
+
+- `finalizeChapter20As`：定稿时稿件名由 resolveManuscriptTarget 按标题生成，知识库文档名按定稿后处理的写法拼。
+
+### `electron/services/finalization-service.ts`
+
+- `committed`：false 代表数据库事务从未提交；true 则数据库定稿事实已存在。
+- `FinalizationService`：主进程定稿应用服务：SQLite transaction 是事实源，实体稿仅为可恢复投影。 retry 只接收 finalizationId，正文、标题和目标文件名都只从已提交 outbox 读取。
+- 上次响应可能在客户端收到前丢失。复用既有 finalizationId 与目标文件名， 而不是因新的 UUID 或文件碰撞创建第二次提交。
+- 写实体稿期间换了作品：发布结果不记进另一部作品的库；原作品的 outbox 仍是待发布，重新打开后重试即可（同内容幂等）。
+- outbox 在事务内已经以 pending 创建；即使补记错误失败，也不能把已提交事实伪装为回滚。
+
+### `electron/services/generation-draft-effects.ts`
+
+- `chapterFinalized`：审稿批次不替作者定稿；作者开始定稿其中一章即结束这一批，剩下的章另起一批（#568）。 按章查：作者定稿的可能是该章更旧的草稿。批次只能写还没定稿的章，所以这里查到的定稿都在批次之后。
+
+### `electron/services/manuscript-publisher.ts`
+
+- `resolveManuscriptTarget`：生成仅属于受信项目根目录的实体稿路径。目标名称会在 SQLite outbox 中冻结， 重试绝不重新接受渲染进程提供的路径或标题。
+- `publishManuscript`：临时文件写入后在同一目录原位 rename。若重试时发现同内容目标已存在，视为 上次 rename 成功但状态回写中断，保持幂等；不同内容则永不覆盖。
