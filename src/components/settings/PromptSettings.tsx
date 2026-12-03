@@ -416,7 +416,7 @@ function TemplateItem({
                     key={varName}
                     onClick={() => insertVariable(varName)}
                     title={text(desc, englishDescription)}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[0.68rem] transition-colors hover:bg-[var(--accent)] hover:text-white outline-none focus:outline-none"
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[0.68rem] transition-colors hover:bg-[var(--accent)] hover:text-[var(--accent-ink)] outline-none focus:outline-none"
                     style={{
                       backgroundColor: 'var(--sunken)',
                       color: 'var(--ink-2)',

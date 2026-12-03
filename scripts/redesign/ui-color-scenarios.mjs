@@ -132,7 +132,7 @@ async function measure(page, selector) {
   return table
 }
 
-UI_COLOR_SCENARIOS['ui-color-measure'] = { model: true, setup: seedArch({ characters: ['守塔人', '沈砚', '何婆婆'] }), run: async ({ page }) => {
+UI_COLOR_SCENARIOS['ui-color-measure'] = { model: true, requires: { env: { UI_COLOR_MEASURE: '设为测量结果 JSON 的输出路径' } }, setup: seedArch({ characters: ['守塔人', '沈砚', '何婆婆'] }), run: async ({ page }) => {
   const root = stage.root(page)
   const tables = {}
   await stage.openSettings(page)
