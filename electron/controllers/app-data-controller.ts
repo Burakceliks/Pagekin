@@ -1,3 +1,4 @@
+import { parsePromptKey } from '../../src/shared/prompt-key'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
@@ -85,11 +86,7 @@ function isContainedPath(rootPath: string, candidatePath: string): boolean {
 }
 
 function promptKeyPath(key: string, writingLanguage: WritingLanguage): string {
-  if (
-    !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(key)
-    || key === '.'
-    || key === '..'
-  ) {
+  if (!parsePromptKey(key)) {
     throw new Error(text('提示词标识无效', 'The prompt identifier is invalid'))
   }
   const promptsDirectory = path.join(VELA_HOME, 'prompts')

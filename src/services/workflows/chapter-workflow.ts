@@ -1,6 +1,6 @@
 import { parseResourceUri } from '../../shared/project-paths'
 import { workflowResourceKey, type WorkflowDefinition } from '../../stores/workflow-store'
-import type { DraftMeta } from '../draft-index'
+import type { DraftMeta } from '../../../electron/repositories/draft-repository'
 import { ipc } from '../ipc-client'
 import { ignoreFailure } from '../../shared/ignore-failure'
 
@@ -21,7 +21,7 @@ import { postProcessStepName } from '../../shared/run-step-names'
 // ==========================================
 // 1. 结构与类型导出 (保留对外的向后兼容)
 // ==========================================
-export type { DraftStatus, DraftMeta }
+export type { DraftStatus }
 
 export interface ChapterInfo {
   projectPath: string
@@ -176,17 +176,12 @@ export async function parseDraftMeta(
   const idMatch = filePath.match(/^ai-novel:\/\/(?:draft|manuscript)\/(\d+)$/)
   if (idMatch) {
     const draftId = parseInt(idMatch[1])
-    const dbMeta = await ipc.invokeWithProjectSession(
+    return ipc.invokeWithProjectSession(
       projectSession,
       'db:draft-get-meta',
       draftId,
       expectedProjectPath,
     )
-    if (!dbMeta) return null
-    return {
-      ...dbMeta,
-      source: dbMeta.source as DraftMeta['source'],
-    }
   }
 
   // 兼容旧格式 draft_v(\d+).md 和 ai-novel://draft/ch{N}/v{V}
@@ -205,8 +200,7 @@ export async function parseDraftMeta(
     chapterNumber,
     expectedProjectPath,
   )
-  const draft = drafts.find(d => d.version === version)
-  return draft ? { ...draft, source: draft.source as DraftMeta['source'] } : null
+  return drafts.find(d => d.version === version) ?? null
 }
 
 // ==========================================

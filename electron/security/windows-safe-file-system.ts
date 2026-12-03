@@ -37,6 +37,7 @@ export interface SecureFileSystem {
     content: string,
     beforeReplace?: () => void | Promise<void>,
   ): Promise<void>
+  renameWithoutReplacing(capability: SecureFileCapability, targetRelativePath: string): Promise<void>
   mkdir(capability: SecureFileCapability): Promise<void>
   exists(capability: SecureFileCapability): Promise<boolean>
   listDirectory(capability: SecureFileCapability): Promise<SecureDirectoryEntry[]>
@@ -48,7 +49,7 @@ export interface SecureFileSystem {
  */
 export type WindowsSafeFileSystem = SecureFileSystem
 
-type HelperOperation = 'read' | 'write' | 'mkdir' | 'exists' | 'list'
+type HelperOperation = 'read' | 'write' | 'rename' | 'mkdir' | 'exists' | 'list'
 
 interface HelperRequest {
   operation: HelperOperation
@@ -57,6 +58,7 @@ interface HelperRequest {
   rootIdentity: SecureRootIdentity
   contentBase64?: string
   maxBytes?: number
+  targetRelativePath?: string
 }
 
 interface HelperResponse {
@@ -552,8 +554,7 @@ export function createSecureFileSystem(
   const run = async (
     operation: HelperOperation,
     capability: SecureFileCapability,
-    contentBase64?: string,
-    maxBytes?: number,
+    fields: Pick<HelperRequest, 'maxBytes' | 'targetRelativePath'> = {},
   ): Promise<HelperResponse> => {
     const safeCapability = validateCapability(capability)
     const response = await invoke({
@@ -561,8 +562,7 @@ export function createSecureFileSystem(
       rootPath: safeCapability.rootPath,
       relativePath: safeCapability.relativePath,
       rootIdentity: safeCapability.rootIdentity,
-      ...(contentBase64 === undefined ? {} : { contentBase64 }),
-      ...(maxBytes === undefined ? {} : { maxBytes }),
+      ...fields,
     })
     if (!response.ok) responseError(response)
     return response
@@ -570,7 +570,7 @@ export function createSecureFileSystem(
 
   const readBytes = async (capability: SecureFileCapability, maxBytes?: number): Promise<Buffer> => {
     const readByteLimit = normalizeReadByteLimit(maxBytes)
-    const response = await run('read', capability, undefined, readByteLimit)
+    const response = await run('read', capability, { maxBytes: readByteLimit })
     if (typeof response.contentBase64 !== 'string') {
       throw secureError('SECURE_FS_HELPER_INVALID_RESPONSE')
     }
@@ -622,6 +622,12 @@ export function createSecureFileSystem(
         beforeReplace,
       )
       if (!response.ok) responseError(response)
+    },
+
+    async renameWithoutReplacing(capability, targetRelativePath) {
+      const target = normalizeSecureRelativePath(targetRelativePath)
+      if (!target) throw secureError('SECURE_FS_INVALID_PATH')
+      await run('rename', capability, { targetRelativePath: target })
     },
 
     async mkdir(capability) {

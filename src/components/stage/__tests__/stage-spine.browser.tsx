@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 
 import '../../../index.css'
 import '../../../styles/paper-ink/index.css'
-import type { DraftMeta } from '../../../services/draft-index'
+import type { DraftMeta } from '../../../../electron/repositories/draft-repository'
 import {
   deriveChapters, deriveStages, focusChapter, landingStage, type WorkFacts,
 } from '../../../stores/navigation/stage-progress'
@@ -26,6 +26,7 @@ afterEach(async () => {
 
 const draft = (chapterNumber: number, version: number, status: DraftMeta['status'], createdAt = `2026-10-12 0${version}:00:00`, updatedAt = createdAt): DraftMeta => ({
   id: chapterNumber * 10 + version, chapterNumber, version, status, createdAt, updatedAt, source: 'write',
+  contentId: chapterNumber * 10 + version, wordCount: 1, sourceDependencies: [], dependenciesStale: false, finalizationId: null,
 })
 
 const READY_CONFIG: WorkFacts['config'] = { coreOutline: '雾钟每晚提前一刻响起。', genre: '悬疑', targetAudience: '成年读者', totalChapters: 12, wordsPerChapter: 3000 }

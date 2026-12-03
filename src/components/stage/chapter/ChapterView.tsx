@@ -8,7 +8,7 @@ import { useLocaleStore } from '../../../stores/locale-store'
 import { chapterPhase } from '../../../stores/navigation/stage-progress'
 import { useStageStore, type StageSheet } from '../../../stores/navigation/stage-store'
 import { useProjectStore } from '../../../stores/project-store'
-import type { ReviewEntry } from '../../../services/draft-index'
+import type { ReviewMeta } from '../../../../electron/repositories/review-repository'
 import { ipc } from '../../../services/ipc-client'
 import type { ReviewCycleProjection } from '../../../shared/review-cycle'
 import { confirmationSourceReviewId, parseHumanConfirmedReviewSnapshot } from '../../../shared/human-confirmed-review'
@@ -30,7 +30,7 @@ import { pluralEn } from '../../../shared/plural-en'
 
 interface ShownReview { key: string; id: number; content: string; cycle: ReviewCycleProjection | null }
 
-function useShownReview(reviews: readonly ReviewEntry[], projectKey: string, refreshKey: string) {
+function useShownReview(reviews: readonly ReviewMeta[], projectKey: string, refreshKey: string) {
   const key = reviews.map(review => review.id).join(',')
   const [report, setReport] = useState<ShownReview | null>(null)
   useEffect(() => {
