@@ -272,13 +272,13 @@ export function useBatchChapterForm({ isOpen, startChapterNumber, onClose }: Bat
   }
 
   const saveArrangement = async (finding: PreflightFinding, scope: ExemptionScope) => {
-    const saved = await changeArrangement(['保存一致性安排', 'save the consistency arrangement', '整合性の調整の保存'],
+    const saved = await changeArrangement(['保存一致性安排', 'save the consistency arrangement', '一貫性の調整の保存'],
       session => saveFindingExemption(session, finding, scope, text))
     if (saved) await handleStart(false)
   }
 
   const revokeArrangement = async (exemption: ConsistencyExemption) => {
-    const revoked = await changeArrangement(['撤销一致性安排', 'revoke the consistency arrangement', '整合性の調整の取り消し'],
+    const revoked = await changeArrangement(['撤销一致性安排', 'revoke the consistency arrangement', '一貫性の調整の取り消し'],
       session => ipc.invokeWithProjectSession(session, 'db:consistency-exemption-revoke', exemption.stableFactKey, exemption.chapterNumber, session.projectPath))
     if (!revoked) return
     setConsistencyPreflight(current => current ? {

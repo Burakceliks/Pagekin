@@ -115,7 +115,10 @@ export function useArchitectureConfirmForm({
     && Number.isSafeInteger(from) && Number.isSafeInteger(to) && from >= 1 && to >= from)
   // 超过单批上限或全书章数的范围，主进程开跑前就会拒绝，对话框里直接判无效。
   const outOfBounds = rangeFilled && (to - from + 1 > PLANNING_ACTION_CHAPTER_LIMIT || (totalChapters > 0 && to > totalChapters))
-  const boundsIssue = t('error.plotOutlineRangeOutOfBounds', { totalChapters, limit: PLANNING_ACTION_CHAPTER_LIMIT })
+  const boundsIssue = t('error.plotOutlineRangeOutOfBounds', {
+    totalChapters,
+    limit: totalChapters > 0 ? Math.min(PLANNING_ACTION_CHAPTER_LIMIT, totalChapters) : PLANNING_ACTION_CHAPTER_LIMIT,
+  })
 
   /** 这一批交给主进程会怎样；范围本身不完整或越界时为 null，由提交时的范围校验报错。 */
   const synopsisEffect: PlotOutlineRangeEffect | null = rangeFilled && !outOfBounds

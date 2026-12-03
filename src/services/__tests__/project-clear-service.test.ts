@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { clearProjectData } from '../project-clear-service'
 import { ipc } from '../ipc-client'
 import { useDraftStore } from '../../stores/draft-store'
 import { useEditorStore } from '../../stores/editor-store'
+import { useLocaleStore } from '../../stores/locale-store'
 import { useProjectStore } from '../../stores/project-store'
 import { useWorkflowStore } from '../../stores/workflow-store'
 import { setActiveProjectSessionContext } from '../../shared/project-session-context'
@@ -180,7 +181,13 @@ describe('clearProjectData', () => {
     expect(ipc.invokeWithProjectSession).not.toHaveBeenCalled()
   })
 
-  it('blocks clear when affected tabs have unsaved edits', async () => {
+  it.each([
+    ['zh-CN', '以下内容有未保存修改，请先保存或放弃草稿后再清除：小说配置、角色A'],
+    ['ja-JP', '小说配置、角色A に未保存の変更があります。草稿を保存するか破棄してから消去してください。'],
+  ] as const)('lists unsaved tab names before clearing (%s)', async (locale, expected) => {
+    const original = useLocaleStore.getState()
+    onTestFinished(() => useLocaleStore.setState(original))
+    useLocaleStore.setState({ interfaceLocale: locale, locale: locale === 'ja-JP' ? 'en-US' : 'zh-CN' })
     vi.mocked(useEditorStore.getState).mockReturnValue({
       tabs: [
         { id: 'config', name: '小说配置', type: 'config', projectKey: projectPath, dirty: true },
@@ -191,7 +198,7 @@ describe('clearProjectData', () => {
       closeTab,
     } as never)
 
-    await expect(clearProjectData({ creativeFields: true }, projectSession)).rejects.toThrow('未保存')
+    await expect(clearProjectData({ creativeFields: true }, projectSession)).rejects.toMatchObject({ message: expected })
     expect(ipc.invokeWithProjectSession).not.toHaveBeenCalled()
   })
 

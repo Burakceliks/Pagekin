@@ -1048,7 +1048,7 @@ describe('ImportRunOrchestrator failure copy follows the import run locale', () 
     }))
 
     const expected = 'The saved author-manuscript record is missing Chapter 2. Resume the import from the import dialog; if this keeps happening, start the import again and send us this message.'
-    const japanese = '保存済みの著者原稿の記録に第2章がありません。取り込みダイアログからこの取り込みを再開してください。繰り返し発生する場合は、取り込みをやり直して、このメッセージをお送りください。'
+    const japanese = '保存済みの作者原稿の記録に第2章がありません。取り込みダイアログからこの取り込みを再開してください。繰り返し発生する場合は、取り込みをやり直して、このメッセージをお送りください。'
     expect(outcomes).toEqual([{ message: expected, stored: expected }, { message: japanese, stored: expected }])
   })
 
