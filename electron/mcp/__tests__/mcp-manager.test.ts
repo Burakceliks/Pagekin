@@ -17,7 +17,7 @@ let fixtureRoot = ''
 let velaHome = ''
 let mcpManager: Manager
 
-function createMcpProcess(options: { initializeError?: string; failToStart?: boolean; neverRespond?: boolean } = {}) {
+function createMcpProcess(options: { initializeError?: unknown; failToStart?: boolean; neverRespond?: boolean } = {}) {
   const processEmitter = new EventEmitter()
   const stdout = new EventEmitter()
   const stderr = new EventEmitter()
@@ -282,6 +282,14 @@ describe('MCP trusted configuration boundary', () => {
       expect.objectContaining({ id: 'broken', status: 'error', error: 'MCP_CONNECT_FAILED' }),
     ])
     expect(JSON.stringify(mcpManager.getServersStatus())).not.toContain('SECRET_INITIALIZE_ERROR_MARKER')
+  })
+
+  it('rejects an error response whose message cannot become text without throwing from the stdout handler', async () => {
+    writeConfig({ mcpServers: { odd: { command: 'node' } } })
+    spawnMock.mockReturnValue(createMcpProcess({ initializeError: { toString: null } }))
+    await mcpManager.loadConfig()
+
+    await expect(mcpManager.connect('odd')).rejects.toThrow('MCP_CONNECT_FAILED')
   })
 
   it('settles once with a safe error when the child process fails to start', async () => {

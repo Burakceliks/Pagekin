@@ -323,8 +323,8 @@ class MCPManagerImpl {
       if (pending) {
         runtime.pendingRequests.delete(msg.id as number)
         if ('error' in msg) {
-          const err = msg.error as { message?: string }
-          pending.reject(new Error(err?.message ?? 'MCP error'))
+          const err = msg.error as { message?: unknown }
+          pending.reject(new Error(typeof err?.message === 'string' ? err.message : 'MCP error'))
         } else {
           pending.resolve(msg.result)
         }
