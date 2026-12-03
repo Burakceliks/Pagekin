@@ -94,7 +94,7 @@ export const UI_COLOR_SCENARIOS = {
   } },
 }
 
-const PROPS = ['display', 'color', 'backgroundColor', 'borderTopColor', 'borderTopWidth', 'borderTopLeftRadius', 'fontSize', 'width', 'height', 'minWidth', 'maxWidth', 'maxHeight',
+const PROPS = ['display', 'color', 'lineHeight', 'fontWeight', 'backgroundColor', 'borderTopColor', 'borderTopWidth', 'borderTopLeftRadius', 'fontSize', 'width', 'height', 'minWidth', 'maxWidth', 'maxHeight',
   'overflowX', 'overflowY', 'flexDirection', 'justifyContent', 'rowGap', 'columnGap', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'outlineStyle', 'boxShadow']
 const CONTROL = "input:not([type='checkbox'], [type='radio'], [type='range']), select, textarea"
 
