@@ -855,7 +855,9 @@ describe('Windows release verification orchestration', () => {
     const script = readFileSync(releaseScript, 'utf8')
     const monitor = readFileSync(releaseMonitorScript, 'utf8')
     const timeoutLiteral = script.match(/const MONITOR_STEP_COMPLETION_TIMEOUT_MS = ([\d_]+)/)?.[1]
-    const stopWaitLiteral = script.match(/waitForMonitorState\(\['stopped'\], ([\d_]+)\)/)?.[1]
+    const e2eScript = readFileSync(resolve('scripts/windows-in-app-update-e2e.mjs'), 'utf8')
+    const e2eCompletionLiteral = e2eScript.match(/\['step-completed'\], ([\d_]+), 'step completion'/)?.[1]
+    const e2eStopLiteral = e2eScript.match(/\['stopped'\], ([\d_]+), 'stop'/)?.[1]
     const waitStart = script.indexOf('async function waitForMonitorState')
     const failureCheck = script.indexOf("if (status?.state === 'failed')", waitStart)
     const successCheck = script.indexOf('if (status && states.includes(status.state)', waitStart)
@@ -864,9 +866,11 @@ describe('Windows release verification orchestration', () => {
     expect(monitor).toContain('New-AiNovelGateQuietDeadline -NowUtc $NowUtc -QuietSeconds 5')
     expect(monitor).toContain('$timer.Elapsed.TotalSeconds -ge 30')
     expect(timeoutLiteral).toBeDefined()
-    expect(Number(timeoutLiteral?.replaceAll('_', ''))).toBeGreaterThanOrEqual(40_000)
-    expect(stopWaitLiteral).toBeDefined()
-    expect(Number(stopWaitLiteral?.replaceAll('_', ''))).toBeGreaterThanOrEqual(40_000)
+    // 5s process-exit deadline + 5s quiet period + two sequential 30s append retries = 70s.
+    expect(Number(timeoutLiteral?.replaceAll('_', ''))).toBeGreaterThan(70_000)
+    expect(script).toContain("waitForMonitorState(['stopped'], MONITOR_STEP_COMPLETION_TIMEOUT_MS)")
+    expect(Number(e2eCompletionLiteral?.replaceAll('_', ''))).toBeGreaterThan(70_000)
+    expect(Number(e2eStopLiteral?.replaceAll('_', ''))).toBeGreaterThan(70_000)
     expect(script.match(/waitForMonitorState\(\['step-completed'\], MONITOR_STEP_COMPLETION_TIMEOUT_MS/g)).toHaveLength(3)
     expect(script).not.toContain("waitForMonitorState(['step-completed'], 10_000")
     expect(failureCheck).toBeGreaterThan(waitStart)
