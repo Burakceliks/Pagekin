@@ -5,7 +5,6 @@ import { useEditorStore, type EditorTab } from '../stores/editor-store'
 import { useWorkflowStore } from '../stores/workflow-store'
 import { currentInterfaceLocale, useLocaleStore } from '../stores/locale-store'
 import { resultFailure, authorError, authorErrorOr } from '../i18n/app-errors'
-import { copyLocale } from '../i18n/core'
 import { authorOwned, note, type Failure } from '../shared/failure'
 import { globalEventBus } from '../shared/event-bus'
 import { parseJsonOrUndefined } from '../shared/ignore-failure'
@@ -137,7 +136,7 @@ export async function clearProjectData(
       '以下内容有未保存修改，请先保存或放弃草稿后再清除：{labels}',
       'These items have unsaved changes. Save or discard them before clearing: {labels}',
       '{labels} に未保存の変更があります。草稿を保存するか破棄してから消去してください。',
-      { labels: authorOwned(unsavedLabels.join(copyLocale(locale) === 'zh-CN' ? '、' : ', ')) },
+      { labels: authorOwned(unsavedLabels.join(locale === 'en-US' ? ', ' : '、')) },
     ) })
   }
 

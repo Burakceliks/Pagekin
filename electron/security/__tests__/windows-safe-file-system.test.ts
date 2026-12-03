@@ -134,7 +134,39 @@ describe('Darwin handle-bound secure file system', () => {
   })
 })
 
+function testRenameWithoutReplacing(helperPath: (root: string) => string) {
+  it('moves a file into an existing subdirectory without changing its content', async () => {
+    const root = fixtureRoot()
+    const fileSystem = createWindowsSafeFileSystem({ helperPath: helperPath(root) })
+    const source = capability(root, 'draft.json')
+    const target = capability(root, '.legacy/draft.json.bak')
+    fs.mkdirSync(path.join(root, '.legacy'))
+    fs.writeFileSync(path.join(root, 'draft.json'), '作者原文')
+
+    await fileSystem.renameWithoutReplacing(source, target.relativePath)
+    await expect(fileSystem.exists(source)).resolves.toBe(false)
+    await expect(fileSystem.readText(target)).resolves.toBe('作者原文')
+    await expect(fileSystem.renameWithoutReplacing(source, target.relativePath)).rejects.toThrow('SECURE_FS_NOT_FOUND')
+  })
+
+  it('reports a name collision and preserves both files', async () => {
+    const root = fixtureRoot()
+    const fileSystem = createWindowsSafeFileSystem({ helperPath: helperPath(root) })
+    const source = capability(root, 'draft.json')
+    const target = capability(root, '.legacy/draft.json.bak')
+    fs.mkdirSync(path.join(root, '.legacy'))
+    fs.writeFileSync(path.join(root, 'draft.json'), 'new')
+    fs.writeFileSync(path.join(root, '.legacy', 'draft.json.bak'), 'original')
+
+    await expect(fileSystem.renameWithoutReplacing(source, target.relativePath)).rejects.toThrow('SECURE_FS_ALREADY_EXISTS')
+    await expect(fileSystem.readText(source)).resolves.toBe('new')
+    await expect(fileSystem.readText(target)).resolves.toBe('original')
+  })
+}
+
 describe.runIf(process.platform === 'win32')('Windows handle-bound secure file system', () => {
+  testRenameWithoutReplacing(() => builtWindowsHelper)
+
   it('rejects a selected file that grows past the caller byte budget', async () => {
     const fixture = fixtureRoot()
     const selectedRoot = path.join(fixture, 'selected')
@@ -488,6 +520,8 @@ describe.runIf(process.platform === 'win32')('Windows handle-bound secure file s
 })
 
 describe.runIf(process.platform === 'darwin')('Darwin handle-bound secure file system', () => {
+  testRenameWithoutReplacing(buildDarwinHelper)
+
   it('rejects read, list, and write after the selected root is replaced by an ordinary directory', async () => {
     const fixture = fixtureRoot()
     const selectedRoot = path.join(fixture, 'selected')
