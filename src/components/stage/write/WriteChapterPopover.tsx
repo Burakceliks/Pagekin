@@ -168,7 +168,7 @@ export default function WriteChapterPopover({ chapterNumber, blueprint, label, a
   const taskCount = threads.panel.taskCount
   const threadHint = taskCount > 0 && (
     <Button variant="text" size="sm" onClick={show}>
-      {text(`本章要处理 ${taskCount} 条线索`, `${taskCount} ${pluralEn(taskCount, 'thread')} to handle here`)}
+      {text(`本章要处理 ${taskCount} 条线索`, `${taskCount} ${pluralEn(taskCount, 'thread')} to handle here`, `この章で扱う伏線は${taskCount}件`)}
     </Button>
   )
 
@@ -182,12 +182,12 @@ export default function WriteChapterPopover({ chapterNumber, blueprint, label, a
         disabled={busy}
         busy={starting}
         onRun={() => void start(false)}
-        optionsLabel={text('本次写作选项', 'Options for this run')}
+        optionsLabel={text('本次写作选项', 'Options for this run', '今回の執筆オプション')}
         popoverClassName="stage-write-pop"
       >
         <WriteThreadTasks chapterNumber={chapterNumber} threads={threads} />
         <div className="pi-field">
-          <label htmlFor={modelFieldId}>{text('本次模型', 'Model for this run')} <em>{text('只用于这一次', 'This run only')}</em></label>
+          <label htmlFor={modelFieldId}>{text('本次模型', 'Model for this run', '今回使うモデル')} <em>{text('只用于这一次', 'This run only', '今回のみ')}</em></label>
           <select
             id={modelFieldId}
             className="pi-input"
@@ -195,39 +195,39 @@ export default function WriteChapterPopover({ chapterNumber, blueprint, label, a
             disabled={generationModels.length === 0}
             onChange={event => { setModelId(event.target.value || null); setMessage(null) }}
           >
-            <option value="" disabled>{text('请选择可用生成模型', 'Select a generation model')}</option>
+            <option value="" disabled>{text('请选择可用生成模型', 'Select a generation model', '利用可能な生成モデルを選んでください')}</option>
             {generationModels.map(model => (
               <option key={model.id} value={model.id}>
-                {model.name || model.modelName}{model.id === defaultModelId ? text('（默认）', ' (default)') : ''}
+                {model.name || model.modelName}{model.id === defaultModelId ? text('（默认）', ' (default)', '（デフォルト）') : ''}
               </option>
             ))}
           </select>
           {modelError && <p className="stage-write-error" role="alert">{modelError}</p>}
         </div>
         <div className="pi-field">
-          <label htmlFor={guidanceFieldId}>{text('作者微操指导', 'Author guidance')} <em>{text('可选', 'Optional')}</em></label>
+          <label htmlFor={guidanceFieldId}>{text('作者微操指导', 'Author guidance', '作者の詳細な指示')} <em>{text('可选', 'Optional', '任意')}</em></label>
           <textarea
             id={guidanceFieldId}
             className="pi-input stage-write-textarea"
             rows={3}
             value={userGuidance}
-            placeholder={text('比如：开头只写声音；结尾停在回头之前。', 'For example: open on sound only; end just before they turn around.')}
+            placeholder={text('比如：开头只写声音；结尾停在回头之前。', 'For example: open on sound only; end just before they turn around.', '例：冒頭は音だけを描写し、結末は振り返る直前で止める。')}
             onChange={event => setGuidance(event.target.value)}
           />
         </div>
         <details className="stage-write-more">
           <summary>
             <ChevronRight size={14} aria-hidden />
-            {text('更多', 'More')}
-            <small>{text('知识库检索关键词', 'Knowledge search terms')}</small>
+            {text('更多', 'More', 'その他')}
+            <small>{text('知识库检索关键词', 'Knowledge search terms', 'ナレッジベースの検索キーワード')}</small>
           </summary>
           <div className="pi-field">
-            <label htmlFor={hintFieldId}>{text('知识库检索关键词', 'Knowledge search terms')} <em>{text('可选', 'Optional')}</em></label>
+            <label htmlFor={hintFieldId}>{text('知识库检索关键词', 'Knowledge search terms', 'ナレッジベースの検索キーワード')} <em>{text('可选', 'Optional', '任意')}</em></label>
             <input
               id={hintFieldId}
               className="pi-input"
               value={knowledgeHint}
-              placeholder={text('如：剑法传承、草原地貌', 'e.g. sword inheritance, grassland terrain')}
+              placeholder={text('如：剑法传承、草原地貌', 'e.g. sword inheritance, grassland terrain', '例：剣術の伝承、草原の地形')}
               onChange={event => setKnowledgeHint(event.target.value)}
             />
           </div>
@@ -245,7 +245,7 @@ export default function WriteChapterPopover({ chapterNumber, blueprint, label, a
         {message && (message.pending
           ? <p className="stage-write-thread-note" role="status">{message.text}</p>
           : <p className="stage-write-error" role="alert">{message.text}</p>)}
-        <p className="stage-write-foot">{text(`这些选项只用于本次写作，点「${label}」开始。`, `These options apply to this run only. Choose “${label}” to start.`)}</p>
+        <p className="stage-write-foot">{text(`这些选项只用于本次写作，点「${label}」开始。`, `These options apply to this run only. Choose “${label}” to start.`, `設定は今回の執筆にのみ適用されます。「${label}」で開始してください。`)}</p>
       </SplitAction>
       {align === 'start' && threadHint}
     </>

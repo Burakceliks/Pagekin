@@ -297,7 +297,7 @@ export function useArchitectureOverview(projectKey: string) {
     } else {
       store.openFile({
         id: tabId,
-        name: f.key === 'characters' ? text('角色名单全文', 'Cast as text') : text(...ARCH_STEP_NAMES[f.key]),
+        name: f.key === 'characters' ? text('角色名单全文', 'Cast as text', '登場人物の全文') : text(...ARCH_STEP_NAMES[f.key]),
         type: 'arch-file',
         filePath,
         content,
@@ -340,7 +340,7 @@ export function useArchitectureOverview(projectKey: string) {
     } catch (error) {
       const detail = displayedErrorMessage(currentInterfaceLocale(), error)
       const { toast } = await import('../ui/Toast')
-      toast.error(text(`续写启动失败：${detail}`, `Failed to start the continuation: ${detail}`))
+      toast.error(text(`续写启动失败：${detail}`, `Failed to start the continuation: ${detail}`, `続きの執筆を開始できませんでした：${detail}`))
     } finally {
       setSynopsisBusy(false)
     }
@@ -361,7 +361,7 @@ export function useArchitectureOverview(projectKey: string) {
     } catch (error) {
       const detail = displayedErrorMessage(currentInterfaceLocale(), error)
       const { toast } = await import('../ui/Toast')
-      toast.error(text(`续写启动失败：${detail}`, `Failed to start the continuation: ${detail}`))
+      toast.error(text(`续写启动失败：${detail}`, `Failed to start the continuation: ${detail}`, `続きの執筆を開始できませんでした：${detail}`))
     } finally {
       setWorldBuildingBusy(false)
     }
@@ -378,11 +378,11 @@ export function useArchitectureOverview(projectKey: string) {
     try {
       await navigator.clipboard.writeText(candidate)
       const { toast } = await import('../ui/Toast')
-      toast.success(text('未完成候选已复制', 'Incomplete candidate copied.'))
+      toast.success(text('未完成候选已复制', 'Incomplete candidate copied.', '未完成の候補をコピーしました。'))
     } catch (error) {
       const detail = displayedErrorMessage(currentInterfaceLocale(), error)
       const { toast } = await import('../ui/Toast')
-      toast.error(text(`复制失败：${detail}`, `Copy failed: ${detail}`))
+      toast.error(text(`复制失败：${detail}`, `Copy failed: ${detail}`, `コピーに失敗しました：${detail}`))
     }
   }
 
@@ -416,10 +416,11 @@ export function useArchitectureOverview(projectKey: string) {
       else void loadStatus()
     }).catch(async () => {
       if (!isProjectSessionCurrent(session)) return
-      const [zh, en] = outlineRecoveryViewOnly(outlineRecovery) ? ['查看恢复稿', 'View recovery draft'] : ['编辑恢复稿', 'Edit recovery draft']
+      const [zh, en, ja] = outlineRecoveryViewOnly(outlineRecovery) ? ['查看恢复稿', 'View recovery draft', '復元稿を見る'] : ['编辑恢复稿', 'Edit recovery draft', '復元稿を編集']
       const { toast } = await import('../ui/Toast')
       toast.error(useLocaleStore.getState().text(`恢复稿还在，但没能打开\n\n读取时出错。请再点一次「${zh}」。`,
-        `The recovery draft is still there but did not open.\n\nReading it failed. Click ${en} again.`))
+        `The recovery draft is still there but did not open.\n\nReading it failed. Click ${en} again.`,
+        `復元稿は残っていますが、読み込めませんでした。\n\nもう一度「${ja}」を選んでください。`))
     })
   }
 
