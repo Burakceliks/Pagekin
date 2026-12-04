@@ -34,7 +34,7 @@ const chapterDrafts = (samplePath, chapterNumber) => withBook(samplePath, databa
   database.prepare('SELECT id FROM drafts_all WHERE chapter_number = ? ORDER BY id').all(chapterNumber).map(row => row.id))
 
 export const M33DB7_SCENARIOS = {
-  'm33db7-draft-delete-failed-en': { shell: 'stage', setup: async context => {
+  'm33db7-draft-delete-failed-en': { setup: async context => {
     await seedStageSample(context)
     withBook(context.samplePath, database => database.exec(`CREATE TRIGGER m33db7_fail BEFORE DELETE ON drafts_all
       BEGIN SELECT RAISE(ABORT, 'database disk image is malformed'); END;`))

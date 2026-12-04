@@ -3,7 +3,8 @@ import { handle } from '../ipc/handle'
 import { showOpenDialogInLastDirectory } from '../utils/remembered-dialog'
 import type { IpcMainInvokeEvent } from 'electron'
 import { readJsonFile, GLOBAL_CONFIG_PATH, DEFAULT_GLOBAL_CONFIG, MODELS_CONFIG_PATH } from '../utils/config-utils'
-import { GlobalConfig, ModelProfile } from '../../src/shared/ipc-channels'
+import { normalizeModelProfiles, type StoredModelProfile } from '../utils/model-profiles'
+import { GlobalConfig } from '../../src/shared/ipc-channels'
 import { isProjectSessionContext } from '../../src/shared/project-session-context'
 import { hasRequiredApiKey } from '../../src/shared/provider-presets'
 import type { EmbeddingModel } from '../../src/shared/embedding-options'
@@ -94,41 +95,29 @@ function isLegacyMigrationBlockedResult(value: unknown): boolean {
 
 const UNCONFIGURED_EMBEDDING_MODEL: EmbeddingModel = { provider: '', baseUrl: '', apiKey: '' }
 
-/**
- * 解析知识库要用的检索（embedding）模型配置。
- *
- * 优先使用设置里显式配置的检索模型；没有显式配置时，只有 `purposes` 声明了
- * `embedding` 的默认模型才可以顶替（#520）——纯生成模型没有嵌入接口，顶替只会
- * 让每次写作前多发一次注定失败的请求。旧档案没有 `purposes` 字段时保持原有回退行为。
- */
 export function getEmbeddingConfig(): { protocol: 'openai' | 'gemini'; model: EmbeddingModel & { modelName: string } } | null {
   const config = readJsonFile<GlobalConfig>(GLOBAL_CONFIG_PATH, DEFAULT_GLOBAL_CONFIG)
   const configuredEmbeddingModelId = config.defaultEmbeddingModelId
   const targetModelId = configuredEmbeddingModelId || config.defaultModelId
   if (!targetModelId) return null
 
-  const models = readJsonFile<ModelProfile[]>(MODELS_CONFIG_PATH, [])
+  const models = normalizeModelProfiles(readJsonFile<StoredModelProfile[]>(MODELS_CONFIG_PATH, []))
   const model = models.find((m) => m.id === targetModelId)
   if (!model) return null
-  // #520：没显式配置检索模型时，只有声明了 embedding 用途的模型才可以被回退选中。
-  // 纯生成模型（例如 DeepSeek 官方）没有嵌入接口，回退只会让每次写作前多一次注定失败的请求。
-  // 旧档案可能没有 purposes 字段，此时保持原有回退行为，避免影响既有用户。
-  if (!configuredEmbeddingModelId && Array.isArray(model.purposes) && !model.purposes.includes('embedding')) return null
-  // Anthropic Messages 协议只有对话端点；旧档案没有 protocol 字段时仍按 OpenAI 兼容回退。
+  if (!configuredEmbeddingModelId && !model.purposes.includes('embedding')) return null
   if (model.protocol === 'anthropic') return null
   return {
     protocol: model.protocol as 'openai' | 'gemini',
-    // models.json 只经过宽松的迁移校验，旧档案可能缺这几个字段。
     model: { provider: model.provider ?? '', baseUrl: model.baseUrl ?? '', apiKey: model.apiKey ?? '', modelName: model.modelName, embeddingOptions: model.embeddingOptions },
   }
 }
 
 export function getRerankConfig(): RerankConfig {
   const config = readJsonFile<Record<string, unknown>>(GLOBAL_CONFIG_PATH, {})
-  const models = readJsonFile<ModelProfile[]>(MODELS_CONFIG_PATH, [])
+  const models = readJsonFile<StoredModelProfile[]>(MODELS_CONFIG_PATH, [])
   return resolveRerankConfig({
     defaultRerankModelId: config.defaultRerankModelId,
-    models: Array.isArray(models) ? models : [],
+    models: Array.isArray(models) ? normalizeModelProfiles(models) : [],
     embedding: getEmbeddingConfig()?.model ?? null,
   })
 }
@@ -188,7 +177,6 @@ function registerKnowledgeBaseHandler<Args extends unknown[]>(
 }
 
 export function registerKBController() {
-  // 所有 kb:* 操作需携带同一冻结会话；选择文件仍是外部授权能力。
   registerKnowledgeBaseHandler('kb:import-text', async (_event, text: string, fileName: string, expectedProjectPath: string) => {
     const projectPath = requireProjectPath(expectedProjectPath)
     const embConfig = getEmbeddingConfig()
@@ -246,7 +234,6 @@ export function registerKBController() {
         return explainReferenceImportFailure(result, runId)
       })
     } catch (error) {
-      // 运行卡片原样显示这条通道的报错：导入运行的授权与收据校验按导入运行的语言写成说明（#474 B1）。
       const importFailure = explainImportRunFailure(error, () => importRunLocale(runId))
       if (importFailure) return { success: false as const, ...importFailure }
       throw error
@@ -327,14 +314,14 @@ export function registerKBController() {
 
   registerKnowledgeBaseHandler('kb:get-vectorless-count', async (_event, expectedProjectPath: string) => {
     const projectPath = requireProjectPath(expectedProjectPath)
-    return knowledgeBaseLoader.run((kb) => kb.getVectorlessCount(projectPath))
+    const embConfig = getEmbeddingConfig()
+    if (!hasUsableEmbeddingConfig(embConfig)) return { success: false, errorCode: 'EMBEDDING_MODEL_NOT_CONFIGURED', failure: { code: 'EMBEDDING_MODEL_NOT_CONFIGURED' } }
+    return knowledgeBaseLoader.run((kb) => kb.getVectorlessCount(projectPath, embConfig.protocol, embConfig.model))
   })
 
   registerKnowledgeBaseHandler('kb:get-vector-rebuild-status', async (_event, expectedProjectPath: string) => {
     const projectPath = requireProjectPath(expectedProjectPath)
     const embConfig = getEmbeddingConfig()
-    // Do not cause a provider request, or even offer the action, until the
-    // user has configured a usable embedding model.
     if (!hasUsableEmbeddingConfig(embConfig)) {
       return {
         embeddingConfigured: false,
@@ -347,7 +334,7 @@ export function registerKBController() {
     return knowledgeBaseLoader.run(async (kb) => {
       const [stats, vectorless] = await Promise.all([
         kb.getKnowledgeStats(projectPath),
-        kb.getVectorlessCount(projectPath),
+        kb.getVectorlessCount(projectPath, embConfig.protocol, embConfig.model),
       ])
       return {
         embeddingConfigured: true,

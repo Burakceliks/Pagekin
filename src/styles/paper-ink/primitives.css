@@ -292,7 +292,7 @@
 .pi-check-desc { display: block; margin-top: 2px; font-size: var(--fs-12); line-height: 1.6; color: var(--ink-2); }
 
 /* ================= 统计格 ================= */
-.pi-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 1px; margin: 0;
+.pi-stats { display: grid; flex-shrink: 0; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 1px; margin: 0;
   border-radius: var(--radius-lg); overflow: hidden; background: var(--rule); box-shadow: 0 0 0 1px var(--rule); }
 .pi-stat { display: flex; flex-direction: column; gap: 2px; padding: var(--s-3) var(--s-4); background: var(--paper); }
 .pi-stat-label { font-size: var(--fs-12); color: var(--ink-3); }
@@ -393,13 +393,6 @@
 /* 命令式 alertError()/confirm() 关掉时 140ms 淡出，与通知退场同一节奏；Radix 等动画走完才卸载，调用方随后拿到结果。
    动画名不能含进场的 pi-fade：Radix Presence 用子串比对动画名，进场被打断时的 animationcancel 会被当成退场结束 */
 .pi-scrim--prompt[data-state="closed"], .pi-dialog--prompt[data-state="closed"] { animation: pi-vanish var(--dur-fast) var(--ease) forwards; }
-/*
- * 沿用的 ui/Dialog 调用方也用这张浮笺。宽度上限、高度上限与底栏排法仍听调用方的 Tailwind 类：
- * 那些类在 @layer utilities 里，会输给这里的无层样式，revert-layer 把这几项让回给它们。
- */
-.pi-dialog--legacy { width: calc(100vw - 48px); max-width: revert-layer; max-height: revert-layer; overflow: auto; }
-.pi-dialog--legacy .pi-dialog-head { flex-direction: column; gap: 2px; padding-right: 56px; }
-.pi-dialog--legacy .pi-dialog-foot { justify-content: revert-layer; }
 
 /* ================= 命令式浮层的宿主与提示栈 ================= */
 /*

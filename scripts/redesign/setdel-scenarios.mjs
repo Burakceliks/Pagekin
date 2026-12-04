@@ -25,7 +25,7 @@ async function holdDeletes(app) {
 const modelIds = async ({ page, invoke }) => (await invoke(page, 'llm:list-models')).map(model => model.id)
 
 export const SETDEL_SCENARIOS = {
-  'setdel-edit-during-delete': { model: true, shell: 'stage', setup: context => seedStageSample(context, { beforeReload: async ({ page, invoke }) => {
+  'setdel-edit-during-delete': { model: true, setup: context => seedStageSample(context, { beforeReload: async ({ page, invoke }) => {
     assert.equal((await invoke(page, 'llm:save-model', EXTRA)).success, true)
   } }), run: async context => {
     const { app, page, shoot } = context

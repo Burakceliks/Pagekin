@@ -24,12 +24,7 @@ import type { Locale } from '../../i18n/types'
 import { ipc } from '../ipc-client'
 import { CANONICAL_PROJECT_DIRECTORY } from '../../shared/project-format'
 import { architectureRecoveryHandle } from '../../shared/architecture-recovery-navigation'
-import { ARCH_STEP_NAMES } from '../architecture-step-selection'
 import { pluralEn } from '../../shared/plural-en'
-
-// ==========================================
-// 1. 类型定义
-// ==========================================
 
 export interface PartialArchData {
   premise_result?: string
@@ -44,43 +39,30 @@ export interface PartialArchData {
   world_building_db_hash?: string
   world_building_step_guidance?: string
   synopsis_result?: string
-  /** 情节大纲在上一次生成中被输出长度中断；synopsis_result 为已完成部分。 */
   synopsis_incomplete?: boolean
 }
 
 export interface ArchitectureWorkflowParams {
   restartFrom?: MainGenerationRunHandle
   targetUnits?: number
-  /** 启动工作流时所属的项目路径；后续所有步骤均绑定此项目 */
   projectPath: string
-  /** UI 在异步确认前冻结的完整项目会话。 */
   projectSession: ProjectSessionContext
   selectedSteps?: Array<'premise' | 'characters' | 'worldbuilding' | 'synopsis'>
-  /** 每步的补充指导（如 { premise: "多强调金手指的限制" }） */
   stepGuidance?: Record<string, string>
-  /** 情节大纲本次生成范围 [from..to]（缺省 = 第 1 章到全书）。 */
   synopsisRange?: { from: number; to: number } | null
-  /** 从上次输出长度中断的检查点续写情节大纲（工作流只包含 synopsis 一步）。 */
   resumeSynopsis?: boolean
-  /** 从上次输出长度中断的候选续写世界观（工作流只包含 worldbuilding 一步）。 */
   resumeWorldBuilding?: boolean
-  /** The exact run whose confirmed candidate the author selected in the UI. */
   expectedRecoveryHandle?: MainGenerationRunHandle
 }
 
 export interface ConfigGenerationWorkflowParams {
   projectPath: string
-  /** UI 在异步确认前冻结的完整项目会话。 */
   projectSession: ProjectSessionContext
   idea: string
   totalChapters: number
   wordsPerChapter: number
   onGenerated: (config: Partial<NovelConfig>) => void
 }
-
-// ==========================================
-// 2. 工作流定义
-// ==========================================
 
 export function createArchitectureWorkflow(
   params: ArchitectureWorkflowParams,
@@ -91,7 +73,7 @@ export function createArchitectureWorkflow(
   const resumingSynopsis = params.resumeSynopsis === true
   const resumingWorldBuilding = params.resumeWorldBuilding === true
   if (resumingSynopsis && resumingWorldBuilding || params.restartFrom && (resumingSynopsis || resumingWorldBuilding)) {
-    throw authorError(errorLocale, { note: note('一次只能恢复一个故事架构步骤', 'Only one story-architecture step can be resumed at a time.') })
+    throw authorError(errorLocale, { note: note('一次只能恢复一个故事架构步骤', 'Only one story-architecture step can be resumed at a time.', '物語の構成は一度に 1 ステップだけ再開できます。') })
   }
   const sel = resumingSynopsis || params.restartFrom
     ? ['synopsis' as const]
@@ -107,9 +89,8 @@ export function createArchitectureWorkflow(
     || !sameProjectPathKey(project.path, expectedProjectPath)
     || !sameProjectSessionContext(params.projectSession, currentProjectSession)
   ) {
-    throw authorError(errorLocale, { note: note('当前项目已切换，无法启动架构生成', 'The project changed, so architecture generation cannot start.') })
+    throw authorError(errorLocale, { note: note('当前项目已切换，无法启动架构生成', 'The project changed, so architecture generation cannot start.', 'プロジェクトが切り替わったため、物語の構成の生成を開始できませんでした。') })
   }
-  // 工厂在捕获配置快照的同一时刻绑定 lease，防止同路径重新打开后复用旧快照。
   const projectSession = Object.freeze({ ...params.projectSession })
   const synopsisRange = sel.includes('synopsis')
     ? Object.freeze({ ...(params.synopsisRange ?? { from: 1, to: Math.min(project.novelConfig.totalChapters, DEFAULT_PLANNING_ACTION_CHAPTERS) }) }) : null
@@ -129,7 +110,6 @@ export function createArchitectureWorkflow(
   const stepDesc = (key: string, zhCNDesc: string, enUSDesc: string) => sel.includes(key as never)
     ? text(zhCNDesc, enUSDesc)
     : text('（跳过，保留已有内容）', '(Skipped; existing content is retained)')
-  // 闭包捕获逐步指导，executor 中注入到 context.data
   const guidance = params.stepGuidance || {}
   const expectedRecoveryHandle = params.expectedRecoveryHandle ? Object.freeze({ ...params.expectedRecoveryHandle }) : undefined
   const recoveryHandle = async (context: WorkflowContext, kind: 'worldbuilding' | 'synopsis') => {
@@ -138,16 +118,16 @@ export function createArchitectureWorkflow(
       `${expectedProjectPath}/${CANONICAL_PROJECT_DIRECTORY}/partial_arch.json`, expectedProjectPath)
     const partial = result.success ? result.data : undefined
     const handle = architectureRecoveryHandle(partial, kind, session.projectId)
-    if (!handle) throw authorError(errorLocale, { note: note('此候选缺少可恢复的运行记录，请保留或复制候选后重新生成。', 'This candidate has no recoverable run record. Keep or copy it before generating again.') })
+    if (!handle) throw authorError(errorLocale, { note: note('此候选缺少可恢复的运行记录，请保留或复制候选后重新生成。', 'This candidate has no recoverable run record. Keep or copy it before generating again.', 'この候補には再開できる実行記録がありません。候補を残すかコピーしてから、生成し直してください。') })
     if (expectedRecoveryHandle && (['projectId', 'epoch', 'rootActionId', 'runId'] as const)
-      .some(key => handle[key] !== expectedRecoveryHandle[key])) throw authorError(errorLocale, { note: note('恢复记录已变化，已拒绝改用另一运行；请重新查看候选后再继续。', 'The recovery record changed. A different run was not substituted; review the candidate again before continuing.') })
+      .some(key => handle[key] !== expectedRecoveryHandle[key])) throw authorError(errorLocale, { note: note('恢复记录已变化，已拒绝改用另一运行；请重新查看候选后再继续。', 'The recovery record changed. A different run was not substituted; review the candidate again before continuing.', '復元記録が変わったため、別の実行には切り替えませんでした。候補を確認し直してから続けてください。') })
     context.data.partial = partial
     return handle
   }
 
   const allSteps = [
     {
-      name: text('故事前提', 'Story premise'),
+      name: { key: 'architecture.premise' } as const,
       key: 'premise',
       description: stepDesc('premise', '提炼故事前提与核心卖点', 'Refine the story premise and its core appeal'),
       executor: async (step: unknown, context: WorkflowContext, callbacks: StepCallbacks) => {
@@ -157,7 +137,7 @@ export function createArchitectureWorkflow(
       },
     },
     {
-      name: text(...ARCH_STEP_NAMES.characters),
+      name: { key: 'architecture.characters' } as const,
       key: 'characters',
       description: stepDesc('characters', '构建核心角色关系网与角色弧光', 'Build core character relationships and arcs'),
       executor: async (step: unknown, context: WorkflowContext, callbacks: StepCallbacks) => {
@@ -167,7 +147,7 @@ export function createArchitectureWorkflow(
       },
     },
     {
-      name: text('世界观', 'World building'),
+      name: { key: 'architecture.worldbuilding' } as const,
       key: 'worldbuilding',
       description: resumingWorldBuilding
         ? text('从已保存的未完成候选继续生成世界观', 'Resume worldbuilding from the saved incomplete candidate')
@@ -182,7 +162,7 @@ export function createArchitectureWorkflow(
       },
     },
     {
-      name: text('情节大纲', 'Plot outline'),
+      name: { key: 'architecture.synopsis' } as const,
       key: 'synopsis',
       description: resumingSynopsis
         ? text('从上次中断点继续生成情节大纲', 'Resume the plot outline from the interrupted point')
@@ -202,7 +182,7 @@ export function createArchitectureWorkflow(
 
   const finalSteps = allSteps.filter(s => sel.includes(s.key as never)).flatMap(step => step.key === 'characters'
     ? [step, {
-      name: text('确认采用角色提议', 'Confirm character adoption'), key: 'adopt-characters',
+      name: { key: 'architecture.adopt-characters' } as const, key: 'adopt-characters',
       description: text('按预览采用明确身份，未明确的候选继续保留', 'Adopt clear identities from the preview and keep unresolved candidates'),
       requiresConfirmation: true,
       executor: async (step: unknown, context: WorkflowContext, callbacks: StepCallbacks) => {
@@ -241,7 +221,7 @@ export function createConfigGenerationWorkflow(params: ConfigGenerationWorkflowP
     || !sameProjectPathKey(project.path, params.projectPath)
     || !sameProjectSessionContext(params.projectSession, currentProjectSession)
   ) {
-    throw authorError(currentInterfaceLocale(), { note: note('当前项目已切换，无法启动配置生成', 'The project changed, so configuration generation cannot start.') })
+    throw authorError(currentInterfaceLocale(), { note: note('当前项目已切换，无法启动配置生成', 'The project changed, so configuration generation cannot start.', 'プロジェクトが切り替わったため、作品設定の生成を開始できませんでした。') })
   }
   const projectSession = Object.freeze({ ...params.projectSession })
   return {
@@ -252,7 +232,7 @@ export function createConfigGenerationWorkflow(params: ConfigGenerationWorkflowP
     resourceKeys: [workflowResourceKey('novel-config')],
     steps: [
       {
-        name: text('智能分析并填充配置', 'Analyze and fill the configuration'),
+        name: { key: 'config.fill' },
         description: text(
           `根据创作脑洞生成小说配置（全书规划约 ${params.totalChapters} 章）`,
           `Generate a novel configuration from the idea (about ${params.totalChapters} ${pluralEn(params.totalChapters, 'chapter')} total)`,
@@ -272,10 +252,6 @@ export function createConfigGenerationWorkflow(params: ConfigGenerationWorkflowP
     onComplete: { mode: 'silent', message: text('小说配置已自动生成完毕，请查阅确认。', 'Novel configuration is ready. Please review it.') },
   }
 }
-
-// ==========================================
-// 3. 工具与指导文本
-// ==========================================
 
 export function getPlotStructureGuide(
   structure: string,
@@ -356,16 +332,11 @@ export function getNarrativePOVLabel(pov: string, writingLanguage: WritingLangua
   return labels[language][pov] || pov
 }
 
-/**
- * 旧角色名单迁移的显式、安全入口。它会根据持久化状态执行“旧 Markdown
- * 迁移”为结构化名单，或“已有角色卡采用”为只读投影；正常角色架构不会
- * 启动 Markdown 提取。
- */
 export async function migrateLegacyCharacterRoster(projectPath: string, options: { recoveryHandle?: MainGenerationRunHandle; restart?: boolean } = {}): Promise<void> {
   const text = useLocaleStore.getState().text
   const project = useProjectStore.getState().currentProject
   const projectSession = projectSessionContextFromProject(project)
-  const projectChanged = () => authorError(currentInterfaceLocale(), { note: note('当前项目已切换，请在原项目中重试', 'The project changed. Return to the original project and try again.') })
+  const projectChanged = () => authorError(currentInterfaceLocale(), { note: note('当前项目已切换，请在原项目中重试', 'The project changed. Return to the original project and try again.', 'プロジェクトが切り替わりました。元のプロジェクトでもう一度お試しください。') })
   if (!project || !projectSession || !sameProjectPathKey(project.path, projectPath)) throw projectChanged()
   if (!sameProjectSessionContext(
     projectSession,
@@ -384,7 +355,7 @@ export async function migrateLegacyCharacterRoster(projectPath: string, options:
     projectSession,
     resourceKeys: [workflowResourceKey('character-roster')],
     steps: [{
-      name: text('安全修复旧版角色名单', 'Safely repair the legacy cast'),
+      name: { key: 'cast.repair-legacy' },
       description: text(
         '只将保留的旧图谱原文转换为结构化角色名单；失败时不改动任何角色数据',
         'Convert the preserved legacy text into a structured cast; failures leave all character data unchanged.',
@@ -397,7 +368,7 @@ export async function migrateLegacyCharacterRoster(projectPath: string, options:
         }).execute({ step: _step, context, callbacks })
       },
     }, ...(requiresAdoption ? [{
-      name: text('确认采用角色提议', 'Confirm character proposals'),
+      name: { key: 'cast.confirm-proposals' } as const,
       description: text('仅采用静态字段与明确关系；原始当前状态保留为候选。', 'Adopt static fields and clear relationships only; original current state remains a candidate.'),
       requiresConfirmation: true,
       executor: async (_step: Parameters<WorkflowDefinition['steps'][number]['executor']>[0], context: WorkflowContext, callbacks: StepCallbacks) => {
@@ -414,6 +385,7 @@ export async function migrateLegacyCharacterRoster(projectPath: string, options:
     throw authorError(currentInterfaceLocale(), completedRun?.failure ?? { note: note(
       '旧版角色名单修复未完成；原文和已有角色卡均未被覆盖。',
       'Legacy cast repair did not complete; the original text and existing cards were not overwritten.',
+      '旧版の登場人物一覧の修復は完了しませんでした。元の文章と既存のキャラクターカードはそのまま残っています。',
     ) })
   }
 }

@@ -10,6 +10,7 @@ export function legalShapes(fileName: string, n: number, error: Error, key: 'err
     { note: note('第 {n} 章没有生成。', 'Chapter {n} was not generated.', { n }) } satisfies Failure,
     { code: 'EMBEDDING_MODEL_NOT_CONFIGURED', note: wireNote('error.embeddingModelNotConfigured') } satisfies WireFailure,
     { note: note('大纲没有写完。', 'The outline is incomplete.'), recovery: 'resume-plot-outline' } satisfies Failure,
+    { note: note('第 {n} 章没有生成。', 'Chapter {n} was not generated.', '第 {n} 章は生成されませんでした。', { n }) } satisfies Failure,
     catalogKeyNote(key),
     new AuthorError(proxy, '已渲染的说明', { cause: error }),
     'A1_B2' satisfies FailureCode,
@@ -32,6 +33,8 @@ export function rawTextIsRejected(error: Error, n: number, zhSummary: string, en
     note(`第 ${n} 章`, `Chapter ${n}`),
     // @ts-expect-error 参数不能是未标记的字符串
     note('失败：{reason}', 'Failed: {reason}', { reason: error.message }),
+    // @ts-expect-error 没有日文就不写日文位，不能用 undefined 占位
+    note('第 {n} 章', 'Chapter {n}', undefined, { n }),
     // @ts-expect-error 码和说明都没有
     {} satisfies Failure,
     // @ts-expect-error 过 IPC 的失败不能带类实例的说明
@@ -58,6 +61,8 @@ export function rawTextIsRejected(error: Error, n: number, zhSummary: string, en
     catalogKeyNote(String(error)),
     // @ts-expect-error 工厂传变量：string 形参的概述
     note(zhSummary, enSummary),
+    // @ts-expect-error 工厂传变量：日文
+    note('甲', 'A', zhSummary),
     // @ts-expect-error 构造函数私有
     new AuthorNote(error.message, undefined, undefined),
     // @ts-expect-error 说明造出来之后改不了

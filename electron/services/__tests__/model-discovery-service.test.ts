@@ -571,7 +571,6 @@ describe('ModelDiscoveryService', () => {
   })
 
   describe('按用途筛选端点返回的模型', () => {
-    // 节选自 2026-10-24 真实 Gemini models 接口：TTS、图像、转写、音乐与实时模型同样声明 generateContent。
     const geminiCatalog = {
       models: [
         { name: 'models/gemini-3.8-flash', displayName: 'Gemini 3.8 Flash', supportedGenerationMethods: ['generateContent', 'countTokens'] },

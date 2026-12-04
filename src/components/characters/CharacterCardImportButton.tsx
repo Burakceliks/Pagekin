@@ -100,7 +100,6 @@ function SessionImportButton({ session, disabled }: Props & { session: ProjectSe
     }
   }
 
-  /** 待发送的一次提取：材料与发送时要用的模型。 */
   type Job = { submittedDraft: ImportDraft; materials: PlanningMaterial[]; model: ModelProfile }
 
   function prepare(): Job | null {
@@ -170,7 +169,6 @@ function SessionImportButton({ session, disabled }: Props & { session: ProjectSe
     }
   }
 
-  /** 外发确认是同一个对话框里的第二步。 */
   const [consent, setConsent] = useState<Job | null>(null)
   const sendConsented = (job: Job) => guarded(async () => {
     setConsent(null)
@@ -187,8 +185,6 @@ function SessionImportButton({ session, disabled }: Props & { session: ProjectSe
       description={consent
         ? <span className="cast-import-consent">{consentText(consent.model)}</span>
         : text('粘贴完整角色卡，或选择资料文件。AI 提取后由你预览确认，不会自动保存。', 'Paste full character cards or choose files. Preview and confirm the AI extraction before saving.', 'キャラクターカードの全文を貼り付けるか、資料ファイルを選択してください。AIの抽出結果は、プレビューで確認して確定すると保存されます。')}
-      // 两步的按钮各自带 key 重挂：第一步按钮上的回车连按落在第二步的「返回」上。外发要在第二步单独点一次，
-      // 落在同一位置的双击第二下（detail > 1）不算确认。
       footer={consent
         ? <>
           <Button key="consent-back" variant="secondary" autoFocus disabled={busy} onClick={() => setConsent(null)}>{text('返回', 'Back', '戻る')}</Button>

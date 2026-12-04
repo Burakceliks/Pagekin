@@ -134,7 +134,6 @@ function reopen() {
 
 const verifyWholeBook = () => verifySchema(new SqliteSchemaAdapter(db()), getDesktopMigrationRegistry(), CURRENT_DESKTOP_SCHEMA_VERSION)
 
-/** 应用写不出同根多循环（每次首审都建新根），只能用 SQL 把第 2 章并到第 1 章的根下。 */
 function shareRoot() {
   db().exec(`UPDATE generation_runs SET root_action_id='root-review-ch1' WHERE root_action_id='root-review-ch2';
     UPDATE generation_attempts SET root_action_id='root-review-ch1',attempt_json=json_set(attempt_json,'$.rootActionId','root-review-ch1')
@@ -245,7 +244,6 @@ describe('封存的根整根不当证据：引用它的循环留在存档外并�
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     reviewedBook({ finalized: true })
     db().exec(SEALED_ROOT_DAMAGES.find(([label]) => label === '带尝试的兄弟运行读不出')![1])
-    // 正常关闭过的书：根都暂停、尝试都已落定，这些树静止，打开时不查它们的绑定。
     db().prepare("UPDATE generation_roots SET action_json=json_set(action_json,'$.status','paused')").run()
     const runId = 'run-extra'
     reopen()

@@ -1,3 +1,4 @@
+import { fixtureArtifact } from '../../../../test/helpers/generation-outcome'
 import { describe, expect, it, vi } from 'vitest'
 import { createMainOwnedGenerationRuntime, type MainGenerationRunHandle, type MainGenerationRunView, type MainGenerationTransport } from '../generation-runtime'
 import type { GenerationOutcome, GenerationTask } from '../generation-harness'
@@ -17,9 +18,10 @@ import { shown } from '../../../i18n/__tests__/shown-locale'
 const handle: MainGenerationRunHandle = { projectId: '项目', epoch: '会话', rootActionId: '动作', runId: '运行' }
 const task: GenerationTask = { purpose: 'chapter-draft', output: 'visible-text', messages: [{ role: 'user', content: '写第 9 章' }] }
 
-const view: MainGenerationRunView = { handle, budget: { maxAttempts: 32, maxRequestedOutputTokens: 10000, maxRequestedOutputTokensPerAttempt: 2000, deadlineAt: 50000 },
+const view: MainGenerationRunView = { handle,
   status: 'running', nonReplayable: false, artifacts: [] }
 const failedOutcome = (failureCode?: string) => ({ status: 'incomplete', content: '', finishReason: 'error', receipt: {
+  visibleArtifact: fixtureArtifact(1, ''),
   model: { id: '模型', configurationRevision: 'a'.repeat(64), endpointFingerprint: 'b'.repeat(64) },
   capabilities: { contextWindowTokens: null, maxOutputTokens: 2000, reasoning: null, structuredOutput: null, usage: null, source: { contextWindowTokens: 'unknown', maxOutputTokens: 'legacy-profile', featureFlags: 'unknown' } },
   budget: { attempt: 1, maxAttempts: 32, requestedOutputTokens: 2000, cumulativeRequestedOutputTokens: 2000, maxRequestedOutputTokens: 10000, maxRequestedOutputTokensPerAttempt: 2000, deadlineAt: 50000 },
@@ -84,7 +86,7 @@ describe('讨论区 #77：上下文超长码在每条消费路径上都保留', 
   it('导入阶段请求成功后也上报诊断，界面才知道模型请求已经结束', async () => {
     const diagnostics = { startedAt: 1, elapsedMs: 20, httpStatus: 200, phase: 'complete', endReason: 'completed', visibleEvents: 1, reasoningEvents: 0 }
     const setGenerationActivity = vi.fn()
-    const completed = { status: 'completed', content: '{}', finishReason: 'stop', receipt: { ...failedOutcome().receipt, finishReason: 'stop', diagnostics } }
+    const completed = { status: 'completed', content: '{}', finishReason: 'stop', receipt: { ...failedOutcome().receipt, visibleArtifact: fixtureArtifact(1, '{}'), finishReason: 'stop', diagnostics } }
     const invoke = vi.fn(async (channel: string) => {
       if (channel === 'import-generation:read') return { view, modelId: 'model', frozenContext: {} }
       if (channel === 'import-generation:execute') return { run: view, outcome: completed }
@@ -130,7 +132,7 @@ const failedDraft = (error: string, result = ''): WorkflowRun => {
   return { id: '运行', title: '第 9 章 · 写稿', type: 'chapter_creation', status: 'failed',
     uiLocale: 'zh-CN', writingLanguage: 'zh-CN', projectPath: 'C:/projects/旧港', projectSession: null, chapterWordsTarget: 4000,
     currentStepIndex: 0, createdAt: '2026-10-25T00:00:00.000Z', ...(failure ? { failure } : {}),
-    steps: [{ id: 'draft', name: '写稿', description: '', status: 'failed', logs: [], ...(failure ? { failure } : {}), result }] }
+    steps: [{ id: 'draft', name: { key: 'chapter.draft' }, description: '', status: 'failed', logs: [], ...(failure ? { failure } : {}), result }] }
 }
 
 describe('讨论区 #77：服务商上下文超长', () => {

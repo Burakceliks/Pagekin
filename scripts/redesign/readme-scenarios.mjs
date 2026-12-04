@@ -295,7 +295,7 @@ function walk(sample, { prefix, viewport }) {
   }
 }
 
-const scenario = (sample, options) => ({ model: true, shell: 'stage', setup: context => seed(context, sample), run: walk(sample, options),
+const scenario = (sample, options) => ({ model: true, setup: context => seed(context, sample), run: walk(sample, options),
   after: async ({ page }) => {
     await runSheet.sheet(page).getByRole('button', { name: /^(取消「|Cancel “)/ }).first().click()
     await runSheet.anyCard(page).filter({ hasText: /^(上一次运行|Last run)/ }).waitFor({ state: 'visible', timeout: 30_000 })
@@ -323,7 +323,7 @@ async function finalizeThreeAndFour(context, sample) {
   await stage.backToLibrary(page, sample.book.name)
 }
 
-const timeline = sample => ({ model: true, shell: 'stage', setup: context => seed(context, sample, { beforeLocale: context => finalizeThreeAndFour(context, sample) }),
+const timeline = sample => ({ model: true, setup: context => seed(context, sample, { beforeLocale: context => finalizeThreeAndFour(context, sample) }),
   run: async ({ page, shoot }) => {
     const { ui, book } = sample
     await openBook(page, ui, book.name)
@@ -362,7 +362,7 @@ function conflictReply(sample) {
   }
 }
 
-const check = sample => ({ model: true, shell: 'stage', setup: context => seed(context, sample, { beforeLocale: (context, main) => seedConflict(context, sample, main) }),
+const check = sample => ({ model: true, setup: context => seed(context, sample, { beforeLocale: (context, main) => seedConflict(context, sample, main) }),
   run: async ({ page, fake, shoot }) => {
     const { ui, book } = sample
     fake.replyReview(conflictReply(sample))
@@ -374,7 +374,7 @@ const check = sample => ({ model: true, shell: 'stage', setup: context => seed(c
     await shootBoth(page, shoot, sample, 'check')
   } })
 
-const annotate = sample => ({ model: true, shell: 'stage', setup: context => seed(context, sample),
+const annotate = sample => ({ model: true, setup: context => seed(context, sample),
   run: async ({ page, fake, shoot }) => {
     const { ui, book } = sample
     const { notes, revised } = sample.annotate
@@ -411,7 +411,7 @@ async function deleteShelfChapter({ page, invoke }, sample, { path, session }) {
   assert.equal(deleted.success, true, JSON.stringify(deleted))
 }
 
-const trash = sample => ({ shell: 'stage', setup: context => seed(context, sample, { afterShelf: (context, shelf) => deleteShelfChapter(context, sample, shelf) }),
+const trash = sample => ({ setup: context => seed(context, sample, { afterShelf: (context, shelf) => deleteShelfChapter(context, sample, shelf) }),
   run: async ({ page, shoot }) => {
     const { ui } = sample
     await openBook(page, ui, sample.shelfBook.name)

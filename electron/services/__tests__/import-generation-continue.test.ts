@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { fenceProjectSession } from '../../database'
 import { ImportRunRepository } from '../../repositories/import-run-repository'
+import { BlueprintRepository } from '../../repositories/blueprint-repository'
+import { verifyM04ImportEffectLedger } from '../../migrations/m04-import-effect-ledger'
 import type { GenerationRunServiceDependencies } from '../generation-run-service'
 import { blueprintEffect, blueprintSlot, commitSlot, generateSlot, importGenerationFixture, openSlot, rootBudget, runBlueprints, runGlobal, runStyle, stop, type ImportGenerationFixture } from './import-generation-fixture'
 
@@ -132,7 +134,7 @@ async function completedSecondBatch(f: ImportGenerationFixture) {
   const { handle, receipt } = generateSlot(f, blueprintSlot(RUN, f.chapters.slice(5)), execution)
   const outcome = (await receipt).outcome
   expect(outcome.status).toBe('completed')
-  return { execution, handle, artifactId: outcome.receipt.visibleArtifact!.artifactId }
+  return { execution, handle, artifactId: outcome.receipt.visibleArtifact.artifactId }
 }
 
 it('模型正常结束但输出没通过校验（渲染端丢弃了候选），「继续导入」重新请求这一批并跑完', async () => {
@@ -251,4 +253,75 @@ it('这一批只收到空白回复就中断了：「继续导入」不复用这�
   await runBlueprints(f, f.chapters.slice(5), RUN, f.openOwner('epoch-2'), '继续导入的执行者')
   expect(f.db.prepare('SELECT COUNT(*) FROM blueprints').pluck().get()).toBe(10)
   expect(f.spy).toHaveBeenCalledTimes(1)
+}, 60_000)
+
+const EFFECT_TABLES = ['blueprints', 'import_run_receipts', 'import_effect_ledger', 'blueprint_commit_operations', 'blueprint_character_sync_operations', 'import_run_chapters']
+const effects = (f: ImportGenerationFixture) => Object.fromEntries(EFFECT_TABLES.map(table => [table, f.db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()]))
+const blueprintChapters = (f: ImportGenerationFixture) => f.db.prepare('SELECT chapter_number FROM blueprints ORDER BY chapter_number').pluck().all()
+
+async function clearedWhileSecondBatchInFlight(f: ImportGenerationFixture) {
+  let land!: () => void
+  const old = await interruptedAtSecondBatch(f, (_request, options) => new Promise(resolve => {
+    land = () => { options.onVisible({ kind: 'delta', text: '{"合成":"结果"}' }); resolve({ finishReason: 'stop', usage: null }) }
+  }))
+  f.db.prepare('UPDATE import_runs SET lease_expires_at=0 WHERE id=?').run(RUN)
+  BlueprintRepository.clearAll()
+  expect(blueprintChapters(f)).toEqual([])
+  expect(verifyM04ImportEffectLedger(f.db)).toBe(true)
+  const late = old.receipt.then(() => undefined, () => undefined)
+  return { ...old, land: () => { land(); return late } }
+}
+
+async function continueAfterClear(f: ImportGenerationFixture) {
+  f.current.dispatch = stop
+  const execution = ImportRunRepository.startOrResume(RUN, '继续导入的执行者').execution
+  const kept = blueprintSlot(RUN, f.chapters.slice(0, 5))
+  ImportRunRepository.commitEffectReceipt(RUN, 'blueprints', kept.batchId, execution, Date.now(), f.owner.assertImportGenerationSources)
+  const slot = blueprintSlot(RUN, f.chapters.slice(5))
+  const { handle, receipt } = generateSlot(f, slot, execution)
+  expect((await receipt).outcome.status).toBe('completed')
+  commitSlot(f, slot, execution, blueprintEffect(RUN, f.chapters.slice(5))(handle))
+  expect(blueprintChapters(f)).toEqual(f.chapters.map(chapter => chapter.number))
+  return { execution, handle }
+}
+
+it('#1008 旧批次请求还在途时清空全部蓝图：「继续导入」照样导完全部章节，旧请求晚到的结果不写入', async () => {
+  const f = importGenerationFixture(cleanup, 10)
+  const old = await clearedWhileSecondBatchInFlight(f)
+
+  const resumed = await continueAfterClear(f)
+  const before = effects(f)
+  await old.land()
+
+  const oldEffect = blueprintEffect(RUN, f.chapters.slice(5))(old.handle)
+  expect(() => commitSlot(f, old.slot, old.execution, oldEffect)).toThrow('IMPORT_RUN_EXECUTION_STALE')
+  expect(() => commitSlot(f, old.slot, resumed.execution, oldEffect)).toThrow('IMPORT_RUN_RECEIPT_CONFLICT')
+  expect(effects(f)).toEqual(before)
+}, 60_000)
+
+it('#1008 清空后旧请求先结束、再点「继续导入」：晚到的结果不写入，新导入不和旧批次共用预算', async () => {
+  const f = importGenerationFixture(cleanup, 10)
+  const old = await clearedWhileSecondBatchInFlight(f)
+  await old.land()
+  const before = effects(f)
+
+  const oldEffect = { runId: RUN, stage: 'blueprints' as const, batchId: old.slot.batchId, ...blueprintEffect(RUN, f.chapters.slice(5))(old.handle) }
+  const prepareOld = (execution: typeof old.execution) => () => ImportRunRepository.prepareEffectReceipt(oldEffect, execution, Date.now(), f.owner.assertImportGenerationSources)
+  expect(prepareOld(old.execution)).toThrow('IMPORT_RUN_EXECUTION_STALE')
+  expect(prepareOld(ImportRunRepository.startOrResume(RUN, '继续导入的执行者').execution)).toThrow('GENERATION_IMPORT_EFFECT_SOURCE_CHANGED')
+  expect(effects(f)).toEqual(before)
+  const resumed = await continueAfterClear(f)
+
+  expect(resumed.handle.rootActionId).not.toBe(old.handle.rootActionId)
+}, 60_000)
+
+it('#1008 清空后指名沿用旧根：拒绝，不在已退役的根下开新运行', async () => {
+  const f = importGenerationFixture(cleanup, 10)
+  const old = await clearedWhileSecondBatchInFlight(f)
+  const execution = ImportRunRepository.startOrResume(RUN, '继续导入的执行者').execution
+  const runs = f.db.prepare('SELECT COUNT(*) FROM generation_runs').pluck().get()
+
+  expect(() => openSlot(f, old.slot, execution, f.owner, old.handle.rootActionId)).toThrow('GENERATION_IMPORT_ROOT_CHANGED')
+  expect(f.db.prepare('SELECT COUNT(*) FROM generation_runs').pluck().get()).toBe(runs)
+  await old.land()
 }, 60_000)

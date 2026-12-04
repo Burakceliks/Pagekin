@@ -40,7 +40,6 @@ it('定稿后处理的重试规则不变', async () => {
       await stepError(uiLocale, { success: true, chunkCount: 1 }),
       await stepError(uiLocale, { success: false, error: 'KNOWLEDGE_BASE_VOLUME_UNSUPPORTED' }),
     ]
-    // 落库的步骤原因就是 executor 抛出的 message，重试规则只读它。
     expect(recorded).toEqual(expected[uiLocale])
     for (const error of recorded) {
       const plan = planFinalizationRetry({ kb_import: { ok: false, error }, chapter_notes: { ok: false, error: 'POST_PROCESS_INTERRUPTED' }, character_cards: { ok: true } })

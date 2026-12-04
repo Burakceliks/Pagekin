@@ -32,7 +32,6 @@ async function requestBytes(request: IncomingMessage): Promise<Buffer> {
   return Buffer.concat(chunks)
 }
 
-// The stub echoes request paths into XML; escape them like a real server would.
 function escapeXml(value: string): string {
   return value.replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`)
 }
@@ -167,7 +166,6 @@ function appender(fixture: DavFixture, generationId: string, archivePath: string
     })
 }
 
-// 短期限会同时作用于核对请求；worker 卡顿超过期限时它们先超时，所以只给被测的归档请求留信号。
 function fetchWithArchiveDeadlineOnly(method: 'GET' | 'PUT'): typeof fetch {
   return (url, init) => fetch(url, init?.method === method && String(url).endsWith('archive.ainovel') ? init : { ...init, signal: undefined })
 }

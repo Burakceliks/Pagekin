@@ -1,13 +1,3 @@
-/**
- * Vela 嵌入服务 — 主进程使用
- *
- * 提供文本向量化能力（调用远程 Embedding API）
- * 支持 OpenAI 和 Gemini 两种 Embedding API
- *
- * 注意：向量存储和检索能力已迁移至 vector-store.ts (LanceDB)
- * 本模块仅保留 Embedding API 调用和文本分块功能
- */
-
 import { normalizeEmbeddingOptions } from '../src/shared/embedding-options'
 import { EmbeddingResponseValidationError } from './services/embedding-response-error'
 
@@ -35,7 +25,6 @@ async function parseEmbeddingJsonResponse(
   }
 }
 
-/** 界面按码说明；服务商与 HTTP 状态留在异常上，供日志定位。 */
 function embeddingHttpError(provider: 'OpenAI' | 'Gemini', status: number): never {
   throw Object.assign(new Error('EMBEDDING_REQUEST_FAILED'), { code: 'EMBEDDING_REQUEST_FAILED', provider, status })
 }
@@ -154,11 +143,6 @@ function validateGeminiEmbeddings(data: unknown, batchLength: number): number[][
   return validateEmbeddingVectors('Gemini', embeddings)
 }
 
-/**
- * This is deliberately not a user-selectable embedding provider. It exists
- * solely for the installed-package qualification process, which requires both
- * a launch-time environment gate and a matching one-time token in the model.
- */
 function releaseSmokeEmbeddings(
   texts: string[],
   model: { baseUrl: string; apiKey: string; modelName?: string; releaseSmokeDimension?: 768 | 1536 },
@@ -190,8 +174,6 @@ function releaseSmokeEmbeddings(
     })
   })
 }
-
-// ===== Embedding API 调用 =====
 
 const KNOWN_OPENAI_COMPATIBLE_ROOTS = new Set([
   'https://api.openai.com',
@@ -235,11 +217,9 @@ function buildOpenAIEmbeddingUrl(baseUrl: string): string {
   if (KNOWN_OPENAI_COMPATIBLE_ROOTS.has(base.toLowerCase())) {
     return `${base}/v1/embeddings`
   }
-  // A user-provided /api path is not an inferred OpenAI-compatible root.
   return `${base}/embeddings`
 }
 
-/** OpenAI Embedding API */
 export async function embedOpenAI(
   texts: string[],
   model: { baseUrl: string; apiKey: string; modelName?: string },
@@ -272,7 +252,6 @@ export async function embedOpenAI(
   return validateOpenAIEmbeddings(data, texts.length)
 }
 
-/** Gemini Embedding API */
 export async function embedGemini(
   texts: string[],
   model: { baseUrl: string; apiKey: string; modelName?: string },
@@ -281,7 +260,6 @@ export async function embedGemini(
   const embeddingModel = model.modelName || 'gemini-embedding-001'
   const baseUrl = model.baseUrl.replace(/\/$/, '')
 
-  // Gemini batchEmbedContents 支持批量
   const url = `${baseUrl}/v1beta/models/${embeddingModel}:batchEmbedContents`
   const requests = texts.map((text) => ({
     model: `models/${embeddingModel}`,
@@ -307,7 +285,6 @@ export async function embedGemini(
   return validateGeminiEmbeddings(data, texts.length)
 }
 
-/** 统一的 Embedding 调用接口 */
 export async function generateEmbeddings(
   texts: string[],
   protocol: 'openai' | 'gemini',
@@ -316,13 +293,10 @@ export async function generateEmbeddings(
   assertActive?: () => void,
   signal?: AbortSignal,
 ): Promise<number[][]> {
-  // 空文本处理
   if (texts.length === 0) return []
   const smokeEmbeddings = releaseSmokeEmbeddings(texts, model)
   if (smokeEmbeddings) return smokeEmbeddings
 
-  // 批量限制：每次最多 50 条
-  // 旧配置未提供 batchSize 时保持原有协议默认值，避免升级后意外改变云端调用。
   const batchSize = configuredBatchSize === undefined
     ? (protocol === 'gemini' ? 100 : 50)
     : normalizeEmbeddingOptions({ batchSize: configuredBatchSize }).batchSize
@@ -341,15 +315,11 @@ export async function generateEmbeddings(
   return validateEmbeddingVectors(protocol === 'gemini' ? 'Gemini' : 'OpenAI', results)
 }
 
-// ===== 文本分块 =====
-
-/** 将文本按段落分块，每块约 maxChars 字符 */
 export function chunkText(
   text: string,
   maxChars: number = 500,
   overlap: number = 50,
 ): string[] {
-  // 先按段落分割
   const paragraphs = text.split(/\n\s*\n/).filter((p) => p.trim().length > 0)
 
   const chunks: string[] = []
@@ -361,7 +331,6 @@ export function chunkText(
       return
     }
 
-    // 单句可能远超分块上限；强制切分，防止本地模型仍收到超长输入。
     let start = 0
     while (start < normalized.length) {
       const end = Math.min(start + maxChars, normalized.length)
@@ -373,19 +342,16 @@ export function chunkText(
   let currentChunk = ''
 
   for (const para of paragraphs) {
-    // 如果段落本身就超过 maxChars，按句号分割
     if (para.length > maxChars) {
       if (currentChunk) {
         pushWithinLimit(currentChunk)
         currentChunk = ''
       }
-      // 按句号分割长段落
       const sentences = para.split(/(?<=[。！？.!?])\s*/)
       let sentenceChunk = ''
       for (const sentence of sentences) {
         if (sentenceChunk.length + sentence.length > maxChars && sentenceChunk.length > 0) {
           pushWithinLimit(sentenceChunk)
-          // 保留 overlap
           sentenceChunk = sentenceChunk.slice(-overlap) + sentence
         } else {
           sentenceChunk += sentence
@@ -397,10 +363,8 @@ export function chunkText(
       continue
     }
 
-    // 累积段落
     if (currentChunk.length + para.length > maxChars && currentChunk.length > 0) {
       pushWithinLimit(currentChunk)
-      // 保留 overlap
       currentChunk = currentChunk.slice(-overlap) + '\n\n' + para
     } else {
       currentChunk += (currentChunk ? '\n\n' : '') + para

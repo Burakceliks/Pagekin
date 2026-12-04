@@ -38,8 +38,8 @@ async function client() {
 function run(host: AgentGenerationClient, ui = callbacks(), signal?: AbortSignal) {
   let index = 0
   const generated = vi.fn(async () => host.round(index++))
-  const promise = runAgentLoop('renderer instructions are ignored', [], 'renderer history is ignored', 'renderer-model', generated, ui, signal,
-    { projectSession: session, selectedModelId: 'frozen-model', writingLanguage: 'en-US', uiLocale: 'en-US', interfaceLocale: shown('en-US'), agentGeneration: host })
+  const promise = runAgentLoop(generated, ui,
+    { projectSession: session, selectedModelId: 'frozen-model', writingLanguage: 'en-US', uiLocale: 'en-US', interfaceLocale: shown('en-US'), agentGeneration: host }, signal)
   return { promise, ui, generated }
 }
 
@@ -311,7 +311,7 @@ describe('Agent hosted consumer control boundary (synthetic transport)', () => {
 
   it('日文界面下服务商拒收超长请求，说明按日文写，Agent 的文案语言仍是 en-US', async () => {
     const host = await client(), ui = callbacks()
-    await runAgentLoop('', [], '', 'renderer-model', async () => { throw new Error('GENERATION_CONTEXT_LENGTH_EXCEEDED') }, ui, undefined,
+    await runAgentLoop(async () => { throw new Error('GENERATION_CONTEXT_LENGTH_EXCEEDED') }, ui,
       { projectSession: session, selectedModelId: 'frozen-model', writingLanguage: 'en-US', uiLocale: 'en-US', interfaceLocale: shown('ja-JP'), agentGeneration: host })
     expect(ui.onError).toHaveBeenCalledWith(providerContextFailureText(new Error('GENERATION_CONTEXT_LENGTH_EXCEEDED'), shown('ja-JP')))
     expect(ui.onError.mock.calls[0][0]).toMatch(/\p{Script=Hiragana}|\p{Script=Katakana}/u)

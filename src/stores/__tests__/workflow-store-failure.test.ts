@@ -24,13 +24,13 @@ beforeEach(() => {
   useProjectStore.setState({
     currentProject: { id: projectSession.projectId, sessionLease: projectSession.leaseId, name: 'Lighthouse', path: projectSession.projectPath, novelConfig: {} } as never,
   })
-  useWorkflowStore.setState({ activeRuns: [], history: [], globalLogs: [], waitingRuns: {}, currentRun: null, waitingForConfirm: false, waitingAfterStepIndex: -1 })
+  useWorkflowStore.setState({ activeRuns: [], history: [], globalLogs: [], waitingRuns: {} })
 })
 
 async function failedRun(thrown: unknown): Promise<WorkflowRun> {
   const runId = await useWorkflowStore.getState().startWorkflow({
     type: 'chapter_creation', title: '第 1 章', projectPath: projectSession.projectPath, projectSession,
-    steps: [{ name: '写稿', description: '写稿', executor: async () => { throw thrown } }],
+    steps: [{ name: { key: 'chapter.draft' }, description: '写稿', executor: async () => { throw thrown } }],
   })
   return useWorkflowStore.getState().history.find(run => run.id === runId)!
 }
@@ -74,7 +74,7 @@ describe('写作 Skill 快照加载失败', () => {
     }), on: vi.fn(() => () => {}), once: vi.fn() } })
     const runId = await useWorkflowStore.getState().startWorkflow({
       type: 'chapter_creation', title: '第 1 章', projectPath: projectSession.projectPath, projectSession,
-      steps: [{ name: '写稿', description: '写稿', executor: async () => undefined }],
+      steps: [{ name: { key: 'chapter.draft' }, description: '写稿', executor: async () => undefined }],
     })
     return useWorkflowStore.getState().history.find(run => run.id === runId)!
   }

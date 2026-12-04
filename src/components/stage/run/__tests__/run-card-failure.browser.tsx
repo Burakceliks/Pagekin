@@ -27,7 +27,7 @@ function Card() {
 beforeEach(() => {
   useLocaleStore.setState({ locale: 'zh-CN', interfaceLocale: 'zh-CN', initialized: true })
   useProjectStore.setState({ currentProject: { id: session.projectId, path: session.projectPath, sessionLease: session.leaseId, novelConfig: {} } as never })
-  useWorkflowStore.setState({ activeRuns: [], history: [], waitingRuns: {}, currentRun: null })
+  useWorkflowStore.setState({ activeRuns: [], history: [], waitingRuns: {} })
   setActiveProjectSessionContext(session)
   const invoke = vi.fn(async (channel: string) => {
     if (channel === 'skills:list-user') return []
@@ -45,7 +45,7 @@ afterEach(async () => {
 
 async function failedCard(thrown: unknown) {
   await useWorkflowStore.getState().startWorkflow({ type: 'chapter_creation', title: '第 3 章 · 写稿', projectPath: session.projectPath, projectSession: session, steps: [
-    { name: '写稿', description: '', executor: async () => { throw thrown } },
+    { name: { key: 'chapter.draft' }, description: '', executor: async () => { throw thrown } },
   ] })
   await act(async () => root.render(<Card />))
   const row = host.querySelector<HTMLButtonElement>('button.run-step-row')

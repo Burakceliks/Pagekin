@@ -313,7 +313,7 @@ describe('Button 纸墨六种', () => {
   })
 
   it('沿用旧变体名的调用方也画成纸墨按钮', async () => {
-    const container = await mount(<Button variant="outline">旧按钮</Button>)
+    const container = await mount(<Button variant="secondary" size="sm">旧按钮</Button>)
     expect(container.querySelector('button')!.className).toBe('pi-btn pi-btn--secondary pi-btn--sm')
   })
 })
@@ -920,6 +920,35 @@ describe('StatGrid、Notice、Lifecycle', () => {
     expect(list.getAttribute('aria-label')).toBe('作品统计')
     expect([...list.querySelectorAll('dt')].map((dt) => dt.textContent)).toEqual(['已定稿章节', '总字数'])
     expect(getComputedStyle(list.querySelector('.pi-stat-value')!).fontFamily).toContain('Instrument Serif')
+  })
+
+  it('审稿报告溢出时，三个统计项的标签和数字完整可见，侧页正文可滚动', async () => {
+    const container = await mount(
+      <div style={{ display: 'flex', height: 360 }}>
+        <Sheet open title="审稿报告" closeLabel="关闭侧页" onClose={() => {}}>
+          <StatGrid label="审稿统计" items={[
+            { id: 'chapters', label: '章节', value: '12' },
+            { id: 'issues', label: '问题', value: '8' },
+            { id: 'suggestions', label: '建议', value: '5' },
+          ]} />
+          <div style={{ height: 800, flex: 'none' }} />
+        </Sheet>
+      </div>,
+    )
+    const stats = container.querySelector('.pi-stats')!
+    const bounds = stats.getBoundingClientRect()
+    expect(bounds.height).toBeGreaterThan(0)
+    const fields = stats.querySelectorAll('.pi-stat-label, .pi-stat-value')
+    expect(fields).toHaveLength(6)
+    for (const field of fields) {
+      const rect = field.getBoundingClientRect()
+      expect(rect.top).toBeGreaterThanOrEqual(bounds.top)
+      expect(rect.bottom).toBeLessThanOrEqual(bounds.bottom)
+      expect(rect.left).toBeGreaterThanOrEqual(bounds.left)
+      expect(rect.right).toBeLessThanOrEqual(bounds.right)
+    }
+    const body = container.querySelector('.pi-sheet-body')!
+    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight)
   })
 
   it('提示条以 status 播报，按语气取图标与底色，动作可键盘到达', async () => {

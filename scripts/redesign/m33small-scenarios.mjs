@@ -8,7 +8,7 @@ import { seedStageSample } from './scenarios.mjs'
 const notifySwitch = page => page.getByRole('switch', { name: '在后台时通知我' })
 
 export const M33SMALL_SCENARIOS = {
-  'm33small-config-damaged': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page, roots, onCleanup }) => {
+  'm33small-config-damaged': { model: false, setup: seedStageSample, run: async ({ page, roots, onCleanup }) => {
     const recent = fs.readdirSync(roots.canonical, { recursive: true }).find(file => path.basename(file) === 'recent-projects.json')
     assert.ok(recent, '打开示例作品后全局数据目录里有最近项目文件')
     const config = path.join(roots.canonical, path.dirname(recent), 'config.json')

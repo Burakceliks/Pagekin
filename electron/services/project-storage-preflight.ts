@@ -53,7 +53,6 @@ type ProjectStorageFailure = IpcFailure & {
   error: string
 }
 
-/** Accept the local class and Errors crossing a module/realm seam, never plain objects. */
 export function isProjectStoragePreflightError(
   error: unknown,
 ): error is Error & { code: typeof PROJECT_STORAGE_PATH_UNSUPPORTED } {
@@ -77,11 +76,6 @@ export function projectStoragePreflightFailure(
   }
 }
 
-/**
- * Validate every fixed native-storage leaf before any project write occurs.
- * LanceDB currently has the longest derived path, but keeping the full list
- * here prevents SQLite or registry changes from silently weakening the gate.
- */
 function assertDerivedStoragePathsSupported(
   projectRoot: string,
   relativePaths: readonly string[],
@@ -108,7 +102,6 @@ export function assertProjectStoragePathSupported(
   assertDerivedStoragePathsSupported(projectRoot, PROJECT_KNOWLEDGE_STORAGE_RELATIVE_PATHS, 'knowledge-base', options)
 }
 
-/** Temporary and isolated roots can exceed the final layout length on Windows. */
 export function assertProjectMigrationPathsSupported(projectRoot: string, options: ProjectStoragePreflightOptions = {}): void {
   const migrationRoot = path.win32.join('.ai-novel-migration', `${'0'.repeat(36)}.vector-snapshot`)
   assertDerivedStoragePathsSupported(projectRoot, [

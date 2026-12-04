@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { beforeAll, afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 type IpcHandler = (...args: unknown[]) => Promise<unknown>
@@ -33,6 +33,7 @@ import { ImportInspectionStore } from '../../services/import-inspection-store'
 import { storedZip } from '../../services/__tests__/epub-test-fixture'
 import { countDraftUnits } from '../../../src/shared/draft-units'
 
+const UV_FS_O_EXLOCK = 0x10000000
 const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-novel-import-secure-'))
 let grants: ExternalFileGrantService
 let inspections: ImportInspectionStore
@@ -78,6 +79,7 @@ function boundedReader(contents: Record<string, string>) {
   })
   const fileSystem = {
     readText,
+    renameWithoutReplacing: vi.fn(),
     writeTextAtomically: vi.fn(),
     mkdir: vi.fn(),
     exists: vi.fn(),
@@ -142,6 +144,7 @@ describe('novel import external-file capability', () => {
     const fileSystem = {
       readBytes,
       readText,
+      renameWithoutReplacing: vi.fn(),
       writeTextAtomically: vi.fn(),
       mkdir: vi.fn(),
       exists: vi.fn(),
@@ -206,6 +209,7 @@ describe('novel import external-file capability', () => {
     const fileSystem = {
       readBytes: vi.fn(async () => archive),
       readText: vi.fn(),
+      renameWithoutReplacing: vi.fn(),
       writeTextAtomically: vi.fn(),
       mkdir: vi.fn(),
       exists: vi.fn(),
@@ -481,28 +485,20 @@ describe('拆书导入读不了文件时说出原因（#763）', () => {
 
     it('文件被别的程序独占打开时说正被占用', async () => {
       const file = fixture('held.txt', '第1章 开始\n正文')
-      const holder = spawn('powershell.exe', ['-NoProfile', '-Command',
-        `$ErrorActionPreference='Stop'; $h=[IO.File]::Open('${file.replaceAll("'", "''")}','Open','Read','None'); [Console]::Out.WriteLine('held'); [Console]::In.ReadLine() | Out-Null`],
-      { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
+      const held = fs.openSync(file, fs.constants.O_RDONLY | UV_FS_O_EXLOCK)
       try {
-        await new Promise<void>((resolve, reject) => {
-          holder.once('error', reject)
-          holder.once('exit', code => reject(new Error(`独占打开夹具的 PowerShell 提前退出（${code}）`)))
-          holder.stdout!.on('data', chunk => { if (String(chunk).includes('held')) resolve() })
-        })
         await expect(importFailure(file)).resolves.toEqual({
           success: false,
           error: READ_FAILURE_TEXT.SECURE_FS_FILE_IN_USE,
         })
       } finally {
-        if (holder.exitCode === null) execFileSync('taskkill', ['/T', '/F', '/PID', String(holder.pid)], { stdio: 'ignore' })
+        fs.closeSync(held)
       }
     }, 30_000)
   })
 })
 
 
-// Main error localization reads admitted global data even for rejected project IO.
 const globalEnvironmentKeys = ['AI_NOVEL_APP_DATA_HOME', 'AI_NOVEL_LEGACY_SOURCE_HOME', 'AI_NOVEL_VELA_HOME'] as const
 let globalFixtureRoot = ''
 const previousGlobalEnvironment = new Map<string, string | undefined>()

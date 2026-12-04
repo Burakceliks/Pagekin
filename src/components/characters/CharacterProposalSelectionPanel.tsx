@@ -28,7 +28,7 @@ export function CharacterProposalSelectionPanel({ batch, choices, onChange, disa
   const { identities } = choices
   const relations = proposalRelations(batch, identities, choices.selections)
   return <section className="space-y-3" aria-label={text('批量选择角色采用方式', 'Choose character adoption in one batch', 'キャラクター候補の採用方法を一括で選択')}>
-    <p className="text-xs text-[var(--color-text-secondary)]">{text('同名或共享别名不会自动合并。可选择对应角色、新建或暂不采用；最后一次确认统一保存。', 'Matching names or shared aliases are not merged automatically. Choose a character, create one, or keep unresolved, then confirm the batch once.', '名前や別名が一致しても、自動では統合されません。既存の人物に紐づける、新規作成する、または採用を保留できます。最後にまとめて確定すると保存されます。')}</p>
+    <p className="text-xs text-[var(--ink-2)]">{text('同名或共享别名不会自动合并。可选择对应角色、新建或暂不采用；最后一次确认统一保存。', 'Matching names or shared aliases are not merged automatically. Choose a character, create one, or keep unresolved, then confirm the batch once.', '名前や別名が一致しても、自動では統合されません。既存の人物に紐づける、新規作成する、または採用を保留できます。最後にまとめて確定すると保存されます。')}</p>
     {batch.items.map(item => {
       const choice = choices.selections.find(value => value.selectionKey === item.selectionKey)
       const editable = batch.source.kind === 'generation' && batch.source.inputKind === 'planning-material'
@@ -43,7 +43,7 @@ export function CharacterProposalSelectionPanel({ batch, choices, onChange, disa
       }
       return <div className="block space-y-1" key={item.selectionKey}>
         <span>{item.fields.name} · {roleLabel(item.fields.role) ?? text('角色候选', 'Character candidate', 'キャラクター候補')}</span>
-        <span className="block text-xs text-[var(--color-text-secondary)]">{item.fields.background || (batch.source.kind === 'directory'
+        <span className="block text-xs text-[var(--ink-2)]">{item.fields.background || (batch.source.kind === 'directory'
           ? text(`第 ${directoryProposalChapter(item.selectionKey)} 章蓝图首次出场`, `First appears in the chapter ${directoryProposalChapter(item.selectionKey)} blueprint`, `第${directoryProposalChapter(item.selectionKey)}章のブループリントで初登場`) : item.sourceId)}</span>
         <NativeSelect aria-label={text(`采用方式：${item.fields.name} · ${item.selectionKey}`, `Adoption: ${item.fields.name} · ${item.selectionKey}`, `採用方法：${item.fields.name} · ${item.selectionKey}`)} disabled={disabled || batch.status !== 'pending-approval'}
           value={choice?.action === 'map' ? `map:${choice.characterId}` : choice?.action ?? 'keep-unresolved'}
@@ -67,7 +67,7 @@ export function CharacterProposalSelectionPanel({ batch, choices, onChange, disa
             {editableFields.map(([field, zh, en, ja]) => <label key={field} className="grid gap-1">
               <span>{text(zh, en, ja)}</span>
               <input aria-label={text(`编辑候选${zh}：${item.selectionKey}`, `Edit candidate ${en}: ${item.selectionKey}`, `候補の${ja}を編集：${item.selectionKey}`)}
-                className="w-full rounded border border-[var(--color-border)] bg-[var(--color-bg)] px-2 py-1"
+                className="w-full rounded border border-[var(--rule-strong)] bg-[var(--surface)] px-2 py-1"
                 disabled={disabled || batch.status !== 'pending-approval'}
                 value={edit?.fields[field] ?? item.fields[field] ?? ''}
                 onChange={event => updateField(field, event.target.value)} />

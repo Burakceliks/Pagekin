@@ -1,6 +1,8 @@
+import { ignoreFailure } from '../../../shared/ignore-failure'
+import { draftResourceUri } from '../../../shared/project-paths'
 import { useEffect, useState, type KeyboardEvent } from 'react'
 import { ChevronDown } from 'lucide-react'
-import type { DraftMeta } from '../../../services/draft-index'
+import type { DraftMeta } from '../../../../electron/repositories/draft-repository'
 import { DRAFT_STATUS_INFO } from '../../../shared/draft-status'
 import { sameProjectSessionContext } from '../../../shared/project-session-context'
 import { sqliteTime } from '../../../shared/sqlite-time'
@@ -60,9 +62,10 @@ export default function VersionSwitcher({ tab, current, label, title, disabled, 
 
   const choose = (draft: DraftMeta) => {
     close(true)
-    if (draft.filePath === tab.filePath) return
+    const filePath = draftResourceUri(draft.id)
+    if (filePath === tab.filePath) return
     const editor = useEditorStore.getState()
-    const opened = editor.tabs.find(candidate => candidate.type === 'chapter' && candidate.projectKey === tab.projectKey && candidate.filePath === draft.filePath)
+    const opened = editor.tabs.find(candidate => candidate.type === 'chapter' && candidate.projectKey === tab.projectKey && filePath === candidate.filePath)
     if (opened) {
       editor.setActiveTab(opened.id)
       return
@@ -76,18 +79,15 @@ export default function VersionSwitcher({ tab, current, label, title, disabled, 
     const draft = pending
     if (!draft) return
     setBusy(true)
-    try {
+    await ignoreFailure('draft save or version switch failed', async () => {
       if (save) {
         await onSave()
         if (useEditorStore.getState().tabs.find(candidate => candidate.id === tab.id)?.dirty) return
       }
       setPending(null)
       await swapTo(draft)
-    } catch {
-      // 保存失败的原因已由保存提示给出；留在这一稿，修改还在。
-    } finally {
-      setBusy(false)
-    }
+    })
+    setBusy(false)
   }
 
   const moveFocus = (event: KeyboardEvent<HTMLDivElement>) => {

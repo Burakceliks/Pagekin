@@ -10,9 +10,6 @@ import { POST_PROCESS_INTERRUPTED, describeFinalizationStepError, planFinalizati
 import { runPostProcessPipeline } from '../workflow-utils'
 import { expectFailedWith, shownFailure } from '../../../stores/__tests__/run-failure-expect'
 
-// #587 第三轮：包装层只因「取消已请求」就把任何错误改写成取消，store 便把真实失败记成已取消。
-// 这里走真实的包装（callLLMResult、withRetry 与后处理流水线）和真实的 store，看作者最后看到的运行状态。
-
 const projectPath = 'C:\\cancel-window'
 const RUN_ID = 'cancel-window-run'
 const session = { projectId: 'cancel-window', leaseId: 'lease-cancel-window', projectPath }
@@ -54,7 +51,6 @@ beforeEach(() => {
   vi.stubGlobal('window', { aiNovelAPI: { invoke, on: vi.fn(() => () => {}), once: vi.fn() } })
   useWorkflowStore.setState({
     activeRuns: [], history: [], globalLogs: [], waitingRuns: {},
-    currentRun: null, waitingForConfirm: false, waitingAfterStepIndex: -1,
   })
   useProjectStore.setState({
     currentProject: { id: session.projectId, name: '取消窗口', path: projectPath, sessionLease: session.leaseId, novelConfig: {} } as never,
@@ -71,7 +67,7 @@ afterEach(() => {
 async function runOneStep(executor: (context: WorkflowContext, callbacks: StepCallbacks) => Promise<unknown>) {
   await useWorkflowStore.getState().startWorkflow({
     runId: RUN_ID, type: 'batch_generate', title: '批量创作 · 第 5 章', projectPath, projectSession: session,
-    steps: [{ name: '第 5 章', description: '', executor: async (_step, context, callbacks) => {
+    steps: [{ name: { key: 'chapter.draft' }, description: '', executor: async (_step, context, callbacks) => {
       await executor(context, callbacks)
       return undefined
     } }],
@@ -89,7 +85,6 @@ class OneCompletionCommand extends BaseWorkflowCommand<string> {
 
 function sessionThat(complete: GenerationSession['complete']): WorkflowGenerationRuntimeDependencies {
   const generation: GenerationSession = {
-    budget: { maxAttempts: 1, maxRequestedOutputTokens: 1024, maxRequestedOutputTokensPerAttempt: 1024, deadlineAt: Date.now() + 60_000 },
     complete,
   }
   return {
@@ -134,7 +129,6 @@ class BoundedCommand extends BaseWorkflowCommand<string> {
   }
 }
 
-// 主进程把失败写进收据后照常返回结果，不抛错；取消截断的请求同样返回，只是收据里没有失败码（主进程不把取消码交给渲染端）。
 function returnedIncomplete(failureCode?: 'GENERATION_STORAGE_FAILED' | 'ROOT_BUDGET_EXHAUSTED') {
   return { status: 'incomplete', content: '第 5 章写到一半', finishReason: 'error',
     receipt: { purpose: 'workflow', ...(failureCode ? { failureCode } : {}) } } as unknown as Awaited<ReturnType<GenerationSession['complete']>>
@@ -201,7 +195,7 @@ describe('定稿后处理（withRetry）：作者点了取消', () => {
   it('作者取消后主进程以取消码拒绝写入（requireIpcSuccess）：这一步记为中断、可重试，运行与这一步都记已取消', async () => {
     const finished = await runOneStep(postProcess(true, async () => {
       cancelRun()
-      requireIpcSuccess({ success: false, error: 'GENERATION_WORKFLOW_CANCELLED' }, '写入章节剧情要点')
+      requireIpcSuccess({ success: false, error: 'GENERATION_WORKFLOW_CANCELLED' }, ['写入章节剧情要点', 'write the chapter plot notes', '章のあらすじ要点の書き込み'])
     }))
 
     expectInterruptedWithRetry()
@@ -212,7 +206,7 @@ describe('定稿后处理（withRetry）：作者点了取消', () => {
 
   it('作者没有取消、主进程却返回取消码：照常记失败并重试，失败提示与重试入口都在', async () => {
     const executor = vi.fn(async () => {
-      requireIpcSuccess({ success: false, error: 'GENERATION_WORKFLOW_CANCELLED' }, '写入章节剧情要点')
+      requireIpcSuccess({ success: false, error: 'GENERATION_WORKFLOW_CANCELLED' }, ['写入章节剧情要点', 'write the chapter plot notes', '章のあらすじ要点の書き込み'])
     })
     const finished = await runOneStep(postProcess(true, executor))
 

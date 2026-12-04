@@ -394,7 +394,7 @@ describe('选区建议', () => {
 describe('同一范围的几份规划恢复稿（#608）', () => {
   const at = (day: number, hour: number) => new Date(2026, 10, day, hour, 32).getTime()
   const blueprint = (runId: string, from: number, to: number, createdAtMs: number, extra: Record<string, unknown> = {}) => ({
-    handle: { ...handle, runId }, blueprintRecovery: {}, planningDraft: { requestedRange: { from, to }, createdAtMs, standing: 'open' },
+    handle: { ...handle, runId }, blueprintRecovery: { draft: '蓝图草稿' }, planningDraft: { requestedRange: { from, to }, createdAtMs, standing: 'open' },
     planningContinuation: { state: 'ready', remainingRange: { from: to, to } }, ...extra }) as never
 
   it('卡片写明生成时的章节范围、还缺的章和按作者时区的生成时间', () => {

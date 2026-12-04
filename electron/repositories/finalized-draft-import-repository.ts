@@ -9,10 +9,7 @@ import type {
 import type { AuthorManuscriptImportPreview } from '../../src/shared/author-manuscript-import'
 import { chapterSequenceFrom, type AuthoritativeChapterSequence } from '../../src/shared/chapter-sequence'
 import { getProjectDb } from '../database'
-import {
-  countDraftUnits,
-  countLegacyDraftUnitsV1,
-} from '../../src/shared/draft-units'
+import { countDraftUnits } from '../../src/shared/draft-units'
 import { resolveManuscriptTarget } from '../services/manuscript-publisher'
 import { ChapterDeletionRepository } from './chapter-deletion-repository'
 import { isReceiptedDraftStatus } from '../../src/shared/draft-status'
@@ -112,24 +109,6 @@ function requestPayloadHash(request: FinalizedDraftImportRequest, chapters: Fina
   }))
 }
 
-function requestPayloadHashCandidates(
-  request: FinalizedDraftImportRequest,
-  chapters: FinalizedDraftImportChapter[],
-): ReadonlySet<string> {
-  const candidates = new Set<string>([requestPayloadHash(request, chapters)])
-  const legacyCounters = [
-    countLegacyDraftUnitsV1,
-    (content: string) => content.length,
-  ] as const
-  for (const count of legacyCounters) {
-    candidates.add(requestPayloadHash(request, chapters.map(chapter => ({
-      ...chapter,
-      wordCount: count(chapter.content),
-    }))))
-  }
-  return candidates
-}
-
 function manifestFingerprint(chapters: FinalizedDraftImportChapter[]): string {
   return sha256(JSON.stringify(chapters.map(chapter => ({
     chapterNumber: chapter.chapterNumber,
@@ -162,7 +141,6 @@ function authorityFingerprint(rows: AuthorityRow[]): string {
   }))))
 }
 
-/** 留有删除收据的章号：这些章的缺口是作者删掉的，不是误导入。 */
 function deletedChapterNumbers(): Set<number> {
   const current = getProjectDb()
   if (!current) throw new Error('PROJECT_NOT_OPEN')
@@ -252,10 +230,6 @@ function verifyStoredFacts(
   }
 }
 
-/**
- * 导入小说的不可分割数据库提交：正文、finalized 草稿与发布 outbox 要么全部
- * 成功，要么全部回滚。operationId 只允许重放完全相同的规范化载荷。
- */
 export class FinalizedDraftImportRepository {
   static authoritySequence(): AuthoritativeChapterSequence {
     return sequenceFromRows(authorityRows())
@@ -364,7 +338,6 @@ export class FinalizedDraftImportRepository {
     const chapters = normalizeChapters(request.chapters)
     const normalizedRequest = { ...request, operationId }
     const payloadHash = requestPayloadHash(normalizedRequest, chapters)
-    const acceptedPayloadHashes = requestPayloadHashCandidates(normalizedRequest, chapters)
 
     const transaction = db.transaction(() => {
       const existing = db.prepare(`
@@ -373,7 +346,7 @@ export class FinalizedDraftImportRepository {
         WHERE operation_id = ?
       `).get(operationId) as ImportOperationRow | undefined
       if (existing) {
-        if (!acceptedPayloadHashes.has(existing.payload_hash)) {
+        if (existing.payload_hash !== payloadHash) {
           throw new Error('FINALIZED_IMPORT_OPERATION_CONFLICT')
         }
         const receipt = parseStoredReceipt(existing)

@@ -73,10 +73,8 @@ export function seedArch({ clear = [], totalChapters, characters = [], core = {}
     } })
     if (clear.length === 0) return
     const { page } = context
-    if (await stage.root(page).count() > 0) {
-      await page.getByRole('navigation', { name: '位置' }).waitFor({ state: 'visible', timeout: 20_000 })
-      await stage.stageButton(page, '架构').click()
-    }
+    await page.getByRole('navigation', { name: '位置' }).waitFor({ state: 'visible', timeout: 20_000 })
+    await stage.stageButton(page, '架构').click()
     await architectureSurface(page).waitFor({ state: 'visible', timeout: 20_000 })
     const landingTab = stage.closeTabButton(page, `第 4 章 · ${stageChapterTitle(4)}`)
     if (await landingTab.count() > 0) {
@@ -258,7 +256,7 @@ async function openStoppedOutlineDraft({ page, fake }) {
 }
 
 export const ARCH_SCENARIOS = {
-  'arch-short-sections': { model: false, shell: 'stage', setup: seedShortSections, run: async ({ page }) => {
+  'arch-short-sections': { model: false, setup: seedShortSections, run: async ({ page }) => {
     await openArchitecture(page)
     assert.equal(await arch.summary(page, 'worldbuilding').innerText(), SHORT_WORLD)
     assert.deepEqual(await badges(page), { premise: '已确认', characters: '已确认', worldbuilding: '不完整', synopsis: '待生成' })
@@ -266,7 +264,7 @@ export const ARCH_SCENARIOS = {
     assert.match(await arch.page(page).locator('.arch-eyebrow').innerText(), /2 \/ 4 已确认/, '页头只数已确认的节，短内容不算已确认')
     assert.equal(await arch.primary(page).innerText(), '继续生成架构')
   } },
-  'arch-prologue-dialog': { model: false, shell: 'stage', setup: seedShortSections, run: async ({ page }) => {
+  'arch-prologue-dialog': { model: false, setup: seedShortSections, run: async ({ page }) => {
     await openArchitecture(page)
     await arch.primary(page).click()
     await arch.dialog(page).waitFor({ state: 'visible' })
@@ -279,7 +277,7 @@ export const ARCH_SCENARIOS = {
     await arch.dialog(page).getByRole('button', { name: '取消' }).click()
     await arch.dialog(page).waitFor({ state: 'hidden' })
   } },
-  'arch-regression': { model: true, shell: 'stage', setup: seedArch({ clear: ['premise', 'worldbuilding', 'synopsis'] }), run: async context => {
+  'arch-regression': { model: true, setup: seedArch({ clear: ['premise', 'worldbuilding', 'synopsis'] }), run: async context => {
     const { page } = context
     const head = await page.locator('.arch-page').count() > 0
     if (head) {
@@ -306,7 +304,7 @@ export const ARCH_SCENARIOS = {
     return { surface: head ? 'head 架构阶段' : 'trunk 故事架构', hashes: Object.fromEntries(Object.entries(documents).map(([key, value]) => [key, sha(value)])), documents }
   } },
 
-  'arch-partial': { model: false, shell: 'stage', setup: seedArch({ clear: ['worldbuilding', 'synopsis'] }), run: async ({ page }) => {
+  'arch-partial': { model: false, setup: seedArch({ clear: ['worldbuilding', 'synopsis'] }), run: async ({ page }) => {
     await openArchitecture(page)
     assert.equal(await arch.primary(page).count(), 1, '架构页只有一个主按钮')
     assert.equal(await arch.primary(page).innerText(), '继续生成架构')
@@ -316,7 +314,7 @@ export const ARCH_SCENARIOS = {
     assert.equal(await arch.summary(page, 'characters').innerText(), '1 位角色：林岚')
   } },
 
-  'arch-done': { model: false, shell: 'stage', setup: seedArch(), run: async ({ page }) => {
+  'arch-done': { model: false, setup: seedArch(), run: async ({ page }) => {
     await openArchitecture(page)
     assert.equal(await arch.primary(page).innerText(), '下一步：章节蓝图')
     assert.deepEqual(Object.values(await badges(page)), ['已确认', '已确认', '已确认', '已确认'])
@@ -325,7 +323,7 @@ export const ARCH_SCENARIOS = {
     await stage.tab(page, '蓝图').waitFor({ state: 'visible' })
   } },
 
-  'arch-confirm': { model: false, shell: 'stage', setup: seedArch({ clear: ['worldbuilding', 'synopsis'] }), run: async ({ page }) => {
+  'arch-confirm': { model: false, setup: seedArch({ clear: ['worldbuilding', 'synopsis'] }), run: async ({ page }) => {
     await openArchitecture(page)
     await arch.primary(page).click()
     await arch.dialog(page).waitFor({ state: 'visible' })
@@ -339,7 +337,7 @@ export const ARCH_SCENARIOS = {
     await arch.dialog(page).waitFor({ state: 'hidden' })
   } },
 
-  'arch-resume': { model: true, shell: 'stage', setup: seedArch({ clear: ['synopsis'], totalChapters: 24 }), run: async context => {
+  'arch-resume': { model: true, setup: seedArch({ clear: ['synopsis'], totalChapters: 24 }), run: async context => {
     const { page } = context
     await openArchitecture(page)
     await arch.primary(page).click()
@@ -380,7 +378,7 @@ export const ARCH_SCENARIOS = {
     for (let number = 1; number <= 16; number++) assert.equal(after[number], before[number], `第 ${number} 章没有被改动`)
   } },
 
-  'arch-model-change': { model: true, shell: 'stage', setup: seedArch({ clear: ['synopsis'], totalChapters: 24 }), run: async context => {
+  'arch-model-change': { model: true, setup: seedArch({ clear: ['synopsis'], totalChapters: 24 }), run: async context => {
     const { page } = context
     const last = await stallOutlineBatchAndChangeModel(context, 10)
     await last.getByRole('button', { name: '打开架构页' }).waitFor({ state: 'visible', timeout: 60_000 })
@@ -420,7 +418,7 @@ export const ARCH_SCENARIOS = {
     assert.deepEqual(Object.keys(outlineChapters((await readCore(context)).synopsis)).map(Number), Array.from({ length: 10 }, (_, index) => index + 1))
   } },
 
-  'rst-outline-last-note': { model: true, shell: 'stage', setup: seedArch({ clear: ['synopsis'], totalChapters: 24 }), run: async context => {
+  'rst-outline-last-note': { model: true, setup: seedArch({ clear: ['synopsis'], totalChapters: 24 }), run: async context => {
     const { page } = context
     const last = await stallOutlineBatchAndChangeModel(context, 6)
     await last.waitFor({ state: 'visible', timeout: 60_000 })
@@ -445,7 +443,7 @@ export const ARCH_SCENARIOS = {
     return { card: cardText.replace(/\s+/g, ' ').slice(0, 200), viewer: viewer.replace(/\s+/g, ' ').slice(0, 300) }
   } },
 
-  'arch-model-change-last': { model: true, shell: 'stage', setup: seedArch({ clear: ['synopsis'], totalChapters: 24 }), run: async context => {
+  'arch-model-change-last': { model: true, setup: seedArch({ clear: ['synopsis'], totalChapters: 24 }), run: async context => {
     const { page } = context
     const last = await stallOutlineBatchAndChangeModel(context, 6)
     await last.waitFor({ state: 'visible', timeout: 60_000 })
@@ -478,7 +476,7 @@ export const ARCH_SCENARIOS = {
     assert.deepEqual(Object.keys(outlineChapters((await readCore(context)).synopsis)).map(Number), Array.from({ length: 6 }, (_, index) => index + 1))
   } },
 
-  'arch-rewrite': { model: true, shell: 'stage', setup: seedArch({ clear: ['synopsis'], totalChapters: 24 }), run: async context => {
+  'arch-rewrite': { model: true, setup: seedArch({ clear: ['synopsis'], totalChapters: 24 }), run: async context => {
     const { page } = context
     await openArchitecture(page)
     await arch.primary(page).click()
@@ -534,28 +532,7 @@ export const ARCH_SCENARIOS = {
     assert.equal(await arch.primary(page).innerText(), '继续生成架构')
   } },
 
-  'arch-legacy-sidebar': { model: false, shell: 'writer', setup: context => seedStageSample(context, { totalChapters: 24, beforeReload: async ({ page, invoke, path, session }) => {
-    const body = Array.from({ length: 16 }, (_, index) => `## 第${index + 1}章：灯下第${index + 1}夜\n林岚在第${index + 1}夜核对雾钟与潮位。`).join('\n\n')
-    const synopsis = `# 情节大纲\n\n${body}\n\n> 本大纲已覆盖至第 16 章（全书 24 章），其余章节将在后续批次继续生成。`
-    const saved = await invoke(page, 'db:project-core-update', { synopsis }, path, session)
-    assert.equal(saved.success, true, saved.failure?.code)
-  } }), run: async ({ page }) => {
-    const tree = page.locator('.tree-item')
-    await tree.filter({ hasText: /^故事架构/ }).filter({ hasText: '4/4' }).waitFor({ timeout: 20_000 })
-    const outline = tree.filter({ hasText: /^情节大纲/ })
-    assert.doesNotMatch(await outline.innerText(), /待生成/, '分批大纲不显示待生成')
-    assert.equal(await outline.getByRole('button').count(), 1, '行内有清空按钮')
-    const names = await tree.allInnerTexts()
-    assert.ok(names.some(name => name.startsWith('角色名单')), '侧栏写角色名单')
-    assert.ok(!names.some(name => name.includes('角色图谱')), '侧栏没有角色图谱')
-    await outline.click({ button: 'right' })
-    const clear = page.getByRole('button', { name: '清空情节大纲' }).or(page.getByText('清空情节大纲', { exact: true })).first()
-    await clear.waitFor({ state: 'visible' })
-    assert.equal(await clear.isDisabled(), false, '右键清空可用')
-    return { sidebar: names.slice(0, 8) }
-  } },
-
-  'arch-names-en': { model: false, shell: 'stage', setup: seedArch(), run: async ({ page, invoke, reload }) => {
+  'arch-names-en': { model: false, setup: seedArch(), run: async ({ page, invoke, reload }) => {
     assert.equal((await invoke(page, 'config:set', { locale: 'en-US' })).success, true)
     await reload()
     await stage.openFromLibraryEn(page, '灯塔')
@@ -577,9 +554,9 @@ export const ARCH_SCENARIOS = {
   } },
 
   ...Object.fromEntries(['zh-CN', 'en-US'].flatMap(locale => [[1024, false], [1280, false], [1280, true]].map(([width, sheet]) =>
-    [`cast-fit-${locale === 'en-US' ? 'en' : 'zh'}-${width}${sheet ? '-sheet' : ''}`, { model: false, shell: 'stage', setup: seedArch(), run: context => castFitAt(context, locale, width, sheet) }]))),
+    [`cast-fit-${locale === 'en-US' ? 'en' : 'zh'}-${width}${sheet ? '-sheet' : ''}`, { model: false, setup: seedArch(), run: context => castFitAt(context, locale, width, sheet) }]))),
 
-  'orui-outline-recovery': { model: true, shell: 'stage', setup: seedArch({ clear: ['synopsis'], totalChapters: 24 }), run: async context => {
+  'orui-outline-recovery': { model: true, setup: seedArch({ clear: ['synopsis'], totalChapters: 24 }), run: async context => {
     const { page } = context
     const recovery = await openStoppedOutlineDraft(context)
     const stopped = await recovery.innerText()
@@ -609,7 +586,7 @@ export const ARCH_SCENARIOS = {
     assert.match(await recovery.innerText(), /待完成第 3 至 5 章/)
     await context.shoot('orui-outline-recovery-saved')
   } },
-  'orui-outline-recovery-continue': { model: true, shell: 'stage', setup: seedArch({ clear: ['synopsis'], totalChapters: 24 }), run: async context => {
+  'orui-outline-recovery-continue': { model: true, setup: seedArch({ clear: ['synopsis'], totalChapters: 24 }), run: async context => {
     const { page, fake } = context
     const recovery = await openStoppedOutlineDraft(context)
     await recovery.getByRole('button', { name: '保存恢复大纲' }).click()
@@ -625,7 +602,7 @@ export const ARCH_SCENARIOS = {
     await context.shoot('orui-outline-recovery-continue')
     return { chapters }
   } },
-  'orui-outline-recovery-blocked': { model: true, shell: 'stage', setup: seedArch({ clear: ['synopsis'], totalChapters: 24 }), run: async context => {
+  'orui-outline-recovery-blocked': { model: true, setup: seedArch({ clear: ['synopsis'], totalChapters: 24 }), run: async context => {
     const { page, invoke } = context
     const recovery = await openStoppedOutlineDraft(context)
     assert.equal((await invoke(page, 'llm:save-model', { ...FAKE_MODEL, modelName: 'gpt-4.1-mini' })).success, true)
@@ -645,7 +622,7 @@ export const ARCH_SCENARIOS = {
     await context.shoot('orui-outline-recovery-blocked-sheet')
     return { cardText }
   } },
-  'orui-outline-recovery-en': { model: true, shell: 'stage', setup: seedArch({ clear: ['synopsis'], totalChapters: 24 }), run: async context => {
+  'orui-outline-recovery-en': { model: true, setup: seedArch({ clear: ['synopsis'], totalChapters: 24 }), run: async context => {
     const { page } = context
     await openStoppedOutlineDraft(context)
     await runSheet.openFromPalette(page)
@@ -665,7 +642,7 @@ export const ARCH_SCENARIOS = {
     await context.shoot('orui-outline-recovery-en')
   } },
 
-  'arch-clear': { model: false, shell: 'stage', setup: seedArch(), run: async context => {
+  'arch-clear': { model: false, setup: seedArch(), run: async context => {
     const { page } = context
     await openArchitecture(page)
     context.worldSummary = await arch.summary(page, 'worldbuilding').innerText()
@@ -684,7 +661,7 @@ export const ARCH_SCENARIOS = {
     assert.equal((await readCore(context)).worldbuilding, STAGE_SAMPLE.core.worldbuilding, '取消后世界观没有写入')
   } },
 
-  'arch-import-dialog': { model: true, shell: 'stage', setup: seedArch(), run: async ({ page }) => {
+  'arch-import-dialog': { model: true, setup: seedArch(), run: async ({ page }) => {
     await openArchitecture(page)
     await arch.openCast(page)
     await page.getByRole('button', { name: '粘贴 / 导入角色卡' }).first().click()
@@ -711,7 +688,7 @@ export const ARCH_SCENARIOS = {
     await page.getByRole('dialog').waitFor({ state: 'hidden' })
   } },
 
-  'arch-cast-save': { model: false, shell: 'stage', setup: seedArch(), run: async context => {
+  'arch-cast-save': { model: false, setup: seedArch(), run: async context => {
     const { page } = context
     await openArchitecture(page)
     await arch.openCast(page)
@@ -737,7 +714,7 @@ export const ARCH_SCENARIOS = {
     await arch.castRoster(page).waitFor({ state: 'visible' })
   } },
 
-  'arch-graph': { model: false, shell: 'stage', setup: seedArch({ characters: ['守塔人', '沈砚', '何婆婆'] }), run: async context => {
+  'arch-graph': { model: false, setup: seedArch({ characters: ['守塔人', '沈砚', '何婆婆'] }), run: async context => {
     const { page } = context
     await openArchitecture(page)
     await arch.openCast(page)
@@ -769,7 +746,7 @@ export const ARCH_SCENARIOS = {
     assert.ok(['林岚', '守塔人', '沈砚', '何婆婆'].includes(await arch.profileName(page).innerText()), '点中心节点打开了档案')
   } },
 
-  'arch-cards': { model: true, shell: 'stage', setup: seedArch(), run: async ({ page, fake }) => {
+  'arch-cards': { model: true, setup: seedArch(), run: async ({ page, fake }) => {
     fake.replyCharacterCards()
     await openArchitecture(page)
     await arch.openCast(page)
@@ -787,14 +764,14 @@ export const ARCH_SCENARIOS = {
     assert.equal(await arch.castRoster(page).locator('.cast-row-name').filter({ hasText: /^林岚$/ }).count(), 1, '林岚对应已有角色，没有多出一个')
   } },
 
-  'arch-dark': { model: false, shell: 'stage', requires: { theme: 'dark' }, setup: seedArch({ clear: ['worldbuilding'] }), run: async ({ page }) => {
+  'arch-dark': { model: false, requires: { theme: 'dark' }, setup: seedArch({ clear: ['worldbuilding'] }), run: async ({ page }) => {
     assert.equal(await stage.root(page).getAttribute('data-theme'), 'dark', '用 --theme dark 跑；浅色下这条 lane 测不到深色')
     await openArchitecture(page)
     assert.deepEqual(await archContrastFailures(page), [], '对比度不足或底色不是令牌')
     return { theme: await stage.root(page).getAttribute('data-theme') }
   } },
 
-  'arch-timing': { model: false, shell: 'stage', setup: seedArch({ characters: Array.from({ length: 199 }, (_, index) => `角色${String(index + 2).padStart(3, '0')}`) }), run: async ({ page, app }) => {
+  'arch-timing': { model: false, setup: seedArch({ characters: Array.from({ length: 199 }, (_, index) => `角色${String(index + 2).padStart(3, '0')}`) }), run: async ({ page, app }) => {
     await countIpc(app)
     const target = stage.stageButton(page, '架构')
     const handle = await target.elementHandle()
@@ -849,7 +826,7 @@ export const ARCH_SCENARIOS = {
     return { surface: await page.locator('.arch-page, .cast-page').count() > 0 ? 'head' : 'trunk', openMs, scrollFps: Math.round((frames.length - 1) / seconds * 10) / 10, rowsOnPage: rows, openDomMs, mountMs, ipcDuringOpen }
   } },
 
-  'arch-tour': { model: false, shell: 'stage', setup: seedArch({ clear: ['worldbuilding'], characters: ['守塔人', '沈砚'] }), run: async ({ page }) => {
+  'arch-tour': { model: false, setup: seedArch({ clear: ['worldbuilding'], characters: ['守塔人', '沈砚'] }), run: async ({ page }) => {
     await openArchitecture(page)
     await pause(7000)
     await arch.primary(page).click()

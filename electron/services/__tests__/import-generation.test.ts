@@ -12,6 +12,7 @@ import { getProjectDb, getCurrentProjectPath } from '../../database'
 import { generationOutputContract, type BeginGenerationRequest } from '../../../src/shared/generation-owner-contract'
 import { admitGenerationLedger } from '../../repositories/generation-ledger-admission'
 import { GenerationRunRepository } from '../../repositories/generation-run-repository'
+import { verifyM04ImportEffectLedger } from '../../migrations/m04-import-effect-ledger'
 import type { ModelProfile } from '../../../src/shared/ipc-channels'
 import type { GenerationRunServiceDependencies } from '../generation-run-service'
 
@@ -69,6 +70,7 @@ function fixture(dispatch?: GenerationRunServiceDependencies['dispatch']) {
 
 import { createHash } from 'node:crypto'
 import { ImportRunRepository } from '../../repositories/import-run-repository'
+import { BlueprintRepository } from '../../repositories/blueprint-repository'
 import { createImportRunChapterBatchCheckpointId } from '../../../src/shared/import-run'
 const task={purpose:'import-global-facts',output:'structured-data' as const,messages:[{role:'user' as const,content:'归纳参考小说事实'}]}
 
@@ -123,7 +125,6 @@ it('ADR-0030 同槽位第一条导入运行的 open_key 读不出：报槽位不
  expect(()=>f.reopenStorage().readImportGeneration(f.slot)).toThrow('GENERATION_IMPORT_SLOT_AMBIGUOUS')
 })
 it("ADR-0030 跨记录认运行只看身份键：点击号属于别的槽位的导入运行不算这个槽位的，绑定里写的槽位不看",()=>{
- // 写入时绑定与点击一致，这种行只能是改坏的库。
  const f=fixture()
  const first=f.owner.begin(f.selection)
  forgeSlotRetry(f.db, first.handle.runId, "import:另一个槽位")
@@ -138,7 +139,6 @@ it("ADR-0030 跨记录认运行只看身份键：点击号同槽位、操作不�
 it('ADR-0030 别的导入的阶段绑定读不出、开树点击证明属于别的导入：新的导入照常开始；证明不了的报记录已损坏',()=>{
  const f=fixture()
  const first=f.owner.begin(f.selection)
- // 作者取消了那次导入，它的树静止；之后它的绑定坏了，打开时的进门不查静止树。
  new GenerationRunRepository(()=>f.db).pause(first.handle.rootActionId,true)
  f.db.prepare("UPDATE generation_runs SET binding_json='{坏' WHERE run_id=?").run(first.handle.runId)
  f.db.prepare("UPDATE import_runs SET status='cancelled' WHERE id='导入任务'").run()
@@ -167,6 +167,87 @@ it('ADR-0030 独立分析文风的运行绑定读不出：它的点击证明不�
 })
 it('ADR-0030 前一阶段的 open_key 读不出、绑定读得出：下一阶段仍认它为前驱，沿用原根和模型',async()=>{
  await globalEffect('inference',(db,runId)=>db.prepare("UPDATE generation_runs SET open_key='{坏' WHERE run_id=?").run(runId))
+})
+type ClearCase = { finishReason?: 'stop' | 'length'; prepared?: boolean; cancelled?: boolean }
+async function blueprintImportWithOldBatch(state: ClearCase) {
+  const f = fixture(async (_request, options) => { options.onVisible({ kind: 'delta', text: '{"blueprints":[]}' }); return { finishReason: state.finishReason ?? 'stop', usage: null } })
+  f.db.prepare("UPDATE import_runs SET status='cancelled' WHERE id='导入任务'").run()
+  const runId = '清空后续导'
+  const chapters = ['第一章 海港\r\n林岚到港。', '第二章 北堤\r\n林岚上堤。', '第三章 灯塔\r\n林岚点灯。'].map((text, index) => ({
+    number: index + 1, title: `第${index + 1}章`, content: text, contentSize: Buffer.byteLength(text), contentFingerprint: createHash('sha256').update(text).digest('hex') }))
+  ImportRunRepository.prepare({ runId, purpose: 'reference', sourceFingerprint: 'c'.repeat(64), locale: 'zh-CN',
+    sourceDisplay: [{ displayName: '参考小说.txt', mediaType: 'text/plain', size: 64 }], chapters })
+  f.db.prepare("UPDATE import_runs SET stage='blueprints' WHERE id=?").run(runId)
+  let execution = ImportRunRepository.startOrResume(runId, '合成执行器').execution
+  const numbered = f.db.prepare('SELECT chapter_number AS number, content_fingerprint AS contentFingerprint FROM import_run_chapters WHERE run_id=? ORDER BY chapter_number').all(runId) as { number: number; contentFingerprint: string }[]
+  const slotOf = (batch: typeof numbered) => ({ runId, stage: 'blueprints' as const, batchId: createImportRunChapterBatchCheckpointId(batch) })
+  const begin = (batch: typeof numbered) => f.owner.begin({ ...f.selection, operation: 'import-blueprints', uiActionNonce: `导入批次:${slotOf(batch).batchId}`,
+    promptKeys: ['infer_single_chapter_blueprint'], importSlot: slotOf(batch), importExecution: { owner: execution.owner, epoch: execution.epoch } })
+  const execute = (handle: ReturnType<typeof begin>['handle']) => f.owner.executeImportGeneration({ execution, handle, ordinal: 0, task: { ...task, purpose: 'import-chapter-blueprints' } })
+  const prepare = (batch: typeof numbered, handle: ReturnType<typeof begin>['handle']) => ImportRunRepository.prepareEffectReceipt({ runId, stage: 'blueprints', batchId: slotOf(batch).batchId,
+    effectKey: `blueprints:${slotOf(batch).batchId}`, kind: 'chapter-blueprint-range',
+    payload: { mode: 'replace-range', operationId: `import-blueprints-${runId}-${batch[0]!.number}-${batch.at(-1)!.number}`, startChapter: batch[0]!.number, endChapter: batch.at(-1)!.number,
+      blueprints: batch.map(chapter => ({ chapter_number: chapter.number, title: `第${chapter.number}章` })), generationRunHandle: handle } },
+  execution, Date.now(), f.owner.assertImportGenerationSources)
+  const clearAll = () => {
+    f.db.prepare('UPDATE import_runs SET lease_expires_at=0 WHERE id=?').run(runId)
+    try { BlueprintRepository.clearAll() } finally {
+      execution = ImportRunRepository.startOrResume(runId, '续导入执行器').execution
+      expect(verifyM04ImportEffectLedger(f.db)).toBe(true)
+    }
+  }
+  const oldBatch = numbered.slice(1)
+  const old = begin(oldBatch)
+  if (state.finishReason) await execute(old.handle)
+  if (state.prepared) prepare(oldBatch, old.handle)
+  if (state.cancelled) f.owner.cancel(old.handle)
+  return { f, runId, numbered, slotOf, begin, execute, prepare, clearAll, oldBatch, old }
+}
+const clearStates: [string, ClearCase][] = [
+  ['还没发请求', {}],
+  ['被截断，没有可用输出', { finishReason: 'length' }],
+  ['有可用输出未提交', { finishReason: 'stop' }],
+  ['已准备收据未提交', { finishReason: 'stop', prepared: true }],
+  ['根已取消', { finishReason: 'stop', cancelled: true }],
+]
+it.each(clearStates)('#974 清空全部蓝图后，没提交的旧批次（%s）永远不能再提交', async (_label, state) => {
+  const { f, runId, slotOf, prepare, clearAll, oldBatch, old } = await blueprintImportWithOldBatch(state)
+
+  clearAll()
+
+  expect(ImportRunRepository.getEffectReceipt(runId, 'blueprints', slotOf(oldBatch).batchId)).toBeNull()
+  expect(() => prepare(oldBatch, old.handle)).toThrow('GENERATION_IMPORT_EFFECT_SOURCE_CHANGED')
+  expect(f.owner.readImportGeneration(slotOf(oldBatch))).toBeNull()
+})
+it.each(clearStates)('#974 清空全部蓝图后，没提交的旧批次（%s）同一批次重新开一次运行', async (_label, state) => {
+  const { begin, clearAll, oldBatch, old } = await blueprintImportWithOldBatch(state)
+
+  clearAll()
+
+  expect(begin(oldBatch).handle.runId).not.toBe(old.handle.runId)
+})
+it.each(clearStates)('#974 清空全部蓝图后，没提交的旧批次（%s）不挡重新分批的新批次，新批次没提交前仍挡住后面的章', async (_label, state) => {
+  const { numbered, begin, execute, clearAll } = await blueprintImportWithOldBatch(state)
+
+  clearAll()
+  const regrouped = begin(numbered.slice(0, 2))
+  await execute(regrouped.handle)
+
+  expect(() => begin(numbered.slice(2))).toThrow('GENERATION_IMPORT_PREVIOUS_EFFECT_REQUIRED')
+})
+it('#974 不清空时，没提交的旧批次照样挡住别的批次', async () => {
+  const { numbered, begin } = await blueprintImportWithOldBatch({ finishReason: 'stop' })
+
+  expect(() => begin(numbered.slice(0, 2))).toThrow('GENERATION_IMPORT_PREVIOUS_EFFECT_REQUIRED')
+  expect(() => begin(numbered.slice(0, 1))).toThrow('GENERATION_IMPORT_PREVIOUS_EFFECT_REQUIRED')
+})
+it('#974 清空全部蓝图失败时，没提交的旧批次和它的收据原样保留', async () => {
+  const { f, runId, numbered, slotOf, begin, clearAll, oldBatch } = await blueprintImportWithOldBatch({ finishReason: 'stop', prepared: true })
+  f.db.exec("CREATE TRIGGER reject_clear BEFORE DELETE ON blueprints BEGIN SELECT RAISE(ABORT,'CLEAR_DISK_FAILURE'); END")
+
+  expect(clearAll).toThrow('CLEAR_DISK_FAILURE')
+  expect(ImportRunRepository.getEffectReceipt(runId, 'blueprints', slotOf(oldBatch).batchId)).toMatchObject({ state: 'prepared' })
+  expect(() => begin(numbered.slice(0, 1))).toThrow('GENERATION_IMPORT_PREVIOUS_EFFECT_REQUIRED')
 })
 it('同slot不同nonce加入同run，并冻结实际manifest正文',()=>{
  const f=fixture(),first=f.owner.begin(f.selection),second=f.owner.begin({...f.selection,uiActionNonce:'另一次点击'})
@@ -233,7 +314,6 @@ async function globalEffect(kind: 'unproven' | 'inference' | 'retried' | 'needle
    currentState: { location:'海港',powerLevel:'普通',physicalState:'正常',mentalState:'警觉',keyItems:'信件',recentEvents:'寻信',updatedAtChapter:0 } }))
  if (kind !== 'unproven' && kind !== 'inference' && kind !== 'retried' && kind !== 'needless-retry' && kind !== 'forged') generated[0].relationships = [{ target:'苏绾', relation:'同乡' }, { target:'掌柜', relation:'雇主' }]
  const delta = { ...generated[1], name:'掌柜' }
- // master 上一次补卡可以在同一份 delta 里补完所有悬空端点（最多补到 8 张）。
  const legacy = ['掌柜','船夫','阿婆','渔娘','货郎'].map(name => ({ ...generated[1], name }))
  if (kind === 'legacy-delta') generated[0].relationships = legacy.map(card => ({ target: card.name, relation: '旧识' }))
  const others = ['船夫','阿婆','渔娘','货郎','更夫','茶博士','漕丁','稳婆','账房','镖头','船娘','药童','书吏','渡工','盐丁','灯匠']
@@ -370,7 +450,6 @@ it('ADR-0030 导入运行的绑定读不出：「这一阶段绑过生成」查�
  expect(f.db.prepare('SELECT COUNT(*) FROM import_run_receipts').pluck().get()).toBe(0)
 })
 
-/** 照抄一条运行，open_key 里的点击号换成别的槽位：绑定的槽位不变，键仍读得出。 */
 function forgeSlotRetry(db: import("better-sqlite3").Database, runId: string, nonce: string) {
   const columns = (db.prepare("SELECT name FROM pragma_table_info('generation_runs')").pluck().all() as string[]).filter(name => name !== "run_id" && name !== "open_key")
   const [click, root] = JSON.parse(db.prepare("SELECT open_key FROM generation_runs WHERE run_id=?").pluck().get(runId) as string) as [string, string]

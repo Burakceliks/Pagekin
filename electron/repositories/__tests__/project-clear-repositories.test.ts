@@ -44,7 +44,7 @@ function createMockDb() {
   const run = vi.fn()
   const all = vi.fn(() => [{ name: 'fact_hash' }])
   const get = vi.fn(() => ({ present: true }))
-  const prepare = vi.fn((sql: string) => ({ sql, run, all, get: sql.includes('character_identity_meta') || sql.includes("name='generation_runs'") ? () => undefined : get }))
+  const prepare = vi.fn((sql: string) => ({ sql, run, all, get: sql.includes('character_identity_meta') || sql.includes("name='generation_runs'") || sql.includes("name='import_runs'") ? () => undefined : get }))
   const transaction = vi.fn((fn: () => void) => () => fn())
   const exec = vi.fn()
   return { prepare, transaction, run, exec }
@@ -95,8 +95,8 @@ describe('project clear repositories', () => {
 
     BlueprintRepository.clearAll()
 
-    expect(db.prepare).toHaveBeenCalledWith('DELETE FROM blueprint_character_sync_operations')
-    expect(db.prepare).toHaveBeenCalledWith('DELETE FROM blueprint_commit_operations')
+    expect(db.prepare).toHaveBeenCalledWith('DELETE FROM blueprint_character_sync_operations WHERE blueprint_commit_operation_id NOT IN (SELECT value FROM json_each(?))')
+    expect(db.prepare).toHaveBeenCalledWith('DELETE FROM blueprint_commit_operations WHERE operation_id NOT IN (SELECT value FROM json_each(?))')
     expect(db.prepare).toHaveBeenCalledWith('DELETE FROM blueprints')
     expect(db.run).toHaveBeenCalledTimes(3)
   })
@@ -153,8 +153,8 @@ describe('project clear repositories', () => {
     expect(db.transaction).toHaveBeenCalledOnce()
     const statements = db.prepare.mock.calls.map(([sql]) => sql)
     expect(statements).toEqual(expect.arrayContaining([
-      'DELETE FROM blueprint_character_sync_operations',
-      'DELETE FROM blueprint_commit_operations',
+      'DELETE FROM blueprint_character_sync_operations WHERE blueprint_commit_operation_id NOT IN (SELECT value FROM json_each(?))',
+      'DELETE FROM blueprint_commit_operations WHERE operation_id NOT IN (SELECT value FROM json_each(?))',
       'DELETE FROM blueprints',
       expect.stringContaining('UPDATE project_core') as unknown as string,
     ]))

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { WorkflowGenerationRuntimeDependencies } from '../base-command'
 import type { ReviewRevisionCommandSource } from '../review-revision-command'
-import { freezeReviewRevisionContext, type PrepareReviewRevisionRequest, type PreparedReviewRevisionContext,
+import { reviewRevisionContextV2, type PrepareReviewRevisionRequest, type PreparedReviewRevisionContext,
   type ReviewRevisionMaterials, type ReviewRevisionRecovery } from '../../../../shared/review-revision-generation'
 import type { MainGenerationSnapshot } from '../../../generation/generation-runtime'
 import type { GenerationAttemptReceipt } from '../../../generation/generation-harness'
@@ -21,8 +21,6 @@ type Backend = (channel: string, ...args: unknown[]) => Promise<unknown>
 const FIXTURE_MATERIAL_ADMISSION: MaterialAdmission = { kind: 'budget', budget: materialBudgetFrom({
   contextWindowTokens: DEFAULT_CONTEXT_WINDOW_TOKENS, contextWindowSource: 'default', reservedOutputTokens: 8_192, safetyMarginTokens: 512 }) }
 
-/** Consumer-only transport double. Legacy backend callbacks retain their existing domain assertions;
- * actual main authority/SQLite/ledger tests live in the Electron suites, not in this adapter. */
 export class ReviewRevisionRuntimeFixture {
   selected?: ReviewRevisionCommandSource
   writingLanguage: 'zh-CN' | 'en-US' = 'zh-CN'
@@ -34,7 +32,6 @@ export class ReviewRevisionRuntimeFixture {
   materialDecisions: MaterialDecisionReceipt[] = []
   calls: Array<{ channel: string; args: unknown[] }> = []
   artifacts = new Map<string, MainGenerationSnapshot>()
-  /** 合进下一次结果的收据。 */
   receiptFailure?: Pick<GenerationAttemptReceipt, 'failureCode' | 'diagnostics'>
   private sequence = 0
   private activeHandle?: ReviewRevisionRecovery['handle']
@@ -110,7 +107,7 @@ export class ReviewRevisionRuntimeFixture {
             sourceSpan: { start: 0, end: 4, unit: 'utf16-code-unit' }, occurrence: 1,
             sourceExcerpt: source.content.slice(0, 4) }] }
       }
-      this.prepared = { contextId: 'fixture-context', context: freezeReviewRevisionContext(frozen, 2, digest), materials: structuredClone(frozen),
+      this.prepared = { contextId: 'fixture-context', context: reviewRevisionContextV2(frozen, digest(JSON.stringify(frozen))), materials: structuredClone(frozen),
         ...(request.operation === 'refine-from-review' || frozen.recheck
           ? { parentRootActionId: this.parentRootActionId, modelId: this.parentModelId } : {}) }
       this.recovery = undefined
@@ -151,7 +148,7 @@ export class ReviewRevisionRuntimeFixture {
             preflightFindings: frozen.preflightFindings }), null, 2)
         : recovery.composition!.text
       const review = channel === 'review-revision:commit-review'
-      const result = await this.backend(review ? 'db:review-create' : 'db:revision-replace-pending', {
+      const result = await this.backend(review ? 'db:review-create' : 'RevisionRepository.replacePending', {
         baseDraftId: frozen.source.id, content, expectedSource: frozen.source,
         ...(review ? {} : { revisionType: frozen.operation === 'refine-draft' ? 'refine' : 'review-fix', wordCount: content.length,
           ...(frozen.confirmation ? { reviewSourceId: frozen.confirmation.reviewSourceId, userPrompt: frozen.confirmation.snapshot.authorGuidance || undefined } : {}) }),
@@ -190,7 +187,6 @@ export class ReviewRevisionRuntimeFixture {
       await main.selection.onRunOpened?.(handle)
       const runtime = await dependencies.createRuntime(options)
       return { mainOwned: true, close: () => runtime.close(), execute: operation => runtime.execute(({ session }) => operation({ session: {
-        budget: session.budget,
         complete: async (task, executionOptions) => {
           const current = await this.source()
           if (JSON.stringify(current) !== JSON.stringify(this.recovery!.context.source)) throw new Error('源草稿已变化 / source draft changed')

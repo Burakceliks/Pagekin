@@ -197,7 +197,6 @@ describe('在 worker 线程里导出', () => {
     const started = path.join(outDir, 'gated-work-started')
     const marker = path.join(outDir, 'gated-work-finished')
     const script = path.join(outDir, 'gated.mjs')
-    // 拿到闸门后卡在同步子进程里：terminate 打断不了，worker 要等子进程写完标记才真正退出。路径经参数传，不拼进源码。
     fs.writeFileSync(path.join(outDir, 'gated-child.cjs'), [
       'const fs = require("node:fs")',
       'fs.writeFileSync(process.argv[2], "x")',
@@ -248,8 +247,6 @@ describe('在 worker 线程里导出', () => {
     const { fixture, input } = await project()
     const inside = path.join(fixture.sourceRoot, 'exports')
     fs.mkdirSync(inside)
-    // 目录里建了又删的条目不会留在列表里，但会改动所在目录的修改时间，所以快照连修改时间一起比。
-    // 先把 inside 拨回旧时间：时间精度粗的文件系统上，刚建好就变动也看得出来。
     const old = new Date(2000, 0, 1)
     fs.utimesSync(inside, old, old)
     const snapshot = () => (fs.readdirSync(fixture.sourceRoot, { recursive: true }) as string[]).sort()
@@ -292,7 +289,6 @@ describe('在 worker 线程里导出', () => {
     const target = path.join(outDir, 'race.ainovel')
     let stopping: Promise<void> | undefined
     let settled = false
-    // 导出在打包后失败时存档永远不会出现：落定后就不再轮询，免得测试结束后还在调度。
     const watch = () => {
       if (settled) return
       if (fs.existsSync(target)) stopping = stopPortableExports(fixture.sourceRoot)

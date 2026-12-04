@@ -1,11 +1,6 @@
+import { ignoreFailureSync } from '../src/shared/ignore-failure'
 import { assertKnowledgeSourceIdle, withKnowledgeSourceGate } from './services/knowledge-source-gate'
 import { knowledgeFailureCode } from './services/knowledge-base-failure'
-/**
- * AI Novel 向量数据库封装 — 基于 LanceDB
- *
- * `chunks` 是始终可用的全文文本事实源。每个嵌入空间都有独立物理表，避免
- * 不同模型、维度或距离语义的向量混写进同一 Arrow FixedSizeList。
- */
 import type * as lancedb from '@lancedb/lancedb'
 import { openLanceDatabase } from './lance-database'
 import { Field, FixedSizeList as ArrowFixedSizeList, Float32, Int32, Utf8, Schema as ArrowSchema } from 'apache-arrow'
@@ -16,17 +11,12 @@ import { getProjectDataRoot } from './services/project-data-locator'
 import { CANONICAL_PROJECT_DIRECTORY } from '../src/shared/project-format'
 import { firstOfEach, fullTextFilter, fullTextTerms, rankFullText } from '../src/shared/full-text-search'
 
-// ===== 类型定义 =====
-
-/** 写入 LanceDB 的文本块记录 */
 export interface ChunkRecord {
   [key: string]: unknown
   id: string
   docId: string
   fileName: string
-  /** 章节号（可选，用于范围检索） */
   chapterNumber?: number
-  /** 章节标题（可选，用于展示） */
   chapterTitle?: string
   text: string
   vector?: number[]
@@ -38,7 +28,6 @@ export interface ChunkRecord {
 
 export type KnowledgeCorpusKind = 'reference' | 'project-knowledge' | 'unknown'
 
-/** 文档元信息（聚合查询结果） */
 export interface DocumentInfo {
   [key: string]: unknown
   id: string
@@ -62,14 +51,12 @@ export interface PortableKnowledgeSnapshot {
   documents: PortableKnowledgeDocument[]
 }
 
-/** 检索结果 */
 export interface SearchResult {
   text: string
   score: number
   fileName: string
 }
 
-/** 知识库统计 */
 export interface KBStats {
   documentCount: number
   totalChunks: number
@@ -77,21 +64,25 @@ export interface KBStats {
   hasVectors: boolean
 }
 
-/** 由调用方提供、且不包含密钥的嵌入模型身份。 */
 export interface EmbeddingSpaceIdentity {
   modelFingerprint?: string
   distanceMetric?: string
 }
 
-/** 查询向量只在生成它的嵌入空间里有意义，所以必须和那个空间的身份一起传。 */
+export type KnownEmbeddingSpace = EmbeddingSpaceIdentity & { modelFingerprint: string }
+
 export interface VectorQuery {
   queryVector: number[]
-  embeddingSpace: EmbeddingSpaceIdentity & { modelFingerprint: string }
+  embeddingSpace: KnownEmbeddingSpace
+}
+
+export interface EmbeddingVectors {
+  vectors: number[][]
+  embeddingSpace: KnownEmbeddingSpace
 }
 
 export type EmbeddingSpaceStatus = 'active' | 'building' | 'inactive'
 
-/** 一个可比较的向量集合及其物理表。 */
 export interface EmbeddingSpace {
   generation: number
   tableName: string
@@ -108,12 +99,6 @@ export interface EmbeddingSpaceRegistry {
   spaces: EmbeddingSpace[]
 }
 
-/**
- * A rebuild is deliberately planned only after a real embedding response has
- * supplied its dimension.  `rebuild` always receives every canonical chunk
- * and writes an isolated generation; it never appends to the current active
- * table.
- */
 export type EmbeddingRebuildMode = 'up-to-date' | 'activate' | 'rebuild'
 
 export interface EmbeddingRebuildPlan {
@@ -126,8 +111,6 @@ export interface EmbeddingRebuildPlan {
 export type EmbeddingRebuildPlanResult =
   | { success: true; plan: EmbeddingRebuildPlan }
   | { success: false; error: string }
-
-// ===== 常量 =====
 
 const TABLE_NAME = 'chunks'
 const DOCS_TABLE_NAME = 'documents'
@@ -182,11 +165,7 @@ export function isDocumentCopyIndexCurrent(projectStorageRoot: string, docId: st
   } catch { return false }
 }
 
-// ===== 连接池（按项目路径缓存） =====
-
 const connectionPool = new Map<string, lancedb.Connection>()
-// Exposing a Connection also permits independently owned Tables. Closing the pool
-// cannot prove those handles were released; migration requires a fresh process.
 const connectionExposure = new Set<string>()
 const migrationFences = new Set<string>()
 function migrationProjectKey(projectPath: string): string {
@@ -212,7 +191,6 @@ function registryPath(projectPath: string): string {
   return path.join(getProjectDataRoot(projectPath), EMBEDDING_REGISTRY_FILE)
 }
 
-/** 获取 LanceDB 连接（惰性创建） */
 export async function getConnection(projectPath: string): Promise<lancedb.Connection> {
   if (migrationFences.has(migrationProjectKey(projectPath))) throw new Error('VECTOR_MIGRATION_FENCED')
   return withKnowledgeSourceGate(getProjectDataRoot(projectPath), () => getConnectionInternal(projectPath))
@@ -231,17 +209,8 @@ async function getConnectionInternal(projectPath: string): Promise<lancedb.Conne
   return db
 }
 
-/**
- * 能证明卷不支持硬链接的码。Windows 上 CreateHardLinkW 在 exFAT 报 ERROR_INVALID_FUNCTION，libuv 映射成 EISDIR，
- * ERROR_NOT_SUPPORTED 映射成 ENOTSUP（win/error.c）；macOS 的 msdosfs 没有 link 操作，返回 ENOTSUP。
- * 其余码（权限、磁盘满、句柄用尽等）与卷无关，原样报出，不引导作者搬书。
- */
 const LINK_UNSUPPORTED_CODES = new Set(['EISDIR', 'ENOTSUP'])
 
-/**
- * LanceDB 本地提交靠硬链接（object_store 的 LocalFileSystem），exFAT、FAT32 等卷建不了硬链接，每次提交都会失败（#571）。
- * 探测文件放在 temp：备份导出不收它，删不掉留下来也不挡导出。
- */
 export function knowledgeStoreSupportsCommits(projectPath: string): boolean {
   const directory = path.join(getProjectDataRoot(projectPath), 'temp')
   fs.mkdirSync(directory, { recursive: true })
@@ -251,16 +220,14 @@ export function knowledgeStoreSupportsCommits(projectPath: string): boolean {
   let failure: NodeJS.ErrnoException | undefined
   try { fs.linkSync(source, link) } catch (error) { failure = error as NodeJS.ErrnoException }
   for (const file of failure ? [source] : [link, source]) {
-    try { fs.unlinkSync(file) } catch { /* 删不掉（例如杀毒软件正在扫描）只留下空文件，不该让导入失败。 */ }
+    ignoreFailureSync(`Failed to remove hard-link probe ${file}`, () => fs.unlinkSync(file))
   }
   if (failure && !LINK_UNSUPPORTED_CODES.has(failure.code ?? '')) throw failure
   return !failure
 }
 
-/** 关闭指定项目的连接 */
 export function closeConnection(projectPath: string): void {
   assertKnowledgeSourceIdle(path.join(path.resolve(projectPath), CANONICAL_PROJECT_DIRECTORY))
-  // Closing a cached handle must still work after its DB session was revoked.
   const dbPath = path.join(path.resolve(projectPath), CANONICAL_PROJECT_DIRECTORY, 'lancedb')
   const connection = connectionPool.get(dbPath)
   connectionPool.delete(dbPath)
@@ -298,12 +265,12 @@ function embeddingChunkSchema(dimension: number): ArrowSchema {
   ])
 }
 
-function normalizedIdentity(identity?: EmbeddingSpaceIdentity, dimension?: number): Required<EmbeddingSpaceIdentity> {
+function normalizedIdentity(identity: KnownEmbeddingSpace): Required<EmbeddingSpaceIdentity> {
+  const modelFingerprint = identity.modelFingerprint.trim()
+  if (!modelFingerprint) throw new Error('EMBEDDING_MODEL_NOT_CONFIGURED')
   return {
-    // 旧的 vector-store 直调没有模型描述符；以维度作为保守兼容身份，避免把
-    // 不同维度误判为同一模型，同时不破坏同维度旧调用的读写行为。
-    modelFingerprint: identity?.modelFingerprint?.trim() || `${LEGACY_COMPAT_MODEL_PREFIX}${dimension ?? 'unknown'}`,
-    distanceMetric: identity?.distanceMetric?.trim().toLowerCase() || DEFAULT_DISTANCE_METRIC,
+    modelFingerprint,
+    distanceMetric: identity.distanceMetric?.trim().toLowerCase() || DEFAULT_DISTANCE_METRIC,
   }
 }
 
@@ -484,13 +451,11 @@ async function loadOrRegisterLegacyRegistry(
 
   const registry = await inferLegacyRegistry(db, tableNames)
   if (registry.spaces.length > 0) {
-    // 只登记，不转换、更名或删除旧表。
     writeRegistry(projectPath, registry)
   }
   return registry
 }
 
-/** 读取当前元数据；旧 2048 表会在这里安全登记为 legacy 空间。 */
 export async function getEmbeddingSpaces(projectPath: string): Promise<EmbeddingSpaceRegistry> {
   return withKnowledgeSourceGate(getProjectDataRoot(projectPath), () => getEmbeddingSpacesInternal(projectPath))
 }
@@ -504,16 +469,23 @@ async function getEmbeddingSpacesInternal(projectPath: string): Promise<Embeddin
   }
 }
 
-function matchingSpace(
+const SPACE_PREFERENCE: readonly EmbeddingSpaceStatus[] = ['active', 'building', 'inactive']
+
+function spaceForIdentity(
   registry: EmbeddingSpaceRegistry,
   identity: Required<EmbeddingSpaceIdentity>,
-  dimension: number,
+  dimension?: number,
 ): EmbeddingSpace | undefined {
-  return registry.spaces.find(space => (
+  const candidates = registry.spaces.filter(space => (
     space.modelFingerprint === identity.modelFingerprint
     && space.distanceMetric === identity.distanceMetric
-    && space.vectorDimension === dimension
+    && (dimension === undefined || space.vectorDimension === dimension)
   ))
+  for (const status of SPACE_PREFERENCE) {
+    const space = candidates.find(candidate => candidate.status === status)
+    if (space) return space
+  }
+  return undefined
 }
 
 function nextSpace(registry: EmbeddingSpaceRegistry, identity: Required<EmbeddingSpaceIdentity>, dimension: number): EmbeddingSpace {
@@ -575,9 +547,6 @@ async function createOwnedEmbeddingTable(
 
   embeddingTableCreationOwners.add(ownershipKey)
   try {
-    // A native createTable failure can leave an empty unregistered directory.
-    // Removing only an empty exact candidate is safe and lets the same
-    // generation be retried without deleting any table that contains data.
     removeEmptyUnregisteredTableDirectory(projectPath, space.tableName)
     try {
       await db.createTable(space.tableName, recordsForSchema(records, schema), { schema })
@@ -640,7 +609,7 @@ async function appendEmbeddingRecords(
   dimension: number,
   identity: Required<EmbeddingSpaceIdentity>,
 ): Promise<EmbeddingWrite> {
-  const existing = matchingSpace(registry, identity, dimension)
+  const existing = spaceForIdentity(registry, identity, dimension)
   if (existing) {
     await appendCompatibleRecords(await db.openTable(existing.tableName), records)
     return { space: existing, tableName: existing.tableName, newlyCreated: false }
@@ -651,13 +620,6 @@ async function appendEmbeddingRecords(
   return { space, tableName: space.tableName, newlyCreated: true }
 }
 
-/**
- * Compensate only the physical embedding write owned by the failed operation.
- * A newly-created generation can be dropped wholesale; a pre-existing
- * generation must keep its table and all rows except the exact IDs appended by
- * this operation.  Keeping ownership explicit prevents cleanup from ever
- * dropping an old or active generation.
- */
 async function compensateEmbeddingWrite(
   db: lancedb.Connection,
   write: EmbeddingWrite,
@@ -711,7 +673,6 @@ async function verifyQueryableEmbeddingSpace(
   const rows = await table.query().select(['vector']).limit(1).toArray()
   const probe = rows[0] && asNumberArray((rows[0] as { vector?: unknown }).vector)
   if (!probe || !vectorIsUsable(probe, space.vectorDimension)) return false
-  // 用真实向量做一次最小查询，确保“可读行”不是只有 Arrow schema 表面成立。
   return (await table.search(probe).limit(1).toArray()).length > 0
 }
 
@@ -733,12 +694,6 @@ function registryWithActiveGeneration(
   }
 }
 
-/**
- * Canonical text can outgrow every existing vector generation when an import
- * falls back to FTS-only.  Persist this conservative transition before any
- * canonical write: a crash may lose vector acceleration, but never exposes an
- * active generation that omits newly committed canonical rows.
- */
 function registryWithNoActiveGeneration(registry: EmbeddingSpaceRegistry): EmbeddingSpaceRegistry {
   return {
     version: 1,
@@ -777,7 +732,6 @@ async function finaliseEmbeddingWrite(
       registry.activeGeneration = fallback?.generation ?? null
     }
   }
-  // 仅在表已写入、可重新打开且完整性已验证后切换 active 指针。
   writeRegistry(projectPath, registry)
 }
 
@@ -792,30 +746,18 @@ function canonicalReferences(records: readonly ChunkRecord[]): Array<{ id: strin
   return records.map(record => ({ id: record.id, text: record.text }))
 }
 
-/**
- * Return canonical text without selecting an embedding generation.  The
- * knowledge-base layer uses one of these rows as an actual-provider probe
- * before deciding which generation may receive a write.
- */
 export async function getCanonicalChunksForEmbeddingRebuild(
   projectPath: string,
 ): Promise<Array<{ id: string; text: string }>> {
-  // Validate persisted metadata before the caller makes any provider request.
-  // This is intentionally read-only and does not infer/register legacy state.
   readRegistry(projectPath)
   const db = await getConnection(projectPath)
   if (!(await db.tableNames()).includes(TABLE_NAME)) return []
   return canonicalReferences(await canonicalRecordsForEmbeddingRebuild(db))
 }
 
-/**
- * Plan an explicit rebuild only after a real response established the actual
- * vector dimension.  This is read-only: invalid probes and failed planning
- * leave the existing registry and every vector table untouched.
- */
 export async function planEmbeddingRebuild(
   projectPath: string,
-  embeddingSpace: EmbeddingSpaceIdentity | undefined,
+  embeddingSpace: KnownEmbeddingSpace,
   probeVector: unknown,
 ): Promise<EmbeddingRebuildPlanResult> {
   const validation = validateVectorsForChunks(['canonical probe'], [probeVector])
@@ -823,8 +765,8 @@ export async function planEmbeddingRebuild(
     return { success: false, error: validation.error ?? 'EMBEDDING_RESPONSE_INVALID' }
   }
 
-  const identity = normalizedIdentity(embeddingSpace, validation.dimension)
   try {
+    const identity = normalizedIdentity(embeddingSpace)
     const db = await getConnection(projectPath)
     const tableNames = await db.tableNames()
     if (!tableNames.includes(TABLE_NAME)) {
@@ -834,12 +776,9 @@ export async function planEmbeddingRebuild(
       }
     }
 
-    // Unlike ordinary reads, a failed probe/planning pass must not create a
-    // registry for a legacy table.  A registry is persisted only with a
-    // verified, successful switch below.
     const registry = readRegistry(projectPath) ?? await inferLegacyRegistry(db, tableNames)
     const canonical = await canonicalRecordsForEmbeddingRebuild(db)
-    const matching = matchingSpace(registry, identity, validation.dimension)
+    const matching = spaceForIdentity(registry, identity, validation.dimension)
     if (matching && tableNames.includes(matching.tableName)) {
       const complete = await completeForCanonicalTable(db, matching)
       const queryable = complete && await verifyQueryableEmbeddingSpace(db, matching)
@@ -856,9 +795,6 @@ export async function planEmbeddingRebuild(
       }
     }
 
-    // An incomplete or dimension-incompatible generation is never amended in
-    // place by this flow.  A separate table lets the prior active generation
-    // continue serving queries until every canonical row is verified.
     return {
       success: true,
       plan: {
@@ -876,11 +812,6 @@ export async function planEmbeddingRebuild(
   }
 }
 
-/**
- * Atomically select a previously complete generation.  It re-verifies the
- * table before changing the registry, so a failed activation cannot demote an
- * old active generation.
- */
 export async function activatePlannedEmbeddingSpace(
   projectPath: string,
   plan: EmbeddingRebuildPlan,
@@ -899,7 +830,7 @@ async function activatePlannedEmbeddingSpaceInternal(
     const db = await getConnection(projectPath)
     const tableNames = await db.tableNames()
     const registry = readRegistry(projectPath) ?? await inferLegacyRegistry(db, tableNames)
-    const matching = matchingSpace(registry, plan.identity, plan.vectorDimension)
+    const matching = spaceForIdentity(registry, plan.identity, plan.vectorDimension)
     if (!matching || !tableNames.includes(matching.tableName)) {
       return { success: false, error: 'EMBEDDING_SPACE_CHANGED' }
     }
@@ -913,12 +844,6 @@ async function activatePlannedEmbeddingSpaceInternal(
   }
 }
 
-/**
- * Build a fresh generation from a full, frozen canonical snapshot.  Every
- * validation happens before creating the new table; after creation the table
- * is removed on every unsuccessful path.  The prior registry is only written
- * after the new generation has passed completeness and query probes.
- */
 export async function rebuildPlannedEmbeddingSpace(
   projectPath: string,
   plan: EmbeddingRebuildPlan,
@@ -965,10 +890,7 @@ async function rebuildPlannedEmbeddingSpaceInternal(
     ) {
       return { success: false, count: 0, error: 'EMBEDDING_SPACE_CHANGED' }
     }
-    // A concurrent completed rebuild should be observed and replanned rather
-    // than appended to. An incomplete generation is intentionally left alone;
-    // this operation creates another isolated table instead of mutating it.
-    const existing = matchingSpace(registry, plan.identity, plan.vectorDimension)
+    const existing = spaceForIdentity(registry, plan.identity, plan.vectorDimension)
     if (
       existing
       && tableNames.includes(existing.tableName)
@@ -1030,8 +952,6 @@ async function writeDocumentInfo(
   }
   const docsTable = await db.openTable(DOCS_TABLE_NAME)
   await ensureCorpusKindColumn(docsTable)
-  // 先追加。若后续 canonical/vector/catalog 任一步失败，旧同名文档仍然存在，
-  // 回滚也只会删除本次 docId。
   await docsTable.add([docInfo])
 }
 
@@ -1084,7 +1004,6 @@ async function rollbackCurrentWrite(
         if (tableName === DOCS_TABLE_NAME) {
           await table.delete(`id = '${escapedDocId}'`)
         } else if (tableName === TABLE_NAME || tableName.startsWith(EMBEDDING_TABLE_PREFIX)) {
-          // 以本次生成的 chunk id 精确删除，避免触碰同一 docId 的历史数据。
           for (const chunkId of chunkIds) {
             await table.delete(`id = '${chunkId.replace(/'/g, "''")}'`)
           }
@@ -1098,18 +1017,12 @@ async function rollbackCurrentWrite(
   }
 }
 
-// ===== 核心操作 =====
-
-/**
- * 写入文档块到 LanceDB。
- * 文本先后均可独立检索；带向量时仅写入匹配的版本化嵌入空间。
- */
 export async function addChunks(
   projectPath: string,
   docId: string,
   fileName: string,
   chunks: string[],
-  vectors?: number[][],
+  embedding?: EmbeddingVectors,
   filePath?: string,
   metadata?: {
     chapterNumber?: number
@@ -1117,9 +1030,8 @@ export async function addChunks(
     corpusKind?: KnowledgeCorpusKind
     replacementMode?: 'by-file-name' | 'stable-id'
   },
-  embeddingSpace?: EmbeddingSpaceIdentity,
 ): Promise<{ success: boolean; chunkCount: number; error?: string }> {
-  return withKnowledgeSourceGate(getProjectDataRoot(projectPath), () => addChunksInternal(projectPath, docId, fileName, chunks, vectors, filePath, metadata, embeddingSpace))
+  return withKnowledgeSourceGate(getProjectDataRoot(projectPath), () => addChunksInternal(projectPath, docId, fileName, chunks, embedding, filePath, metadata))
 }
 
 async function addChunksInternal(
@@ -1127,7 +1039,7 @@ async function addChunksInternal(
   docId: string,
   fileName: string,
   chunks: string[],
-  vectors?: number[][],
+  embedding?: EmbeddingVectors,
   filePath?: string,
   metadata?: {
     chapterNumber?: number
@@ -1135,12 +1047,11 @@ async function addChunksInternal(
     corpusKind?: KnowledgeCorpusKind
     replacementMode?: 'by-file-name' | 'stable-id'
   },
-  embeddingSpace?: EmbeddingSpaceIdentity,
 ): Promise<{ success: boolean; chunkCount: number; error?: string }> {
   if (!validateChunks(chunks)) {
     return { success: false, chunkCount: 0, error: 'KNOWLEDGE_BASE_CHUNKS_INVALID' }
   }
-  const validation = validateVectorsForChunks(chunks, vectors)
+  const validation = validateVectorsForChunks(chunks, embedding?.vectors)
   if (validation.error) {
     return { success: false, chunkCount: 0, error: validation.error }
   }
@@ -1150,6 +1061,7 @@ async function addChunksInternal(
   let chunkIds: string[] = []
   let embeddingWrite: EmbeddingWrite | undefined
   try {
+    const identity = embedding && normalizedIdentity(embedding.embeddingSpace)
     db = await getConnection(projectPath)
     const now = new Date().toISOString()
     const corpusKind = metadata?.corpusKind ?? 'unknown'
@@ -1169,13 +1081,10 @@ async function addChunksInternal(
     const tableNames = await db.tableNames()
     const registry = await loadOrRegisterLegacyRegistry(projectPath, db, tableNames)
 
-    if (validation.vectors && validation.dimension !== undefined) {
-      const identity = normalizedIdentity(embeddingSpace, validation.dimension)
-      const existingSpace = matchingSpace(registry, identity, validation.dimension)
+    if (identity && validation.vectors && validation.dimension !== undefined) {
+      const existingSpace = spaceForIdentity(registry, identity, validation.dimension)
       const canonicalHasRows = tableNames.includes(TABLE_NAME)
         && await (await db.openTable(TABLE_NAME)).countRows() > 0
-      // 普通导入不能把新模型当作“顺手重建”。存在任何已知空间，或已有仅全文
-      // 文本但尚未显式回填时，调用方必须进入明确的 rebuild/backfill 流程。
       if (!existingSpace && (registry.spaces.length > 0 || canonicalHasRows)) {
         const active = activeSpace(registry)
         console.warn('[AI Novel VectorStore] 导入的嵌入空间与现有索引不兼容，需要先显式重建', {
@@ -1211,9 +1120,6 @@ async function addChunksInternal(
       corpusKind,
     }
     if (!validation.vectors && registry.activeGeneration !== null) {
-      // This must precede document/canonical writes. Do not restore the old
-      // active pointer on a later write failure: it may no longer cover a
-      // committed canonical row, whereas FTS remains authoritative and safe.
       writeRegistry(projectPath, registryWithNoActiveGeneration(registry))
     }
     rollbackRequired = true
@@ -1225,8 +1131,6 @@ async function addChunksInternal(
       await finaliseEmbeddingWrite(projectPath, db, registry, embeddingWrite)
     }
 
-    // The new document is durable. A partial old-document cleanup must not
-    // roll it back and leave the user with no complete copy.
     rollbackRequired = false
 
     if (metadata?.replacementMode !== 'stable-id') {
@@ -1247,7 +1151,6 @@ async function addChunksInternal(
   }
 }
 
-/** Reindex the existing identity so chapter outbox references remain valid. */
 export async function replaceDocumentChunks(projectPath: string, docId: string, chunks: string[], copy: KnowledgeCopy): Promise<{ success: boolean; chunkCount: number; error?: string }> {
   return withKnowledgeSourceGate(getProjectDataRoot(projectPath), async () => {
     const opened: Array<{ table: lancedb.Table; version: number }> = []
@@ -1282,7 +1185,6 @@ export async function replaceDocumentChunks(projectPath: string, docId: string, 
   })
 }
 
-/** 删除文档及其在所有嵌入空间中的块，不删除任何表。 */
 export async function removeDocument(projectPath: string, docId: string): Promise<boolean> {
   return withKnowledgeSourceGate(getProjectDataRoot(projectPath), () => removeDocumentInternal(projectPath, docId))
 }
@@ -1301,9 +1203,6 @@ async function removeDocumentInternal(projectPath: string, docId: string): Promi
     for (const tableName of targets) {
       if (tableNames.includes(tableName)) await (await db.openTable(tableName)).delete(`\`docId\` = '${escapedId}'`)
     }
-    // LanceDB cannot atomically delete across physical generations.  A retry is
-    // safe only after proving that every registered and orphan generation has
-    // reached the same zero-row postcondition.
     const remainingTableNames = await db.tableNames()
     const remainingTargets = new Set<string>([
       TABLE_NAME,
@@ -1336,9 +1235,6 @@ async function removeDocumentInternal(projectPath: string, docId: string): Promi
   }
 }
 
-/**
- * 清空整个项目知识库。该函数是用户明确触发的清空操作，因而会删除所有代际。
- */
 export async function clearAll(projectPath: string): Promise<boolean> {
   return withKnowledgeSourceGate(getProjectDataRoot(projectPath), () => clearAllInternal(projectPath))
 }
@@ -1377,7 +1273,7 @@ function requestMatchesActiveSpace(space: EmbeddingSpace, { queryVector, embeddi
   if (!vectorIsUsable(queryVector, space.vectorDimension)) return false
   const fingerprint = embeddingSpace?.modelFingerprint?.trim()
   if (!fingerprint || fingerprint === LEGACY_MODEL_FINGERPRINT || fingerprint.startsWith(LEGACY_COMPAT_MODEL_PREFIX)) return false
-  const requested = normalizedIdentity(embeddingSpace, queryVector.length)
+  const requested = normalizedIdentity(embeddingSpace)
   return space.modelFingerprint === requested.modelFingerprint && space.distanceMetric === requested.distanceMetric
 }
 
@@ -1392,7 +1288,6 @@ function excludedCorpusFilter(excludedCorpusKinds: readonly KnowledgeCorpusKind[
     : undefined
 }
 
-/** 统一检索入口 — 仅对当前 active 且身份匹配的空间使用向量，其他情况安全降级 FTS。 */
 export async function search(
   projectPath: string,
   queryText: string,
@@ -1509,7 +1404,6 @@ function portableText(value: unknown): string {
 
 function portableFileName(value: unknown): string {
   const fileName = portableText(value)
-  // 文件名只是标签，不当路径校验；只拒绝绝对路径，免得带出本机目录。
   if (fileName.length > 512 || path.posix.isAbsolute(fileName) || path.win32.isAbsolute(fileName)) {
     throw new Error('PORTABLE_KNOWLEDGE_INVALID')
   }
@@ -1523,7 +1417,6 @@ function portableCorpusKind(value: unknown): KnowledgeCorpusKind {
   return value
 }
 
-/** Strict non-executable projection: paths, vectors and embedding identities are not accepted. */
 export function parsePortableKnowledgeSnapshot(value: unknown): PortableKnowledgeSnapshot {
   const source = portableRecord(value)
   exactPortableKeys(source, ['version', 'documents'])
@@ -1645,12 +1538,10 @@ async function readPortableKnowledgeSnapshotInternal(projectStorageRoot: string)
   } finally { db.close() }
 }
 
-/** Reads documents and ordered canonical text under the same source mutation gate. */
 export async function readPortableKnowledgeSnapshot(projectStorageRoot: string): Promise<PortableKnowledgeSnapshot> {
   return withKnowledgeSourceGate(projectStorageRoot, () => readPortableKnowledgeSnapshotInternal(projectStorageRoot))
 }
 
-/** Creates only canonical text tables. Embeddings and machine-local registry state remain stale/rebuildable. */
 export async function restorePortableKnowledgeSnapshot(
   projectStorageRoot: string,
   value: unknown,
@@ -1744,7 +1635,6 @@ export function hashCanonicalChunkSet(chunks: readonly string[]): string {
   return createHash('sha256').update(JSON.stringify(chunks), 'utf8').digest('hex')
 }
 
-/** Validate both the document commit row and every canonical chunk for a stable import. */
 export async function getDocumentIntegrity(
   projectPath: string,
   docId: string,
@@ -1856,9 +1746,6 @@ async function getDocumentIntegrityInternal(
     corpusKind,
     chunkCount: ordered.length,
     chunkSetHash: hashCanonicalChunkSet(ordered.map(row => row.text)),
-    // A building generation is intentionally allowed to contain a bounded
-    // prefix while backfill is running.  Active/inactive registry entries are
-    // durable completion markers; unregistered rows are crash residue.
     complete: canonicalComplete && embeddingGenerations.every(generation => (
       generation.status === 'building' || generation.complete
     )),
@@ -1893,14 +1780,9 @@ async function getStatsInternal(projectPath: string): Promise<KBStats> {
   }
 }
 
-function backfillSpaceForIdentity(registry: EmbeddingSpaceRegistry, identity?: EmbeddingSpaceIdentity): EmbeddingSpace | undefined {
-  if (!identity) return activeSpace(registry) ?? registry.spaces.find(space => space.status === 'building')
-  const requested = normalizedIdentity(identity)
-  return registry.spaces.find(space => (
-    space.modelFingerprint === requested.modelFingerprint
-    && space.distanceMetric === requested.distanceMetric
-    && (space.status === 'active' || space.status === 'building')
-  ))
+function indexedSpaceForIdentity(registry: EmbeddingSpaceRegistry, identity: KnownEmbeddingSpace): EmbeddingSpace | undefined {
+  const space = spaceForIdentity(registry, normalizedIdentity(identity))
+  return space?.status === 'inactive' ? undefined : space
 }
 
 async function vectorisedIdsForSpace(db: lancedb.Connection, space: EmbeddingSpace | undefined): Promise<Set<string>> {
@@ -1926,97 +1808,18 @@ async function missingCanonicalRows(
 
 export async function getChunksWithoutVectors(
   projectPath: string,
-  embeddingSpace?: EmbeddingSpaceIdentity,
+  embeddingSpace: KnownEmbeddingSpace,
 ): Promise<{ count: number }> {
   return withKnowledgeSourceGate(getProjectDataRoot(projectPath), () => getChunksWithoutVectorsInternal(projectPath, embeddingSpace))
 }
 
 async function getChunksWithoutVectorsInternal(
   projectPath: string,
-  embeddingSpace?: EmbeddingSpaceIdentity,
+  embeddingSpace: KnownEmbeddingSpace,
 ): Promise<{ count: number }> {
   const db = await getConnection(projectPath)
   const tableNames = await db.tableNames()
   if (!tableNames.includes(TABLE_NAME)) return { count: 0 }
   const registry = await loadOrRegisterLegacyRegistry(projectPath, db, tableNames)
-  return { count: (await missingCanonicalRows(db, backfillSpaceForIdentity(registry, embeddingSpace))).length }
-}
-
-/** 返回当前模型需要回填的文本块；不在此处创建或删除表。 */
-export async function getChunksForBackfill(
-  projectPath: string,
-  batchSize: number = 50,
-  embeddingSpace?: EmbeddingSpaceIdentity,
-): Promise<Array<{ id: string; text: string }>> {
-  const db = await getConnection(projectPath)
-  const tableNames = await db.tableNames()
-  if (!tableNames.includes(TABLE_NAME)) return []
-  // Migration preflight must not create an embedding registry. If validation
-  // rejects this legacy source, the project needs to remain byte-for-byte as
-  // it was before the attempt.
-  const registry = readRegistry(projectPath) ?? await inferLegacyRegistry(db, tableNames)
-  return (await missingCanonicalRows(db, backfillSpaceForIdentity(registry, embeddingSpace))).slice(0, batchSize)
-}
-
-/**
- * 为已存在的 canonical 文本块添加向量。实际维度由更新批次决定；不覆写或
- * drop 旧表，且只有完整覆盖 canonical 表后才可能切换 active。
- */
-export async function updateChunkVectors(
-  projectPath: string,
-  updates: Array<{ id: string; vector: number[] }>,
-  embeddingSpace?: EmbeddingSpaceIdentity,
-): Promise<{ success: boolean; count: number; error?: string }> {
-  return withKnowledgeSourceGate(getProjectDataRoot(projectPath), () => updateChunkVectorsInternal(projectPath, updates, embeddingSpace))
-}
-
-async function updateChunkVectorsInternal(
-  projectPath: string,
-  updates: Array<{ id: string; vector: number[] }>,
-  embeddingSpace?: EmbeddingSpaceIdentity,
-): Promise<{ success: boolean; count: number; error?: string }> {
-  const validation = validateVectorsForChunks(updates.map(update => update.id), updates.map(update => update.vector))
-  if (validation.error || !validation.vectors || validation.dimension === undefined) {
-    return { success: false, count: 0, error: validation.error ?? 'EMBEDDING_RESPONSE_INVALID' }
-  }
-  if (new Set(updates.map(update => update.id)).size !== updates.length) {
-    return { success: false, count: 0, error: 'EMBEDDING_SPACE_BACKFILL_DUPLICATE_ID' }
-  }
-
-  let db: lancedb.Connection | undefined
-  let write: EmbeddingWrite | undefined
-  try {
-    db = await getConnection(projectPath)
-    const tableNames = await db.tableNames()
-    if (!tableNames.includes(TABLE_NAME)) return { success: false, count: 0, error: 'EMBEDDING_SPACE_BACKFILL_TARGET_MISSING' }
-    const canonicalRows = await (await db.openTable(TABLE_NAME)).query().toArray()
-    const updateById = new Map(updates.map(update => [update.id, update.vector]))
-    const records = canonicalRows
-      .filter(row => updateById.has((row as { id: string }).id))
-      .map((row) => ({
-        ...(row as Record<string, unknown>),
-        vector: updateById.get((row as { id: string }).id)!,
-      })) as ChunkRecord[]
-    if (records.length !== updates.length) {
-      return { success: false, count: 0, error: 'EMBEDDING_SPACE_BACKFILL_TARGET_MISSING' }
-    }
-
-    const registry = await loadOrRegisterLegacyRegistry(projectPath, db, tableNames)
-    write = await appendEmbeddingRecords(
-      projectPath,
-      db,
-      registry,
-      records,
-      validation.dimension,
-      normalizedIdentity(embeddingSpace, validation.dimension),
-    )
-    await finaliseEmbeddingWrite(projectPath, db, registry, write)
-    return { success: true, count: updates.length }
-  } catch (error) {
-    if (db && write) {
-      await compensateEmbeddingWrite(db, write, updates.map(update => update.id))
-    }
-    console.error('[AI Novel VectorStore] 批量更新向量失败:', error)
-    return { success: false, count: 0, error: knowledgeFailureCode(error) }
-  }
+  return { count: (await missingCanonicalRows(db, indexedSpaceForIdentity(registry, embeddingSpace))).length }
 }

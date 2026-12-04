@@ -46,7 +46,6 @@ interface ImportRunExecutionState {
 export type ImportRunGeneratedEffectCommitter<T> = (payload: unknown) => Promise<T>
 
 export interface ImportRunOrchestratorDependencies {
-  /** 查报错目录用的界面语言，取自工作流上下文；运行记录里的语言仍是 run.locale。 */
   interfaceLocale: ErrorDisplayLocale
   getRun: (runId: string) => Promise<ImportRunSnapshot | null>
   startOrResume: (runId: string, owner: string) => Promise<ImportRunStartResult>
@@ -157,18 +156,15 @@ function cancellationRequested(context: ImportRunExecutionContext): boolean {
   return context.cancelled || context.cancelRequested === true
 }
 
-/** 取消在安全边界生效：这句进运行卡片的步骤详情与日志，按导入运行的语言写。 */
 function stopIfCancelled(context: ImportRunExecutionContext, locale: ImportRunLocale): void {
   if (cancellationRequested(context)) {
-    const notice = note('导入已取消，停在了已保存的进度处。', 'Import cancelled at a safe boundary.')
+    const notice = note('导入已取消，停在了已保存的进度处。', 'Import cancelled at a safe boundary.', 'インポートをキャンセルしました。保存済みの進捗は残っています。')
     throw new WorkflowCancelledError(localize(locale, '导入已取消，停在了已保存的进度处。', 'Import cancelled at a safe boundary.'), notice)
   }
 }
 
-/** 收据或检查点与持久化记录对不上的目录键：每句都接上继续或重新导入的办法。 */
 export type ImportRecordKey = Extract<MessageKey, `error.importRecord${string}`>
 
-/** 收据或检查点与持久化记录对不上：作者无法自行修复，只能继续或重新导入。 */
 export function importRecordError(locale: ErrorDisplayLocale, key: ImportRecordKey, params?: NoteParams): AuthorError {
   return authorError(locale, { note: catalogNote(key, params) })
 }
@@ -217,7 +213,6 @@ export class ImportRunOrchestrator {
         try {
           const renewed = await this.dependencies.renewExecution(run.id, execution.current)
           if (renewed.owner !== initialAuthority.owner || renewed.epoch !== initialAuthority.epoch) {
-            // 续租拿回的执行身份变了，与主进程判定的执行代号过期是同一件事，用同一句说明。
             throw authorError(this.dependencies.interfaceLocale, { code: 'IMPORT_RUN_EXECUTION_STALE' })
           }
           execution.current = renewed
@@ -321,7 +316,6 @@ export class ImportRunOrchestrator {
       }
     } catch (error) {
       if (execution.lost) throw error
-      // 只有取消本身造成的中止才在边界记为取消；取消请求之后的真实错误照常记失败。
       if (cancellationRequested(context) && isWorkflowCancellation(error)) {
         await context.cancellationRequest?.catch(() => undefined)
         try {
@@ -336,8 +330,6 @@ export class ImportRunOrchestrator {
         }
         stopIfCancelled(context, run.locale)
       } else {
-        // 生成开始或发送前就被预算、阻断拒绝时报错只有裸码，在这里换成导入的说明；码只进诊断日志。
-        // 只改写生成阶段（global、style、blueprints）：非生成阶段抛出的码保留原报错。
         const code = IMPORT_GENERATION_STAGES.has(requestedStage) ? errorCodeOf(error instanceof Error ? error.message : error) : undefined
         const stopped = code ? importStopFailure(code, false, run.purpose) : undefined
         if (stopped) callbacks.log(localize(run.locale, `导入停止原因：${code}`, `Import stop reason: ${code}`))
@@ -533,10 +525,6 @@ export class ImportRunOrchestrator {
     return chapter => !existing.has(chapter.number)
   }
 
-  /**
-   * 续跑时先按原检查点重放已提交的批次，再对没被它们覆盖的章分批。
-   * 蓝图集合在两次运行之间可能变了，重新分批会和旧检查点重叠。
-   */
   private async executeBlueprints(run: ImportRunSnapshot, execution: ImportRunExecutionState, context: ImportRunExecutionContext, callbacks: StepCallbacks) {
     const committed = (run.completedBatches.blueprints ?? []).flatMap(checkpoint => {
       const range = parseImportRunChapterBatchCheckpointId(checkpoint)

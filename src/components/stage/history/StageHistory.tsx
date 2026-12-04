@@ -32,7 +32,6 @@ function versionName(version: VersionRecord, text: Text): string {
   return text(`${zh} v${version.version}`, `${en} v${version.version}`)
 }
 
-/** 对比区还没有对比时的一句。稿已删除时各稿正在后台重读、可能失败，不担保列表已刷新。 */
 function comparisonHint(reading: boolean, missingPicked: boolean, text: Text): string {
   if (reading) return text('正在读取…', 'Loading…')
   if (missingPicked) return text('这一稿已不存在，可能已被删除，请另选一稿。', 'This version no longer exists. It may have been deleted. Pick another version.')
@@ -66,7 +65,6 @@ function DiffView({ older, current }: { older: string; current: string }) {
   )
 }
 
-/** 读得快的章不闪「正在读取」：挂上 150ms 后才出现。用计时而不是动画延迟，减弱动画时也一样。 */
 function SlowLoading() {
   const text = useLocaleStore(s => s.text)
   const [shown, setShown] = useState(false)
@@ -77,10 +75,6 @@ function SlowLoading() {
   return shown ? <p className="stage-hist-help stage-hist-loading" role="status">{text('正在读取…', 'Loading…')}</p> : null
 }
 
-/**
- * 版本历史：左列章节，中列这一章的各稿（新的在上），右列所选一稿与当前稿的只读对比。
- * 回退用旧稿新建一稿，不覆盖、不删除任何一稿。
- */
 export default function StageHistory({ projectKey }: { projectKey: string }) {
   const text = useLocaleStore(s => s.text)
   const locale = useLocaleStore(s => s.locale)
@@ -90,7 +84,6 @@ export default function StageHistory({ projectKey }: { projectKey: string }) {
   const { chapters, loading, selectedChapter, selectChapter, versions, versionsLoading, versionsFailed, reloadVersions, readComparison, createRollbackDraft } = useVersionHistory(projectKey)
   const [selectedVersionId, setSelectedVersionId] = useState<number | null>(null)
   const [comparison, setComparison] = useState<VersionComparison | null>(null)
-  /** 刚点的那一稿已不存在（被删掉而列表还没刷新）；再点别的稿或换章时清掉。 */
   const [missingPicked, setMissingPicked] = useState(false)
   const [reverting, setReverting] = useState(false)
   const [revertOpen, setRevertOpen] = useState(false)
@@ -105,8 +98,6 @@ export default function StageHistory({ projectKey }: { projectKey: string }) {
 
   const formatTime = (value: string) => sqliteTime(value).toLocaleString(locale, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 
-  // 选的稿与对比只属于这次打开：重新打开作品后各稿重读、最新稿可能已换，留着旧对比会与新页头对不上。
-  // 还在读的旧对比不用作废：会话已切换时 readComparison 返回 null，回到「选一稿」。
   const sessionLease = project?.sessionLease
   const [pickLease, setPickLease] = useState(sessionLease)
   if (pickLease !== sessionLease) {
@@ -138,13 +129,11 @@ export default function StageHistory({ projectKey }: { projectKey: string }) {
       const next = await readComparison(versionId)
       if (!comparisonReads.current.isLatest(request)) return
       if (next === 'missing') {
-        // 这一稿已被删掉：说明一句，并重读各稿与左列稿数把它去掉。
         setSelectedVersionId(null)
         setMissingPicked(true)
         reloadVersions()
         reloadDraftCounts()
       } else if (next === null) {
-        // 作品已重新打开：回到「选一稿」，不停在正在读取。
         setSelectedVersionId(null)
       } else setComparison(next)
     } catch (error) {

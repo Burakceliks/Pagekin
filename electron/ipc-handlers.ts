@@ -25,14 +25,9 @@ import { projectAccess } from './services/project-access'
 import { getProjectDataRoot } from './services/project-data-locator'
 import { CloudProjectBindingStore } from './services/cloud-project-binding-store'
 
-/**
- * 注册所有 IPC 通道 — 在主进程启动时调用
- * (采用多控制器路由模式，解耦各个模块的庞大逻辑)
- */
 export function registerIPCHandlers() {
   assertGlobalDataReady()
 
-  // 挂载控制器路由
   registerWindowController()
   registerStageNotificationController()
   registerOfficialHomepageController()

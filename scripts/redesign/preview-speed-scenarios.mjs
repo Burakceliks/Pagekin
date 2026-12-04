@@ -117,7 +117,7 @@ function segments(nodeTimes, renderer, main, index) {
 }
 
 export const PREVIEW_SPEED_SCENARIOS = {
-  'preview-speed': { model: false, shell: 'stage', requires: { env: { PERF702_FIXTURE: `指向库版本 10 的 112 章夹具目录（里面有 projects/${BOOK}）` } }, setup: async context => {
+  'preview-speed': { model: false, requires: { env: { PERF702_FIXTURE: `指向库版本 10 的 112 章夹具目录（里面有 projects/${BOOK}）` } }, setup: async context => {
     await seedStageSample(context, { open: false })
     const { app, page, roots, invoke } = context
     const target = path.join(roots.projects, BOOK)
@@ -151,12 +151,13 @@ export const PREVIEW_SPEED_SCENARIOS = {
     }
     assert.equal(userVersion(target), before, '只读预览没有改动夹具的库版本')
     const expectedFinalized = Number(process.env.PERF702_FINALIZED ?? 112)
-    for (const item of previews) assert.deepEqual([item.state, item.finalized], ['ready', expectedFinalized], JSON.stringify(item))
+    const longtaskObserverError = renderer.longtaskObserverError ?? null
+    for (const item of previews) assert.deepEqual([item.state, item.finalized], ['ready', expectedFinalized], JSON.stringify({ ...item, longtaskObserverError }))
     const warm = previews.filter(item => item.kind === 'warm').map(item => item.productMs).sort((a, b) => a - b)
     const warmMedianMs = warm.length % 2 ? warm[warm.length >> 1] : (warm[warm.length / 2 - 1] + warm[warm.length / 2]) / 2
     const budget = Number(process.env.PREVIEW_SPEED_BUDGET_MS ?? 250)
-    assert.ok(warmMedianMs <= budget, `热预览中位 ${warmMedianMs} ms，超过 ${budget} ms：${JSON.stringify(previews)}`)
-    return { userVersion: before, workerPatched: main.workerPatched, longtaskObserverError: renderer.longtaskObserverError ?? null, warmMedianMs, previews }
+    assert.ok(warmMedianMs <= budget, `热预览中位 ${warmMedianMs} ms，超过 ${budget} ms：${JSON.stringify({ longtaskObserverError, previews })}`)
+    return { userVersion: before, workerPatched: main.workerPatched, longtaskObserverError, warmMedianMs, previews }
   } },
 }
 
@@ -175,7 +176,7 @@ function breakSample(databasePath, mode) {
   try { fs.writeSync(fd, Buffer.alloc(16, 0xff), 0, 16, pageSize * (rootPage - 1)) } finally { fs.closeSync(fd) }
 }
 
-const brokenPreview = (mode, reason) => ({ model: false, shell: 'stage', setup: async context => {
+const brokenPreview = (mode, reason) => ({ model: false, setup: async context => {
   await seedStageSample(context, { open: false })
   const databasePath = path.join(context.samplePath, '.ai-novel', 'project.db')
   await context.restart({ beforeLaunch: () => breakSample(databasePath, mode) })

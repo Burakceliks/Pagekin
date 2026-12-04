@@ -68,8 +68,6 @@ function importRows() {
 beforeEach(() => {
   mocks.handlers.clear()
   mocks.showOpenDialog.mockReset()
-  // Keep the project fixture below the production 85-character storage limit
-  // while respecting the platform's configured temporary directory.
   parent = fs.mkdtempSync(path.join(os.tmpdir(), 'an-'))
   const project = projectAccess.createProject(parent, 'novel')
   const lease = projectAccess.beginSession(project)
@@ -329,8 +327,6 @@ describe('current-project import parsing persistence', () => {
       runId: 'frozen-english-run', purpose: 'reference', locale: 'en-US', expectedProjectPath: projectRoot,
     }, session)).resolves.toEqual({ success: false, error: expectedSafeError })
 
-    // An ordinary re-selection uses a fresh UI run id and current Chinese UI
-    // locale, but matching source identity must resume the durable English run.
     await expect(handler(event, {
       runId: 'fresh-chinese-selection', purpose: 'reference', locale: 'zh-CN', expectedProjectPath: projectRoot,
     }, session)).resolves.toEqual({ success: false, error: expectedSafeError })
@@ -605,7 +601,6 @@ describe('current-project import parsing persistence', () => {
 })
 
 
-// Main error localization reads admitted global data even for rejected project IO.
 const globalEnvironmentKeys = ['AI_NOVEL_APP_DATA_HOME', 'AI_NOVEL_LEGACY_SOURCE_HOME', 'AI_NOVEL_VELA_HOME'] as const
 let globalFixtureRoot = ''
 const previousGlobalEnvironment = new Map<string, string | undefined>()

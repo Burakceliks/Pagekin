@@ -1,3 +1,4 @@
+import { ignoreFailureSync } from '../../shared/ignore-failure'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getActiveProjectSessionContext, sameProjectSessionContext } from '../../shared/project-session-context'
 import { ipc } from '../../services/ipc-client'
@@ -17,7 +18,7 @@ export function base64ToObjectUrl(base64: string, mime: string): string | null {
 
 export function revokeObjectUrl(url: string | null): void {
   if (!url) return
-  try { URL.revokeObjectURL(url) } catch { /* Browser reclaims it later. */ }
+  ignoreFailureSync('avatar object URL revocation failed', () => URL.revokeObjectURL(url))
 }
 
 export interface CharacterAvatarState {
@@ -90,7 +91,7 @@ export function useCharacterAvatar(characterId: string | null, editing: boolean)
       const response = await ipc.invokeWithProjectSession(context, 'character-avatar:choose', characterId)
       if (!response.success) {
         notice = failureText(currentInterfaceLocale(), resultFailure(response), {
-          fallback: note('头像操作暂时无法完成，请稍后重试。', 'The avatar operation could not be completed. Try again later.'),
+          fallback: note('头像操作暂时无法完成，请稍后重试。', 'The avatar operation could not be completed. Try again later.', 'アバターの操作を完了できませんでした。しばらくしてからもう一度お試しください。'),
         })
       }
       else if (!response.cancelled) {

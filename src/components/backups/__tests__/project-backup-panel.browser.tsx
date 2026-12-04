@@ -98,6 +98,63 @@ afterEach(async () => {
 })
 
 describe('ProjectBackupPanel', () => {
+  const receipt = { targetProjectId: 'internal-copy-id', targetProjectRoot: 'C:\\novels\\copy' }
+  const restoreLabels = {
+    'zh-CN': ['从本地存档恢复副本', '刷新云端世代', '恢复所选云端世代为副本'],
+    'en-US': ['Restore a copy from local archive', 'Refresh cloud generations', 'Restore selected cloud generation as a copy'],
+    'ja-JP': ['ローカルアーカイブからコピーを復元', 'クラウド世代を更新', '選んだクラウド世代をコピーとして復元'],
+  } as const
+
+  async function openRestorePanel(locale: keyof typeof restoreLabels) {
+    useLocaleStore.setState({ interfaceLocale: locale, locale: copyLocale(locale) })
+    invoke.mockImplementation(async (channel: string) => {
+      if (channel === 'cloud-backup:view') return { success: true, state: 'configured', binding: BINDING, account: ACCOUNT }
+      if (channel === 'cloud-backup:list') return { success: true, generations: [GENERATION] }
+      if (channel === 'dialog:select-project-archive') return { grantId: 'archive' }
+      if (channel === 'dialog:select-project-restore-target') return { grantId: 'target' }
+      if (channel === 'project:archive-restore' || channel === 'cloud-backup:restore-copy') return { success: true, receipt, bindingSaved: true }
+      throw new Error(`Unexpected IPC: ${channel}`)
+    })
+    await renderPanel()
+  }
+
+  async function restoreGeneration(locale: keyof typeof restoreLabels) {
+    await act(async () => button(restoreLabels[locale][1]).click())
+    await act(async () => container.querySelector<HTMLInputElement>('input[value="generation-1"]')!.click())
+    await act(async () => button(restoreLabels[locale][2]).click())
+  }
+
+  it.each([
+    ['en-US', '第一部小说-Restored copy'],
+    ['ja-JP', '第一部小说-復元したコピー'],
+  ] as const)('%s 的本地与云端恢复都建议使用本界面语言的副本名', async (locale, name) => {
+    await openRestorePanel(locale)
+    await act(async () => button(restoreLabels[locale][0]).click())
+    await restoreGeneration(locale)
+    expect(invoke.mock.calls.filter(([channel]) => channel === 'dialog:select-project-restore-target'))
+      .toEqual([['dialog:select-project-restore-target', name], ['dialog:select-project-restore-target', name]])
+  })
+
+  it.each([
+    ['zh-CN', '已恢复新副本：'], ['en-US', 'Restored copy: '], ['ja-JP', '新しいコピーとして復元しました：'],
+  ] as const)('%s 本地恢复成功提示只显示副本路径', async (locale, prefix) => {
+    await openRestorePanel(locale)
+    await act(async () => button(restoreLabels[locale][0]).click())
+    const notice = container.querySelector('p[role="status"]')?.textContent
+    expect(notice).not.toContain(receipt.targetProjectId)
+    expect(notice).toBe(prefix + receipt.targetProjectRoot)
+  })
+
+  it.each([
+    ['zh-CN', '云端世代已恢复为新副本：'], ['en-US', 'Cloud generation restored as copy: '], ['ja-JP', 'クラウド世代を新しいコピーとして復元しました：'],
+  ] as const)('%s 云端恢复成功提示只显示副本路径', async (locale, prefix) => {
+    await openRestorePanel(locale)
+    await restoreGeneration(locale)
+    const notice = container.querySelector('p[role="status"]')?.textContent
+    expect(notice).not.toContain(receipt.targetProjectId)
+    expect(notice).toBe(prefix + receipt.targetProjectRoot)
+  })
+
   it('导出时显示当前阶段，晚到的旧阶段不往回跳，资料被改整次重来时从读取作品重新显示，导出结束后不再显示（#702）', async () => {
     const exported = deferred<unknown>()
     invoke.mockImplementation(async (channel: string) => {
@@ -149,7 +206,7 @@ describe('ProjectBackupPanel', () => {
     await act(async () => button('从本地存档恢复副本').click())
     expect(invoke).toHaveBeenCalledWith('dialog:select-project-restore-target', '恢复副本')
     expect(invoke).toHaveBeenCalledWith('project:archive-restore', { archiveGrantId: 'archive-grant', targetGrantId: 'restore-grant' })
-    expect(container.textContent).toContain('restored-copy')
+    expect(container.textContent).toContain('C:\\novels\\copy')
     expect(useProjectStore.getState().currentProject).toBeNull()
   })
 
@@ -323,7 +380,7 @@ describe('ProjectBackupPanel', () => {
     expect(invoke).toHaveBeenCalledWith('project:archive-restore', {
       archiveGrantId: 'archive-grant', targetGrantId: 'restore-target-grant',
     })
-    expect(container.textContent).toContain('copy-1')
+    expect(container.textContent).toContain('C:\\novels\\book-restored')
     expect(openProject).not.toHaveBeenCalled()
     expect(useProjectStore.getState().currentProject).toBe(PROJECT)
     const archiveCalls = invoke.mock.calls.filter(([channel]) => String(channel).startsWith('project:archive-'))

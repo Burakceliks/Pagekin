@@ -1,5 +1,5 @@
 import { configText } from '../../shared/novel-config-ai-sources'
-import type { DraftMeta } from '../../services/draft-index'
+import type { DraftMeta } from '../../../electron/repositories/draft-repository'
 import type { NovelConfig } from '../../shared/ipc-channels'
 import type { ReviewCycleProjection } from '../../shared/review-cycle'
 import type { EditorTab } from '../editor-store'

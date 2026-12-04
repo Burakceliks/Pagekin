@@ -18,13 +18,11 @@ interface AvatarEvent {
 }
 
 export interface CharacterAvatarControllerDependencies {
-  /** Must validate event + projectId + leaseId + canonical root before returning. */
   resolveService(event: AvatarEvent, context: ProjectSessionContext): CharacterAssetService | null
 }
 
 function text(zh: string, en: string): string { return mainText(app.getLocale(), zh, en) }
 
-/** 资产服务抛的码换成头像专用的已登记码：同名通用码在别处另有说法。 */
 const FAILURES = {
   INVALID_SENDER: 'CHARACTER_AVATAR_SENDER_INVALID',
   INVALID_CHARACTER_ID: 'CHARACTER_AVATAR_ID_INVALID',

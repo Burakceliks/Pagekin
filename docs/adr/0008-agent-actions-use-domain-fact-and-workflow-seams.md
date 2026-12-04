@@ -25,11 +25,8 @@ AI 写作助手的普通文件写入只产生助手文件产物，不得以同�
 
 - `MAX_TOOL_ROUNDS`：ReAct 循环最大次数（防止死循环）
 - `ConfigImpactBlueprintProposal`：字段来历：这是从一次性的小说配置影响预览里选出的单个蓝图差异，接口名只说是蓝图提案（原文：One optional blueprint diff selected from a transient novel-config impact preview.）
-- `LLMGenerateFn`：LLM 生成函数签名（由 agent-store 提供实际实现）
-- `observationParts`：依次执行每个 tool_call。配置影响预览中明确选择的蓝图差异会在 配置写入成功后插入此轮，并继续走同一条确认与工具执行路径。
 - 现行规则：等待确认的卡片已代表这次调用，开始执行后的完成更新同一张卡而不再追加第二张（原文：The waiting confirmation card already represents this call. Its completion below updates that same card instead of appending a second one when execution begins.）
 - 现行规则：不需要确认的 Tool 也要有一张可见的生命周期卡片（原文：Non-confirming tools still need one visible lifecycle card.）
-- `observation`：将所有 tool 结果作为 user role 的 observation 注入 加上明确提示，防止 LLM 误以为这是用户新发言
 - 现行规则：已派发的写入同样只等有限的前台时间，但报告为结果未知而不是已取消或可重试（原文：A dispatched write gets the same finite foreground wait, but is reported as unknown rather than cancelled/retryable.）
 
 ### `src/services/agent/context-builder.ts`
@@ -110,3 +107,62 @@ AI 写作助手的普通文件写入只产生助手文件产物，不得以同�
 ### `src/components/panels/agent/SlashCommandMenu.tsx`
 
 - `query`：搜索关键词（/ 后面的文字）
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/controllers/__tests__/agent-generation-controller.test.ts`
+
+- 损坏探针只篡改后续持久化绑定，早先子来源应保持原样。（原文：A corruption probe targets only the later persisted binding. It does not claim this is a normal author edit or change the earlier child source.）
+
+### `electron/repositories/generation-run-repository.ts`
+
+- `agentResponse`：agentResponse 由主进程解析作执行控制，不能混入可见小说产物。（原文：Main-parsed execution control, never part of the visible novel artifact.）
+
+### `electron/services/__tests__/graph-generation.test.ts`
+
+- `saved`：历史候选布局先滤掉 null，首个有效候选的索引因此为零，夹具须保留该布局。（原文：Frozen legacy layout: filtering null made the first valid candidate index 0.）
+- 即便回执哈希自洽，已保存效果也不能移给另一个候选。（原文：A self-consistent receipt hash cannot move a saved effect to another candidate.）
+
+### `electron/services/agent-domain-tool-effect.ts`
+
+- `commitAgentDomainTool`：只有在所捕获项目的事务内并经作者确认实际动作后才能提交领域工具效果。（原文：Called only inside the captured project's transaction, with a confirmed actual action.）
+
+### `electron/services/agent-generation-context.ts`
+
+- 生成动作不能将需确认的工作流注册降级为免确认读取。（原文：The generated action cannot turn workflow registration into an unconfirmed read.）
+- `buildAgentGenerationContext`：身份模板和核心设定必须来自主进程取得的绑定快照。（原文：The identity template and core below were read by main in the binding snapshot.）
+
+### `electron/services/agent-generation.ts`
+
+- `AgentGeneration`：Agent 导航和控制复用既有运行及尝试收据，不另设预算或写入者。（原文：Agent navigation/control lives on existing runs and attempt receipts. No second budget or writer.）
+- 渲染层工具可能在旧所有者关闭前已提交，未完成认领须视为结果未知，不能重跑。（原文：A renderer-owned tool may have crossed its commit point before the old owner closed. Its unfinished claim is an unknown result, never permission to rerun.）
+- 恢复已完成响应只重获控制权，不能改历史输入或重新调模型。（原文：Resume control of a finished response without rewriting that response's historical input binding or dispatching a new model attempt.）
+- 已返回或结果未知的工具，重启后也不得静默重新派发。（原文：A returned/unknown invocation is never silently redispatched, including after restart.）
+- 只有前序工具结果都已落盘才能按当前实际状态绑定新阶段，继续共用父预算。（原文：All prior tools have durable outcomes. A fresh stage binds the resulting actual project state without allocating another parent budget.）
+- 子效果只能由主进程现有正式写入方在所属领域事务内提交。（原文：Only main's existing formal writers call this inside their domain transaction.）
+
+### `electron/services/generation-run-service.ts`
+
+- `agentToolNames`：主进程按冻结的 Agent 工具清单选择输出投影。（原文：Main-only output projection selected from the frozen Agent tool manifest.）
+- XML、DSML 或 JSON 在分类前不能流入用户可见的产物通道。（原文：Protocol may arrive as XML, DSML or raw JSON. Do not stream it through the user-artifact channel before its role is known.）
+
+### `electron/services/generation-source-binding.ts`
+
+- `agentInput`：Agent 输入只供内部准入，不接受通用 generation:begin 提交。（原文：Internal Agent admission input; never accepted through generic generation:begin.）
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/components/panels/agent/artifact-open.ts`
+
+- `content`：只信任工具执行时冻结在产物上的项目身份，绝不借用点击时的当前项目。
+
+### `src/services/workflows/chapter-workflow.ts`
+
+- `generationModelId`：助手选定的模型仅冻结在本次草稿运行上。（原文：A frozen Agent-originated model choice for this draft run only.）
+
+### `src/services/workflows/creative-workflow-launcher.ts`
+
+- `CreativeWorkflowLaunchOptions`：助手发起写稿时可附渲染端选定的模型，但模型选择不得来自语言模型构造的 CreativeIntent。（原文：A renderer-owned model choice may accompany an Agent-originated draft run. It is intentionally not part of CreativeIntent, which is built from LLM tool arguments.）
+- `assertActive`：assertActive 是登记权威运行前由调用方掌控的最后一个取消检查点。（原文：Last caller-owned cancellation gate before authoritative registration.）
+- `onRegistered`：只有运行已经在权威 store 可见后才能触发 onRegistered。（原文：Called only after the workflow run is visible in the authoritative store.）
+- `launchCreativeWorkflow`：创作意图变成可观察工作流运行须统一经过启动入口。（原文：The sole seam for turning a creative intent into an observable workflow run.）

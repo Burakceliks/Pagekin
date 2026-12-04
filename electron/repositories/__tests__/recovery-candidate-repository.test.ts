@@ -284,12 +284,10 @@ describe('RecoveryCandidateRepository project-local seam', () => {
     RecoveryCandidateRepository.resolve(replacement.candidateId, 'continued')
 
     expect(RecoveryCandidateRepository.listPending()).toEqual([])
-    // 已处理的恢复稿再保存或再处理：稳定码，界面按语言说明（#474）。
     expect(() => RecoveryCandidateRepository.resolve(original.candidateId, 'discarded')).toThrow(/^RECOVERY_CANDIDATE_NOT_PENDING$/u)
     expect(() => RecoveryCandidateRepository.updatePending(replacement.candidateId, '再改一次')).toThrow(/^RECOVERY_CANDIDATE_NOT_PENDING$/u)
   })
 
-  // 重复点击或两个窗口各采用一次：第二次要说「已处理」，不能说来源变了、让作者重新生成（#484）。
   it.each(['continued', 'discarded'] as const)('reports an already-%s candidate as handled when it is continued again', first => {
     const recorded = RecoveryCandidateRepository.record({
       runId: `run-repeat-${first}`,
@@ -308,7 +306,6 @@ describe('RecoveryCandidateRepository project-local seam', () => {
     let failure: unknown
     try { RecoveryCandidateRepository.resolve(recorded.candidateId, 'continued') } catch (error) { failure = error }
 
-    // db:recovery-candidate-resolve 把报错按 String(error) 交给界面。
     expect(String(failure)).toBe('Error: RECOVERY_CANDIDATE_NOT_PENDING')
     expect(displayedErrorMessage(shown('zh-CN'), String(failure))).toBe('这份恢复稿已经处理过（已采用或已丢弃），请刷新后再看。')
     expect(displayedErrorMessage(shown('en-US'), String(failure))).toBe('This recovered draft was already handled (used or discarded). Refresh to see the current state.')

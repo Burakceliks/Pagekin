@@ -120,10 +120,18 @@ beforeEach(() => {
 })
 
 describe('character store project context', () => {
-  it('normalizes a legacy draft role before rebasing it into renderer state', async () => {
+  it('preserves the canonical roles from the roster read when loading characters', async () => {
+    const roles: CharacterCard['role'][] = ['protagonist', 'supporting', 'antagonist', 'minor']
+    invoke.mockResolvedValueOnce(rosterReadFromCards(roles.map(role => ({ ...character(role), role }))))
+
+    await useCharacterStore.getState().load(PROJECT_A)
+
+    expect(invoke).toHaveBeenCalledWith('db:character-roster-read', PROJECT_A)
+    expect(useCharacterStore.getState().characters.map(card => card.role)).toEqual(roles)
+  })
+
+  it('clears a draft that matches the persisted character on load', async () => {
     const persistedCharacter = { ...character('旧角色'), role: 'supporting' as const }
-    const legacyDraftCharacter = { ...persistedCharacter } as Partial<CharacterCard>
-    delete legacyDraftCharacter.role
     useEditorStore.setState({
       draftLedgers: {
         [CHARACTER_DRAFT_TAB.id]: JSON.stringify({
@@ -131,7 +139,7 @@ describe('character store project context', () => {
           projects: [{
             projectKey: PROJECT_A,
             baseValue: [persistedCharacter],
-            draftValue: [legacyDraftCharacter],
+            draftValue: [persistedCharacter],
           }],
         }),
       },
@@ -159,7 +167,7 @@ describe('character store project context', () => {
             {
               projectKey: PROJECT_A,
               baseValue: [{ name: 'A 草稿', role: 'supporting' }],
-              draftValue: [{ name: 'A 草稿', notes: '本地修改' }],
+              draftValue: [{ name: 'A 草稿', role: 'supporting', notes: '本地修改' }],
             },
             projectBOpaqueDraft,
           ],
@@ -264,7 +272,7 @@ describe('character store project context', () => {
     )
     expect(useCharacterStore.getState()).toMatchObject({
       characters: [],
-      selectedName: null,
+      selectedId: null,
       rosterRevision: 2,
     })
   })
@@ -357,7 +365,7 @@ describe('character store project context', () => {
     expect(useCharacterStore.getState()).toMatchObject({
       characters: [character('B 角色')],
       dataProjectKey: PROJECT_B,
-      selectedName: 'B 角色',
+      selectedId: 'id:B 角色',
     })
   })
 
@@ -416,7 +424,7 @@ describe('读名单期间选中角色', () => {
     release([character('甲'), character('乙')])
     await reload
 
-    expect(useCharacterStore.getState()).toMatchObject({ selectedId: 'id:乙', selectedName: '乙' })
+    expect(useCharacterStore.getState()).toMatchObject({ selectedId: 'id:乙' })
   })
 
   it('连读两次名单、先发的那次后回来：名单是后一次读到的', async () => {
@@ -438,6 +446,6 @@ describe('读名单期间选中角色', () => {
     invoke.mockResolvedValueOnce([character('甲'), character('乙')])
     await useCharacterStore.getState().load(PROJECT_A)
 
-    expect(useCharacterStore.getState()).toMatchObject({ selectedId: 'id:甲', selectedName: '甲', lastError: null })
+    expect(useCharacterStore.getState()).toMatchObject({ selectedId: 'id:甲', lastError: null })
   })
 })

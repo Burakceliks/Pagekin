@@ -22,20 +22,13 @@ export interface AnalyzeWritingStyleOptions {
   sampleText?: string
   sampleTexts?: string[]
   chapters?: ImportedChapter[]
-  /** 作者原稿导入只补空白：保存结果按库里的值发布，作者还没保存的文风保留。 */
   fillEmpty?: boolean
 }
 
-/**
- * 文风分析命令
- * 从已写章节中采样正文，调用 AI 提炼作者文风特征，
- * 结果写入 NovelConfig.writingStyle 以锚定后续生成/修稿。
- */
 export class AnalyzeWritingStyleCommand extends BaseWorkflowCommand<string> {
   constructor(
     private options: AnalyzeWritingStyleOptions = {},
     generationDependencies?: WorkflowGenerationRuntimeDependencies,
-    /** 返回实际保存下来的文风（作者原稿补空时可能保留原值）；不返回就当作照写。 */
     private readonly persistWritingStyle?: (writingStyle: string, generationRunHandle?: MainGenerationRunHandle) => Promise<string | void>,
   ) {
     super(generationDependencies)
@@ -72,7 +65,6 @@ export class AnalyzeWritingStyleCommand extends BaseWorkflowCommand<string> {
     } else {
       callbacks.log(text('正在采样已有章节正文...', 'Sampling existing chapter text...'))
 
-      // 采样策略：取最近 5 章的正文（从数据库查询）
       try {
         const maxChap = await ipc.invokeWithProjectSession(projectSession, 'db:draft-get-max-finalized-chapter', context.projectPath)
         if (maxChap <= 0) {
@@ -112,7 +104,6 @@ export class AnalyzeWritingStyleCommand extends BaseWorkflowCommand<string> {
 
     const sampleText = sampleTexts.join('\n\n---\n\n')
     const prompt = new BasePromptBuilder(template, writingLanguage)
-      // 使用 protected variables 需要通过子类或反射，这里使用 build 前手动设置
       ; (prompt as unknown as { variables: { sample_text: string } }).variables = { sample_text: sampleText }
     const finalPrompt = prompt.build()
 
@@ -136,7 +127,6 @@ export class AnalyzeWritingStyleCommand extends BaseWorkflowCommand<string> {
         return ''
       }
 
-      // 先持久化，成功后再更新内存态，避免 DB 保存失败时 UI 残留未落库的文风。
       this.assertNotCancelled(context)
       const mainOwned = this.requireGenerationExecution().mainOwned
       const fillEmpty = this.options.fillEmpty === true && this.persistWritingStyle !== undefined
@@ -160,7 +150,7 @@ export class AnalyzeWritingStyleCommand extends BaseWorkflowCommand<string> {
       } else {
         const saveResult = await ipc.invokeWithProjectSession(projectSession, 'db:project-core-update',
           { writingStyle: cleanResult }, context.projectPath)
-        if (!saveResult.success) throw workflowMainProcessError(context.interfaceLocale, specificWriteFailure(saveResult), '文风特征保存失败', 'Failed to save the writing-style profile.')
+        if (!saveResult.success) throw workflowMainProcessError(context.interfaceLocale, specificWriteFailure(saveResult), '文风特征保存失败', 'Failed to save the writing-style profile.', '文体の特徴を保存できませんでした。')
       }
       if (!sameProjectSessionContext(
         projectSession,
@@ -170,7 +160,6 @@ export class AnalyzeWritingStyleCommand extends BaseWorkflowCommand<string> {
       }
       this.assertNotCancelled(context)
       const { publishSavedNovelConfig, updateNovelConfig } = useProjectStore.getState()
-      // 只补空白时作者还没保存的文风不动，只把库里的值记为已保存。
       if (fillEmpty) publishSavedNovelConfig({ writingStyle: savedStyle }, projectSession, 'unsaved-edits')
       else if (!mainOwned) updateNovelConfig({ writingStyle: savedStyle }, projectSession)
       callbacks.log(text(

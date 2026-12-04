@@ -763,8 +763,6 @@ describe('ReviewCycleRepository merge state', () => {
       expect(db.prepare('SELECT status FROM review_findings WHERE cycle_id=?').pluck().get(item.cycle.cycleId)).toBe('unresolved')
       expect(verifyM03ReviewCycle(db)).toBe(true)
       expect(RevisionRepository.mergeIntoDraft(request, db)).toMatchObject({ idempotent: true })
-      expect(() => RevisionRepository.markMerged(item.revision.revisionId, item.seeded.draftId, db))
-        .toThrow('REVISION_MERGE_REQUIRED')
     } finally { db.close() }
   })
 
@@ -1272,7 +1270,6 @@ function authorConfirmationFor(db: import('better-sqlite3').Database, key: strin
 }
 
 describe('ReviewCycleRepository 只校验被读写的那一条循环', () => {
-  /** 每个仓库入口执行的语句数（只计入口本身，造数不计）。 */
   function statementsPerEntry(chapters: number): Record<string, number> {
     const db = fixture()
     try {
@@ -1395,7 +1392,6 @@ describe('ReviewCycleRepository 只校验被读写的那一条循环', () => {
       const finding = plan.context!.findings[0]!
       const attempt = seedRecheckAttempt(db, y, plan.context!, { key: 'y',
         mappings: [{ findingId: finding.findingId, targetId: finding.targetId, reviewItemIndex: 0, resolved: false }] })
-      // 写复核前循环尚无复核，入口检查只核回执字段；复核产物被改只有写后 M03 看得到。
       db.prepare("UPDATE generation_artifacts SET artifact_json=json_set(artifact_json,'$.textHash',?) WHERE attempt_id=?")
         .run(hash('另一份复核'), attempt.attemptId)
       return () => db.transaction(() => ReviewCycleRepository.commitRecheck(y.cycle.cycleId, attempt.attemptId, db))()

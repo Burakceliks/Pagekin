@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../shared/ignore-failure'
 import { useEffect } from 'react'
 import { editorSaveHandler, useEditorStore } from '../../stores/editor-store'
 import { useLayoutStore } from '../../stores/layout-store'
@@ -10,7 +11,8 @@ function saveActiveTab(): void {
   const { tabs, activeTabId } = useEditorStore.getState()
   const tab = tabs.find(candidate => candidate.id === activeTabId)
   if (!tab?.dirty) return
-  void editorSaveHandler(tab)?.().catch(() => undefined)
+  const save = editorSaveHandler(tab)
+  if (save) void ignoreFailure('active tab shortcut save failed', save)
 }
 
 export function useStageShortcuts({ library, focus, mac = IS_MAC }: { library: boolean; focus: boolean; mac?: boolean }): void {

@@ -74,7 +74,6 @@ export function validateEditorInlineInput(input: EditorInlineInput): EditorInlin
 }
 const sentenceEnd = /(?:\r?\n\s*\r?\n|[。！？!?…][”’"'）)\]】」』]*|\.[”’"')\]]*(?=\s|$))/gu
 const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff
-/** 选区前最后 maxChars 字，从其中第一个句末之后开始。 */
 function textBefore(text: string, maxChars: number): string {
   if (text.length <= maxChars) return text.trim()
   let tail = text.slice(-maxChars)
@@ -83,7 +82,6 @@ function textBefore(text: string, maxChars: number): string {
   return (boundary ? tail.slice(boundary.index + boundary[0].length).trim() : '') || tail.trim()
 }
 const cutMark = ['……（本章后面还有，这里只摘开头）', '… (the chapter goes on; only its opening is shown)'] as const
-/** 选区后最前 maxChars 字，截到其中最后一个句末；截过就标明后面还有，免得模型把摘录末尾当成章末。 */
 function textAfter(text: string, maxChars: number, english: boolean): string {
   if (text.trimEnd().length <= maxChars) return text.trim()
   let head = text.slice(0, maxChars)
@@ -110,10 +108,6 @@ function selectMaterials(context: EditorInlineContext, inputTokens: number): Edi
   }
   return { included, omitted }
 }
-/**
- * 有章节上下文或是续写时按额度选一次材料；没有章号的续写只有前文和后文。
- * 重建时传回开跑时冻结的上下文，沿用它的材料（升级前的运行没有材料，照旧替换选区）。
- */
 export function buildEditorInlineContext(input: EditorInlineInput, writingLanguage: WritingLanguage, template: PromptTemplate, inputTokens = Infinity,
   frozen?: Pick<EditorInlineContext, 'materials'>): EditorInlineContext {
   const valid = validateEditorInlineInput(input)
@@ -143,7 +137,6 @@ export function readEditorInlineTask(run: DurableGenerationRun): GenerationTask 
   if (!task || textHash(JSON.stringify(task)) !== run.binding.sourceManifest.editorInlineTaskHash) throw new Error('GENERATION_EDITOR_TASK_INVALID')
   return structuredClone(task)
 }
-/** 同一段原文在章里出现不止一次时，批注针对的是第几处。 */
 function occurrence(documentText: string, annotation: { from: number; selectedText: string }): { nth: number; total: number } | null {
   let total = 0, nth = 0
   for (let at = documentText.indexOf(annotation.selectedText); at !== -1; at = documentText.indexOf(annotation.selectedText, at + 1)) {
@@ -183,7 +176,6 @@ const settingDocument = {
   preceding: ['【选中正文之前的文档】', '[Document text before the selection]'],
   following: ['【选中正文之后的文档】', '[Document text after the selection]'],
 } as const
-/** 有后文的续写插在中间，后文第一句就是停止点；选区在末尾时没有。 */
 function followingOpening(context: EditorInlineContext): string | undefined {
   const following = editorInlineInsertsAfterSelection(context) ? context.materials!.included.find(block => block.kind === 'following')?.text : undefined
   if (!following) return undefined

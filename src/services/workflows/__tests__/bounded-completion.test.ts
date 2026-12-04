@@ -1,7 +1,7 @@
 import { composeVisibleContinuation, CONTINUATION_VISIBLE_TAIL_CHARS, VISIBLE_CONTINUATION_VERSION } from '../../../shared/visible-continuation'
 import { assertMechanicallyCompleteVisibleText } from '../../../shared/visible-text-integrity'
 import { describe, expect, it, vi } from 'vitest'
-import { createGenerationHarness } from '../../generation/generation-harness'
+import { createGenerationHarness } from '../../generation/test-harness'
 import type { GenerationTransportDiagnostics } from '../../../shared/generation-contract'
 import { shown } from '../../../i18n/__tests__/shown-locale'
 

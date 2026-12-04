@@ -1,4 +1,5 @@
 import { ipc } from './ipc-client'
+import { ignoreFailure } from '../shared/ignore-failure'
 import type { ProjectSessionContext } from '../shared/ipc-channels'
 import type { FinalizationGenerationSlot, FinalizationGenerationRecovery } from '../shared/finalization-generation'
 import type { FinalizedCharacterArtifact } from '../shared/finalized-character-generation'
@@ -28,7 +29,13 @@ export async function runFinalizationGeneration(options: {
       || (['finalizationId', 'draftId', 'chapterNumber', 'contentHash'] as const).some(key => actual.source[key] !== options.slot.source[key])
       || value.effect && value.effect.stepKey !== options.slot.stepKey) throw new Error('FINALIZATION_GENERATION_IDENTITY_MISMATCH')
   }
-  const timer = setInterval(() => { if (options.cancelled()) void cancel()?.catch(() => {}) }, 25)
+  const timer = setInterval(() => {
+    if (!options.cancelled()) return
+    const pending = cancel()
+    if (!pending) return
+    clearInterval(timer)
+    void ignoreFailure(`Failed to cancel finalization generation for run ${recovery!.view.handle.runId}`, () => pending)
+  }, 25)
   try {
     recovery = await ipc.invokeWithProjectSession(session, 'finalization-generation:read', { slot: options.slot })
     if (recovery) validate(recovery)
@@ -62,7 +69,7 @@ export async function runFinalizationGeneration(options: {
       if (receipt.outcome.status !== 'completed' || receipt.outcome.finishReason !== 'stop') throw new Error('FINALIZATION_GENERATION_INCOMPLETE')
       candidates = receipt.run.candidates ?? receipt.run.artifacts
       const reference = receipt.outcome.receipt.visibleArtifact
-      candidate = candidates.find(item => item.artifactId === reference?.artifactId && item.revision === reference.revision && item.textHash === reference.textHash)
+      candidate = candidates.find(item => item.artifactId === reference.artifactId && item.revision === reference.revision && item.textHash === reference.textHash)
     }
     if (!candidate || candidate.status !== 'completed' || candidate.compositionEligible !== true) {
       throw new Error(executed || candidate?.status === 'completed' ? 'FINALIZATION_GENERATION_RESULT_UNUSABLE' : 'FINALIZATION_GENERATION_ARTIFACT_REQUIRED')

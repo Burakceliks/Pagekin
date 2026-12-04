@@ -39,7 +39,6 @@ const chatModel: ModelProfile = {
   purposes: ['generation'],
 }
 
-/** undici 的 fetch 把底层失败包成 TypeError('fetch failed')，真正的原因在 cause 上（形状取自 Electron 44 实测）。 */
 function fetchFailed(cause: object): TypeError {
   return new TypeError('fetch failed', { cause })
 }

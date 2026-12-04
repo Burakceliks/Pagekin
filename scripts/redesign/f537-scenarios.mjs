@@ -164,15 +164,15 @@ async function stopAuthorInference(context) {
   const stepError = await failedStepError(page)
   await page.waitForTimeout(400)
   await shoot('f537-author-stop-card')
-  assert.match(stepError, /这次导入的请求次数或运行时长已到上限，这一批没有发送/u, stepError)
-  assert.match(stepError, /原稿正文已经导入并保存，只是 AI 反推的设定、文风或蓝图没有做完，可以在设定页和蓝图页手动补齐/u, stepError)
+  assert.match(stepError, /原稿正文已保存，AI 反推的请求次数或运行时长到了上限/u, stepError)
+  assert.match(stepError, /点「继续导入」接着反推，或在设定页和蓝图页手动补齐/u, stepError)
   assert.doesNotMatch(stepError, /重新开始/u, '作者原稿不指向重新开始')
   assert.doesNotMatch(stepError, /[A-Z]{3,}_[A-Z]/u, '运行卡片的说明不露错误码')
   return { stepError }
 }
 
 export const F537_SCENARIOS = {
-  'f537-import-252': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
+  'f537-import-252': { model: true, setup: seedStageSample, run: async context => {
     const { app, page, roots, fake, shoot } = context
     fake.replyImport()
     await startImport(app, page, referenceNovel(roots, 252), 252)
@@ -205,7 +205,7 @@ export const F537_SCENARIOS = {
     assert.equal(measured.blueprints, 252)
     return measured
   } },
-  'f537-stop-time': { model: true, shell: 'stage', setup: seedStageSample, run: stopOnActiveTime },
-  'f537-stop-before-send': { model: true, shell: 'stage', setup: seedStageSample, run: stopBeforeSend },
-  'f537-author-stop': { model: true, shell: 'stage', setup: seedEmptyBook, run: stopAuthorInference },
+  'f537-stop-time': { model: true, setup: seedStageSample, run: stopOnActiveTime },
+  'f537-stop-before-send': { model: true, setup: seedStageSample, run: stopBeforeSend },
+  'f537-author-stop': { model: true, setup: seedEmptyBook, run: stopAuthorInference },
 }

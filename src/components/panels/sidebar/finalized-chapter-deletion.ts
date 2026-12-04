@@ -45,10 +45,8 @@ function deletionSurfaceConfig(
   displayName: string,
   text: Localize,
 ): DeletionSurfaceConfig {
-  // 清理没做完时，在这一章的单章视图里提示重试。
   const retryWhere = '在这一章的页面里'
   const retryWhereEn = 'on this chapter’s page'
-  // 删除进回收站（ADR-0025）：不推连续性水位，所以不说要点会待更新，只说后面的章节可能依赖这一章的情节。
   const consequence = [
     '正文和全部版本会移到回收站，可以随时恢复。',
     '后面的章节如果用到了这一章的情节，可能要跟着改。',
@@ -169,7 +167,6 @@ async function confirmLegacyKnowledgeAbsent(
   return finishCommittedDeletion(input, projectSession, result, config)
 }
 
-/** 删除已定稿的这一章：单章视图的章节操作直接调用，删除这一稿（draft-deletion）删到定稿时也走这里。 */
 export async function deleteFinalizedChapter(
   input: DeleteFinalizedChapterInput,
 ): Promise<ChapterDeletionResult | null> {
@@ -209,7 +206,6 @@ export async function deleteFinalizedChapter(
   return finishCommittedDeletion(input, projectSession, result, config)
 }
 
-/** Resume a persisted legacy-provenance receipt from the Manuscript status row. */
 export async function confirmLegacyKnowledgeAbsentAndContinue(
   input: DeleteFinalizedChapterInput,
   operationId: string,

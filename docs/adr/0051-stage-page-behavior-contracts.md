@@ -352,3 +352,159 @@
 
 - `useChapterThreadTasks`：写前弹层的线索：挂载时就读，主按钮旁的小字才有数。读不出来只是不显示，不挡开写。
 - `threadReads`：只认最后一次发出的请求：刚点完延后，先发的列表请求晚到也不能盖掉新结果。
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/components/backups/ProjectBackupPanel.tsx`
+
+- 前半句是面板自己的文案，按界面语言接标点。
+
+### `src/components/characters/CharacterCardImportButton.tsx`
+
+- `Job`：待发送的一次提取：材料与发送时要用的模型。
+- 外发确认是同一个对话框里的第二步。
+- 两步的按钮各自带 key 重挂：第一步按钮上的回车连按落在第二步的「返回」上。外发要在第二步单独点一次， 落在同一位置的双击第二下（detail > 1）不算确认。
+
+### `src/components/dialogs/use-architecture-confirm-form.ts`
+
+- `archStatus`：每节是否已有内容：决定覆盖还是新生成、角色名单是否要重新生成角色卡。
+- `confirmed`：每节是否已确认（与架构页徽标同一判定）：决定状态文字与默认勾选；不传时按 archStatus。
+- `useArchitectureConfirmForm`：架构确认对话框的表单：步骤勾选、大纲范围、每章目标字数、作者指导与提交前校验。架构阶段与架构文档页的生成对话框共用。
+- `synopsisRangeIssueText`：选定范围为什么会被主进程拒绝；能开跑时为 null。
+- `statusLabel`：状态文字：已确认；有内容但未确认（大纲没写完或被打断、名单待修复）为不完整，与架构页徽标同一叫法；没有内容或大纲只有序章为待生成。
+
+### `src/components/dialogs/use-batch-chapter-form.ts`
+
+- `useBatchChapterForm`：批量创作对话框的表单：起始章、章数、每章目标、完成模式（自动定稿要再确认一次）、本次模型与一致性预检。 批量写稿对话框用它；每次打开都应是新的实例，见对话框的会话包装。
+- 允许暂时为空：清空后重新输入时不被立刻填回 1；失焦时与开始写时再规整。
+
+### `src/components/dialogs/use-directory-config-form.ts`
+
+- `existingCount`：已有蓝图章节数（影响「追加」模式的默认值）
+- `onConfirm`：返回是否已启动；作者在确认环节取消时返回 false，对话框保持原样、不提示。
+- `useDirectoryConfigForm`：生成章节蓝图对话框的表单：范围、每章目标、追加或覆盖、节奏指导、继续未完成的范围、重试角色同步。 生成蓝图对话框用它；没有打开作品时返回 null。
+- 覆盖/追加模式选择 (仅当 existingCount > 0 时有效)
+- `rangeDefaultsFor`：范围默认值按哪次打开、从哪一章接着算出；这两者没变时（取消确认或启动失败后重开）保留作者填的起止章。
+
+### `src/components/editor/ArchFileViewer.tsx`
+
+- `ARCH_META`：视图头与生成按钮的名字取 ARCH_STEP_NAMES；角色名单一节在这里看到的是名单的只读全文。
+- `judged`：有内容决定覆盖还是新生成，已确认决定默认勾选；两者与架构页共用 judgeArchCore。
+- 当前文件在编辑器里有未保存的内容时，生成会覆盖它而不是新生成。是否已确认只影响默认勾选，而当前文件总是勾选的，不必按编辑器内容再判。
+
+### `src/components/editor/review-checklist.ts`
+
+- `refreshed`：界面上的循环由复验完成的广播触发重读；这里只读一次决定提示。
+- `severityCopy`：严重程度的名称、处理建议与计数用词；两种审稿界面共用。
+- `includedCount`：审稿项要不要用于修稿：纳入为勾选。「通过」只展示，没有勾选框。
+
+### `src/components/editor/use-architecture-overview.ts`
+
+- `useArchitectureOverview`：故事架构总览的数据与操作：四节状态、未完成候选、大纲续写与续批、角色名单修复、打开单节文档与架构生成。 架构阶段用这一份。
+- 前提、世界观、大纲三节；角色名单一节随名单快照另算，不必等名单读完再读一遍这三节。
+- 第一次读三节结束（含失败）后置真且不再复位；读取失败时 loading 照旧停在加载态。
+- 三节与名单都第一次读完后锁住：名单的 settled 换作品时会复位，这里不跟着复位。
+- 生成对话框由哪个入口打开、预选哪几节；null 为关闭。每个入口整体替换，取消后不残留到下一次打开。
+- `archStatus`：每节是否已有内容（不论长短）；是否已确认看 confirmed。
+- `rosterPresentation`：每节是否已确认：架构页徽标、页头计数、主按钮与生成对话框的默认勾选共用；前提、世界观、大纲的判定见 judgeArchCore。 角色名单要名单就绪且不需要修复。
+- `name`：角色名单的文档是名单的只读全文，与名单页标签区分开。
+- `openGenerateDialog`：普通生成入口；steps 是「AI 生成此节」那一节，不携带续批预填。
+- `loading`：三节正文与名单都读完之前为真；名单读不到时也算读完，按没有名单显示。
+- 第一次读状态已结束（成功或失败）：之前各节还没有真实状态；之后刷新、或读取失败停在加载态时都为真。
+- `generateDialog`：生成对话框直接展开这一份：开关、入口预选、大纲进度与提交。
+
+### `src/components/editor/use-chapter-blueprints.ts`
+
+- `useChapterBlueprints`：章节蓝图的数据：读写蓝图表、未保存修改的草稿账本（顶栏保存状态与 ⌘S 都认它）、权威下一章与缺口、蓝图恢复候选。 蓝图阶段用它；删除、清空、生成前警告的确认由页面负责。
+- `selectRequest`：再次请求选中同一章时递增，选中才会重新生效。
+- `onSaved`：saved 是这次真正写入的章。
+- `onExternalRefresh`：蓝图被本页保存以外的来源改过。
+- 选中按章号记：重新加载、删除与新增都会改变下标，章号不变；选中的章不在列表里时回到第一章。
+- `selectKey`：标签请求选中某章（含再次请求同一章）时才改选中；之后的重新加载不再改回去。
+- `handleDeleteChapter`：删除指定的一章：章号在作者打开确认时就定下，确认期间重新加载或换选中都不改变删除目标。
+- `handleBatchGenerate`：触发蓝图批量生成（来自生成对话框的确认回调）。返回是否已启动：作者取消架构警告时返回 false。
+- 有警告但允许继续：由界面确认
+
+### `src/components/editor/use-character-profile.ts`
+
+- `deleteSelected`：删除选中的角色；调用前已由作者确认。
+- `deleteAll`：删除全部角色与关系；调用前已由作者确认。
+
+### `src/components/editor/use-draft-actions.ts`
+
+- `review`：执行 AI 审稿；reviewFocus 是勾选维度的 promptLabel 以顿号连接，全不勾时为空。
+
+### `src/components/settings/use-proxy-settings.ts`
+
+- `port`：输入框清空时为空串，失焦时回退到 7890。
+
+### `src/components/stage/blueprint/use-blueprint-ai-check.ts`
+
+- `CheckStatus`：作者这次点按钮后的结果；重开页面取回的旧结果只显示到章，不出总结。
+- `recoverLatest`：结论记的是读取当时的来源状态；蓝图保存后重读，章改回原样时才不会让整份结论一直判作过期。
+- `quiet`：按章隐藏掉的结论不算「没发现」，只有模型确实没报（或都被豁免）才算安静。
+
+### `src/components/stage/blueprint/use-blueprint-recovery.ts`
+
+- `setEnd`：保存终点随标签保留：页面卸载再挂载（切标签）后仍是作者上次选的那一章。
+
+### `src/components/stage/history/StageHistory.tsx`
+
+- `comparisonHint`：对比区还没有对比时的一句。稿已删除时各稿正在后台重读、可能失败，不担保列表已刷新。
+- `SlowLoading`：读得快的章不闪「正在读取」：挂上 150ms 后才出现。用计时而不是动画延迟，减弱动画时也一样。
+- `StageHistory`：版本历史：左列章节，中列这一章的各稿（新的在上），右列所选一稿与当前稿的只读对比。 回退用旧稿新建一稿，不覆盖、不删除任何一稿。
+- 刚点的那一稿已不存在（被删掉而列表还没刷新）；再点别的稿或换章时清掉。
+- 这一稿已被删掉：说明一句，并重读各稿与左列稿数把它去掉。
+- 作品已重新打开：回到「选一稿」，不停在正在读取。
+
+### `src/components/stage/knowledge/use-knowledge-base.ts`
+
+- `isImportedDocument`：定稿章节由定稿自动收入，要改就改正文；其余都是作者导入的资料。
+- `statusReads`：只有最后一次读取写状态：连改两次检索模型时，先发的那次晚到也不会写回过时的提示。
+- `projectPath`：状态检查的唯一自动触发：挂载、换了作品或重新打开，以及模型配置变了（设置里保存或删除检索模型只改模型仓库， 设置页与后台挂着的知识库页都不会重新挂载）。资料增删由各自的操作与资源刷新事件显式重读。
+- `useKnowledgeBase`：知识库的数据：资料列表与统计、资料原文的项目副本（读、改、存、更新本地索引）、检索、清空与导入创作资料。 知识库页用它。确认（切换时放弃修改、清空、外发提取）由页面呈现， 这里只在确认之后执行。
+- 这次打开的资料列表读过一次（成功或失败）之前，空列表不等于知识库是空的。
+- 当前结果是按哪个词查出来的；结果被保存、更新检索、清空或换作品清掉时一起清，查找出错时也清，「没有找到」只说真查过的词。
+- `searchReads`：每次查找与清除都作废之前还没返回的查找：只有最新的一次写结果、结束「查找中」。submittedQuery 是最近一次提交的词（可能还在查）。
+- `replaceDraft`：读写在途时作者可能换了资料、改了字，或另一个页面实例接手了这一格；只有它仍是发起时那一份才写回。
+- `openDocument`：打开一份资料的项目副本。有未保存的修改时调用方须先征得作者同意。
+- 读不出来就回到没选资料的样子：不留「正在读取」，作者再点这一份会重读。
+- `restored`：标签切回来时重读所选资料，刷新检索状态；有未保存改动就原样留着，保存时由副本校验发现冲突。 保存或更新检索在途时也不重读：这一格归在途的那次，它返回时自己重读并结算 busy。
+- `search`：查找。只有最后一次查找写结果、结束「查找中」，先发的晚到不算。
+- `changeLimit`：改「最多显示」：按最近一次提交的词（还在查的也算）与新的条数重查，不用已显示结果的旧词。
+- `importPlanningMaterials`：导入创作资料：先只存进本地知识库；配置了生成模型时，再经 confirmExtraction 征得同意，把选中的文本发给模型提取角色卡。
+
+### `src/components/stage/plot/use-plot-threads.ts`
+
+- `usePlotThreads`：剧情树与伏笔线索的数据：线索计划的增删改、定稿事件确认、剧情树生成与清除、AI 候选与生成记录恢复。 「剧情与伏笔」页用它；危险操作的确认由页面呈现。
+- 登记过的码在表单里说明原因，作者改完可直接重试。
+
+### `src/components/stage/run/ImportSuggestions.tsx`
+
+- `suggestionReads`：只采用最近一次发起的读取：采用期间切换语言会再读一次，它读到的是采用前的建议，晚到时不能盖住采用后的结果。
+
+### `src/components/stage/setup/StageSetup.tsx`
+
+- `NumberInput`：数字框允许暂时为空，失焦时回退到默认值。
+- `GenerateError`：单项 AI 生成失败时写在那一项下面，直到下次生成。
+- `RequiredLabel`：还空着的必填项写「必填」；alert 时（作者离开了空着的这一项，或只差这一项）转成危险色。
+- `OptionSelect`：下拉的值不在选项里（旧数据或坏数据）时，把原值作为一项留着，不悄悄显示成第一项。
+- 保存期间作者可能回了书房、开了设置页或换到别的标签；这时不再把作者拉去架构。
+
+### `src/components/stage/write/WriteChapterPopover.tsx`
+
+- `blueprint`：这一章的蓝图，按旧蓝图页「写作此章」的同一组字段（出场人物以顿号连接）。
+- `label`：主按钮文字：蓝图页是「写第 N 章」，单章视图是「写作此章」。
+- `align`：弹层与按钮哪边对齐：蓝图页按钮在右侧，弹层向左展开（end）；单章视图按钮在左侧，向右展开（start）。
+- `WriteChapterPopover`：写作此章：拆分主按钮加一个小弹层。主按钮直接按蓝图开始写；箭头打开弹层，只能改本次模型、作者微操指导和收在「更多」里的检索关键词。 其余参数都取自蓝图，经 launchChapterWrite 启动。一致性预检有提醒、或前置条件不满足时，弹层自己打开说明原因。
+- 与旧对话框一样，打开时列出已保存的一致性安排，作者可以在这里撤销。
+- 这些选项只用于本次写作；写完后再打开弹层，回到蓝图里的指导与写稿环节的模型。
+- `changeArrangement`：保存或撤销一致性安排：进行中按钮不可再点，失败时在弹层里写明原因。成功时返回发起时的会话。
+- `threadHint`：线索到期不自动开弹层：逾期会连续好几章，每章弹一次等于每章多点一下。
+
+### `src/services/workflows/chapter-write-launch.ts`
+
+- `ChapterWriteForm`：写作一章的表单值：写作弹层只改指导与检索关键词，其余取自蓝图。
+- `chapterWriteFormFromPrefill`：从章节蓝图「写作此章」带来的预填参数换成表单值；目标字数取设定里的每章字数，检索关键词留空。
+- `kind: 'preflight'`：一致性预检发现线索，等作者处理；exemptions 一并返回供撤销。
+- `launchChapterWrite`：启动单章写作工作流，写作弹层走这里。

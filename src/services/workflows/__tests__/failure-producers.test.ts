@@ -11,7 +11,6 @@ import { workflowMainProcessError } from '../workflow-project-session'
 import { unwrapKnowledgeValue } from '../../knowledge-service'
 import { useLocaleStore } from '../../../stores/locale-store'
 
-/** 旧实现原样保留，作对照。原文不是码时旧实现在中文界面接上原文，现在只给概述。 */
 function masterWorkflowMainProcessError(interfaceLocale: ErrorDisplayLocale, error: unknown, zhCNSummary: string, enUSSummary: string): Error {
   const english = copyLocale(interfaceLocale) === 'en-US'
   const summary = english ? enUSSummary : zhCNSummary
@@ -71,12 +70,12 @@ describe('三条已证伪路径的产生点（#844）', () => {
     const contexts = [
       { uiLocale: 'zh-CN', interfaceLocale: 'zh-CN', fallback: 'AI 未正常完成生成，结果未被保存。' },
       { uiLocale: 'en-US', interfaceLocale: 'en-US', fallback: 'AI generation did not complete normally, so the result was not saved.' },
-      { uiLocale: 'en-US', interfaceLocale: 'ja-JP', fallback: 'AI generation did not complete normally, so the result was not saved.' },
+      { uiLocale: 'en-US', interfaceLocale: 'ja-JP', fallback: 'AI の生成が正常に完了しなかったため、結果を保存しませんでした。' },
     ] as const
     for (const { uiLocale, interfaceLocale, fallback } of contexts) {
       for (const failureCode of codes) {
         const outcome = { status: 'incomplete', content: '写到一半', finishReason: 'error', receipt: { failureCode } as GenerationAttemptReceipt } as GenerationOutcome
-        const session: GenerationSession = { budget: { maxAttempts: 1, maxRequestedOutputTokens: 1, maxRequestedOutputTokensPerAttempt: 1, deadlineAt: 0 }, complete: async () => outcome }
+        const session: GenerationSession = { complete: async () => outcome }
         const context = { cancelled: true, uiLocale, interfaceLocale: shown(interfaceLocale) } as WorkflowContext
         const thrown = await keepReceiptFailuresOnCancel(session, context).complete({} as never).then(() => new Error('did not throw'), (error: unknown) => error as Error) as Error & { code?: unknown }
         const expected = failureCode === 'NETWORK_ERROR' ? translate(shown(interfaceLocale), 'error.generationNetworkFailed') : fallback
@@ -108,7 +107,7 @@ describe('三条已证伪路径的产生点（#844）', () => {
       for (const [failureCode, expected] of Object.entries(MASTER[locale])) {
         for (const diagnostic of diagnosticsShownByCode(failureCode)) {
           const receipt = { failureCode, ...(diagnostic ? { diagnostics: diagnostic } : {}) } as GenerationAttemptReceipt
-          const session: GenerationSession = { budget: { maxAttempts: 1, maxRequestedOutputTokens: 1, maxRequestedOutputTokensPerAttempt: 1, deadlineAt: 0 }, complete: async () => ({ status: 'incomplete', content: '', finishReason: 'error', receipt }) as GenerationOutcome }
+          const session: GenerationSession = { complete: async () => ({ status: 'incomplete', content: '', finishReason: 'error', receipt }) as GenerationOutcome }
           const context = { cancelled: true, uiLocale: locale, interfaceLocale: shown(locale) } as WorkflowContext
           const thrown = await keepReceiptFailuresOnCancel(session, context).complete({} as never).then(() => new Error('did not throw'), (error: unknown) => error as Error)
           expect(displayedErrorMessage(shown(locale), thrown), `${locale} ${failureCode} ${diagnostic ? 'stream' : 'none'}`).toBe(expected)

@@ -7,7 +7,7 @@ import { FAKE_MODEL, FIXTURE_ENDPOINT_CONTEXT_WINDOW } from './fake-model.mjs'
 const [DECLARED_MODEL, DECLARED_WINDOW] = FIXTURE_ENDPOINT_CONTEXT_WINDOW
 
 export const CTXFETCH_SCENARIOS = {
-  'ctx-fetch-window-source': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, shoot }) => {
+  'ctx-fetch-window-source': { model: true, setup: seedStageSample, run: async ({ page, shoot }) => {
     await stage.openSettings(page)
     await page.getByRole('button', { name: `编辑「${FAKE_MODEL.name}」`, exact: true }).click()
     const combobox = page.locator('input[role="combobox"]')
@@ -55,7 +55,7 @@ export const CTXFETCH_SCENARIOS = {
     await page.getByRole('button', { name: `编辑「${FAKE_MODEL.name}」`, exact: true }).waitFor({ state: 'visible' })
     return { endpoint, manual, fallback, preset }
   } },
-  'ctx-settle-name-before-key': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, shoot }) => {
+  'ctx-settle-name-before-key': { model: true, setup: seedStageSample, run: async ({ page, shoot }) => {
     await stage.openSettings(page)
     await page.getByRole('button', { name: `编辑「${FAKE_MODEL.name}」`, exact: true }).click()
     const combobox = page.locator('input[role="combobox"]')

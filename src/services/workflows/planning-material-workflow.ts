@@ -28,7 +28,7 @@ export function createPlanningMaterialWorkflow(
   if (!sameProjectSessionContext(
     params.projectSession,
     projectSessionContextFromProject(useProjectStore.getState().currentProject),
-  )) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('当前项目已切换，无法导入创作资料', 'The project changed, so the planning material cannot be imported.') })
+  )) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('当前项目已切换，无法导入创作资料', 'The project changed, so the planning material cannot be imported.', 'プロジェクトが切り替わったため、執筆資料をインポートできませんでした。') })
   const projectSession = Object.freeze({ ...params.projectSession })
   const materials = params.materials.map(material => Object.freeze({ ...material }))
 
@@ -40,7 +40,7 @@ export function createPlanningMaterialWorkflow(
     uiLocale,
     steps: [
       {
-        name: text('写入项目知识库', 'Add to project knowledge'),
+        name: { key: 'planning.add-to-knowledge' },
         description: text('保留作者原始资料，供后续写作检索', 'Preserve the source material for later writing retrieval'),
         executor: async (_step, context, callbacks) => {
           for (const [index, material] of materials.entries()) {
@@ -50,6 +50,7 @@ export function createPlanningMaterialWorkflow(
               resultFailure(result),
               '无法导入 {fileName}',
               'Could not import {fileName}',
+              '「{fileName}」をインポートできませんでした。',
               { fileName: authorOwned(material.fileName) },
             )
             callbacks.log(text(
@@ -81,9 +82,9 @@ export function createPlanningMaterialCharacterExtractionWorkflow(
   if (!sameProjectSessionContext(
     params.projectSession,
     projectSessionContextFromProject(useProjectStore.getState().currentProject),
-  )) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('当前项目已切换，无法提取角色卡', 'The project changed, so character cards cannot be extracted.') })
+  )) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('当前项目已切换，无法提取角色卡', 'The project changed, so character cards cannot be extracted.', 'プロジェクトが切り替わったため、キャラクターカードを抽出できませんでした。') })
   const generationModelId = params.generationModelId.trim()
-  if (!generationModelId) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('缺少已确认的生成模型', 'No confirmed generation model is available.') })
+  if (!generationModelId) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('缺少已确认的生成模型', 'No confirmed generation model is available.', '使用する生成モデルが確定していません。') })
   const projectSession = Object.freeze({ ...params.projectSession })
   const materials = params.materials.map(material => Object.freeze({ ...material }))
 
@@ -97,7 +98,7 @@ export function createPlanningMaterialCharacterExtractionWorkflow(
     resourceKeys: [workflowResourceKey('character-roster')],
     steps: [
       {
-        name: text('生成待确认角色卡', 'Generate character-card candidates'),
+        name: { key: 'planning.generate-character-candidates' },
         description: text('只生成资料中的明确事实，确认前不写入角色名单', 'Generate only explicit facts without changing the roster before confirmation'),
         executor: async (step, context, callbacks) => {
           const { ExtractPlanningMaterialCharactersCommand } = await import('./commands/planning-material.command')
@@ -105,7 +106,7 @@ export function createPlanningMaterialCharacterExtractionWorkflow(
         },
       },
       {
-        name: text('确认并导入角色卡', 'Confirm and import character cards'),
+        name: { key: 'planning.confirm-character-cards' },
         description: text('确认采用明确候选，身份不明的提议继续保留', 'Confirm clear candidates and keep unresolved proposals'),
         requiresConfirmation: true,
         executor: async (step, context, callbacks) => {
