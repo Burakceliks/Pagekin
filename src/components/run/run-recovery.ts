@@ -393,8 +393,9 @@ function reviewEntry({ view, recovery }: RecoverySources['reviews'][number], loc
   const current = recovery.sourceStatus === 'current'
   const live = view.status !== 'cancelled'
   const notes = [
-    recovery.sourceStatus === 'conflict' && !recovery.saved
-      && t('来源已变化；候选仍可复制，不能直接保存。', 'Sources changed; copy the candidate to preserve it. Direct saving is unavailable.'),
+    recovery.sourceStatus === 'conflict' && !recovery.saved && (recovery.context.version === 1
+      ? t('这次运行来自旧版本；候选仍可复制，不能直接保存。', 'This run is from an older version; copy the candidate to preserve it. Direct saving is unavailable.')
+      : t('来源已变化；候选仍可复制，不能直接保存。', 'Sources changed; copy the candidate to preserve it. Direct saving is unavailable.')),
     current && !recovery.saved && !recovery.canResume && !review
       && t('候选未通过保存校验；可复制保留，请从原稿重新发起任务。', 'The candidate failed save validation. Copy it if needed, then start a new action from the source draft.'),
     current && live && !recovery.saved && !recovery.canResume && review
