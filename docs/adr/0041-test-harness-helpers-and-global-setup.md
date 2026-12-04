@@ -493,3 +493,88 @@
 
 - `escapeXml`：WebDAV 替身要像真实服务端一样对回显路径做 XML 转义。（原文：The stub echoes request paths into XML; escape them like a real server would.）
 - `fetchWithArchiveDeadlineOnly`：短期限会同时作用于核对请求；worker 卡顿超过期限时它们先超时，所以只给被测的归档请求留信号。
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/components/editor/__tests__/blueprint-failure-toast.test.ts`
+
+- `legacySaveFailureToast`：master 的拼法：概述、空一行、按界面语言显示的原因。
+
+### `src/services/workflows/__tests__/architecture-failure-copy.test.ts`
+
+- `normalized`：与 codemod.mjs 快照同一套写法：插值和参数统一成 ⟨表达式⟩。
+
+### `src/services/workflows/__tests__/context-entry-parity.test.ts`
+
+- `baseline`：覆盖全部输入族的基线输入。
+- 这两条哈希只在上面那份固定输入下稳定：文本由常量拼接而成，术语匹配用的 toLocaleLowerCase 对中文字符在任何 locale 下都不改变结果。改动提示词即改动哈希， 那正是这个护栏存在的意义。
+- `visibleText`：该入口最终让模型看到的材料文本。
+
+### `src/services/workflows/__tests__/context-snapshot.test.ts`
+
+- `readyWith`：手工构造一个 ready 选择，用来单独改变正文或省略清单。
+
+### `src/services/workflows/__tests__/fixtures/s10a-chapter-sources.fixture.ts`
+
+- `s10aFixture`：同一中文语义源构造的材料集，同时供 source-selection 与 context-snapshot 两个套件 使用：同章两稿、已替换来源、合法直接前驱、未来秘密、重复定位、超容量长设定。
+
+### `src/services/workflows/__tests__/source-selection.property.test.ts`
+
+- `CATEGORIES`：属性测试：手工 fixture 只能覆盖想到的组合，这里让 fast-check 在 类别 / 来源真实性 / 必需性 / 容量 / 重复内容的组合空间里找反例。
+- `text`：非空且无空白的文本，让字节长度等于可预测的 UTF-8 宽度。
+- `idSeed`：受限的 ID 池与版本池：故意制造重复来源、同内容不同版本这些并列情形， 否则比较器是否全序根本测不到。
+- 文本带下标，让「某条材料有没有被用上」可以按文本精确断言； 内容哈希仍由 hashSeed 决定，重复内容的路径照样会被走到。
+
+### `src/services/workflows/__tests__/source-selection.test.ts`
+
+- `expectDecision`：断言裁决后收窄联合类型，让测试继续按具体裁决访问字段。（原文：Narrows the decision union after asserting it, so variant fields stay typed.）
+- `budgetBlocked`：同一 sourceId 的另一个 revision：一个装不下，一个来源不可用。
+
+### `src/services/workflows/__tests__/workflow-resource-claims.test.ts`
+
+- 工作流夹具显式提供桌面桥接；未知调用仍拒绝，避免掩盖真实 IPC 缺失。
+
+### `src/services/workflows/commands/__tests__/analyze-style.command.test.ts`
+
+- `modelReply`：替换这次命令的模型调用：回一段完整（stop）的文风分析。
+
+### `src/services/workflows/commands/__tests__/architecture.command.test.ts`
+
+- `rootBudgetAfterTwo`：主进程在根预算用完时让 generation:execute 抛出 ROOT_BUDGET_EXHAUSTED；第三次请求起照此模拟。
+
+### `src/services/workflows/commands/__tests__/character-proposal-runtime.fixture.ts`
+
+- `proposalRuntimeFixture`：测试替身：测试专用适配器在确定性流替身上暴露持久身份契约；测试文件内的夹具，不是生产钩子（原文：Test-only adapter: expose the durable identity contract on deterministic stream doubles.）
+
+### `src/services/workflows/commands/__tests__/context-length-runtime.fixture.ts`
+
+- `contextLengthRejectingDependencies`：服务商以上下文超长拒绝 rejects 命中的请求；其余请求交给 base。
+
+### `src/services/workflows/commands/__tests__/finalize-postprocess-character.integration.test.ts`
+
+- `onCommit`：每次提交前按步骤与第几次提交调用，用来制造提交失败或生成期间的数据变化。
+- `lastAutomaticCommit`：前两次提交断线，第三次（自动重试的最后一次）提交前发生 change。
+
+### `src/services/workflows/commands/__tests__/generate-draft.command.test.ts`
+
+- 默认原样透传真实装配；只有个别测试用 mockImplementationOnce 改写一次返回值， 用来验证命令层对装配结果的独立复核。
+- `reconcileAttempt`：生成前定稿对账单独记录，默认返回不可解析的输出（按无对账继续），不计入正文尝试。
+- `FINALIZED_FACT_PRECEDENCE`：只钉住共享合同的行为锚点和接线，避免复制整段生产提示词。
+- 最小合法目标 100（上限 130）：ceilUnits=105 未被上限夹住，且严格大于 aimUnits=89；待压缩 140 → 删 51（36%）。
+
+### `src/services/workflows/commands/__tests__/mutation-failure-boundary.test.ts`
+
+- 领域字段、CAS、身份及同产物持久化重试由使用真实 SQLite 的定稿角色状态和消费方测试验证。（原文：Domain field/CAS/identity and same-artifact persistence retry coverage now runs against actual SQLite in finalized-character-state and consumer suites.）
+
+### `src/services/workflows/commands/__tests__/review-revision-runtime.fixture.ts`
+
+- `ReviewRevisionRuntimeFixture`：测试替身：只供消费侧的传输替身，旧后端回调保留原有领域断言，真正的主进程权威、SQLite 与账本测试在 Electron 套件；测试文件内的夹具说明，不是兼容分支（原文：Consumer-only transport double. Legacy backend callbacks retain their existing domain assertions; actual main authority/SQLite/ledger tests live in the Electron suites, not in this adapter.）
+- `receiptFailure`：合进下一次结果的收据。
+
+### `src/services/workflows/commands/__tests__/review-revision-runtime.test.ts`
+
+- `paragraph`：使用足够长且不同于源稿的重复段落，以便隔离重复正文这一拒绝条件。（原文：Long enough and different from the source, but the same long paragraph appears twice.）
+
+### `src/services/workflows/commands/__tests__/workflow-generation-runtime.fixture.ts`
+
+- `workflowRuntimeDependencies`：测试替身：普通工作流命令夹具共用的默认运行时适配器；测试文件内的夹具，不是生产钩子（原文：Default test adapter for ordinary workflow-command fixtures.）

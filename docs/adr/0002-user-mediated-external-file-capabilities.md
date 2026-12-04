@@ -138,3 +138,9 @@
 ### `electron/utils/remembered-dialog.ts`
 
 - `lastDirectory`：Electron 43 起不给 defaultPath 时对话框固定打开「下载」，系统不再记住上次目录： https://github.com/electron/electron/blob/main/docs/breaking-changes.md#behavior-changed-dialog-methods-default-to-downloads-directory
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/components/settings/model-provider-resource.ts`
+
+- `openModelProviderResource`：服务商资源只允许从白名单选择，经可信的主进程 IPC 打开。（原文：Open only an allowlisted provider resource through the trusted main-process IPC boundary.）

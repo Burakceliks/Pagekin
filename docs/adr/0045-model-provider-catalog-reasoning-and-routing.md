@@ -337,3 +337,40 @@
 - `featureFlags`：单独声明支持 JSON 不能证明整组功能均已经验证。（原文：A separately declared JSON feature does not verify the whole feature group.）
 - `createModelExecutionLeaseReceipt`：注册表与验证适配器共用同一不可变档案工厂，生成无密钥执行收据以保持容量规划一致。（原文：Build the authoritative, secret-free execution receipt from one immutable profile snapshot. The registry and in-process qualification adapter both use this factory so capability planning cannot drift between execution seams.）
 - `ModelExecutionLeaseRegistry`：不可变模型执行快照只由主进程持有。（原文：Main-process-only store for immutable model execution snapshots.）
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/components/settings/ModelForm.tsx`
+
+- `AUTO_DISCOVERY_DELAY_MS`：停止输入 base_url 或 API Key 这么久之后自动获取模型列表。
+- `presets`：服务商预设（来自 BUILTIN_PRESETS 常量）
+- `invalidateDiscovery`：端点配置一改，旧列表作废；停止输入后用新配置自动再取一次。
+- `handleProviderChange`：切换服务商：从预设填 baseUrl 与协议；模型名与 Key 清空，旧服务商的 Key 不会被自动拉取发给新端点。
+- `requestConfig`：自动获取从定时器里调用，这次渲染的 model 可能已经落后于表单，请求参数只读 ref。
+
+### `src/components/settings/use-model-section.ts`
+
+- `confirmSaveWhileGenerating`：每次请求前主进程都拿当前模型设置比对运行开跑时冻结的那份，不一致就停下（GENERATION_SOURCE_CHANGED）， 所以有生成正在用这个模型时先问作者：等它结束再保存，或者仍然保存。没选模型的运行用的是默认模型。
+- `useModelSection`：一类模型（生成、向量或重排）的列表与编辑：按用途过滤、新增草稿、保存（该类第一个自动设为默认）、删除、设为默认。 设置页的「AI 模型」「检索模型」及其「重排模型」分区用它。
+- `startEditing`：向量和重排模型由工厂选择完整的 SiliconFlow 默认值。
+
+### `src/services/workflows/batch-chapter-workflow.ts`
+
+- `generationModelId`：由批量创作入口选择并冻结；批量任务禁止回退到运行时默认模型。
+- `generationModelId`：批量任务必须携带启动时冻结的非空生成模型。
+
+### `src/services/workflows/chapter-workflow.ts`
+
+- `generationModelId`：渲染端选择的模型冻结在工作流定义上，不混进提示词输入。（原文：Renderer-owned selection, frozen onto this workflow rather than LLM input.）
+
+### `src/services/workflows/chapter-write-launch.ts`
+
+- `generationModelId`：作者选的本次模型；为空时取默认生成模型。
+
+### `src/services/workflows/commands/finalize-chapter.command.ts`
+
+- 冻结在 data 而不是 generationModelId：同一运行后面的规划阶段（作者原稿反推）要按规划环节选模型。
+
+### `src/services/workflows/commands/review-revision-command.ts`
+
+- 新确认的修稿可另选模型，恢复则必须复用该阶段冻结的模型。（原文：A new confirmed revision may select its own model; recovery keeps the stage's frozen model.）

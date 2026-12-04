@@ -223,3 +223,22 @@
 - `localSourceProof`：来源在本库留有证明：定稿收据还在，或者这一章已经删除、删章记录与来源对得上。 删章记录离开 authorization_required 时稿件和收据已在同一事务里删掉，原项目照常允许后面的章节覆盖这类字段（#484）。
 - `adoptTransferredCharacterContinuity`：派生字段的续写纪元写成「写下它的项目 ID:投影代数」。项目每经一次备份恢复就换一个新 ID， 而当前项目只认自己和上一个来源项目，隔两次恢复以上的字段就会被当成历史记录、定稿时报来源冲突（#491）。 同一个数据库文件里的投影代数是随文件一路复制下来的同一个计数器，所以前缀只说明是谁写的。 这里只改写前缀：字段的来源必须在本库留有证明，代数不超过本库的当前代数；值、来源与章节顺序都不动。 返回改写的字段数；再次执行不再改动。调用方必须先确认本项目来自经验证的转移。
 - `adoptTransferredCharacterContinuityOnOpen`：打开项目时调用。转移凭据缺失或无效时什么也不改，派生字段照旧按历史记录显示，打开项目不受影响。
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/components/characters/use-pending-relation-candidates.ts`
+
+- `usePendingRelationCandidates`：定稿发现的、和作者设定不一致的关系：采用、保留原设定，或以后再说（什么都不记）。
+
+### `src/components/characters/use-pending-state-candidates.ts`
+
+- `usePendingStateCandidates`：定稿产生的待处理角色状态建议：列出、检查、接受、拒绝。
+
+### `src/services/workflows/commands/__tests__/finalize-postprocess-character.integration.test.ts`
+
+- `modelFixtureResponse`：测试模型须显式给出预置身份与 UTF-16 证据，生产解析器不可根据角色姓名推断映射。（原文：The deterministic model double explicitly emits the seeded ID and UTF-16 evidence. The production parser is never allowed to infer this mapping from a name.）
+- FINALIZED_CHARACTER_CONTEXT_CHANGED 比对的字段，提交前的来源校验已经整组比过，同一条件在这里先以 IDENTITY_CHANGED 拒写。
+
+### `src/services/workflows/commands/finalize-chapter.command.ts`
+
+- 模型给出的角色 ID 仅引用原次定稿冻结的身份快照。（原文：Model IDs refer only to the identity snapshot frozen by the original finalization.）

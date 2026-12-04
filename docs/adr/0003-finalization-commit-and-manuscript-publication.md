@@ -186,3 +186,68 @@
 
 - `resolveManuscriptTarget`：生成仅属于受信项目根目录的实体稿路径。目标名称会在 SQLite outbox 中冻结， 重试绝不重新接受渲染进程提供的路径或标题。
 - `publishManuscript`：临时文件写入后在同一目录原位 rename。若重试时发现同内容目标已存在，视为 上次 rename 成功但状态回写中断，保持幂等；不同内容则永不覆盖。
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/components/editor/use-draft-actions.ts`
+
+- `Occupier`：谁占着、占着什么。批量自动定稿只写它自己的章节，但定稿都要更新全书共用的角色状态、 连续性与章节要点，所以别的章节的批量也会拦住本章定稿；这时不能说「占着这一章」。
+- `canFinalize`：能否定稿：项目、元数据就位，本章没有写作任务在跑，也没有进行中的定稿或待处理的定稿冲突（ADR 0003 要求冲突显式保留， 再定稿会清掉它）。所有定稿入口都看这一项，finalize 自己也再查一次。
+- `finalize`：定稿：冻结标签里可见的正文（含未保存的修改）作为提交快照。
+- 确认框开着时也可能有运行占上本章；先查，免得清掉标签上的定稿冲突却没有发起定稿。
+- `retryManuscriptPublication`：实体稿失败后只按已提交的 finalizationId 重试；不再交回正文或路径。
+- `repairFinalize`：修复定稿后处理 — 不传 stepKey 时只重跑重试有用的失败步骤
+
+### `src/services/workflows/__tests__/repair-finalize-workflow.test.ts`
+
+- `failedCharacterRun`：上次后处理留下一个失败的角色状态步骤：整卡重试会选中它。其他通道不该被调用。
+
+### `src/services/workflows/batch-chapter-workflow.ts`
+
+- `captureBatchFinalizationSnapshot`：自动定稿与草稿标签须绑定同一不可变快照，未改标签转只读，并发编辑显式留作冲突。（原文：Bind the draft tab opened by GenerateDraftCommand to the same immutable snapshot consumed by automatic finalization. Existing reconciliation then marks an unchanged tab read-only and preserves any concurrent author edit as a conflict instead of silently closing or overwriting it.）
+- 标签绑定只是渲染投影，未打开或已关闭时定稿仍可用数据库来源。（原文：Editor binding is a renderer projection. Finalization can still use its database-backed fallback when the tab was not opened or already closed.）
+- committed 为 false 时重试根本没执行（定稿记录已不在、会话不对），不能说定稿已提交。
+
+### `src/services/workflows/chapter-workflow.ts`
+
+- `contentRevision`：contentRevision 必须与作者看见的正文一起捕获，标识渲染端编辑代数。（原文：Renderer edit generation captured with the body shown to the author.）
+- `finalizeResourceClaims`：定稿与修复后处理声明的资源：本章，加上定稿要更新的全书共用资料。定稿入口先按它查占用。
+- `onComplete`：定稿界面结算只由携带 immutable snapshot 的 FINALIZE_COMPLETE 完成；不要在 workflow onComplete 中重新读 DB 并打开/覆盖旧 tab。
+- 按行与整卡重试都按当前状态重算卡上的安排：界面可能还拿着旧状态，重试结果也一样的失败不重跑。
+- 修复运行也冻结一次模型租约，全部 LLM 后处理共享一个预算。
+- 后处理修复不会产生新定稿快照，只请求项目资源刷新。
+
+### `src/services/workflows/commands/__tests__/finalize-postprocess-character.integration.test.ts`
+
+- `repairContext`：修复工作流每次新开一个运行，上下文里没有前一次冻结的模型。
+- `retry`：与卡片上的重试同一套参数。
+
+### `src/services/workflows/commands/__tests__/finalize-retry-rule.test.ts`
+
+- 落库的步骤原因就是 executor 抛出的 message，重试规则只读它。
+
+### `src/services/workflows/commands/finalize-chapter.command.ts`
+
+- `buildFinalizePostProcessSteps`：构建章节定稿后处理步骤列表 每个步骤都是独立的 PostProcessStep，由 runPostProcessPipeline 统一调度执行、持久化状态、支持单步重试。 导出供 createRepairFinalizeWorkflow 复用。 @param project 当前项目信息 @param chapterNumber 章节号 @param chapterTitle 章节标题 @param draftContent 定稿正文内容
+- `stepKeys`：只跑这些步骤；不给时跑全部。
+- `RunFinalizePostProcessCommand`：章节要点和角色卡后处理共用本次运行冻结的模型与预算。（原文：One post-process run freezes one model and one budget across notes/cards.）
+- `explicit`：流水线自动重试前只捕获一次待重试结果，避免传输重试更换了目标。（原文：Capture once before the pipeline's withRetry; a transport retry must keep the same failed result.）
+- `latest`：章节要点与角色状态共用一个 root，只能看本运行自己的最近一次尝试。
+- 没有可提交结果时，主进程按 retryRunId 另开运行，用作者现在的分工模型重新生成；能提交的角色状态结果只做校验与写入。
+- SQLite 正文、状态和 publication outbox 由主进程在一个事务内提交。这里绝不 再读取旧数据库正文，也不以 renderer 路径写实体稿。
+- 事实已提交就立即通知 reconciliation；即使实体稿或后处理随后失败，也绝不 将数据库定稿回滚为 draft，更不能让旧完成结果覆盖后续编辑。
+- 3. 通过 PostProcessPipeline 执行后处理（状态持久化 + 支持重试）
+
+### `src/services/workflows/stage-notice.ts`
+
+- `FINALIZE_POST_PROCESS_KEY`：定稿执行器把本次后处理的步骤结果放在 context.data 的这个键下。
+
+### `src/services/workflows/workflow-utils.ts`
+
+- `key`：唯一标识，如 'chapter_notes'
+- `critical`：关键步骤（失败阻断下游工作流）
+- `scope`：唯一标识，如 'chapter_1_finalize'
+- `onlyFailed`：true = 只重跑失败步骤（修复模式）
+- `rerun`：修复模式下点名要重跑的步骤，即使已记为成功。
+- `createdAt`：createRes.id 是本次跑批的唯一身份。禁止再以“最新一条”反查： SQLite 时间精度为秒，并发创建时反查可能拿到同秒内的另一条 Run。
+- 最终汇总也必须按本次 runId 读取，避免并发跑批互相串台。

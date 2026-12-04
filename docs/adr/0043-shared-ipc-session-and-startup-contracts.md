@@ -155,3 +155,13 @@
 ### `electron/services/worker-electron-stub.ts`
 
 - `stubElectron`：worker 线程没有 electron 内置模块，打包后也没有 npm 的 electron 包。主进程这边有模块在加载时 import 了 electron， 只在主进程里调用它的 API；这里把它解析成同名导出全为 undefined 的空模块，真调用到会直接报错。
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/components/layout/use-window-close-guard.ts`
+
+- `useWindowCloseGuard`：主进程关窗前发来 window:close-requested，渲染端必须回复，否则窗口关不掉。 App 在外壳之外调用一次，外壳渲染出错时也照样回复；外壳只负责呈现确认对话框。
+
+### `src/services/workflows/__tests__/plot-outline-source-changed.test.ts`
+
+- `commit`：写库通道把已登记的码收成失败值（db-controller 的 MUTATING_DATABASE_CHANNELS），不会让 invoke 拒绝。

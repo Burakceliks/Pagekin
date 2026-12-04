@@ -131,3 +131,9 @@
 - `search`：统一检索入口 — 仅对当前 active 且身份匹配的空间使用向量，其他情况安全降级 FTS。
 - 文件名只是标签，不当路径校验；只拒绝绝对路径，免得带出本机目录。
 - `complete`：回填中的 building 代可有有限前缀，活动及非活动登记均代表完成，未登记行视为崩溃残留。（原文：A building generation is intentionally allowed to contain a bounded prefix while backfill is running. Active/inactive registry entries are durable completion markers; unregistered rows are crash residue.）
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/components/stage/knowledge/use-knowledge-base.ts`
+
+- `useKnowledgeIndex`：检索索引的状态与检查重建，放在设置的检索模型页； 状态检查只读本地数据，重建会按当前检索模型补全或重建。

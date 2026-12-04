@@ -310,3 +310,61 @@
 - contextHash 是收据里应记的哈希：封存的证明取原 v1 哈希，不能重算，只和收据比（ADR-0031 决定 7）。
 - 正式效果封存其引用的证明，已存 ACK 的重试只能回读。（原文：Formal effects seal the proof they reference. Retrying their saved ACK remains read-only.）
 - 已确认审稿仅证明谱系，不能替新修稿阶段确定模型。（原文：The confirmed review proves lineage, not the model choice of a new revision stage.）
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/components/editor/review-checklist.ts`
+
+- `reviewSourceId`：修稿的 reviewSourceId 必须指向刚追加的确认行。（原文：The newly appended confirmation row, which is the revision's reviewSourceId.）
+- `reviewId`：原始 AI 审稿报告的数据库 ID；确认快照必须持续指向该记录。
+- `reportRead`：读出了审稿结论：结构化报告（哪怕一条意见都没有），或清单里已有条目。散文写的旧报告一条也读不出，不能当作没有要改的。
+- `startConfirmedRevision`：按已确认的清单修稿；checklist 不传时取当前已确认且未再编辑的清单。返回错误说明，成功启动时为 null。
+- `currentModelId`：每次异步预检后重新核对模型配置，防止已删除或改作他用的配置被固化到修稿流程。（原文：Re-check after every asynchronous preflight: a deleted or repurposed profile must never be frozen into a revision workflow.）
+
+### `src/components/editor/use-draft-actions.ts`
+
+- 待合并的修稿按保存的正文判断能否合并，正文变了就要重读。
+- `openPendingRevision`：读出待合并修稿与它的真实冻结源，交给合并视图；正文有未保存修改或读取期间变了就不打开。
+- 始终展示修订与其真实冻结源；旧行或 stale 源只读，不用当前正文重基。
+- `completeMerge`：合并完成 —— 就地覆写原草稿（不新建版本，仅蓝图写稿时才产生新版本）。返回是否已提交。
+- `discardRevisions`：丢弃不能再合并的修稿（生成后正文改过）；修稿记录标为已弃用，复验周期随之对账。
+
+### `src/components/stage/chapter/ChapterActions.tsx`
+
+- `revise`：按勾选的意见修稿：清单改过或还没确认就先确认成新快照，再按它启动修稿；失败原因写在侧页里。 每次等待回来先核对发起时那次打开：换了作品或重新打开后，侧页属于新的那次打开，旧稿的结果不碰它。
+
+### `src/services/workflows/chapter-workflow.ts`
+
+- `confirmedReviewContent`：confirmedReviewContent 取持久化的人工确认行 JSON。（原文：Persisted JSON from the human-confirmation review row.）
+- `reviewSourceId`：生成的修订须记录所用确认行的 reviewSourceId。（原文：ID of the confirmation review row, recorded on the resulting revision.）
+
+### `src/services/workflows/commands/__tests__/mutation-failure-boundary.test.ts`
+
+- 草稿提交时使用已冻结的检查清单，迟到的编辑不得替换它。（原文：A late editor change must not replace the checklist sent with this draft.）
+- 通用项+目标项，只有最终有效响应被归一化一次。
+
+### `src/services/workflows/commands/__tests__/review-revision-runtime.test.ts`
+
+- 修稿材料以落库的人工确认行为权威来源，不能回指原始 AI 审稿行。（原文：The material authority is the persisted human-confirmation row (10), not its original AI review (9).）
+
+### `src/services/workflows/commands/refinement-completeness.ts`
+
+- `assertMateriallyCompleteRevision`：渲染命令与主进程恢复提交共用完整性门禁，恢复的 stop 不再走续写循环，仍须机械校验。（原文：The one acceptance gate for a revision candidate, shared by the renderer command and the main-process recovery/commit. A `stop` finish reason does not prove the text is complete, and a recovered `stop` composition never re-enters the bounded-completion loop, so the mechanical integrity check runs here too.）
+
+### `src/services/workflows/commands/review-chapter.command.ts`
+
+- `canCommitRecoveredReview`：恢复界面与无需再发请求的保存路径必须共用审稿可提交判定。（原文：Uses the same contract for recovery UI and the zero-request save path.）
+
+### `src/services/workflows/commands/review-revision-command.ts`
+
+- `ReviewRevisionCommand`：审稿和修稿命令共享消费流程，来源权威与正式提交仍由主进程负责。（原文：Shared consumer lifecycle; source authority and formal effects remain in main.）
+- 已正常停止的修稿组合恢复后跳过续写，因此也要经过统一完整性检查。（原文：A recovered `stop` composition skips the bounded-completion loop, so this shared gate is its integrity check too.）
+
+### `src/services/workflows/review-revision-recovery-workflow.ts`
+
+- `createReviewRevisionRecoveryWorkflow`：恢复使用选中的持久审修动作，已有保存效果时直接打开，不再请求模型。（原文：Recover the selected durable action; a saved effect is opened without requesting another model result.）
+- `blueprint`：已保存的只打开收据，用不到蓝图；续跑时主进程一定给出材料。
+
+### `src/services/workflows/workflow-main-generation.ts`
+
+- `parentRootActionId`：父根动作标识由主进程为原审稿签发，准入时还要核验其持久效果。（原文：Main-issued lineage of the original review; admission verifies its durable effect.）

@@ -111,3 +111,9 @@ services/portable-export-*、portable-project-*、project-archive-service.ts、p
 
 - `readPortableKnowledgeSnapshot`：文档清单及有序规范文本必须在同一来源修改门闩下读取。（原文：Reads documents and ordered canonical text under the same source mutation gate.）
 - `restorePortableKnowledgeSnapshot`：恢复只建立规范文本表，嵌入及本机注册状态留待重建。（原文：Creates only canonical text tables. Embeddings and machine-local registry state remain stale/rebuildable.）
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/components/backups/ProjectBackupPanel.tsx`
+
+- `stopListening`：阶段只是提示：晚到或漏收的旧阶段不往回跳，也不影响导出结果。
