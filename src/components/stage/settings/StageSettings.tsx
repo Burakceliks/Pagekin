@@ -6,7 +6,7 @@ import { useLocaleStore } from '../../../stores/locale-store'
 import ProjectBackupPanel from '../../backups/ProjectBackupPanel'
 import PromptSettings from '../../settings/PromptSettings'
 import SkillSettings from '../../settings/SkillSettings'
-import { leaveSettings, settleSettingsLeave, useSettingsLeave, useSettingsLeaveHost } from '../../settings/unsaved-settings'
+import { leaveSettings, settleSettingsLeave, useSettingsLeave, useSettingsLeaveHost, type SettingsLeaveKind } from '../../settings/unsaved-settings'
 import { Button } from '../../ui/Button'
 import { DangerConfirm } from '../../ui/DangerConfirm'
 import { ErrorBoundary } from '../../ErrorBoundary'
@@ -110,6 +110,17 @@ function PageBody({ page }: { page: SettingsSection }) {
 
 const close = () => leaveSettings(() => useLayoutStore.getState().closeSettings())
 
+const DISCARD_COPY: Record<SettingsLeaveKind, { consequence: readonly [string, string, string]; recoverability: readonly [string, string, string] }> = {
+  leave: {
+    consequence: ['这一页有还没保存的修改，离开后会丢失。', 'This page has changes that are not saved yet. Leaving discards them.', 'このページには未保存の変更があります。移動すると失われます。'],
+    recoverability: ['丢弃后无法恢复。想保留就选「继续编辑」，先保存再离开。', 'This cannot be undone. Choose “Keep editing” and save first to keep them.', '破棄すると元に戻せません。残すには「Keep editing」を選び、先に保存してください。'],
+  },
+  'switch-language': {
+    consequence: ['这一页有还没保存的修改，切换后会丢失。', 'This page has changes that are not saved yet. Switching discards them.', 'このページには未保存の変更があります。切り替えると失われます。'],
+    recoverability: ['丢弃后无法恢复。想保留就选「继续编辑」，先保存再切换。', 'This cannot be undone. Choose “Keep editing” and save first to keep them.', '破棄すると元に戻せません。残すには「Keep editing」を選び、先に保存してください。'],
+  },
+}
+
 const TEXT_INPUT_TYPES = new Set(['text', 'search', 'email', 'url', 'password', 'number', 'tel'])
 
 const isTyping = (target: EventTarget | null) =>
@@ -120,6 +131,7 @@ export default function StageSettings({ library }: { library: boolean }) {
   const text = useLocaleStore(s => s.text)
   const page = useLayoutStore(s => s.settingsSection)
   const pendingLeave = useSettingsLeave(s => s.pending)
+  const discardCopy = DISCARD_COPY[useSettingsLeave(s => s.kind)]
   useSettingsLeaveHost()
   const bodyRef = useRef<HTMLDivElement>(null)
 
@@ -175,8 +187,8 @@ export default function StageSettings({ library }: { library: boolean }) {
         open={pendingLeave !== null}
         onOpenChange={open => { if (!open) settleSettingsLeave(false) }}
         title={text('放弃未保存的修改？', 'Discard unsaved changes?')}
-        consequence={text('这一页有还没保存的修改，离开后会丢失。', 'This page has changes that are not saved yet. Leaving discards them.')}
-        recoverability={text('丢弃后无法恢复。想保留就选「继续编辑」，先保存再离开。', 'This cannot be undone. Choose “Keep editing” and save first to keep them.')}
+        consequence={text(...discardCopy.consequence)}
+        recoverability={text(...discardCopy.recoverability)}
         confirmLabel={text('放弃修改', 'Discard changes')}
         cancelLabel={text('继续编辑', 'Keep editing')}
         onConfirm={() => settleSettingsLeave(true)}

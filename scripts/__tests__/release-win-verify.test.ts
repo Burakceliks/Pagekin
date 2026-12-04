@@ -85,7 +85,6 @@ function readJsonWhenAvailable(path: string): Record<string, unknown> | undefine
   }
 }
 
-// 监视器用 Add-Content 追加证据，追加期间不共享读，这时读会报 EBUSY。
 function readMonitorAppendLog(path: string): string {
   const deadline = Date.now() + 5_000
   for (;;) {
@@ -127,7 +126,7 @@ async function waitForGateTerminal(
   throw new Error(`Timed out waiting for a release gate terminal state: ${JSON.stringify(readJsonWhenAvailable(statusPath))}`)
 }
 
-async function waitForFile(path: string, timeoutMilliseconds = 3_000): Promise<void> {
+async function waitForFile(path: string, timeoutMilliseconds = 15_000): Promise<void> {
   const deadline = Date.now() + timeoutMilliseconds
   while (Date.now() < deadline) {
     if (existsSync(path)) return
@@ -850,18 +849,25 @@ describe('Windows release verification orchestration', () => {
     expect(release).toBeGreaterThan(monitorAcknowledgement)
   })
 
-  it('gives step completion headroom beyond both monitor safety windows without hiding failures', () => {
+  it('gives step completion and stop headroom beyond both monitor safety windows and the append retry without hiding failures', () => {
     const script = readFileSync(releaseScript, 'utf8')
     const monitor = readFileSync(releaseMonitorScript, 'utf8')
     const timeoutLiteral = script.match(/const MONITOR_STEP_COMPLETION_TIMEOUT_MS = ([\d_]+)/)?.[1]
+    const e2eScript = readFileSync(resolve('scripts/windows-in-app-update-e2e.mjs'), 'utf8')
+    const e2eCompletionLiteral = e2eScript.match(/\['step-completed'\], ([\d_]+), 'step completion'/)?.[1]
+    const e2eStopLiteral = e2eScript.match(/\['stopped'\], ([\d_]+), 'stop'/)?.[1]
     const waitStart = script.indexOf('async function waitForMonitorState')
     const failureCheck = script.indexOf("if (status?.state === 'failed')", waitStart)
     const successCheck = script.indexOf('if (status && states.includes(status.state)', waitStart)
 
     expect(monitor).toContain('$completionDeadline = [DateTime]::UtcNow.AddSeconds(5)')
     expect(monitor).toContain('New-AiNovelGateQuietDeadline -NowUtc $NowUtc -QuietSeconds 5')
+    expect(monitor).toContain('$timer.Elapsed.TotalSeconds -ge 30')
     expect(timeoutLiteral).toBeDefined()
-    expect(Number(timeoutLiteral?.replaceAll('_', ''))).toBeGreaterThan(10_000)
+    expect(Number(timeoutLiteral?.replaceAll('_', ''))).toBeGreaterThan(70_000)
+    expect(script).toContain("waitForMonitorState(['stopped'], MONITOR_STEP_COMPLETION_TIMEOUT_MS)")
+    expect(Number(e2eCompletionLiteral?.replaceAll('_', ''))).toBeGreaterThan(70_000)
+    expect(Number(e2eStopLiteral?.replaceAll('_', ''))).toBeGreaterThan(70_000)
     expect(script.match(/waitForMonitorState\(\['step-completed'\], MONITOR_STEP_COMPLETION_TIMEOUT_MS/g)).toHaveLength(3)
     expect(script).not.toContain("waitForMonitorState(['step-completed'], 10_000")
     expect(failureCheck).toBeGreaterThan(waitStart)

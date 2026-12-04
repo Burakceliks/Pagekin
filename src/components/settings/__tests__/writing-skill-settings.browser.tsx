@@ -253,4 +253,53 @@ describe('writing skill settings', () => {
     expect(library?.textContent).toContain('长篇连续性与场景推进')
     expect(builtinOptions()).toContain('自然语言润色')
   })
+
+  it('keeps builtin skills listed and shows the error when the project skill folder cannot be checked (#964)', async () => {
+    await act(async () => root?.unmount())
+    invoke.mockImplementation(async (channel: string) => {
+      if (channel === 'fs:check-exists') throw new Error('PROJECT_FILE_READ_FAILED')
+      return ipcResult(channel)
+    })
+    root = createRoot(container!)
+    await act(async () => root?.render(<SkillSettings />))
+
+    await vi.waitFor(() => expect(container?.querySelector('p[role="alert"]')?.textContent).toBeTruthy())
+    const library = container?.querySelector('section[aria-labelledby="writing-skill-library-title"]')
+    expect(library?.textContent).not.toContain('No skills available')
+    expect(container?.querySelector('option[value^="builtin:"]')).not.toBeNull()
+  })
+
+  it('removes the project binding of a user skill uninstalled after the first load failed', async () => {
+    await act(async () => root?.unmount())
+    const bindingFile = 'C:/novels/skill-project/.ai-novel/writing-skills.json'
+    invoke.mockClear()
+    invoke.mockImplementation(async (channel: string, target?: string) => {
+      if (channel === 'skills:list-user') return [{
+        name: 'scene-voice',
+        baseDir: 'managed://skills/scene-voice',
+        filePath: 'managed://skills/scene-voice/SKILL.md',
+        content: '---\nname: scene-voice\ndescription: Keep a steady narrative voice\n---\nKeep the voice steady.',
+      }]
+      if (channel === 'fs:check-exists') {
+        if (target === bindingFile) return true
+        throw new Error('PROJECT_FILE_READ_FAILED')
+      }
+      if (channel === 'fs:read-file' && target === bindingFile) {
+        return { success: true, content: JSON.stringify({ version: 1, bindings: { refinement: 'user:scene-voice' } }) }
+      }
+      if (channel === 'skills:uninstall-user') return { success: true }
+      return ipcResult(channel)
+    })
+    root = createRoot(container!)
+    await act(async () => root?.render(<SkillSettings />))
+    await vi.waitFor(() => expect(container?.querySelector('p[role="alert"]')?.textContent).toBeTruthy())
+
+    await act(async () => page.getByRole('button', { name: /^Uninstall / }).click())
+    await act(async () => page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click())
+
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('skills:uninstall-user', 'scene-voice'))
+    const bindingWrites = invoke.mock.calls.filter(([channel, target]) => channel === 'fs:write-file' && target === bindingFile)
+    expect(bindingWrites).toHaveLength(1)
+    expect(bindingWrites[0][2]).not.toContain('user:scene-voice')
+  })
 })

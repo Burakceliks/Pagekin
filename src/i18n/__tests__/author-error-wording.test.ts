@@ -43,7 +43,7 @@ describe('作者看到的报错不露码、不用内部用词', () => {
   })
 
   it('中文说明后面接原因时不出现「。：」', () => {
-    const failure = { note: note('情节大纲没能保存。', 'The plot outline could not be saved.'), because: { note: note('磁盘已满。', 'The disk is full.') } }
+    const failure = { note: note('情节大纲没能保存。', 'The plot outline could not be saved.', 'プロットの大筋を保存できませんでした。'), because: { note: note('磁盘已满。', 'The disk is full.', 'ディスクがいっぱいです。') } }
     expect(failureText(shown('zh-CN'), failure)).toBe('情节大纲没能保存：磁盘已满。')
     expect(failureText(shown('en-US'), failure)).toBe('The plot outline could not be saved. The disk is full.')
   })

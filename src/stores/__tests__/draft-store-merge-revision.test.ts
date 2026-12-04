@@ -181,7 +181,7 @@ describe('draft-store merged revision persistence', () => {
       )
 
       expect(result.success).toBe(false)
-      const shownText = (locale: 'en-US' | 'zh-CN') => failureText(shown(locale), { note: note('合并失败', 'Could not merge the revision.'), because: result.failure })
+      const shownText = (locale: 'en-US' | 'zh-CN') => failureText(shown(locale), { note: note('合并失败', 'Could not merge the revision.', '改訂稿を統合できませんでした。'), because: result.failure })
       expect(shownText('en-US')).not.toBe('Could not merge the revision.')
       expect(shownText('en-US')).toContain(failureText(shown('en-US'), { code: 'REVISION_NOT_PENDING' }))
       expect(shownText('zh-CN')).toContain(failureText(shown('zh-CN'), { code: 'REVISION_NOT_PENDING' }))
@@ -196,7 +196,7 @@ describe('draft-store merged revision persistence', () => {
       1, 'ai-novel://draft/11', 'ai-novel://revision/1', '合并稿', '原稿', projectPath, projectSession,
     )
 
-    const shownText = failureText(shown('zh-CN'), { note: note('合并失败', 'Could not merge the revision.'), because: result.failure })
+    const shownText = failureText(shown('zh-CN'), { note: note('合并失败', 'Could not merge the revision.', '改訂稿を統合できませんでした。'), because: result.failure })
     expect(shownText).toBe('合并失败：没能提交合并后的修订稿，请再试一次。')
     expect(shownText.match(/失败/gu)).toHaveLength(1)
   })

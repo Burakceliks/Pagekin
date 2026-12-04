@@ -126,7 +126,7 @@ describe('release dependency contract', () => {
     const monitorStartDefinition = releaseGate.indexOf('async function startReleaseMonitor()')
     const monitorStartCall = releaseGate.lastIndexOf('await startReleaseMonitor()')
     const finalizationFlagSet = releaseGate.indexOf('releaseFinalizationRequired = true')
-    const monitorReadyWait = releaseGate.indexOf("await waitForMonitorState(['ready'], 10_000)")
+    const monitorReadyWait = releaseGate.indexOf("await waitForMonitorState(['ready'], 30_000)")
     const monitorSpawn = releaseGate.indexOf('monitor = spawn(', monitorStartDefinition)
     const monitorPidValidation = releaseGate.indexOf('!Number.isInteger(monitor.pid) || monitor.pid <= 0')
     const monitorMarkerPublish = releaseGate.indexOf(
@@ -185,7 +185,7 @@ describe('release dependency contract', () => {
 
     expect(
       createHash('sha256').update(releaseMonitor).digest('hex'),
-    ).toBe('e7445aa2595c51fc1c4c572d9722cd448f274bdd3a2823b36c8fad832071dbf8')
+    ).toBe('99717c59bd81a7dc531bb2351c02ca59c6aabb1b3d3728a0aa6de3076e6187c4')
   })
 
   it('blocks direct Windows artifact builds outside the release gate', () => {

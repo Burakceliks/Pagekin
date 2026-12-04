@@ -65,7 +65,7 @@ export function useVersionHistory(projectKey: string) {
       if (!isProjectSessionCurrent(projectSession)) return
       setChapters(blueprints.map(blueprint => ({
         number: blueprint.chapterNumber,
-        title: blueprint.title || text(`第 ${blueprint.chapterNumber} 章`, `Chapter ${blueprint.chapterNumber}`),
+        title: blueprint.title || text(`第 ${blueprint.chapterNumber} 章`, `Chapter ${blueprint.chapterNumber}`, `第${blueprint.chapterNumber}章`),
       })))
     } catch {
       if (isProjectSessionCurrent(projectSession)) setChapters([])

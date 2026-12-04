@@ -863,6 +863,28 @@ namespace AiNovelReleaseGate {
 $script:AiNovelGateMonitorStartedAt = ''
 $script:AiNovelGateMonitorStoppedAt = ''
 
+function Add-AiNovelGateEvidenceContent {
+  param([string]$Path, [Parameter(ValueFromPipeline)][string]$Line)
+  process {
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
+      try {
+        $stream = [IO.FileStream]::new($Path, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::Read)
+        break
+      } catch [IO.IOException] {
+        if (($_.Exception.GetBaseException().HResult -band 0xffff) -ne 32 -or $timer.Elapsed.TotalSeconds -ge 30) { throw }
+        Start-Sleep -Milliseconds 100
+      }
+    }
+    try {
+      $bytes = [Text.Encoding]::UTF8.GetBytes($Line + [Environment]::NewLine)
+      $stream.Write($bytes, 0, $bytes.Length)
+    } finally {
+      $stream.Dispose()
+    }
+  }
+}
+
 function Write-AiNovelGateStatus {
   param(
     [Parameter(Mandatory = $true)][string]$State,
@@ -2649,7 +2671,7 @@ function Write-AiNovelGateProcessEventEvidence {
     exitReason = $ExitReason
     recordedAt = [string]$Event.RecordedAt
     monitorStartedAt = $script:AiNovelGateMonitorStartedAt
-  } | ConvertTo-Json -Compress | Add-Content -LiteralPath (Join-Path $Path 'process-events.jsonl') -Encoding utf8
+  } | ConvertTo-Json -Compress | Add-AiNovelGateEvidenceContent -Path (Join-Path $Path 'process-events.jsonl')
 }
 
 function New-AiNovelGateCaptureSummary {
@@ -2748,7 +2770,7 @@ function Write-AiNovelGateCaptureSummaryEvidence {
     }
     recordedAt = [DateTime]::UtcNow.ToString('o')
     monitorStartedAt = $script:AiNovelGateMonitorStartedAt
-  } | ConvertTo-Json -Compress -Depth 4 | Add-Content -LiteralPath (Join-Path $Path 'process-events.jsonl') -Encoding utf8
+  } | ConvertTo-Json -Compress -Depth 4 | Add-AiNovelGateEvidenceContent -Path (Join-Path $Path 'process-events.jsonl')
 }
 
 function Write-AiNovelGateWindowEventEvidence {
@@ -2770,7 +2792,7 @@ function Write-AiNovelGateWindowEventEvidence {
     eventType = [uint32]$Event.EventType
     recordedAt = [string]$Event.RecordedAt
     monitorStartedAt = $script:AiNovelGateMonitorStartedAt
-  } | ConvertTo-Json -Compress | Add-Content -LiteralPath (Join-Path $Path 'window-events.jsonl') -Encoding utf8
+  } | ConvertTo-Json -Compress | Add-AiNovelGateEvidenceContent -Path (Join-Path $Path 'window-events.jsonl')
 }
 
 function Write-AiNovelGateProcessTreeEvidence {
@@ -2795,7 +2817,7 @@ function Write-AiNovelGateProcessTreeEvidence {
     processes = $processes
     recordedAt = [DateTime]::UtcNow.ToString('o')
     monitorStartedAt = $script:AiNovelGateMonitorStartedAt
-  } | ConvertTo-Json -Depth 5 -Compress | Add-Content -LiteralPath (Join-Path $Path 'process-events.jsonl') -Encoding utf8
+  } | ConvertTo-Json -Depth 5 -Compress | Add-AiNovelGateEvidenceContent -Path (Join-Path $Path 'process-events.jsonl')
 }
 
 function ConvertFrom-AiNovelGateWindowEvent {

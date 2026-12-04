@@ -73,6 +73,7 @@ export function useCharacterProfile(projectKey: string) {
         text(
           '角色删除失败：项目可能已切换，请刷新后重试',
           'Could not delete the character. The project may have changed; refresh and try again.',
+          '人物を削除できませんでした。プロジェクトが切り替わった可能性があるため、更新して再試行してください。',
         ),
       )
     }
@@ -86,7 +87,7 @@ export function useCharacterProfile(projectKey: string) {
     try {
       await saveAll(projectKey)
       if (!isProjectSessionCurrent(projectSession)) return
-      addLog('info', text(`已保存 ${characters.length} 个角色卡`, `Saved ${characters.length} character cards`))
+      addLog('info', text(`已保存 ${characters.length} 个角色卡`, `Saved ${characters.length} character cards`, `人物カードを${characters.length}件保存しました。`))
       const stillDirty = useEditorStore.getState().tabs.some(
         tab => tab.type === 'character' && tab.projectKey === projectKey && tab.dirty,
       )
@@ -96,7 +97,7 @@ export function useCharacterProfile(projectKey: string) {
         setSaveOutcome('failed')
         const reason = displayedErrorMessage(currentInterfaceLocale(), error)
         setSaveError(reason)
-        addLog('error', text(`角色卡保存失败：${reason}`, `Could not save character cards. ${reason}`))
+        addLog('error', text(`角色卡保存失败：${reason}`, `Could not save character cards. ${reason}`, `人物カードを保存できませんでした：${reason}`))
       }
       if (propagateFailure) throw error
     }
@@ -121,8 +122,8 @@ export function useCharacterProfile(projectKey: string) {
     addLog(
       cleared ? 'info' : 'error',
       cleared
-        ? text('已删除全部角色及关系', 'Deleted all characters and relationships')
-        : text('删除全部角色失败，请刷新后重试', 'Could not delete all characters. Refresh and try again.'),
+        ? text('已删除全部角色及关系', 'Deleted all characters and relationships', 'すべての人物と関係を削除しました。')
+        : text('删除全部角色失败，请刷新后重试', 'Could not delete all characters. Refresh and try again.', 'すべての人物を削除できませんでした。更新して再試行してください。'),
     )
   }
 

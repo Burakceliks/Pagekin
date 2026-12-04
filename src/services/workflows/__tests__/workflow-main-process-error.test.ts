@@ -6,7 +6,7 @@ import { shown } from '../../../i18n/__tests__/shown-locale'
 import { failureOf, type Failure } from '../../../shared/failure'
 
 const fail = (uiLocale: WorkflowContext['uiLocale'], error: Failure | undefined) =>
-  workflowMainProcessError(shown(uiLocale), error, '定稿事务未提交', 'The finalization transaction was not committed.')
+  workflowMainProcessError(shown(uiLocale), error, '定稿事务未提交', 'The finalization transaction was not committed.', '定稿を確定できませんでした。')
 
 describe('workflow failures carrying a main-process error (#466)', () => {
   it('登记过的错误码按界面语言解释', () => {
@@ -33,9 +33,9 @@ describe('workflow failures carrying a main-process error (#466)', () => {
     }
   })
 
-  it('日文界面：概述用英文文案，登记过的码按日文说明', () => {
-    expect(workflowMainProcessError(shown('ja-JP'), { code: 'PROJECT_NOT_OPEN' }, '定稿事务未提交', 'The finalization transaction was not committed.').message)
-      .toBe('The finalization transaction was not committed. 先にプロジェクトを開いてください。')
+  it('日文界面：概述与已登记码的原因用日文连续显示', () => {
+    expect(workflowMainProcessError(shown('ja-JP'), { code: 'PROJECT_NOT_OPEN' }, '定稿事务未提交', 'The finalization transaction was not committed.', '定稿を確定できませんでした。').message)
+      .toBe('定稿を確定できませんでした。先にプロジェクトを開いてください。')
   })
 
   it('日文界面：写了日文概述时概述也用日文', () => {
