@@ -210,7 +210,11 @@ class SkillRegistryImpl {
         projectSession.projectPath,
         projectSession,
         staged,
-      )
+      ).catch((error: unknown) => {
+        this.skills = staged
+        this.registerToToolRegistry()
+        throw error
+      })
       if (projectCount > 0) {
         console.log(`[Skills] 加载了 ${projectCount} 个项目 Skill`)
       }

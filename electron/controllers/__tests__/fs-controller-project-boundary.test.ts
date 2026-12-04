@@ -213,6 +213,18 @@ describe('project-scoped filesystem boundary', () => {
     expect(mocks.handlers.has('fs:external-check-exists')).toBe(false)
   })
 
+  it('fs:check-exists 读不了目录时报读取失败，不塌成通用错误（#964）', async () => {
+    vi.spyOn(testFileSystem, 'exists').mockRejectedValueOnce(Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' }))
+    await expect(handler('fs:check-exists')({}, path.join(projectAPath, '.ai-novel', 'skills'), projectAPath))
+      .rejects.toThrow('PROJECT_FILE_READ_FAILED')
+  })
+
+  it('fs:check-exists 会话过期时仍报会话过期', async () => {
+    mocks.activeLeaseId = 'lease-B'
+    await expect(handler('fs:check-exists')({}, path.join(projectAPath, '.ai-novel', 'skills'), projectAPath))
+      .rejects.toThrow('PROJECT_SESSION_STALE')
+  })
+
   it('rejects project file access when the renderer omits project identity', async () => {
     const result = await rawHandler('fs:read-file')(
       {},

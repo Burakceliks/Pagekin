@@ -324,10 +324,16 @@ export function registerFSController(
     filePath: string,
     expectedProjectPath: string,
   ) => {
-    const target = assertProjectFileOperation(context, filePath, expectedProjectPath, 'writable')
-    const exists = await fileSystem.exists(target)
-    assertProjectFileOperation(context, filePath, expectedProjectPath, exists ? 'existing' : 'writable')
-    return exists
+    try {
+      const target = assertProjectFileOperation(context, filePath, expectedProjectPath, 'writable')
+      const exists = await fileSystem.exists(target)
+      assertProjectFileOperation(context, filePath, expectedProjectPath, exists ? 'existing' : 'writable')
+      return exists
+    } catch (error) {
+      if (accessFailure(error)) throw error
+      if (isMissingFileError(error)) return false
+      throw new Error('PROJECT_FILE_READ_FAILED')
+    }
   })
 
   project.handle('fs:read-json', async (
