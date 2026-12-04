@@ -317,8 +317,9 @@ export default function SkillSettings() {
     setError(null)
     try {
       if (projectSession) {
+        const { bindings: current } = await loadWritingSkillBindings(projectSession)
         for (const stage of WRITING_SKILL_STAGES) {
-          if (bindings[stage] === skill.skillId) await saveWritingSkillBinding(projectSession, stage, null)
+          if (current[stage] === skill.skillId) await saveWritingSkillBinding(projectSession, stage, null)
         }
       }
       const result = await ipc.invoke('skills:uninstall-user', skill.metadata.name)
