@@ -218,7 +218,7 @@ test("基线臂用 b96e102 快照渲染，不随工作树 src 变化", () => {
 
 test("本地缺少 b96e102 对象时报可读错误，不改用工作树 src", () => {
   const scratch = path.join(CACHE_ROOT, "continuity-runner-test-" + randomUUID())
-  const emptyGitDir = path.join(scratch + "-git")
+  const emptyGitDir = scratch + "-git"
   try {
     const init = spawnSync("git", ["init", "--bare", "-q", emptyGitDir], { windowsHide: true })
     assert.equal(init.status, 0)
