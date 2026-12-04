@@ -64,7 +64,6 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-/** master 的日文目录照搬了英文，PR-H2 补了日文：日文说明要是日文，标题和中英文仍与 master 相同。 */
 function withJapaneseDescription(expected: typeof MASTER[number]['card'], actual: ReturnType<typeof card>) {
   expect(actual['ja-JP'].description).toMatch(/[぀-ヿ]/u)
   return { ...expected, 'ja-JP': { ...expected['ja-JP'], description: actual['ja-JP'].description } }

@@ -72,7 +72,7 @@ async function refineSelection(page, text, finish) {
 }
 
 export const I686_SCENARIOS = {
-  'i686-saved-review-revision': { model: true, shell: 'stage', setup: context => seedStageSample(context), run: async ({ app, page, fake, shoot }) => {
+  'i686-saved-review-revision': { model: true, setup: context => seedStageSample(context), run: async ({ app, page, fake, shoot }) => {
     await chapterView.open(page, 4)
     fake.replyReview(prompt => prompt.includes('goalReviews') ? '这一次没有给出审稿报告。' : null)
     const broken = await runsStarted(page)
@@ -96,7 +96,7 @@ export const I686_SCENARIOS = {
     assert.deepEqual(cards, [{ kicker: '可恢复', title: '第4章审稿候选' }], '只列没保存的那次审稿，已保存的审稿与修稿不列')
     return { cards }
   } },
-  'i686-tail-cards': { model: true, shell: 'stage', setup: context => seedStageSample(context), run: async context => {
+  'i686-tail-cards': { model: true, setup: context => seedStageSample(context), run: async context => {
     await chapterView.open(context.page, 4)
     await refineSelection(context.page, firstLine(STAGE_SAMPLE.drafts[4].text), '替换')
     await refineSelection(context.page, '你父亲也问过钟的事', '取消')
@@ -122,7 +122,7 @@ export const I686_SCENARIOS = {
     assert.deepEqual(hidden, [], '点「不再恢复」后审稿卡不再列出')
     return { listed, hidden }
   } },
-  'i686-tail-copy-only': { model: true, shell: 'stage', setup: context => seedStageSample(context), run: async context => {
+  'i686-tail-copy-only': { model: true, setup: context => seedStageSample(context), run: async context => {
     await chapterView.open(context.page, 4)
     context.fake.replyReview(prompt => prompt.includes('goalReviews') ? '这一次没有给出审稿报告。' : null)
     const broken = await runsStarted(context.page)
@@ -164,7 +164,7 @@ export const I686_SCENARIOS = {
     assert.deepEqual(hidden, [], '两张卡点「不再恢复」后都不再列出')
     return { listed, resumable, hidden }
   } },
-  'i686-continue-selection': { model: true, shell: 'stage', setup: context => seedStageSample(context), run: async context => {
+  'i686-continue-selection': { model: true, setup: context => seedStageSample(context), run: async context => {
     const before = await continueInterruptedSelection(context)
     const bubble = context.page.getByRole('toolbar', { name: '选中文字的操作' })
     await bubble.getByText(firstLine(FIXTURE_PROSE)).waitFor({ state: 'visible', timeout: 30_000 })
@@ -179,7 +179,7 @@ export const I686_SCENARIOS = {
     assert.ok(!after.some(card => card.title === '编辑器选区建议'), '送达气泡的选区建议不再列出')
     return { before, after }
   } },
-  'i686-continue-selection-changed': { model: true, shell: 'stage', setup: context => seedStageSample(context), run: async context => {
+  'i686-continue-selection-changed': { model: true, setup: context => seedStageSample(context), run: async context => {
     const before = await continueInterruptedSelection(context, async () => {
       await chapterView.prose(context.page).getByText('你父亲也问过钟的事').first().click()
       await context.page.keyboard.press('End')

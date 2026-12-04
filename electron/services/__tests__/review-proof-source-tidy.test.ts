@@ -41,24 +41,20 @@ afterEach(() => {
 })
 
 const prose = (chapter: number) => `第${chapter}章。` + '林岚走进北塔，灯火照亮了石阶。'.repeat(40)
-/** v1 证明：前文全部定稿原文冻结在每条证明里。 */
 const priorChapters = (chapter: number): ReviewFinalizedMaterial[] => Array.from({ length: chapter - 1 }, (_, index) => ({
   draftId: 10_000 + index, chapterNumber: index + 1, chapterTitle: `第${index + 1}章`, content: prose(index + 1) }))
 
-/** 关闭后再打开：校验与整理在 worker 里完成。 */
 async function reopen() {
   closeProjectDatabase()
   initProjectDatabase(projectRoot, await verifyCanonicalProjectData(projectRoot, worker))
   return getProjectDb()!
 }
 
-/** 关库后的文件字节数（WAL 已并回主文件）。 */
 function closedBytes() {
   closeProjectDatabase()
   return fs.statSync(databaseFile()).size
 }
 
-/** 验收口径：已保存、前文全文还在、超过 64 KB 的行。 */
 function stillFull(db: import('better-sqlite3').Database): string[] {
   return db.prepare(`SELECT r.run_id FROM generation_runs r WHERE EXISTS (SELECT 1 FROM generation_attempts t
     WHERE t.run_id=r.run_id AND json_type(t.usage_receipt_json,'$.reviewRevisionEffect')='object')
@@ -66,7 +62,6 @@ function stillFull(db: import('better-sqlite3').Database): string[] {
     ORDER BY r.run_id`).pluck().all() as string[]
 }
 
-/** 改证明里的上下文，再把清单哈希、作者输入副本和收据哈希一起改到自洽。 */
 function rewriteProof(db: import('better-sqlite3').Database, runId: string, change: (context: Record<string, unknown>) => void) {
   const binding = JSON.parse(bindingOf(db, runId))
   const context = binding.sourceManifest.reviewRevisionContext
@@ -177,7 +172,6 @@ describe('打开老书时整理源库里的旧审修证明（#702 PR 4）', () =
     seedReviewedBook(db, 3, { firstChapter: 60, history: priorChapters })
     rewriteProof(db, 'run-review-ch60', context => { (context.config as Record<string, unknown>).wordsPerChapter = '三千' })
     rewriteProof(db, 'run-review-ch61', context => { delete context.config })
-    // 封存时假值的 confirmation 会被丢掉：显式 null 在 M03 里验不过，丢了就验得过。
     rewriteProof(db, 'run-review-ch62', context => { context.confirmation = null })
     const damaged = ['run-review-ch60', 'run-review-ch61', 'run-review-ch62']
     const kept = damaged.map(runId => [runId, bindingOf(db, runId)])
@@ -194,7 +188,6 @@ describe('打开老书时整理源库里的旧审修证明（#702 PR 4）', () =
     seedReviewedBook(db, 3, { firstChapter: 60, history: priorChapters })
     db.prepare('UPDATE generation_roots SET budget_json=?').run(JSON.stringify({ maxPhysicalRequests: 1,
       maxTokenLiability: 100, maxOutputPerRequest: 100, maxActiveElapsedMs: 1000 }))
-    // 封存会丢掉 history：整理前这个循环验不过、导出时排除，封了就成了验得过的。
     rewriteProof(db, 'run-review-ch61', context => { context.history = '前文' })
     const kept = bindingOf(db, 'run-review-ch61')
     const unprovable = inspectM03ReviewCycles(db).unprovable
@@ -214,7 +207,6 @@ describe('打开老书时整理源库里的旧审修证明（#702 PR 4）', () =
     closeProjectDatabase()
     fs.chmodSync(databaseFile(), 0o444)
     let verified: Awaited<ReturnType<typeof verifyCanonicalProjectData>>
-    // macOS 上只读打开会留下沿用主库 0444 权限的 -wal、-shm，不一并恢复权限，后面的写打开会失败。
     try { verified = await verifyCanonicalProjectData(projectRoot, worker) } finally {
       for (const file of [databaseFile(), `${databaseFile()}-wal`, `${databaseFile()}-shm`]) {
         if (fs.existsSync(file)) fs.chmodSync(file, 0o644)

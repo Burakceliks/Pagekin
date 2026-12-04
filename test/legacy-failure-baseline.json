@@ -135,13 +135,16 @@
     "knownAppErrorMessage": 1
   },
   "src/services/ipc-result.ts": {
+    "authorOwned": 3
+  },
+  "src/services/knowledge-service.ts": {
     "authorOwned": 1
   },
   "src/services/project-clear-service.ts": {
     "authorOwned": 1
   },
   "src/services/prompt-catalog.ts": {
-    "authorOwned": 2
+    "authorOwned": 1
   },
   "src/services/workflows/chapter-workflow.ts": {
     "authorOwned": 1
@@ -173,6 +176,9 @@
   "src/services/workflows/workflow-utils.ts": {
     "authorOwned": 2,
     "displayedErrorMessage": 2
+  },
+  "src/shared/failure.ts": {
+    "authorOwned": 1
   },
   "src/stores/character-store.ts": {
     "displayedErrorMessage": 1

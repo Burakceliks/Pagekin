@@ -8,7 +8,6 @@ import { workflowMainProcessError } from '../../../services/workflows/workflow-p
 import { note } from '../../../shared/failure'
 import { blueprintFailureToast } from '../blueprint-failure-toast'
 
-/** master 的拼法：概述、空一行、按界面语言显示的原因。 */
 function legacySaveFailureToast(locale: ErrorDisplayLocale, error: unknown): string {
   const message = displayedErrorMessage(locale, error)
   return locale === 'zh-CN' ? `保存失败\n\n${message}` : `Could not save the blueprint.\n\n${message}`

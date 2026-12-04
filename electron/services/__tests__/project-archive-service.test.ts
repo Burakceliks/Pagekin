@@ -1427,7 +1427,7 @@ describe('portable project export service', () => {
       const unpacked = await extractPortableProjectArchive({ archivePath: f.archivePath, stagingParentPath: extractParent })
       expect(unpacked.manifest.entries.map(entry => entry.path)).toEqual(expect.arrayContaining([
         'project.db', 'portable-runtime-freeze.json', '.ai-novel/portable-transfer-authority.json',
-        'portable-knowledge-source.json', 'prompts/draft.json', 'skills/roundtrip/SKILL.md',
+        'portable-knowledge-source.json', 'prompts/draft.zh-CN.json', 'skills/roundtrip/SKILL.md',
         'writing-skills.json', 'partial_arch/history.json', expect.stringMatching(/^avatars\//u),
       ]))
       const portable = new Database(path.join(unpacked.stagingPath, 'project.db'), { readonly: true })
@@ -1743,7 +1743,6 @@ describe('portable project export service', () => {
     expect(fs.existsSync(f.target)).toBe(false)
   })
 
-  // 依据维护者 2026-11-19 原话：「目标是生成的内容可以被正确导出就可以了」。
   it.each(['afterPortableDatabaseCreated', 'afterArchiveBuilt'] as const)(
     '导出期间（%s）写库：导出照常成功，存档里的库是快照那一刻的', async (hook) => {
       const f = fixture()
@@ -2052,7 +2051,6 @@ it('导出再恢复，设定细则的 AI 来源标记照样带上', async () => 
 describe('存档导入仍跑全书审修循环校验（#702）', () => {
   const REVIEW_PROOF = "json_extract(usage_receipt_json,'$.reviewRevisionEffect.kind')='review'"
 
-  /** 改了包里的库就要重签转移凭据，否则导入在 M03 之前就因凭据不符被拒。 */
   async function rewriteArchiveDatabase(f: Fixture, change: (db: import('better-sqlite3').Database) => void): Promise<string> {
     const unpackParent = path.join(f.base, `variant-${randomUUID()}`)
     fs.mkdirSync(unpackParent)
@@ -2123,8 +2121,6 @@ describe('修稿续写过一次的审修循环照样能导出（#702）', () => 
     coverage: { required: included.length, included: included.length, complete: true }, included, omitted: [],
   })
 
-  // 走真实的审修 owner，保证续写分段的落库形态与线上一致。
-  // failedFirst：修稿首个请求失败且没有结束原因，作者重试；返回修稿各段的尝试编号。
   async function seedOwnerCycle(f: Fixture, segments: 1 | 2, failedFirst = false): Promise<{ attemptIds: string[]; revised: string }> {
     initProjectDatabase(f.root)
     const db = getProjectDb()!

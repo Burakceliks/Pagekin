@@ -21,8 +21,7 @@ const projectSession = {
 beforeEach(() => {
   freezeWritingSkillsSnapshot.mockReset()
   useWorkflowStore.setState({
-    activeRuns: [], history: [], globalLogs: [], waitingRuns: {}, currentRun: null,
-    waitingForConfirm: false, waitingAfterStepIndex: -1,
+    activeRuns: [], history: [], globalLogs: [], waitingRuns: {},
   })
   useProjectStore.setState({
     currentProject: {
@@ -46,7 +45,7 @@ describe('workflow writing skill snapshot', () => {
       title: 'Fail closed skill workflow',
       projectPath,
       projectSession,
-      steps: [{ name: 'write', description: 'write', executor }],
+      steps: [{ name: { key: 'chapter.draft' }, description: 'write', executor }],
     })
 
     expect(executor).not.toHaveBeenCalled()
@@ -71,7 +70,7 @@ describe('workflow writing skill snapshot', () => {
       projectPath,
       projectSession,
       resourceKeys: ['chapter:1'],
-      steps: [{ name: 'write', description: 'write', executor: firstExecutor }],
+      steps: [{ name: { key: 'chapter.draft' }, description: 'write', executor: firstExecutor }],
     })
     expect(useWorkflowStore.getState().activeRuns).toHaveLength(1)
 
@@ -81,7 +80,7 @@ describe('workflow writing skill snapshot', () => {
       projectPath,
       projectSession,
       resourceKeys: ['chapter:1'],
-      steps: [{ name: 'write', description: 'write', executor: duplicateExecutor }],
+      steps: [{ name: { key: 'chapter.draft' }, description: 'write', executor: duplicateExecutor }],
     })
 
     expect(duplicateExecutor).not.toHaveBeenCalled()
@@ -112,8 +111,8 @@ describe('workflow writing skill snapshot', () => {
       projectPath,
       projectSession,
       steps: [
-        { name: 'one', description: 'one', executor: async (_step, context) => { contexts.push(context) } },
-        { name: 'two', description: 'two', executor: async (_step, context) => { contexts.push(context) } },
+        { name: { key: 'chapter.draft' }, description: 'one', executor: async (_step, context) => { contexts.push(context) } },
+        { name: { key: 'chapter.draft' }, description: 'two', executor: async (_step, context) => { contexts.push(context) } },
       ],
     })
 
@@ -134,7 +133,7 @@ describe('workflow writing skill snapshot', () => {
     freezeWritingSkillsSnapshot.mockReturnValue(new Promise(() => {}))
     const executor = vi.fn().mockResolvedValue(undefined)
 
-    await useWorkflowStore.getState().startWorkflow({ ...definition(), steps: [{ name: 'finalize', description: 'finalize', executor }] })
+    await useWorkflowStore.getState().startWorkflow({ ...definition(), steps: [{ name: { key: 'chapter.draft' }, description: 'finalize', executor }] })
 
     expect(executor).toHaveBeenCalledOnce()
     expect(freezeWritingSkillsSnapshot).not.toHaveBeenCalled()
@@ -145,7 +144,7 @@ describe('workflow writing skill snapshot', () => {
     const executor = vi.fn().mockResolvedValue(undefined)
     const definition = createChapterWorkflow({ projectPath, chapterNumber: 3, title: '三', role: '', purpose: '', characters: [], keyEvents: '' }, projectSession)
 
-    await useWorkflowStore.getState().startWorkflow({ ...definition, steps: [{ name: 'write', description: 'write', executor }] })
+    await useWorkflowStore.getState().startWorkflow({ ...definition, steps: [{ name: { key: 'chapter.draft' }, description: 'write', executor }] })
 
     expect(executor).not.toHaveBeenCalled()
   })

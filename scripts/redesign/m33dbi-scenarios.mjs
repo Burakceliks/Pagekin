@@ -30,7 +30,7 @@ async function failedStepError(page) {
 }
 
 export const M33DBI_SCENARIOS = {
-  'm33dbi-checkpoint-failed-en': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ app, page, roots, shoot }) => {
+  'm33dbi-checkpoint-failed-en': { model: true, setup: seedStageSample, run: async ({ app, page, roots, shoot }) => {
     await setInterfaceLocale(page, 'en-US')
     const file = referenceNovel(roots, 2)
     assert.ok(await app.evaluate(({ dialog, ipcMain }, selected) => {

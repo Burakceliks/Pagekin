@@ -6,6 +6,7 @@ import { page } from 'vitest/browser'
 import ImportNovelDialog from '../ImportNovelDialog'
 import RunSheet from '../../stage/run/RunSheet'
 import { useLocaleStore } from '../../../stores/locale-store'
+import { translate } from '../../../i18n/core'
 import { useEditorStore } from '../../../stores/editor-store'
 import { useProjectStore } from '../../../stores/project-store'
 import { useWorkflowStore, type WorkflowDefinition, type WorkflowRun } from '../../../stores/workflow-store'
@@ -91,7 +92,7 @@ async function chooseCurrentSource() {
 }
 
 beforeEach(async () => {
-  useLocaleStore.setState({ locale: 'zh-CN' })
+  useLocaleStore.setState({ interfaceLocale: 'zh-CN', locale: 'zh-CN' })
   useEditorStore.getState().clearTabs()
   useProjectStore.setState({
     currentProject: project as never,
@@ -121,6 +122,7 @@ beforeEach(async () => {
           inspectionId: 'inspection-1', purpose: 'author-manuscript',
           sourceCount: 1, sourceDisplayNames: ['manuscript.txt'],
           chapterCount: 1, totalWords: 16, totalBytes: 16,
+          previewRemaining: 0,
           preview: [{ number: 1, title: 'Start', wordCount: 16 }],
         },
       }
@@ -175,6 +177,12 @@ afterEach(async () => {
 })
 
 describe('current-project reference import', () => {
+  it('日文导入的文件和目录按钮与 EPUB 错误说明中的按钮名一致', async () => {
+    await act(async () => useLocaleStore.setState({ interfaceLocale: 'ja-JP', locale: 'en-US' }))
+    const [, name] = /「([^」]+)」/u.exec(translate('ja-JP', 'error.epubInvalidArchive'))!
+    expect(page.getByRole('button', { name, exact: true }).elements()).toHaveLength(2)
+  })
+
   it('requires a fresh folder grant each time the import dialog opens', async () => {
     await act(async () => root.render(<ImportNovelDialog open onClose={vi.fn()} />))
     invoke.mockResolvedValueOnce({ grantId: 'old-folder-grant', displayName: 'Previously selected folder' })
@@ -622,10 +630,9 @@ describe('current-project reference import', () => {
 
     expect(startWorkflow).toHaveBeenCalledOnce()
     const workflow = startWorkflow.mock.calls[0][0] as WorkflowDefinition
-    expect(workflow.steps.map(step => step.name)).toEqual([
-      '提交权威定稿快照', '发布实体正文', '更新连续性事实', '刷新项目状态',
+    expect(workflow.steps.map(step => step.name.key)).toEqual([
+      'import.author-commit', 'import.author-publish', 'import.author-postprocess', 'import.refresh',
     ])
-    expect(workflow.steps.map(step => step.name).join('\n')).not.toMatch(/知识库|文风|蓝图/)
     const prepareCall = invoke.mock.calls.find(([channel]) => channel === 'db:import-run-prepare-inspection')
     expect(prepareCall?.[1]).toMatchObject({
       purpose: 'author-manuscript',
@@ -716,6 +723,7 @@ describe('current-project reference import', () => {
           inspectionId: 'incremental-inspection', purpose: 'author-manuscript',
           sourceCount: 1, sourceDisplayNames: ['manuscript.txt'], chapterCount: 3,
           totalWords: 31, totalBytes: 31,
+          previewRemaining: 0,
           preview: fullPreview.chapters.map(({ number, title, wordCount }) => ({ number, title, wordCount })),
         },
       }
@@ -806,6 +814,7 @@ describe('current-project reference import', () => {
           chapterCount: 3,
           totalWords: 30,
           totalBytes: 30,
+          previewRemaining: 0,
           preview: freshPreview.chapters.map(({ number, title, wordCount }) => ({ number, title, wordCount })),
         },
       }

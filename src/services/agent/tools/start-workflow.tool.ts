@@ -76,7 +76,7 @@ export const startWorkflowTool = buildAgentTool({
 
     try {
       assertAgentToolActive(context)
-      if (!context?.agentToolAction) throw authorError(currentInterfaceLocale(), { note: note('缺少主进程签发的工具动作，工作流未启动。', 'The main-issued tool action is missing; the workflow was not started.') })
+      if (!context?.agentToolAction) throw authorError(currentInterfaceLocale(), { note: note('缺少主进程签发的工具动作，工作流未启动。', 'The main-issued tool action is missing; the workflow was not started.', 'メインプロセスが発行したツール操作が見つからず、ワークフローを開始できませんでした。') })
       const receipt = await launchCreativeWorkflow({
         workflow,
         ...(chapterNumber === undefined ? {} : { chapterNumber }),

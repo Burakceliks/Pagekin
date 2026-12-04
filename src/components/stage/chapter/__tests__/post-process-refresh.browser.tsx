@@ -50,7 +50,6 @@ afterEach(async () => {
 })
 
 it('#420 修复失败后不发 WORKFLOW_COMPLETE：本章由忙转闲时重读，失败说明换成最新一次的原因', async () => {
-  // 落库原文不显示（#845 PR-H2），用两个已登记的码区分前后两次的原因。
   backend.state.postProcess = failedWith('KNOWLEDGE_BASE_NATIVE_UNAVAILABLE')
   await render(false)
   await expect.element(page.getByText(KB_UNAVAILABLE)).toBeVisible()

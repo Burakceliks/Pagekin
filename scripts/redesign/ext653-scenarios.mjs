@@ -104,7 +104,7 @@ async function annotate(page, paragraph, note, scope = chapterView.prose(page)) 
 }
 
 export const EXT653_SCENARIOS = {
-  'ext653-annotations': { model: true, shell: 'stage', setup: seedFourthChapterVersion, run: async context => {
+  'ext653-annotations': { model: true, setup: seedFourthChapterVersion, run: async context => {
     const { fake } = context
     fake.replyReview(prompt => prompt.includes('重新改写所选片段') ? REROLLED
       : NOTES.every(note => prompt.includes(note)) ? REVISED.join('\n\n') : null)
@@ -186,7 +186,7 @@ export const EXT653_SCENARIOS = {
     return measured
   } },
 
-  'ext653-history-error': { model: false, shell: 'stage', setup: seedFourthChapterVersion, run: async ({ page, projectPath, shoot }) => {
+  'ext653-history-error': { model: false, setup: seedFourthChapterVersion, run: async ({ page, projectPath, shoot }) => {
     const measured = {}
     await readProjectDb(projectPath, db => {
       db.prepare("INSERT INTO annotation_history(draft_id,before_text,after_text,annotations_json) SELECT id, ?, ?, ? FROM drafts WHERE chapter_number = 4 AND version = 2")
@@ -212,7 +212,7 @@ export const EXT653_SCENARIOS = {
     return measured
   } },
 
-  'ext653-history-versions': { model: false, shell: 'stage', setup: seedFourthChapterVersion, run: async ({ page, projectPath, shoot }) => {
+  'ext653-history-versions': { model: false, setup: seedFourthChapterVersion, run: async ({ page, projectPath, shoot }) => {
     await readProjectDb(projectPath, db => {
       const insert = db.prepare('INSERT INTO annotation_history(draft_id,before_text,after_text,annotations_json) SELECT id, ?, ?, ? FROM drafts WHERE chapter_number = 4 AND version = ?')
       insert.run(PARAGRAPHS[0], REVISED[0], JSON.stringify([{ id: 'v1', from: 0, to: 5, selectedText: PARAGRAPHS[0].slice(0, 5), instruction: '第一版的批注' }]), 1)
@@ -236,7 +236,7 @@ export const EXT653_SCENARIOS = {
     return measured
   } },
 
-  'ext653-focus-review': { model: true, shell: 'stage', setup: seedFourthChapterVersion, run: async ({ page, fake, shoot }) => {
+  'ext653-focus-review': { model: true, setup: seedFourthChapterVersion, run: async ({ page, fake, shoot }) => {
     fake.replyReview(prompt => prompt.includes(NOTES[0]) ? [REVISED[0], ...PARAGRAPHS.slice(1)].join('\n\n') : null)
     await chapterView.open(page, 4)
     await annotate(page, PARAGRAPHS[0], NOTES[0])
@@ -267,7 +267,7 @@ export const EXT653_SCENARIOS = {
     return measured
   } },
 
-  'ext653-doc-annotation': { model: false, shell: 'stage', setup: seedWithCandidate, run: async ({ page, shoot }) => {
+  'ext653-doc-annotation': { model: false, setup: seedWithCandidate, run: async ({ page, shoot }) => {
     const measured = {}
     await runSheet.openFromPalette(page)
     const card = runSheet.recovery(page).getByRole('article', { name: '原始候选 · 第5章 潮汐表' })
@@ -285,7 +285,7 @@ export const EXT653_SCENARIOS = {
     return measured
   } },
 
-  'ext653-old-library': { model: false, shell: 'stage', setup: seedFourthChapterVersion, run: async context => {
+  'ext653-old-library': { model: false, setup: seedFourthChapterVersion, run: async context => {
     const measured = {}
     measured.before = await draftFacts(context.projectPath)
     assert.ok(measured.before.userVersion < CURRENT_PROJECT_SCHEMA_VERSION, `旧版本造的库低于 schema ${CURRENT_PROJECT_SCHEMA_VERSION}`)

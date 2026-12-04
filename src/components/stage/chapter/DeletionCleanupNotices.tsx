@@ -4,10 +4,6 @@ import { useIncompleteDeletions } from '../../panels/sidebar/use-incomplete-dele
 import { Button } from '../../ui/Button'
 import { Notice } from '../../ui/Notice'
 
-/**
- * 删除这一章的正文后没做完的清理：可以重试，旧定稿要先人工核对知识库。
- * 待写视图与这一章其余未定稿的稿都挂着它，删除提示说的「这一章的页面」无论落在哪一种上都有入口。
- */
 export default function DeletionCleanupNotices({ projectKey, chapterNumber }: { projectKey: string; chapterNumber: number }) {
   const text = useLocaleStore(s => s.text)
   const deletions = useIncompleteDeletions(projectKey)
@@ -24,7 +20,6 @@ export default function DeletionCleanupNotices({ projectKey, chapterNumber }: { 
           </Button>
         )}
       >
-        {/* 记录里是错误码或系统原始报错（可能带着中文路径）：登记过的码按界面语言说明，其余一律用通用说明。 */}
         {[...new Set([operation.manuscriptStatus === 'failed' ? operation.manuscriptError : '', operation.knowledgeStatus === 'failed' ? operation.knowledgeError : '']
           .filter(Boolean).map(reason => failureText(currentInterfaceLocale(), resultFailure({ error: reason }))))].join(text('；', '; ')) || null}
       </Notice>

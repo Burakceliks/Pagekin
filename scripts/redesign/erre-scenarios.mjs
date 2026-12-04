@@ -6,7 +6,7 @@ import { seedStageSample } from './scenarios.mjs'
 import { STAGE_SAMPLE } from './stage-sample.mjs'
 
 export const ERRE_SCENARIOS = {
-  'erre-draft-content-filter-en': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, invoke, reload, fake, shoot }) => {
+  'erre-draft-content-filter-en': { model: true, setup: seedStageSample, run: async ({ page, invoke, reload, fake, shoot }) => {
     fake.failProse()
     assert.equal((await invoke(page, 'config:set', { locale: 'en-US' })).success, true)
     await reload()

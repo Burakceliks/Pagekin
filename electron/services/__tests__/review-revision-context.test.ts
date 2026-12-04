@@ -22,7 +22,6 @@ vi.mock('../../database', () => ({ getProjectDb: vi.fn() }))
 const Database = createRequire(import.meta.url)('better-sqlite3') as typeof import('better-sqlite3')
 const connections: import('better-sqlite3').Database[] = []
 afterEach(() => { connections.splice(0).forEach(db => db.close()); vi.resetAllMocks() })
-/** 捕获身份与会话无关：主进程只交项目 id，会话租约不进入冻结材料（活跃租约在使用点补上）。 */
 const PROJECT_ID = '合成项目'
 function fixture() {
   const db = new Database(':memory:'); connections.push(db)
@@ -89,7 +88,6 @@ describe('审修上下文实际 SQLite 捕获', () => {
       f.db.prepare('INSERT INTO characters(character_id,name,retired,cs_updated_at_chapter,cs_location,cs_provenance) VALUES(?,?,?,1,?,?)')
         .run(id, id, retired, location, JSON.stringify({ location: { kind, chapterNumber: 1 } }))
     }
-    // 手写 SQL 绕过了作者保存入口，需要 M08 基线才有时间线节点。
     insertContinuityBaseline(f.db)
     const context = f.capture()
     expect(context.characterStates).toContain('北塔'); expect(context.characterStates).not.toContain('旧站'); expect(context.characterStates).not.toContain('猜测地点')
@@ -101,7 +99,6 @@ describe('审修上下文实际 SQLite 捕获', () => {
     const context = f.capture()
     expect(context.blueprints.map(row => row.chapterNumber)).toEqual([2,3,7])
     expect(context.history).toEqual([expect.objectContaining({ content: '历史正文' })])
-    // 只增不减：每条材料额外带上选择契约所需的最小身份，旧字段一字不改。
     expect(context.history[0]!.identity).toEqual({ projectId: '合成项目',
       sourceId: 'finalized:2', revision: 2, contentHash: textHash('历史正文'), provenance: 'legacy' })
     expect(context.history[0]!.projection).toBeUndefined(); expect(context.preflightFindings).toEqual([])

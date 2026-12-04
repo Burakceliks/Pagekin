@@ -26,9 +26,7 @@ import { displayedErrorMessage } from '../../i18n/app-errors'
 export interface DirectoryConfigProps {
   isOpen: boolean
   onClose: () => void
-  /** 已有蓝图章节数（影响「追加」模式的默认值） */
   existingCount: number
-  /** 返回是否已启动；作者在确认环节取消时返回 false，对话框保持原样、不提示。 */
   onConfirm: (params: DirectoryWorkflowParams) => Promise<boolean>
 }
 
@@ -63,18 +61,12 @@ async function readHighestBlueprintChapter(
 }
 
 
-/**
- * 生成章节蓝图对话框的表单：范围、每章目标、追加或覆盖、节奏指导、继续未完成的范围、重试角色同步。
- * 生成蓝图对话框用它；没有打开作品时返回 null。
- */
 export function useDirectoryConfigForm({ isOpen, onClose, existingCount, onConfirm }: DirectoryConfigProps) {
   const text = useLocaleStore(s => s.text)
   const locale = useLocaleStore(s => s.locale)
   const currentProject = useProjectStore(s => s.currentProject)
 
-  // 范围选择
   const [rangeMode, setRangeMode] = useState<'front' | 'range' | 'full'>('front')
-  // 覆盖/追加模式选择 (仅当 existingCount > 0 时有效)
   const [overwriteMode, setOverwriteMode] = useState<'append' | 'full'>('append')
 
   const [frontN, setFrontN] = useState<number | ''>(DEFAULT_PLANNING_ACTION_CHAPTERS)
@@ -82,7 +74,6 @@ export function useDirectoryConfigForm({ isOpen, onClose, existingCount, onConfi
   const [rangeEnd, setRangeEnd] = useState<number | ''>(existingCount + DEFAULT_PLANNING_ACTION_CHAPTERS)
   const [targetUnits, setTargetUnits] = useState(String(DEFAULT_PLANNING_TARGET_UNITS))
   const [preferenceLoading, setPreferenceLoading] = useState(true)
-  // 节奏指导
   const [pacingGuidance, setPacingGuidance] = useState('')
   const [isConfirming, setIsConfirming] = useState(false)
   const [launchError, setLaunchError] = useState<string | null>(null)
@@ -97,7 +88,6 @@ export function useDirectoryConfigForm({ isOpen, onClose, existingCount, onConfi
   const [directoryCatalog, setDirectoryCatalog] = useState<DirectoryGenerationCatalog>({ progress: [], diagnostics: [] })
   const [progressError, setProgressError] = useState<string | null>(null)
   const [progressSessionKey, setProgressSessionKey] = useState('')
-  // 范围默认值按哪次打开、从哪一章接着算出；这两者没变时（取消确认或启动失败后重开）保留作者填的起止章。
   const rangeDefaultsFor = useRef<string | null>(null)
   useEffect(() => {
     if (!isOpen) return

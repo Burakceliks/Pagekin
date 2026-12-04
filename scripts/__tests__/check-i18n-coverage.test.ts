@@ -1000,4 +1000,71 @@ describe('Japanese copy coverage report (#722)', () => {
       })
     })
   })
+
+  describe('author notes, rendered in the interface language when shown', () => {
+    const notes = {
+      'src/components/shelf/notes.ts': [
+        "import { note } from '../../shared/failure'",
+        "import { workflowMainProcessError } from '../../services/workflows/workflow-project-session'",
+        "import { useLocaleStore } from '../../stores/locale-store'",
+        "export const all = (ja: string, pair: [string, string], locale: never) => [",
+        "  note('甲', 'A', '甲です。'),",
+        "  note('甲', 'A', '{n} 件', { n: 1 }),",
+        "  note('甲', 'A'),",
+        "  note('甲', 'A', { n: 1 }),",
+        "  note('甲', 'A', undefined, { n: 1 }),",
+        "  note('甲', 'A', ja),",
+        "  note('甲', 'A', ja, { n: 1 }),",
+        "  note(...pair),",
+        "  workflowMainProcessError(useLocaleStore.getState().locale, undefined, '甲', 'A'),",
+        "  workflowMainProcessError(locale, undefined, '甲', 'A', '甲です。'),",
+        "]",
+        "export const skipped = (text: (zh: string, en: string, ja?: string, params?: object) => string) => text('{n} 章', '{n} chapters', undefined, { n: 2 })",
+      ].join('\n'),
+      'src/services/workflows/commands/save.command.ts': [
+        "import { note } from '../../../shared/failure'",
+        "export const saved = () => note('未保存', 'Not saved.', '保存されませんでした。')",
+      ].join('\n'),
+    }
+
+    it('classifies every call shape: Japanese present is translated, absent is missing, unreadable is undetermined', () => {
+      withFixture(notes, (root) => {
+        const report = runChecker(root, ['--ja-report'])
+
+        expect(report.status, report.output).toBe(0)
+        expect(report.output).toContain('): 11 calls, 5 with Japanese, 4 missing, 2 undetermined')
+        const without = report.output.split('Author notes without Japanese (missing or undetermined):\n')[1].trim().split('\n')
+        expect(without).toEqual([
+          'src/components/shelf/notes.ts:7\tnote',
+          'src/components/shelf/notes.ts:8\tnote',
+          'src/components/shelf/notes.ts:9\tnote',
+          'src/components/shelf/notes.ts:10\tnote',
+          'src/components/shelf/notes.ts:12\tnote',
+          'src/components/shelf/notes.ts:13\tworkflowMainProcessError(useLocaleStore.getState().locale)',
+        ])
+        expect(report.output).toContain('Japanese copy coverage: 1 calls, 0 with Japanese, 1 missing, 0 undetermined')
+        expect(report.output).toContain('src/components/shelf/notes.ts:16\ttext')
+      })
+    })
+
+    it('accepts Japanese notes in run code', () => {
+      withFixture(notes, (root) => {
+        expect(runChecker(root).output).not.toContain('[run-code-ja]')
+      })
+    })
+
+    it('flags an empty Japanese note in run code as empty-ja, not run-code-ja', () => {
+      withFixture({
+        'src/services/workflows/commands/save.command.ts': [
+          "import { note } from '../../../shared/failure'",
+          "export const saved = () => note('未保存', 'Not saved.', '')",
+        ].join('\n'),
+      }, (root) => {
+        const check = runChecker(root)
+        expect(check.status).toBe(1)
+        expect(check.output).toContain('src/services/workflows/commands/save.command.ts:2 [empty-ja]')
+        expect(check.output).not.toContain('[run-code-ja]')
+      })
+    })
+  })
 })

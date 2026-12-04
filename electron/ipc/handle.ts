@@ -3,10 +3,6 @@ import { IPC_HANDLER_FAILED, publicWireFailure, registeredErrorCode, registeredE
 
 export type IpcHandler<Args extends unknown[] = unknown[]> = (event: IpcMainInvokeEvent, ...args: Args) => unknown
 
-/**
- * 处理器抛出的错误交给渲染端的样子：已登记的码照传，其余换成通用码。
- * Electron 只把 message 带过 IPC，所以 code 属性上的码要放进 message。
- */
 export function publicIpcError(error: unknown): Error {
   const message = registeredErrorMessage(error)
   if (!message) return new Error(IPC_HANDLER_FAILED)
@@ -38,10 +34,6 @@ export function publicIpcResult<T>(value: T): T {
 
 let registeringThroughHandle = false
 
-/**
- * 注册 IPC 处理器的唯一入口。没登记的失败，原文和堆栈只写主进程日志，渲染端拿到 IPC_HANDLER_FAILED。
- * 每次调用时才取 ipcMain.handle：main.ts 启动时用慢调用日志和 guardIpcRegistration 替换了它。
- */
 export function handle<Args extends unknown[]>(channel: string, handler: IpcHandler<Args>): void {
   registeringThroughHandle = true
   try {
@@ -69,10 +61,6 @@ function sanitized<Args extends unknown[]>(channel: string, handler: IpcHandler<
 
 type Register = (channel: string, handler: IpcHandler) => void
 
-/**
- * 之后经 ipc 注册的处理器，不是 handle() 发起的，交给 onUnlisted，连同这次用的原注册方法（handle 或 handleOnce）。
- * 拦的是 ipc 对象本身，经 electron['ipcMain'] 或注入的 ipc 注册的同样被拦。
- */
 export function guardIpcRegistration(
   ipc: Pick<IpcMain, 'handle' | 'handleOnce'>,
   onUnlisted: (channel: string, handler: IpcHandler, register: Register) => void,
@@ -86,7 +74,6 @@ export function guardIpcRegistration(
   }
 }
 
-/** 打包版降级为套上 handle() 的失败处理再注册，避免已发布应用因漏登记而打不开。 */
 export function rejectUnlistedIpc(packaged: boolean): (channel: string, handler: IpcHandler, register: Register) => void {
   return (channel, handler, register) => {
     const message = `IPC 通道 ${channel} 没有经 electron/ipc/handle.ts 的 handle() 注册：新通道改用 handle()。`

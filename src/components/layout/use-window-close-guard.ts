@@ -15,10 +15,6 @@ export interface ExitRequest {
   workflowBlocked?: boolean
 }
 
-/**
- * 主进程关窗前发来 window:close-requested，渲染端必须回复，否则窗口关不掉。
- * App 在外壳之外调用一次，外壳渲染出错时也照样回复；外壳只负责呈现确认对话框。
- */
 export function useWindowCloseGuard() {
   const [exitRequest, setExitRequest] = useState<ExitRequest | null>(null)
   const [exitBusy, setExitBusy] = useState(false)
@@ -51,7 +47,7 @@ export function useWindowCloseGuard() {
     setExitBusy(true)
     try {
       const result = await ipc.invoke('window:resolve-close', request.requestId, 'cancel')
-      if (!result.success) throw authorError(currentInterfaceLocale(), { note: note('退出请求已失效，请重试', 'The exit request expired. Try again.') })
+      if (!result.success) throw authorError(currentInterfaceLocale(), { note: note('退出请求已失效，请重试', 'The exit request expired. Try again.', '終了の要求が無効になりました。もう一度お試しください。') })
       setExitRequest(null)
       setExitError(null)
     } catch (error) {
@@ -68,7 +64,7 @@ export function useWindowCloseGuard() {
     setExitError(null)
     try {
       const result = await ipc.invoke('window:resolve-close', request.requestId, 'proceed')
-      if (!result.success) throw authorError(currentInterfaceLocale(), { note: note('退出请求已失效，请重试', 'The exit request expired. Try again.') })
+      if (!result.success) throw authorError(currentInterfaceLocale(), { note: note('退出请求已失效，请重试', 'The exit request expired. Try again.', '終了の要求が無効になりました。もう一度お試しください。') })
       discardAllEditorChanges()
       setExitRequest(null)
     } catch (error) {
@@ -86,7 +82,7 @@ export function useWindowCloseGuard() {
     try {
       await saveDirtyEditorChangesForExit(useProjectStore.getState().currentProject?.path)
       const result = await ipc.invoke('window:resolve-close', request.requestId, 'proceed')
-      if (!result.success) throw authorError(currentInterfaceLocale(), { note: note('退出请求已失效，请重试', 'The exit request expired. Try again.') })
+      if (!result.success) throw authorError(currentInterfaceLocale(), { note: note('退出请求已失效，请重试', 'The exit request expired. Try again.', '終了の要求が無効になりました。もう一度お試しください。') })
     } catch (error) {
       setExitError(displayedErrorMessage(currentInterfaceLocale(), error))
     } finally {

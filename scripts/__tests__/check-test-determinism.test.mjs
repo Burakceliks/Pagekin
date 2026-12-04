@@ -90,7 +90,7 @@ test('用到 fs.watch 回调文件名的写法报出，带 if (name) 判空也�
     'nodeWatch(dir, { recursive: true }, function (event, filename) { seen.add(filename) })',
     'const w = fs.watch(dir)',
     "w.on('change', (event, name) => seen.add(name))",
-    "fs.watch(dir).on('rename', (event, name) => seen.add(name))",
+    "fs.watch(dir).on('change', (event, name) => seen.add(name))",
     'for await (const { filename } of fsp.watch(dir)) seen.add(filename)',
     'for await (const event of watch(dir)) seen.add(event.filename)',
     'for await (const event of fs.promises.watch(dir)) seen.add(event.filename)',
@@ -170,6 +170,183 @@ test('watch 回调声明了第二个参数就报，读不读、带不带下划�
     'watch(dir, (event, name) => seen.add(name))',
   ].join('\n')
   assert.deepEqual(rulesOf(source), [3, 4, 5, 7].map(line => `${line}:fs-watch-filename`))
+})
+
+test('CommonJS 解构 require 出的 watch 与 promises 也认作 fs', () => {
+  const source = [
+    "const { watch } = require('node:fs')",
+    "const { watch: nodeWatch, promises } = require('fs')",
+    'watch(dir, (event, name) => seen.add(name))',
+    'nodeWatch(dir, (event, name) => seen.add(name))',
+    'for await (const event of promises.watch(dir)) seen.add(event.filename)',
+  ].join('\n')
+  assert.deepEqual(rulesOf(source, 'a.test.cjs'), [3, 4, 5].map(line => `${line}:fs-watch-filename`))
+})
+
+test('同一个名字在不同作用域分别来自 fs 与 fs/promises 时，两类规则都检查', () => {
+  const source = [
+    "import { watch } from 'node:fs/promises'",
+    'async function outer(dir) {',
+    '  for await (const { filename } of watch(dir)) seen.add(filename)',
+    '}',
+    'function inner() {',
+    "  const { watch } = require('node:fs')",
+    '  watch(dir, (event, name) => seen.add(name))',
+    '}',
+  ].join('\n')
+  assert.deepEqual(rulesOf(source), [3, 7].map(line => `${line}:fs-watch-filename`))
+})
+
+test('watcher 上只有 change 监听的第二个参数是文件名，别的事件名的双参监听不报', () => {
+  const source = [
+    "import fs from 'node:fs'",
+    'const w = fs.watch(dir)',
+    "w.on('newListener', (event, listener) => added.push(event))",
+    "w.on('error', (error, extra) => failures.push(error))",
+    "w.once('change', (event, name) => seen.add(name))",
+    'w.on(eventName, (event, name) => seen.add(name))',
+  ].join('\n')
+  assert.deepEqual(rulesOf(source), [5, 6].map(line => `${line}:fs-watch-filename`))
+})
+
+test('时间戳减去具名常量偏移仍是时间戳，不算耗时', () => {
+  const source = [
+    'const OFFSET = 5 * 60_000',
+    'const since = Date.now() - OFFSET',
+    'expect(since).toBeLessThan(deadline)',
+    'expect(Date.now() - OFFSET).toBeLessThanOrEqual(record.createdAt)',
+    'const started = Date.now()',
+    'expect(Date.now() - started).toBeLessThan(1000)',
+    'let begin = 0',
+    'begin = readClock()',
+    'expect(Date.now() - begin).toBeLessThan(1000)',
+  ].join('\n')
+  assert.deepEqual(rulesOf(source), [6, 9].map(line => `${line}:wall-clock-limit`))
+})
+
+test('时间戳减去内联常量算式仍是时间戳，减去计时值或含变量的算式照报', () => {
+  const source = [
+    'expect(Date.now() - 5 * 60_000).toBeLessThan(record.createdAt)',
+    'expect(Date.now() - (2 * 60 + 30) * 1000).toBeLessThanOrEqual(record.createdAt)',
+    'assert.ok(performance.now() - -1 < deadline)',
+    'const started = Date.now()',
+    'expect(Date.now() - started).toBeLessThan(1000)',
+    'let n = readCount()',
+    'expect(Date.now() - n * 1000).toBeLessThan(1000)',
+    'expect(Date.now() - 5 * 60_000 - started).toBeLessThan(1000)',
+  ].join('\n')
+  assert.deepEqual(rulesOf(source), [5, 7, 8].map(line => `${line}:wall-clock-limit`))
+})
+
+test('对象里的耗时字段只让这个字段算耗时，同一对象的其他字段不算', () => {
+  const source = [
+    'const result = { elapsed: performance.now() - started, rows: 3 }',
+    'expect(result.rows).toBeLessThan(5)',
+    'expect(result.elapsed).toBeLessThan(1000)',
+    'const stamp = { at: Date.now(), size: 3 }',
+    'expect(stamp.size - count).toBeLessThan(2)',
+    "expect(result['elapsed']).toBeLessThan(1000)",
+    'let later = { elapsed: 0, rows: 0 }',
+    'later = { elapsed: Date.now() - started, rows: rows.length }',
+    'expect(later.elapsed).toBeLessThan(1000)',
+  ].join('\n')
+  assert.deepEqual(rulesOf(source), [3, 6, 9].map(line => `${line}:wall-clock-limit`))
+})
+
+test('对象被别名引用后不再按字段豁免，整个对象照 master 规则算', () => {
+  const source = [
+    'const timing = { elapsed: performance.now() - started, rows: rows.length }',
+    'const copy = timing',
+    'expect(copy.elapsed).toBeLessThan(1000)',
+    'expect(timing.rows).toBeLessThan(5)',
+  ].join('\n')
+  assert.deepEqual(rulesOf(source), [3, 4].map(line => `${line}:wall-clock-limit`))
+})
+
+test('对象有展开、计算键、重复键或经字段链写入时不按字段豁免', () => {
+  const source = [
+    'const spread = { elapsed: 0, ...{ elapsed: performance.now() - started } }',
+    'expect(spread.elapsed).toBeLessThan(1000)',
+    'const nested = { time: performance.now() - started, inner: { ms: 0 } }',
+    'nested.inner.ms = performance.now() - started',
+    'expect(nested.inner.ms).toBeLessThan(1000)',
+    'const twice = { elapsed: 0, elapsed: performance.now() - started }',
+    'expect(twice.elapsed).toBeLessThan(1000)',
+  ].join('\n')
+  assert.deepEqual(rulesOf(source), [2, 5, 7].map(line => `${line}:wall-clock-limit`))
+})
+
+test('字段出现在可能是解构赋值目标的位置时不按字段豁免', () => {
+  const source = [
+    'const arr = { elapsed: Date.now() - start, rows: 0 };',
+    '[arr.rows] = [Date.now() - start];',
+    'expect(arr.rows).toBeLessThan(1000)',
+    'const obj = { elapsed: Date.now() - start, rows: 0 };',
+    '({ value: obj.rows } = { value: Date.now() - start });',
+    'expect(obj.rows).toBeLessThan(1000)',
+    'const paren = { elapsed: Date.now() - start, rows: 0 };',
+    '(paren.rows) = Date.now() - start;',
+    'expect(paren.rows).toBeLessThan(1000)',
+    'const loop = { elapsed: Date.now() - start, rows: 0 };',
+    'for (loop.rows of [Date.now() - start]) {}',
+    'expect(loop.rows).toBeLessThan(1000)',
+  ].join('\n')
+  assert.deepEqual(rulesOf(source), [3, 6, 9, 12].map(line => `${line}:wall-clock-limit`))
+})
+
+test('字段初值不是原始值字面量时不按字段豁免，经别名改写的嵌套对象和数组照 master 规则算', () => {
+  const source = [
+    'const r = { time: performance.now() - s, nested: { ms: 0 } }',
+    'const n = r.nested',
+    'n.ms = performance.now() - s',
+    'expect(n.ms).toBeLessThan(1000)',
+    'const q = { elapsed: Date.now() - s, rows: [] }',
+    'const rows = q.rows',
+    'rows.push(Date.now() - s)',
+    'expect(rows[0]).toBeLessThan(1000)',
+    'const p = { elapsed: Date.now() - s, list: [0] }',
+    'const l = p.list',
+    'l[0] = Date.now() - s',
+    'expect(l[0]).toBeLessThan(1000)',
+    'const c = { elapsed: Date.now() - s, count: rows.length }',
+    'expect(c.count).toBeLessThan(5)',
+    'const k = { elapsed: Date.now() - s, a: 1, b: -2, c: "x", d: true, e: null, f: undefined }',
+    'expect(k.a + k.b).toBeLessThan(5)',
+  ].join('\n')
+  assert.deepEqual(rulesOf(source), [4, 8, 12, 14].map(line => `${line}:wall-clock-limit`))
+})
+
+test('经 TS 类型包装写入字段时不按字段豁免', () => {
+  const source = [
+    'const bang = { elapsed: Date.now() - start, rows: 0 };',
+    'bang.rows! = Date.now() - start;',
+    'expect(bang.rows).toBeLessThan(1000)',
+    'const cast = { elapsed: Date.now() - start, rows: 0 };',
+    '(cast.rows as number) = Date.now() - start;',
+    'expect(cast.rows).toBeLessThan(1000)',
+    'const bump = { elapsed: Date.now() - start, rows: 0 };',
+    'bump.rows++;',
+    'expect(bump.rows).toBeLessThan(1000)',
+  ].join('\n')
+  assert.deepEqual(rulesOf(source), [3, 6, 9].map(line => `${line}:wall-clock-limit`))
+})
+
+test('别的模块解构出的同名 watch 不算 fs', () => {
+  const source = [
+    "const { watch } = require('node:fs')",
+    "function helper() { const { watch } = require('./fake-watcher'); watch(dir, (id, name) => seen.add(name)) }",
+    'watch(dir, (event, name) => seen.add(name))',
+  ].join('\n')
+  assert.deepEqual(rulesOf(source, 'a.test.cjs'), ['3:fs-watch-filename'])
+})
+
+test('从 fs 解构改名成 watch 的别的函数不算 fs.watch', () => {
+  const source = [
+    "const { watch } = require('node:fs')",
+    "function helper() { const { readFile: watch } = require('node:fs'); watch(file, (error, data) => seen.add(data)) }",
+    'watch(dir, (event, name) => seen.add(name))',
+  ].join('\n')
+  assert.deepEqual(rulesOf(source, 'a.test.cjs'), ['3:fs-watch-filename'])
 })
 
 const WALL_CLOCK = 'const s = Date.now()\nexpect(Date.now() - s).toBeLessThan(1000)\n'

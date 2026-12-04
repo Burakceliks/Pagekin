@@ -96,9 +96,6 @@ beforeEach(() => {
     history: [],
     globalLogs: [],
     waitingRuns: {},
-    currentRun: null,
-    waitingForConfirm: false,
-    waitingAfterStepIndex: -1,
   })
   useProjectStore.setState({
     currentProject: {
@@ -130,7 +127,7 @@ describe('workflow generation prompt budget diagnostics', () => {
       projectPath,
       projectSession,
       steps: [{
-        name: 'Generate structured plan',
+        name: { key: 'chapter.draft' },
         description: 'Generate one protected structured response',
         executor: (step, context, callbacks) => command.execute({ step, context, callbacks }),
       }],
@@ -164,7 +161,7 @@ describe('workflow generation prompt budget diagnostics', () => {
       projectPath,
       projectSession,
       steps: [{
-        name: 'Generate and repair structured plan',
+        name: { key: 'chapter.draft' },
         description: 'Run two protected generation attempts',
         executor: (step, context, callbacks) => command.execute({ step, context, callbacks }),
       }],

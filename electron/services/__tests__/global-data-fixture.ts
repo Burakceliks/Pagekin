@@ -18,7 +18,6 @@ function withSyncFsErrors<T>(run: () => T): { value: T; fsErrors: unknown[] } {
   }
 }
 
-/** Existing consumer tests use the real coordinator with three synthetic siblings. */
 export async function prepareGlobalDataFixture(root: string): Promise<string> {
   const legacySource = path.join(root, 'legacy'), canonicalTarget = path.join(root, 'canonical'), userData = path.join(root, 'userData')
   process.env.AI_NOVEL_VELA_HOME = legacySource

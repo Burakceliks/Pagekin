@@ -11,13 +11,11 @@ interface StartupControllerOptions {
   ipc: { handle(channel: string, listener: (event: StartupEvent, input?: unknown) => unknown): void }
   getTrustedSender(): StartupSender | null
   rendererUrl: string
-  /** 全局数据迁移完成后的世代；还没就绪时为 null。 */
   getGlobalGeneration(): string | null
   getBlockedCode(): StartupBlockedCode | undefined
   getMigrationNotice?(): StartupMigrationNotice | undefined
 }
 
-/** Only the original renderer document in the main frame can acknowledge its own storage. */
 export function isTrustedStartupSender(event: StartupEvent, sender: StartupSender | null, rendererUrl: string): boolean {
   if (!sender || sender.isDestroyed() || event?.sender !== sender || event.senderFrame !== sender.mainFrame) return false
   try {

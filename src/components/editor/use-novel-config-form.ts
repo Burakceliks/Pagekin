@@ -18,12 +18,10 @@ import type { SaveOutcome } from './save-feedback'
 import { displayedErrorMessage, authorError } from '../../i18n/app-errors'
 import { note } from '../../shared/failure'
 
-/** 正在写盘的设定保存，按作品会话记：设定页随切标签重挂，实例 state 会丢，在途的保存要跨重挂认得出，不能再发一次。 */
 const useSavesInFlight = create<Record<string, boolean>>(() => ({}))
 
 export const NOVEL_GENRES = ['玄幻', '仙侠', '都市', '科幻', '历史', '军事', '游戏', '末世', '悬疑', '灵异', '言情', '古言', '现言', '奇幻', '武侠', '轻小说', '同人', '职场']
 
-/** 同路径项目重新打开时用新的 key 重挂载表单，避免旧会话的保存、生成状态泄漏到新 lease。 */
 export function novelConfigSessionKey(currentProject: ProjectData | null, projectKey: string): string {
   const projectSession = captureProjectSession(currentProject)
   return projectSession && isProjectSessionPath(projectSession, projectKey)
@@ -31,15 +29,10 @@ export function novelConfigSessionKey(currentProject: ProjectData | null, projec
     : `inactive:${projectKey}`
 }
 
-/**
- * 小说配置表单的数据逻辑：读写 project-store 里的配置、保存到磁盘、退出前保存、单字段与整体 AI 填充。
- * 设定页用它；调用方按 novelConfigSessionKey 挂载。
- */
 export function useNovelConfigForm(projectKey: string) {
   const currentProject = useProjectStore(s => s.currentProject)
   const updateNovelConfig = useProjectStore(s => s.updateNovelConfig)
   const saveProject = useProjectStore(s => s.saveProject)
-  // addLog 用 getState() 命令式调用，不订阅 workflow store，避免流式生成时高频更新导致表单重渲染。
   const addLog = useWorkflowStore.getState().addLog
   const sessionKey = novelConfigSessionKey(currentProject, projectKey)
   const saving = useSavesInFlight(s => s[sessionKey] === true)
@@ -73,7 +66,6 @@ export function useNovelConfigForm(projectKey: string) {
     setGenerateError(error => (error?.field === key ? null : error))
   }
 
-  /** Store 已是最新数据，这里只持久化到磁盘。返回是否写进了这次打开的作品：没发出、作品已切换或写入失败都是 false。 */
   const save = async (propagateFailure = false): Promise<boolean> => {
     const projectSession = captureProjectSession(currentProject)
     if (!config || useSavesInFlight.getState()[sessionKey] || !projectSession || !isProjectSessionPath(projectSession, projectKey)) return false
@@ -82,7 +74,7 @@ export function useNovelConfigForm(projectKey: string) {
     try {
       const saved = await saveProject(projectSession)
       if (!isProjectSessionCurrent(projectSession)) return false
-      if (!saved) throw authorError(currentInterfaceLocale(), { note: note('项目配置未能写入磁盘', 'The project configuration could not be written to disk.') })
+      if (!saved) throw authorError(currentInterfaceLocale(), { note: note('项目配置未能写入磁盘', 'The project configuration could not be written to disk.', 'プロジェクトの設定をディスクに書き込めませんでした。') })
       addLog('info', text('小说配置已保存', 'Novel configuration saved'))
       const stillDirty = useEditorStore.getState().tabs.some(
         tab => tab.type === 'config' && tab.projectKey === projectKey && tab.dirty,
@@ -168,7 +160,6 @@ export function useNovelConfigForm(projectKey: string) {
     }
   }
 
-  /** AI 填充的结果只提交给启动时冻结的会话；作品已切换或重新打开时丢弃。 */
   const applyGeneratedTo = (session: ReturnType<typeof captureProjectSession>) => (parsed: Partial<NovelConfig>) => {
     if (!isProjectSessionCurrent(session)) return
     updateNovelConfig(parsed, session)

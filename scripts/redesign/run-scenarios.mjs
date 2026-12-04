@@ -3,15 +3,13 @@ import { createHash, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
+import { writeDb } from './f537-scenarios.mjs'
 import { FAKE_MODEL, FIXTURE_PROSE, streamingProse } from './fake-model.mjs'
 import * as blueprint from './pages/blueprint.mjs'
-import * as chapter from './pages/chapter.mjs'
 import * as materials from './pages/materials.mjs'
-import * as project from './pages/project.mjs'
-import * as runPanel from './pages/run-panel.mjs'
 import * as runSheet from './pages/run-sheet.mjs'
 import * as stage from './pages/stage.mjs'
-import { firstLine, seedStageSample, seedWithoutDraft, untilGateHolds } from './scenarios.mjs'
+import { firstLine, seedStageSample, untilGateHolds } from './scenarios.mjs'
 import { STAGE_SAMPLE } from './stage-sample.mjs'
 
 const CHAT_WORDS = /AI Agent|Agent 面板|写作助手|切换回 Agent|恢复此助手任务|聊天|assistant|\bchat\b|\bagent\b/i
@@ -124,24 +122,20 @@ async function writingChapters(page) {
   return options.map(option => option.match(/第 \d+ 章/)?.[0])
 }
 
-async function waitForRunDone(page) {
-  if (await runSheet.tab(page, '进行中').count() > 0) await runSheet.waitForRunDone(page)
-  else await runPanel.waitForWorkflowDone(page)
+
+export function insertLlmCalls(projectPath, calls) {
+  writeDb({ samplePath: projectPath }, db => {
+    const insert = db.prepare(`INSERT INTO llm_calls (model_id, model_name, purpose, prompt_tokens, completion_tokens, total_tokens, duration_ms, success)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+    for (const [purpose, promptTokens, completionTokens, durationMs, success] of calls) {
+      insert.run(FAKE_MODEL.id, FAKE_MODEL.name, purpose, promptTokens, completionTokens,
+        completionTokens === null ? null : promptTokens + completionTokens, durationMs, success ? 1 : 0)
+    }
+  })
 }
 
 export const RUN_SCENARIOS = {
-  'run-write-steps': { model: true, setup: seedWithoutDraft, run: async ({ page }) => {
-    await project.openBlueprints(page)
-    await chapter.writeThisChapter(page, 100)
-    await runPanel.waitForWorkflowDone(page)
-    return {
-      ...await runPanel.summary(page),
-      chatButtons: await page.getByRole('button', { name: /AI Agent/ }).count(),
-      chatRegions: await page.locator('[aria-label="写作助手"]').count(),
-    }
-  } },
-
-  'run-live': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, fake }) => {
+  'run-live': { model: true, setup: seedStageSample, run: async ({ page, fake }) => {
     fake.streamProse({ chunks: streamingProse(40, 50), intervalMs: 150 })
     await writeNextFromBlueprint(page)
     await runSheet.output(page).waitFor({ state: 'visible', timeout: 20_000 })
@@ -155,7 +149,7 @@ export const RUN_SCENARIOS = {
     return { sentencesShown: [before, after] }
   }, after: ({ page }) => runSheet.waitForRunDone(page) },
 
-  'run-cancel': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, fake }) => {
+  'run-cancel': { model: true, setup: seedStageSample, run: async ({ page, fake }) => {
     fake.gate.hold()
     await writeNextFromBlueprint(page)
     await untilGateHolds(fake.gate)
@@ -168,7 +162,7 @@ export const RUN_SCENARIOS = {
     assert.match(await runSheet.anyCard(page).first().innerText(), /已取消/, '上一次运行写明已取消')
   }, after: ({ fake }) => fake.gate.release() },
 
-  'run-batch': { model: true, shell: 'stage', setup: context => seedStageSample(context, { landOnChapter3: false, beforeReload: async ({ page, invoke, path: projectPath, session }) => {
+  'run-batch': { model: true, setup: context => seedStageSample(context, { landOnChapter3: false, beforeReload: async ({ page, invoke, path: projectPath, session }) => {
     for (const chapterNumber of [3, 4]) {
       for (const draft of await invoke(page, 'db:draft-list', chapterNumber, projectPath, session)) {
         assert.equal((await invoke(page, 'db:draft-delete', draft.id, projectPath, session)).success, true)
@@ -199,7 +193,7 @@ export const RUN_SCENARIOS = {
     assert.ok(fake.requests.length > pausedAt, '继续后写了下一章')
   } },
 
-  'run-confirm': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, fake }) => {
+  'run-confirm': { model: true, setup: seedStageSample, run: async ({ page, fake }) => {
     fake.replyCharacterCards()
     await page.keyboard.press('ControlOrMeta+K')
     await stage.paletteInput(page).fill('角色')
@@ -223,7 +217,7 @@ export const RUN_SCENARIOS = {
     assert.equal(await roster.getByText('林岚', { exact: true }).count(), 1, '林岚对应已有角色，没有多出一个')
   } },
 
-  'run-discard': { model: false, shell: 'stage', setup: seedWithCandidate, run: async ({ page }) => {
+  'run-discard': { model: false, setup: seedWithCandidate, run: async ({ page }) => {
     const copied = await recordClipboard(page)
     await runSheet.openFromPalette(page)
     const card = runSheet.recovery(page).getByRole('article', { name: '原始候选 · 第5章 潮汐表' })
@@ -245,13 +239,9 @@ export const RUN_SCENARIOS = {
     assert.equal(await card.count(), 0, '重新读取后候选不再列出')
   } },
 
-  'run-diagnostics': { model: true, shell: 'stage', setup: context => seedStageSample(context, { beforeReload: async ({ page, invoke, path: projectPath, session }) => {
-    for (const [purpose, promptTokens, completionTokens, durationMs, success] of [
-      ['chapter-draft', 8420, 1236, 41_000, true], ['review-chapter', 4880, 1320, 27_000, true], ['character-state', 5310, null, 120_000, false]]) {
-      assert.equal((await invoke(page, 'db:log-llm-call', { modelId: FAKE_MODEL.id, modelName: FAKE_MODEL.name, purpose, promptTokens, completionTokens,
-        totalTokens: completionTokens === null ? null : promptTokens + completionTokens, durationMs, success }, projectPath, session)).success, true)
-    }
-  } }), run: async ({ page }) => {
+  'run-diagnostics': { model: true, setup: context => seedStageSample(context, { beforeReload: ({ path: projectPath }) => insertLlmCalls(projectPath, [
+    ['chapter-draft', 8420, 1236, 41_000, true], ['review-chapter', 4880, 1320, 27_000, true], ['character-state', 5310, null, 120_000, false]]) }),
+  run: async ({ page }) => {
     const copied = await recordClipboard(page)
     await writeNextFromBlueprint(page)
     await runSheet.waitForRunDone(page)
@@ -268,7 +258,7 @@ export const RUN_SCENARIOS = {
     return { rows: await table.getByRole('row').count() - 1 }
   } },
 
-  'run-en': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, invoke, reload, fake }) => {
+  'run-en': { model: true, setup: seedStageSample, run: async ({ page, invoke, reload, fake }) => {
     assert.equal((await invoke(page, 'config:set', { locale: 'en-US' })).success, true)
     await reload()
     await stage.openFromLibraryEn(page, '灯塔')
@@ -294,7 +284,7 @@ export const RUN_SCENARIOS = {
     await runSheet.anyCard(page).filter({ hasText: /^Last run/ }).getByText(/Complete/).waitFor({ state: 'visible', timeout: 90_000 })
   } },
 
-  'palette-no-chat': { model: false, shell: 'stage', setup: context => seedStageSample(context, { landOnChapter3: false }), run: async ({ page }) => {
+  'palette-no-chat': { model: false, setup: context => seedStageSample(context, { landOnChapter3: false }), run: async ({ page }) => {
     await page.keyboard.press('ControlOrMeta+K')
     const input = stage.paletteInput(page)
     await input.waitFor({ state: 'visible' })
@@ -311,19 +301,7 @@ export const RUN_SCENARIOS = {
     await stage.palette(page).waitFor({ state: 'hidden' })
   } },
 
-  'legacy-no-chat': { model: false, setup: seedWithoutDraft, run: async ({ page }) => {
-    assert.equal(await page.getByRole('button', { name: 'AI 输出', exact: true }).count(), 1, '右侧栏只有 AI 输出')
-    assert.equal(await page.getByRole('button', { name: /Agent/ }).count(), 0, '没有 Agent 按钮')
-    await runPanel.waitUntilOpen(page)
-    assert.equal(await page.getByRole('complementary', { name: 'AI 输出' }).count(), 1, '右侧区域就是 AI 输出')
-    assert.doesNotMatch(await everyName(page), CHAT_WORDS, '旧外壳没有聊天入口')
-    await page.getByRole('button', { name: 'AI 输出', exact: true }).click()
-    assert.equal(await runPanel.isOpen(page), false, '再点一次收起 AI 输出')
-    await page.getByRole('button', { name: 'AI 输出', exact: true }).click()
-    await runPanel.waitUntilOpen(page)
-  } },
-
-  'run-olddata': { model: true, shell: 'stage', setup: async context => {
+  'run-olddata': { model: true, setup: async context => {
     const errors = []
     context.page.on('pageerror', error => errors.push(String(error)))
     context.page.on('console', message => {
@@ -369,7 +347,7 @@ export const RUN_SCENARIOS = {
     assert.deepEqual(changed, [], '项目目录里数据库以外的文件没有改动')
   } },
 
-  'run-tour': { model: true, shell: 'stage', setup: seedWithCandidate, run: async ({ page, fake }) => {
+  'run-tour': { model: true, setup: seedWithCandidate, run: async ({ page, fake }) => {
     const pause = ms => page.waitForTimeout(ms)
     fake.streamProse({ chunks: streamingProse(36, 50), intervalMs: 180 })
     await pause(1500)
@@ -419,13 +397,8 @@ export const RUN_SCENARIOS = {
       requestAnimationFrame(tick)
       new MutationObserver(sample).observe(document.body, { subtree: true, childList: true, characterData: true })
     }, { selector: OUTPUT_TEXT, total: chunks.length })
-    if (await stage.root(page).count() > 0) {
-      await blueprint.open(page)
-      await blueprint.writeNext(page)
-    } else {
-      await project.openNode(page, '章节蓝图')
-      await chapter.writeNextChapter(page, 100)
-    }
+    await blueprint.open(page)
+    await blueprint.writeNext(page)
     await page.waitForFunction(() => window.__driveStream, null, { timeout: 60_000 })
     const { shownAt, frames } = await page.evaluate(() => window.__driveStream)
     const latencies = fake.streamLog.map((sent, index) => shownAt[index] - sent.at).sort((a, b) => a - b)
@@ -438,9 +411,9 @@ export const RUN_SCENARIOS = {
       streamSeconds: Math.round((to - from) / 10) / 100,
       chunks: chunks.length,
     }
-  }, after: ({ page }) => waitForRunDone(page) },
+  }, after: ({ page }) => runSheet.waitForRunDone(page) },
 
-  'rst-batch-draft-card': { model: true, shell: 'stage', setup: context => seedStageSample(context, { landOnChapter3: false, beforeReload: async ({ page, invoke, path: projectPath, session }) => {
+  'rst-batch-draft-card': { model: true, setup: context => seedStageSample(context, { landOnChapter3: false, beforeReload: async ({ page, invoke, path: projectPath, session }) => {
     for (const chapterNumber of [3, 4]) {
       for (const draft of await invoke(page, 'db:draft-list', chapterNumber, projectPath, session)) {
         assert.equal((await invoke(page, 'db:draft-delete', draft.id, projectPath, session)).success, true)
@@ -467,7 +440,7 @@ export const RUN_SCENARIOS = {
     await runSheet.waitForRunDone(page, 120_000)
   } },
 
-  'run-hide-draft': { model: true, shell: 'stage', setup: context => seedStageSample(context, { landOnChapter3: false, beforeReload: async ({ page, invoke, path: projectPath, session }) => {
+  'run-hide-draft': { model: true, setup: context => seedStageSample(context, { landOnChapter3: false, beforeReload: async ({ page, invoke, path: projectPath, session }) => {
     for (const draft of await invoke(page, 'db:draft-list', 3, projectPath, session)) {
       assert.equal((await invoke(page, 'db:draft-delete', draft.id, projectPath, session)).success, true)
     }
@@ -500,7 +473,7 @@ export const RUN_SCENARIOS = {
     assert.ok(!recoverable.drafts.some(item => item.recovery.chapterNumber === 3), '「不再恢复」记在运行上，主进程不再把第 3 章候选列为可恢复')
   } },
 
-  'rst-model-save-prompt': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, fake }) => {
+  'rst-model-save-prompt': { model: true, setup: seedStageSample, run: async ({ page, fake }) => {
     fake.gate.hold()
     await writeNextFromBlueprint(page)
     await untilGateHolds(fake.gate)

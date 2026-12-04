@@ -57,7 +57,7 @@ async function readRelations(projectPath) {
 }
 
 export const C6_SCENARIOS = {
-  'c6-relation-suggestion': { model: true, shell: 'stage', setup: context => seedStageSample(context, { beforeReload: seedKeeperRelation }), run: async context => {
+  'c6-relation-suggestion': { model: true, setup: context => seedStageSample(context, { beforeReload: seedKeeperRelation }), run: async context => {
     const { page, fake, samplePath } = context
     fake.replyCharacterState(relationReply)
     await finalizeChapter(page, 3)
@@ -111,7 +111,7 @@ export const C6_SCENARIOS = {
     return measured
   } },
 
-  'c56-undecided-relation-warning': { model: true, shell: 'stage', setup: context => seedStageSample(context, { beforeReload: seedKeeperInNextChapter }), run: async context => {
+  'c56-undecided-relation-warning': { model: true, setup: context => seedStageSample(context, { beforeReload: seedKeeperInNextChapter }), run: async context => {
     const { page, fake, samplePath } = context
     fake.replyCharacterState(relationReply)
     await finalizeChapter(page, 3)

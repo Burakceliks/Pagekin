@@ -15,26 +15,21 @@ export function importSlotNonce(slotKey: string, retryOf?: DurableGenerationRun)
 }
 
 const IMPORT_OPERATIONS: ReadonlySet<string> = new Set(Object.values(IMPORT_STAGE_OPERATION))
-/** 批次号固定为 done 的阶段：开树点击的槽位键能用导入号重算。 */
 const SINGLE_BATCH_STAGE: Readonly<Record<string, 'global' | 'style'>> = { 'import-global-facts': 'global', 'analyze-writing-style': 'style' }
 
-/** 导入的运行只挂在同一次导入的根下，所以开树点击能证明整棵树属于别的导入；证明不了就算这一次的。 */
 function anotherImport(root: GenerationClick | undefined, importRunId: string): boolean {
   const stage = root && SINGLE_BATCH_STAGE[root.operation]
   return !!stage && root.uiActionNonce.startsWith('import:')
     && root.uiActionNonce.slice('import:'.length).split(':')[0] !== importGenerationSlotKey({ runId: importRunId, stage, batchId: 'done' })
 }
 
-/** Existing import checkpoints own effects; this class only joins their generation runs. */
 export class ImportGeneration {
   constructor(private readonly db: Database.Database, private readonly runs: GenerationRunRepository, private readonly projectId: string) {}
   find(slot: ImportGenerationSlot): DurableGenerationRun | undefined {
     const key = importGenerationSlotKey(slot)
-    // 同一次导入的各阶段互相检查前一阶段的效果，绑定被封存后按槽位查不到，所以这一次导入的封存树挡住它的全部阶段。
     if (this.runs.sealedClaims((click, root) => click.projectId === this.projectId && IMPORT_OPERATIONS.has(click.operation)
       && click.uiActionNonce.startsWith('import:') && !anotherImport(root, slot.runId))) throw new Error('GENERATION_LEDGER_UNREADABLE')
     const { hits, unidentified } = runIndexOf(this.db).lookup(click => click.projectId === this.projectId && importSlotClick(slot)(click))
-    // 点击号读不出，认不出是不是前驱；不能证明属于别的导入的，只能读绑定判断。
     if (unidentified.some(entry => !this.notThisImport(entry.runId, slot.runId)
       && this.runs.get(entry.runId).binding.sourceManifest?.importSlotKey === key)) throw new Error('GENERATION_IMPORT_SLOT_AMBIGUOUS')
     let previous: DurableGenerationRun | undefined
@@ -45,7 +40,6 @@ export class ImportGeneration {
     }
     return previous
   }
-  /** 开树点击（根的 idempotency_key，进门清单里的列）证明这次运行不属于这次导入。 */
   private notThisImport(runId: string, importRunId: string): boolean {
     const root = clickOfRootKey(this.db.prepare('SELECT g.idempotency_key FROM generation_runs r JOIN generation_roots g ON g.root_action_id=r.root_action_id WHERE r.run_id=?').pluck().get(runId))
     return root !== undefined && (!root.uiActionNonce.startsWith('import:') || anotherImport(root, importRunId))
@@ -62,10 +56,6 @@ export class ImportGeneration {
   private attemptIds(run: DurableGenerationRun): string[] {
     return this.db.prepare('SELECT attempt_id FROM generation_attempts WHERE run_id=? ORDER BY rowid').pluck().all(run.runId) as string[]
   }
-  /**
-   * 空白回复没有可提交的内容，结构化批次会拆开重发，所以它不单独拒收运行；只有空白、没有一份可用输出时才拒收。
-   * 补卡批次失败后渲染端不再发请求（主进程也不再接），这最后一次补卡不拒收运行，它那批人列进缺卡提示。
-   */
   rejected(run: DurableGenerationRun): boolean {
     const budget = this.runs.budget(run.rootActionId)
     const attemptIds = this.attemptIds(run)
@@ -87,6 +77,7 @@ export class ImportGeneration {
     return this.runs.attemptCount(run.runId) > 0
   }
   retryable(run: DurableGenerationRun): boolean {
+    if (this.runs.importRetired(run.runId)) return true
     const slot = this.context(run).slot
     if (ImportRunRepository.getEffectReceipt(slot.runId, slot.stage, slot.batchId)) return false
     const budget = this.runs.budget(run.rootActionId)
@@ -109,7 +100,6 @@ export class ImportGeneration {
     const slot = this.context(run).slot
     if (ImportRunRepository.getEffectReceipt(slot.runId, slot.stage, slot.batchId)) throw new Error('GENERATION_IMPORT_EFFECT_SEALED')
   }
-  /** 导入运行要停在这一阶段且仍在进行；作者已请求取消时报取消码，渲染端才能如实显示已取消。 */
   private assertSlotRunning(slot: ImportGenerationSlot): void {
     const state = this.db.prepare('SELECT stage,status,cancel_requested FROM import_runs WHERE id=?').get(slot.runId) as { stage: string; status: string; cancel_requested: number } | undefined
     if (!state || state.stage !== slot.stage || state.status !== 'running') throw new Error('GENERATION_IMPORT_EXECUTION_STALE')
@@ -143,21 +133,21 @@ export class ImportGeneration {
     this.assertSlotRunning(slot)
     const { totalChapters } = captureImportGenerationContext(this.db, slot)
     const key = importGenerationSlotKey(slot)
-    // 绑定读不出的阶段，开树点击证明不是这次导入就略过；证明不了就报封存码，这次导入停下，不跳过它的效果检查。
     const records = this.runs.recognizedRuns(click => click.projectId === this.projectId && IMPORT_OPERATIONS.has(click.operation) && click.uiActionNonce.startsWith('import:'),
       binding => binding.projectId === this.projectId && IMPORT_OPERATIONS.has(String(binding.sourceManifest?.operation)),
       entry => { if (entry.sealed || this.notThisImport(entry.runId, slot.runId)) return []; throw new Error('GENERATION_LEDGER_UNREADABLE') })
       .filter(run => (run.binding.sourceManifest?.importSlot as { runId?: unknown } | undefined)?.runId === slot.runId)
     for (const run of records) {
       const prior = this.context(run).slot
-      if (importGenerationSlotKey(prior) === key) continue
+      if (importGenerationSlotKey(prior) === key || this.runs.importRetired(run.runId)) continue
       const receipt = ImportRunRepository.getEffectReceipt(prior.runId, prior.stage, prior.batchId)
       if (receipt?.state !== 'committed') throw new Error('GENERATION_IMPORT_PREVIOUS_EFFECT_REQUIRED')
     }
     const latest = records.at(-1)
-    if (selection.parentRootActionId && selection.parentRootActionId !== latest?.rootActionId) throw new Error('GENERATION_IMPORT_ROOT_CHANGED')
+    const lineage = latest && !this.runs.importRetired(latest.runId) ? latest : undefined
+    if (selection.parentRootActionId && selection.parentRootActionId !== lineage?.rootActionId) throw new Error('GENERATION_IMPORT_ROOT_CHANGED')
     const parentRootActionId = selection.parentRootActionId
-      ?? (latest && this.rootCanDispatch(latest.rootActionId) ? latest.rootActionId : undefined)
+      ?? (lineage && this.rootCanDispatch(lineage.rootActionId) ? lineage.rootActionId : undefined)
     return { retryOf: existing, parentRootActionId, modelId: latest && modelOf(latest),
       chapterCount: parentRootActionId ? undefined : totalChapters }
   }

@@ -19,7 +19,7 @@ function withBook(projectRoot, action) {
 }
 
 export const M33CHAP_SCENARIOS = {
-  'm33chap-reopen-failed-en': { model: false, shell: 'stage', setup: async context => {
+  'm33chap-reopen-failed-en': { model: false, setup: async context => {
     await seedStageSample(context, { landOnChapter3: false })
   }, run: async context => {
     const { invoke } = context

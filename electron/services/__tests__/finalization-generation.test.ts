@@ -57,7 +57,6 @@ function fixture(dispatch?: GenerationRunServiceDependencies['dispatch'], option
   const deps = { db, projectStorageRoot: root, globalDataRoot: root, readBuiltinPrompt: (key: string) => JSON.stringify(options.builtinPrompts
     ? getBuiltinPromptTemplate(key, options.writingLanguage ?? 'zh-CN')
     : {key,systemRole:'合成定稿编辑',content:'正文：{{chapter_content}} 角色：{{existing_cards_json}}'}) }
-  // 「synthetic-b」是作者换上的第二个分工模型，其余 id 都按原夹具模型处理。
   const byId = (id: string): ModelProfile => id === 'synthetic-b' ? { ...model, id, name: '合成模型 B', modelName: 'gpt-4.1-mini' } : model
   let current = true
   const makeOwner = (epoch: string) => createMainGenerationOwner({ database: db, projectId: 'project', epoch,
@@ -119,7 +118,6 @@ it.each([undefined, 'en-US'] as const)('notes源文支持合同随完整冻结�
   expect(prompt).toContain(writingLanguage ? 'Leave a section empty or omit it when the manuscript states no corresponding fact' : '栏目没有对应的明示事实时可留空或省略')
   expect(prompt).toContain(writingLanguage ? 'Co-occurrence does not establish ownership, causation, responsibility, or narrative purpose' : '共现不构成归属、因果、责任或叙事用途的依据')
   expect(prompt).toContain(writingLanguage ? 'Preserve the original predicates and modality where possible' : '尽量保留原文谓词和模态')
-  // Deterministic output proves the existing save path only, not model interpretation.
   expect(f.owner.commitFinalizationGeneration({ handle: recovery.view.handle, artifact: f.artifactOf(receipt) })).toMatchObject({ chapterNotes: notes })
   expect(f.db.prepare('SELECT content_snapshot FROM finalization_outbox').pluck().get()).toBe(content)
   expect(f.dispatch).toHaveBeenCalledTimes(1)
@@ -184,7 +182,6 @@ it('characters原ACK跨重开保持计数，作者后改不被回读覆盖',asyn
 })
 it('恢复副本重新定稿：经验证origin epoch的derived字段被当前项目推进，无授权仍source-conflict',async()=>{
  const seed=(db:import('better-sqlite3').Database)=>{
-  // 原项目在 generation 0 派生；恢复副本复制同一计数器，重新定稿后绑定更大的 generation。
   db.exec("UPDATE continuity_projection_meta SET generation=generation+1 WHERE id='main'; UPDATE summary_snapshots_all SET projection_generation=(SELECT generation FROM continuity_projection_meta WHERE id='main') WHERE draft_id=1")
   const generation=db.prepare("SELECT generation FROM continuity_projection_meta WHERE id='main'").pluck().get() as number
   const source={draftId:1,finalizationId:'origin-finalized-1',chapterNumber:1,contentHash:textHash('原项目定稿')}
@@ -434,7 +431,6 @@ it('characters连续三次坏JSON封顶，重开保留三候选不再请求',asy
  expect(f.db.prepare('SELECT invocation_nonce FROM generation_attempts ORDER BY rowid').pluck().all()).toEqual(['finalization:0','finalization:1','finalization:2'])
  const next=f.reopen(),cached=await next.executeFinalizationGeneration({handle})
  expect(cached.run.artifacts).toEqual(result.run.artifacts)
- // #552：提交时坏 JSON 也报合同码，后处理面板才能给出说明，而不是露出 SyntaxError 原文。
  expect(()=>next.commitFinalizationGeneration({handle,artifact:f.artifactOf(cached)})).toThrow(/^FINALIZED_CHARACTER_UPDATES_INVALID$/)
  expect(next.readFinalizationGeneration({slot})?.effect).toBeUndefined()
  expect(f.dispatch).toHaveBeenCalledTimes(3)
@@ -486,7 +482,6 @@ it.each(['same-project', 'authorized-origin', 'unknown-origin'] as const)('cards
    currentState: { recentEvents: '撤回核查安排，等待新的通行许可。' }, evidence: { text: '林岚撤回先前核查安排，等待新的通行许可。' } }] }) })
   return { finishReason: 'stop', usage: null }
  }, { content, transferOrigin: () => authorized ? 'origin-project' : undefined, seed: db => {
-  // C17-B shape: prior revision 3 / generation 2, new revision 4 / generation 3.
   db.exec("UPDATE drafts_all SET version=4 WHERE id=1; UPDATE continuity_projection_meta SET generation=3 WHERE id='main'; UPDATE summary_snapshots_all SET projection_generation=3 WHERE draft_id=1")
   const provenance = { recentEvents: { kind: 'derived', source: { draftId: 3, chapterNumber: 1, finalizationId: 'previous-finalization', contentHash: textHash('previous prose') }, revision: 3,
    sourceOrder: { continuityEpoch: `${origin === 'same-project' ? 'project' : 'origin-project'}:2`, chapterNumber: 1, authoritativeFinalizationRevision: 3 } },
@@ -507,7 +502,6 @@ it.each(['same-project', 'authorized-origin', 'unknown-origin'] as const)('cards
  expect(f.owner.readFinalizationGeneration({ slot })?.context.identity).toEqual(frozen)
  expect(frozen.characters[0]!.fields).toContainEqual(expect.objectContaining({ field: 'recentEvents', value: previous, revision: 3 }))
  const request = { handle: recovery.view.handle, artifact: f.artifactOf(receipt) }
- // Filtering the prompt must not erase the old comparison baseline or bypass a concurrent author edit.
  f.db.prepare('UPDATE characters SET cs_recent_events=? WHERE character_id=?').run('作者运行中修改', f.characterId)
  expect(() => f.owner.commitFinalizationGeneration(request)).toThrow(origin === 'unknown-origin' ? 'FINALIZED_CHARACTER_SOURCE_CONFLICT' : 'FINALIZED_CHARACTER_FIELD_CONFLICT')
  f.db.prepare('UPDATE characters SET cs_recent_events=? WHERE character_id=?').run(previous, f.characterId)
@@ -568,7 +562,6 @@ it('characters JSON结构错误仍给通用修复说明',async()=>{
  expect(repair).not.toContain('不得跨段落或空行拼接')
 })
 
-// Replays the observed template-following shape: name instead of characterId, no evidence, all fields, newCharacters.
 const templateShaped=()=>({updates:[{name:'林岚',currentState:{location:'记录室',powerLevel:'未变',physicalState:'疲惫',mentalState:'警觉',keyItems:'记录本',recentEvents:'更正记录',updatedAtChapter:1}}],newCharacters:[{name:'守夜人',role:'minor',currentState:{location:'北塔'}}]})
 
 it('characters缺evidence按独立错误码拒绝，结构错误码不变',async()=>{
@@ -630,7 +623,6 @@ it.each([undefined, 'en-US'] as const)('末次安排合同保留原snapshot并�
   { content: '林岚决定雨停后核查北塔，核查尚未开始。\n\n顾砚撤回巡河安排，等待许可。', current: '林岚决定雨停后核查北塔，核查尚未开始。' },
  ]
  for (const { content, current } of cases) {
-  // The double supplies the extraction: this verifies prompt/source/persistence wiring, not model understanding.
   const f = fixture(async (_request, options) => {
    options.onVisible({ kind: 'delta', text: JSON.stringify({ updates: [{ characterId: f.characterId,
     currentState: { recentEvents: current }, evidence: { text: current } }] }) })
@@ -722,7 +714,7 @@ it('显式重试三份坏引用只追加第四次，同 run/root 保留历史；
  const retryOf = f.artifactOf(f.result)
  expect(() => f.owner.commitFinalizationGeneration({ handle: f.handle, artifact: retryOf })).toThrow('FINALIZED_CHARACTER_EVIDENCE_NOT_UNIQUE')
  const recovered = await f.owner.executeFinalizationGeneration({ handle: f.handle })
- expect(recovered.outcome.receipt?.visibleArtifact?.artifactId).toBe(retryOf.artifactId)
+ expect(recovered.outcome.receipt.visibleArtifact.artifactId).toBe(retryOf.artifactId)
  expect(f.dispatch).toHaveBeenCalledTimes(3)
  const request = { handle: f.handle, retryOf }
  const fixed = await f.owner.executeFinalizationGeneration(request)
@@ -733,8 +725,8 @@ it('显式重试三份坏引用只追加第四次，同 run/root 保留历史；
  expect(lastUserMessage(f.dispatch.mock.calls[3]![0])).toContain('updates[0].evidence.text')
  expect(lastUserMessage(f.dispatch.mock.calls[3]![0])).toContain('精确匹配 0 次')
  expect(f.owner.commitFinalizationGeneration({ handle: f.handle, artifact: f.artifactOf(fixed) })).toMatchObject({ success: true, applied: 1 })
- expect((await f.owner.executeFinalizationGeneration(request)).outcome.receipt?.visibleArtifact).toEqual(fixed.outcome.receipt?.visibleArtifact)
- expect((await f.owner.executeFinalizationGeneration({ handle: f.handle })).outcome.receipt?.visibleArtifact).toEqual(fixed.outcome.receipt?.visibleArtifact)
+ expect((await f.owner.executeFinalizationGeneration(request)).outcome.receipt.visibleArtifact).toEqual(fixed.outcome.receipt.visibleArtifact)
+ expect((await f.owner.executeFinalizationGeneration({ handle: f.handle })).outcome.receipt.visibleArtifact).toEqual(fixed.outcome.receipt.visibleArtifact)
  expect(f.dispatch).toHaveBeenCalledTimes(4)
 })
 
@@ -743,17 +735,17 @@ it('同 retryOf 并发与 ACK 丢失重开只追加一次，普通恢复和旧 r
  const request = { handle: f.handle, retryOf: f.artifactOf(f.result) }
  const next = f.reopen()
  const [a, b] = await Promise.all([next.executeFinalizationGeneration(request), next.executeFinalizationGeneration(request)])
- expect(a.outcome.receipt?.visibleArtifact).toEqual(b.outcome.receipt?.visibleArtifact)
+ expect(a.outcome.receipt.visibleArtifact).toEqual(b.outcome.receipt.visibleArtifact)
  expect(f.dispatch).toHaveBeenCalledTimes(4)
- expect((await next.executeFinalizationGeneration({ handle: a.run.handle })).outcome.receipt?.visibleArtifact).toEqual(a.outcome.receipt?.visibleArtifact)
+ expect((await next.executeFinalizationGeneration({ handle: a.run.handle })).outcome.receipt.visibleArtifact).toEqual(a.outcome.receipt.visibleArtifact)
  expect(f.dispatch).toHaveBeenCalledTimes(4)
- const failed = a.outcome.receipt!.visibleArtifact!
+ const failed = a.outcome.receipt.visibleArtifact
  const fixed = await next.executeFinalizationGeneration({ handle: a.run.handle, retryOf: { artifactId: failed.artifactId, revision: failed.revision, textHash: failed.textHash } })
  expect(f.dispatch).toHaveBeenCalledTimes(5)
  const oldReplay = await next.executeFinalizationGeneration(request)
- expect(oldReplay.outcome.receipt?.visibleArtifact).toEqual(a.outcome.receipt?.visibleArtifact)
- expect(oldReplay.outcome.receipt?.visibleArtifact).not.toEqual(fixed.outcome.receipt?.visibleArtifact)
- expect((await next.executeFinalizationGeneration({ handle: a.run.handle })).outcome.receipt?.visibleArtifact).toEqual(fixed.outcome.receipt?.visibleArtifact)
+ expect(oldReplay.outcome.receipt.visibleArtifact).toEqual(a.outcome.receipt.visibleArtifact)
+ expect(oldReplay.outcome.receipt.visibleArtifact).not.toEqual(fixed.outcome.receipt.visibleArtifact)
+ expect((await next.executeFinalizationGeneration({ handle: a.run.handle })).outcome.receipt.visibleArtifact).toEqual(fixed.outcome.receipt.visibleArtifact)
  expect(f.dispatch).toHaveBeenCalledTimes(5)
 })
 
@@ -761,13 +753,13 @@ it('历史 finalization:1/2 的旧提示 hash 只回放原 receipt，不与新�
  const f = await splitEvidenceRun(undefined, [joined(false), joined(false), joined(false), single])
  f.db.prepare("UPDATE generation_attempts SET usage_receipt_json=json_set(usage_receipt_json,'$.requestHash',?) WHERE invocation_nonce IN ('finalization:1','finalization:2')").run(textHash('old repair prompt'))
  const replay = await f.owner.executeFinalizationGeneration({ handle: f.handle })
- expect(replay.outcome.receipt?.visibleArtifact).toEqual(f.result.outcome.receipt?.visibleArtifact)
+ expect(replay.outcome.receipt.visibleArtifact).toEqual(f.result.outcome.receipt.visibleArtifact)
  expect(f.dispatch).toHaveBeenCalledTimes(3)
  const fixed = await f.owner.executeFinalizationGeneration({ handle: f.handle, retryOf: f.artifactOf(f.result) })
  expect(f.dispatch).toHaveBeenCalledTimes(4)
  const retry = f.db.prepare("SELECT attempt_id FROM generation_attempts WHERE invocation_nonce LIKE 'finalization:retry:%'").pluck().get()
  f.db.prepare("UPDATE generation_attempts SET usage_receipt_json=json_set(usage_receipt_json,'$.requestHash',?) WHERE attempt_id=?").run(textHash('prior explicit repair prompt'), retry)
- expect((await f.owner.executeFinalizationGeneration({ handle: f.handle, retryOf: f.artifactOf(f.result) })).outcome.receipt?.visibleArtifact).toEqual(fixed.outcome.receipt?.visibleArtifact)
+ expect((await f.owner.executeFinalizationGeneration({ handle: f.handle, retryOf: f.artifactOf(f.result) })).outcome.receipt.visibleArtifact).toEqual(fixed.outcome.receipt.visibleArtifact)
  expect(f.dispatch).toHaveBeenCalledTimes(4)
 })
 
@@ -776,7 +768,7 @@ it('有效角色候选写入失败时显式重试仍只提交同一 artifact', a
  f.db.exec("CREATE TRIGGER reject_character BEFORE UPDATE OF cs_location ON characters BEGIN SELECT RAISE(ABORT,'synthetic-write-failure'); END")
  expect(() => f.owner.commitFinalizationGeneration(f.commitRequest)).toThrow('synthetic-write-failure')
  const replay = await f.owner.executeFinalizationGeneration({ handle: f.commitRequest.handle, retryOf: f.commitRequest.artifact })
- expect(replay.outcome.receipt?.visibleArtifact).toEqual(f.receipt.outcome.receipt?.visibleArtifact)
+ expect(replay.outcome.receipt.visibleArtifact).toEqual(f.receipt.outcome.receipt.visibleArtifact)
  expect(f.dispatch).toHaveBeenCalledTimes(1)
  f.db.exec('DROP TRIGGER reject_character')
  expect(f.owner.commitFinalizationGeneration(f.commitRequest)).toMatchObject({ applied: 1 })
@@ -839,12 +831,10 @@ it('ADR-0030 已提交角色卡的运行绑定被封存后，同槽位换模型�
 it('ADR-0030 同槽位第一条运行的 open_key 读不出：报槽位冲突，不当作可用的前驱', async () => {
  const f = await generated('chapter_notes')
  f.db.prepare("UPDATE generation_runs SET open_key='{坏' WHERE run_id=?").run(f.commitRequest.handle.runId)
- // open_key 插入后不变，运行索引按句柄缓存它；在开着的句柄上改它不是作品里会出现的状态，所以重开再查。
  expect(() => f.reopen().beginFinalizationGeneration({ slot: f.slot, modelId: 'synthetic' })).toThrow('GENERATION_FINALIZATION_SLOT_CONFLICT')
 })
 
 it("ADR-0030 跨记录认运行只看身份键：点击号属于别的槽位的运行不算这个槽位的，绑定里写的槽位不看", async () => {
-  // 写入时绑定与点击一致（open 断言操作，槽位号与点击号同源），这种行只能是改坏的库。
   const f = await generated("chapter_notes")
   forgeSlotRetry(f.db, f.commitRequest.handle.runId, "finalization:另一个槽位")
   expect(() => f.reopen().beginFinalizationGeneration({ slot: f.slot, modelId: "synthetic" })).not.toThrow("GENERATION_FINALIZATION_SLOT_CONFLICT")
@@ -1144,7 +1134,6 @@ it('ADR-0030 取消后没提交效果的要点运行 budget_json 读不出：同
  expect(rootCount(f.db)).toBe(roots)
 })
 
-/** 照抄一条运行，open_key 里的点击号换成别的槽位：绑定的槽位不变，键仍读得出。 */
 function forgeSlotRetry(db: import("better-sqlite3").Database, runId: string, nonce: string) {
   const columns = (db.prepare("SELECT name FROM pragma_table_info('generation_runs')").pluck().all() as string[]).filter(name => name !== "run_id" && name !== "open_key")
   const [click, root] = JSON.parse(db.prepare("SELECT open_key FROM generation_runs WHERE run_id=?").pluck().get(runId) as string) as [string, string]

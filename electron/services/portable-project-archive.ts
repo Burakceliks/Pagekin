@@ -1,3 +1,4 @@
+import { ignoreFailure, ignoreFailureSync } from '../../src/shared/ignore-failure'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
@@ -49,7 +50,6 @@ export interface WritePortableProjectArchiveInput {
   sources: readonly PortableArchiveSource[]
   targetPath: string
   limits?: Partial<PortableArchiveLimits>
-  /** @internal Deterministic race injection for trust-boundary tests. */
   __testHooks?: {
     afterTemporaryOpened?(temporaryPath: string, targetPath: string): void
     beforePublish?(temporaryPath: string, targetPath: string): void
@@ -58,10 +58,8 @@ export interface WritePortableProjectArchiveInput {
 
 export interface ExtractPortableProjectArchiveInput {
   archivePath: string
-  /** Existing app-owned private directory. It must not be a user-writable shared directory. */
   stagingParentPath: string
   limits?: Partial<PortableArchiveLimits>
-  /** @internal Deterministic race injection for trust-boundary tests. */
   __testHooks?: {
     afterDirectoryCreated?(directoryPath: string): void
     afterPayloadFileOpened?(filePath: string, stagingRoot: string): void
@@ -439,8 +437,6 @@ function assertAttemptDirectory(attempt: StagingAttempt, directory: string): voi
 function prepareStaging(stagingParentPath: string): StagingAttempt {
   const parent = path.resolve(stagingParentPath)
   safeDirectory(parent)
-  // Security depends on this parent being application-owned and private. Random naming prevents
-  // pre-existing user content from ever becoming this attempt; it is not a defence from a same-privilege hostile process.
   const root = fs.mkdtempSync(path.join(parent, '.portable-project-attempt-'))
   fs.chmodSync(root, 0o700)
   const identity = fs.lstatSync(root, { bigint: true })
@@ -491,13 +487,13 @@ async function assertOwnedOpenFile(
 
 function cleanupAttempt(attempt: StagingAttempt): void {
   for (const owned of [...attempt.created].reverse()) {
-    try {
+    ignoreFailureSync(`Failed to clean up staged archive path ${owned.path}`, () => {
       const actual = fs.lstatSync(owned.path, { bigint: true })
       if (actual.isSymbolicLink() || !sameObject(owned.identity, actual)
-        || normalizeRealPath(fs.realpathSync.native(owned.path)) !== normalizeRealPath(owned.path)) continue
+        || normalizeRealPath(fs.realpathSync.native(owned.path)) !== normalizeRealPath(owned.path)) return
       if (owned.kind === 'file' && actual.isFile()) fs.unlinkSync(owned.path)
       if (owned.kind === 'directory' && actual.isDirectory()) fs.rmdirSync(owned.path)
-    } catch { /* Preserve unknown/replaced/non-empty paths. */ }
+    })
   }
 }
 
@@ -541,8 +537,6 @@ export async function writePortableProjectArchive(input: WritePortableProjectArc
     if (error instanceof PortableProjectArchiveError) throw error
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
   }
-  // The archive is built under an unpredictable private name and only published by a no-overwrite hard link.
-  // This assumes the target parent is application-controlled; it does not claim resistance to a hostile peer process.
   const temporary = path.join(targetParent, `.portable-project-archive-${randomUUID()}.tmp`)
   let handle: fs.promises.FileHandle
   try { handle = await fs.promises.open(temporary, 'wx', 0o600) }
@@ -629,15 +623,14 @@ export async function writePortableProjectArchive(input: WritePortableProjectArc
       manifestSha256: createHash('sha256').update(manifestBytes).digest('hex'),
     }
   } finally {
-    let cleanupIdentity: fs.BigIntStats | undefined
-    try { cleanupIdentity = await handle.stat({ bigint: true }) } catch { /* Preserve temporary path below. */ }
+    const cleanupIdentity = await ignoreFailure(`Failed to identify temporary archive ${temporary}`, () => handle.stat({ bigint: true }))
     await handle.close()
     if (cleanupIdentity) {
-      try {
+      ignoreFailureSync(`Failed to clean up temporary archive ${temporary}`, () => {
         const actual = fs.lstatSync(temporary, { bigint: true })
         if (actual.isFile() && !actual.isSymbolicLink() && sameFile(cleanupIdentity, actual)
           && normalizeRealPath(fs.realpathSync.native(temporary)) === normalizeRealPath(temporary)) fs.unlinkSync(temporary)
-      } catch { /* Never remove a replaced or unknown temporary path. */ }
+      })
     }
   }
 }
@@ -733,7 +726,9 @@ export async function extractPortableProjectArchive(input: ExtractPortableProjec
         await output.sync()
         record.identity = await assertOwnedOpenFile(staging, target, output)
       } finally {
-        try { record.identity = await assertOwnedOpenFile(staging, target, output) } catch { /* Preserve recorded owner. */ }
+        const attempt = staging
+        record.identity = await ignoreFailure(`Failed to verify staged file identity for ${target}`, () =>
+          assertOwnedOpenFile(attempt, target, output)) ?? record.identity
         await output.close()
       }
     }
@@ -755,12 +750,11 @@ export async function extractPortableProjectArchive(input: ExtractPortableProjec
   } catch (error) {
     if (error instanceof PortableProjectArchiveError) throw error
     if (error instanceof Error && error.message === 'PORTABLE_SCHEMA_UNSUPPORTED') fail('PORTABLE_SCHEMA_UNSUPPORTED')
-    // 存档在进来前已打开，读它不会报这几种；它们来自往所选文件夹里写解包暂存。
     if (['EACCES', 'EPERM', 'ENOSPC', 'EROFS'].includes((error as NodeJS.ErrnoException).code ?? '')) fail('PORTABLE_ARCHIVE_TARGET_UNWRITABLE')
     throw new PortableProjectArchiveError('PORTABLE_ARCHIVE_INVALID')
   } finally {
     zip?.close()
-    try { fs.closeSync(archiveDescriptor) } catch { /* yauzl may have already released the descriptor. */ }
+    ignoreFailureSync(`Failed to close archive ${archivePath}`, () => fs.closeSync(archiveDescriptor))
     if (!success && staging) cleanupAttempt(staging)
   }
 }

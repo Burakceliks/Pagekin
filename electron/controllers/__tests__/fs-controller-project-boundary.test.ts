@@ -33,12 +33,17 @@ vi.mock('../../services/project-access', () => ({
 }))
 
 import { registerFSController } from '../fs-controller'
-import { runAgentLoop } from '../../../src/services/agent/agent-engine'
 import { toolRegistry } from '../../../src/services/agent/tool-registry'
 import { createAgentExecutionContext } from '../../../src/services/agent/tools/project-context'
 import { writeFileTool } from '../../../src/services/agent/tools/write-file.tool'
+import { startHostedAgentTurn } from '../../../src/services/agent/__tests__/agent-generation.fixture'
 import { useProjectStore } from '../../../src/stores/project-store'
+import { nodeTestSecureFileSystem } from '../../../test/helpers/node-test-secure-file-system'
 import { withShownError } from '../../../test/helpers/shown-ipc-failure'
+import { failureText, wireFailure } from '../../../src/i18n/app-errors'
+import { shown } from '../../../src/i18n/__tests__/shown-locale'
+import type { FailureCode } from '../../../src/shared/failure'
+import { SUPPORTED_LOCALES } from '../../../src/i18n/types'
 
 const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-novel-fs-controller-'))
 const projectAPath = path.join(temporaryRoot, 'A')
@@ -52,10 +57,8 @@ function capabilityPath(capability: SecureFileCapability): string {
     : capability.rootPath
 }
 
-// The production controller has no Node fs fallback. This seam makes the lease
-// timing visible while preserving the same beforeReplace commit boundary that
-// the Windows handle helper exposes.
 const testFileSystem: WindowsSafeFileSystem = {
+  renameWithoutReplacing: nodeTestSecureFileSystem.renameWithoutReplacing,
   async readBytes(capability) {
     return fsPromises.readFile(capabilityPath(capability))
   },
@@ -116,19 +119,12 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
-/**
- * Project-boundary failures are deliberately localized by the main process.
- * Keep the exact security outcome under test while allowing either supported
- * user-facing locale, rather than accidentally coupling this safety suite to
- * the developer machine's persisted locale.
- */
 function expectLocalizedSecurityFailure(
   result: unknown,
-  messages: readonly [string, string],
+  code: FailureCode,
 ): void {
   expect(result).toMatchObject({ success: false })
-  expect(result).toHaveProperty('error')
-  expect(messages).toContain((result as { error?: unknown }).error)
+  expect(result).toHaveProperty('error', failureText(shown('zh-CN'), { code }))
 }
 
 beforeAll(() => {
@@ -163,6 +159,52 @@ afterEach(() => {
 })
 
 describe('project-scoped filesystem boundary', () => {
+  it.each([
+    'PROJECT_SESSION_STALE', 'PROJECT_SESSION_ROOT_MISMATCH', 'PROJECT_SESSION_DATABASE_MISMATCH',
+    'PROJECT_SESSION_REQUIRED', 'PROJECT_CONTEXT_REQUIRED', 'PROJECT_FILE_OUTSIDE_PROJECT', 'PROJECT_CONTEXT_CHANGED',
+  ] as const)('%s 在 fs 通道的三语提示与按码查询一致', async code => {
+    mocks.assertCurrentProjectContext.mockImplementationOnce(() => { throw new Error(code) })
+    const result = await mocks.handlers.get('fs:read-file')!({}, path.join(projectAPath, 'chapter.md'), projectAPath)
+    expect(result).toMatchObject({ success: false, failure: { code } })
+    const failure = wireFailure((result as { failure: unknown }).failure)
+    for (const locale of SUPPORTED_LOCALES) {
+      expect(failureText(shown(locale), failure)).toBe(failureText(shown(locale), { code }))
+    }
+  })
+
+  it('retires a nonblank legacy prompt and succeeds when it is already absent', async () => {
+    const directory = path.join(projectAPath, '.ai-novel', 'prompts')
+    const source = path.join(directory, 'draft.json')
+    fs.mkdirSync(directory, { recursive: true })
+    fs.writeFileSync(source, '作者原文')
+    const retire = handler('fs:retire-legacy-prompt')
+    expect(await retire({}, 'draft', projectAPath)).toMatchObject({ success: true })
+    expect(fs.existsSync(source)).toBe(false)
+    expect(fs.readFileSync(path.join(directory, '.legacy', 'draft.json.bak'), 'utf8')).toBe('作者原文')
+    expect(await retire({}, 'draft', projectAPath)).toMatchObject({ success: true })
+  })
+
+  it('does not retire a legacy prompt after the project is reopened mid-request', async () => {
+    const directory = path.join(projectAPath, '.ai-novel', 'prompts')
+    const source = path.join(directory, 'draft.json')
+    fs.mkdirSync(directory, { recursive: true })
+    fs.writeFileSync(source, '作者原文')
+    vi.spyOn(testFileSystem, 'mkdir').mockImplementationOnce(async (capability) => {
+      fs.mkdirSync(capabilityPath(capability), { recursive: true })
+      mocks.activeLeaseId = 'lease-B'
+    })
+    expectLocalizedSecurityFailure(await handler('fs:retire-legacy-prompt')({}, 'draft', projectAPath), 'PROJECT_SESSION_STALE')
+    expect(fs.readFileSync(source, 'utf8')).toBe('作者原文')
+  })
+
+  it('rejects a prompt key that would reach a file outside the prompts directory', async () => {
+    const manifest = path.join(projectAPath, '.ai-novel', 'project.json')
+    fs.mkdirSync(path.join(projectAPath, '.ai-novel', 'prompts'), { recursive: true })
+    fs.writeFileSync(manifest, '{"name":"作品"}')
+    expect(await handler('fs:retire-legacy-prompt')({}, '../project', projectAPath)).toMatchObject({ success: false })
+    expect(fs.readFileSync(manifest, 'utf8')).toBe('{"name":"作品"}')
+  })
+
   it('does not register legacy raw external filesystem channels', () => {
     expect(mocks.handlers.has('fs:external-read-file')).toBe(false)
     expect(mocks.handlers.has('fs:external-write-file')).toBe(false)
@@ -177,10 +219,7 @@ describe('project-scoped filesystem boundary', () => {
       path.join(projectAPath, 'chapter.md'),
     )
 
-    expectLocalizedSecurityFailure(result, [
-      '缺少项目会话上下文，已拒绝操作。',
-      'Project session context is missing; the operation was rejected.',
-    ])
+    expectLocalizedSecurityFailure(result, 'PROJECT_SESSION_REQUIRED')
   })
 
   it('rejects a matching filesystem path when its project session is omitted', async () => {
@@ -190,10 +229,7 @@ describe('project-scoped filesystem boundary', () => {
       projectAPath,
     )
 
-    expectLocalizedSecurityFailure(result, [
-      '缺少项目会话上下文，已拒绝操作。',
-      'Project session context is missing; the operation was rejected.',
-    ])
+    expectLocalizedSecurityFailure(result, 'PROJECT_SESSION_REQUIRED')
   })
 
   it('rejects traversal and unrelated absolute paths before read or write', async () => {
@@ -202,10 +238,7 @@ describe('project-scoped filesystem boundary', () => {
       path.join(projectAPath, '..', 'B', 'secret.md'),
       projectAPath,
     )
-    expectLocalizedSecurityFailure(traversalResult, [
-      '目标超出当前项目范围，已拒绝操作。',
-      'The target is outside the current project; the operation was rejected.',
-    ])
+    expectLocalizedSecurityFailure(traversalResult, 'PROJECT_FILE_OUTSIDE_PROJECT')
 
     const unrelatedWriteResult = await handler('fs:write-file')(
       {},
@@ -213,10 +246,7 @@ describe('project-scoped filesystem boundary', () => {
       'content',
       projectAPath,
     )
-    expectLocalizedSecurityFailure(unrelatedWriteResult, [
-      '目标超出当前项目范围，已拒绝操作。',
-      'The target is outside the current project; the operation was rejected.',
-    ])
+    expectLocalizedSecurityFailure(unrelatedWriteResult, 'PROJECT_FILE_OUTSIDE_PROJECT')
   })
 
   it('rejects a project identity that no longer matches the active database', async () => {
@@ -227,10 +257,7 @@ describe('project-scoped filesystem boundary', () => {
       path.join(projectAPath, 'chapter.md'),
       projectAPath,
     )
-    expectLocalizedSecurityFailure(result, [
-      '检测到跨项目读写，已拒绝操作。',
-      'Cross-project file access was rejected.',
-    ])
+    expectLocalizedSecurityFailure(result, 'PROJECT_CONTEXT_CHANGED')
   })
 
   it('propagates directory enumeration failures instead of returning an empty tree', async () => {
@@ -274,10 +301,7 @@ describe('project-scoped filesystem boundary', () => {
     mocks.activeLeaseId = 'lease-B'
     pendingRead.resolve('stale content')
 
-    expectLocalizedSecurityFailure(await resultPromise, [
-      '项目租约已失效，已拒绝操作。',
-      'The project lease has expired; the operation was rejected.',
-    ])
+    expectLocalizedSecurityFailure(await resultPromise, 'PROJECT_SESSION_STALE')
   })
 
   it('rejects a delayed same-path write before it can replace the target after reopen', async () => {
@@ -299,10 +323,7 @@ describe('project-scoped filesystem boundary', () => {
     mocks.activeLeaseId = 'lease-B'
     pendingWrite.resolve()
 
-    expectLocalizedSecurityFailure(await resultPromise, [
-      '项目租约已失效，已拒绝操作。',
-      'The project lease has expired; the operation was rejected.',
-    ])
+    expectLocalizedSecurityFailure(await resultPromise, 'PROJECT_SESSION_STALE')
     await expect(resultPromise).resolves.toMatchObject({ commitState: 'not_committed' })
     expect(mkdirSpy).toHaveBeenCalledOnce()
     expect(renameSpy).not.toHaveBeenCalled()
@@ -371,30 +392,22 @@ describe('Agent write_file commit result integration', () => {
         novelConfig: { writingLanguage: 'en-US' },
       } as never,
     })
-    vi.stubGlobal('window', {
-      aiNovelAPI: {
-        invoke: (channel: string, ...args: unknown[]) => rawHandler(channel)({}, ...args),
-        on: vi.fn(),
-        once: vi.fn(),
-        send: vi.fn(),
-      },
-    })
     toolRegistry.register(writeFileTool)
+    const controllerIpc = (channel: string, ...args: unknown[]) => rawHandler(channel)({}, ...args)
+    return (callbacks: ReturnType<typeof agentCallbacks>, responses: readonly string[]) => startHostedAgentTurn(responses, callbacks, {
+      session: createAgentExecutionContext().projectSession!, writingLanguage: 'en-US', passthrough: controllerIpc,
+    })
   }
 
   it('writes once through controller and reports the committed receipt to the confirmed Agent call', async () => {
-    prepareAgentBoundary()
+    const startTurn = prepareAgentBoundary()
     const callbacks = agentCallbacks()
     const target = path.join(projectAPath, 'agent-output.md')
     const writeSpy = vi.spyOn(testFileSystem, 'writeTextAtomically')
-    const generate = vi.fn()
-      .mockResolvedValueOnce('<tool_call>{"name":"write_file","arguments":{"file_path":"agent-output.md","content":"committed once"}}</tool_call>')
-      .mockResolvedValueOnce('done')
-
-    await runAgentLoop(
-      'system', [], 'write', 'model', generate, callbacks, undefined,
-      createAgentExecutionContext(),
-    )
+    await (await startTurn(callbacks, [
+      '<tool_call>{"name":"write_file","arguments":{"file_path":"agent-output.md","content":"committed once"}}</tool_call>',
+      'done',
+    ])).run
 
     expect(callbacks.onToolCallConfirmRequired).toHaveBeenCalledOnce()
     expect(writeSpy).toHaveBeenCalledOnce()
@@ -406,22 +419,18 @@ describe('Agent write_file commit result integration', () => {
   })
 
   it('stops without replay when controller returns an unknown helper receipt', async () => {
-    prepareAgentBoundary()
+    const startTurn = prepareAgentBoundary()
     const callbacks = agentCallbacks()
     const writeSpy = vi.spyOn(testFileSystem, 'writeTextAtomically').mockRejectedValueOnce(Object.assign(
       new Error('SECURE_FS_HELPER_TIMEOUT'),
       { commitState: 'unknown' as const },
     ))
-    const generate = vi.fn()
-      .mockResolvedValue('<tool_call>{"name":"write_file","arguments":{"file_path":"agent-unknown.md","content":"maybe"}}</tool_call>')
-
-    await runAgentLoop(
-      'system', [], 'write', 'model', generate, callbacks, undefined,
-      createAgentExecutionContext(),
-    )
+    const writeCall = '<tool_call>{"name":"write_file","arguments":{"file_path":"agent-unknown.md","content":"maybe"}}</tool_call>'
+    const { run, response } = await startTurn(callbacks, [writeCall, writeCall])
+    await run
 
     expect(writeSpy).toHaveBeenCalledOnce()
-    expect(generate).toHaveBeenCalledOnce()
+    expect(response).toHaveBeenCalledOnce()
     expect(callbacks.onToolCallComplete).toHaveBeenCalledWith(expect.objectContaining({
       status: 'result_unknown',
       commitState: 'unknown',
@@ -435,7 +444,6 @@ describe('Agent write_file commit result integration', () => {
 })
 
 
-// Main error localization reads admitted global data even for rejected project IO.
 const globalEnvironmentKeys = ['AI_NOVEL_APP_DATA_HOME', 'AI_NOVEL_LEGACY_SOURCE_HOME', 'AI_NOVEL_VELA_HOME'] as const
 let globalFixtureRoot = ''
 const previousGlobalEnvironment = new Map<string, string | undefined>()

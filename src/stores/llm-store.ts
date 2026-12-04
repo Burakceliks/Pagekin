@@ -37,9 +37,10 @@ interface LLMState {
 
 let initializationFlight: Promise<void> | null = null
 
-/** IPC_HANDLER_FAILED 只是笼统的写失败，让给调用点自己的兜底句或通用说明。 */
+/** 不带说明的 IPC_HANDLER_FAILED 只是笼统的写失败，让给调用点自己的兜底句或通用说明；带说明的照常显示。 */
 function settingsFailureText(failure: Failure | undefined, fallback?: AuthorNote): string {
-  return failureText(currentInterfaceLocale(), failure?.code === IPC_HANDLER_FAILED ? undefined : failure, { fallback })
+  const unexplained = failure?.code === IPC_HANDLER_FAILED && !failure.note
+  return failureText(currentInterfaceLocale(), unexplained ? undefined : failure, { fallback })
 }
 
 export const useLLMStore = create<LLMState>()((set, get) => ({
@@ -93,7 +94,7 @@ export const useLLMStore = create<LLMState>()((set, get) => ({
       await get().loadModels()
     } else {
       const { text } = useLocaleStore.getState()
-      alertError(settingsFailureText(resultFailure(result), note('保存模型失败', 'Could not save the model.')), {
+      alertError(settingsFailureText(resultFailure(result), note('保存模型失败', 'Could not save the model.', 'モデルを保存できませんでした。')), {
         title: text('模型设置保存失败', 'Model settings could not be saved'),
       })
     }
@@ -104,7 +105,7 @@ export const useLLMStore = create<LLMState>()((set, get) => ({
     const result = await ipc.invoke('llm:delete-model', modelId)
     if (!result.success) {
       const { text } = useLocaleStore.getState()
-      alertError(settingsFailureText(resultFailure(result), note('删除模型失败', 'Could not delete the model.')), {
+      alertError(settingsFailureText(resultFailure(result), note('删除模型失败', 'Could not delete the model.', 'モデルを削除できませんでした。')), {
         title: text('模型删除失败', 'Could not delete the model'),
       })
       return false
@@ -121,7 +122,7 @@ export const useLLMStore = create<LLMState>()((set, get) => ({
 
   setDefaultModel: async (modelId) => {
     try {
-      requireIpcSuccess(await ipc.invoke('llm:set-default-model', modelId), '保存默认模型')
+      requireIpcSuccess(await ipc.invoke('llm:set-default-model', modelId), ['保存默认模型', 'save the default model', '既定モデルの保存'])
       set({ defaultModelId: modelId })
       return true
     } catch (error) {
@@ -135,7 +136,7 @@ export const useLLMStore = create<LLMState>()((set, get) => ({
     try {
       requireIpcSuccess(
         await ipc.invoke('llm:set-default-embedding-model', modelId),
-        '保存默认向量模型',
+        ['保存默认向量模型', 'save the default embedding model', '既定の埋め込みモデルの保存'],
       )
       set({ defaultEmbeddingModelId: modelId })
       return true
@@ -148,7 +149,7 @@ export const useLLMStore = create<LLMState>()((set, get) => ({
 
   setDefaultRerankModel: async (modelId) => {
     try {
-      requireIpcSuccess(await ipc.invoke('llm:set-default-rerank-model', modelId), '保存默认重排模型')
+      requireIpcSuccess(await ipc.invoke('llm:set-default-rerank-model', modelId), ['保存默认重排模型', 'save the default rerank model', '既定のリランクモデルの保存'])
       set({ defaultRerankModelId: modelId })
       return true
     } catch (error) {

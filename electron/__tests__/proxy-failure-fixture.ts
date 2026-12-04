@@ -1,4 +1,3 @@
-// 错误形状取自 Electron 44.9.3 主进程实测：fetch 只报 fetch failed，连不上的端点在 cause 里。
 const connectRefused = (address: string, port: number) =>
   Object.assign(new Error(`connect ECONNREFUSED ${address}:${port}`), { code: 'ECONNREFUSED', errno: -4078, syscall: 'connect', address, port })
 
@@ -21,7 +20,6 @@ export const tunnelRefused = () => Object.assign(new TypeError('fetch failed'), 
   }),
 })
 
-/** 替身：Node 22 没有 http.setGlobalProxyFromEnv。和 Electron 一样先解析地址，非法就抛。 */
 export const dispatcher = { proxy: null as string | null }
 
 export function setGlobalProxyFromEnv(env: { HTTP_PROXY?: string }) {

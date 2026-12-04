@@ -1,3 +1,4 @@
+import { ignoreFailure } from './shared/ignore-failure'
 import { useEffect } from 'react'
 import { useThemeStore } from './stores/theme-store'
 import { useLayoutStore } from './stores/layout-store'
@@ -106,9 +107,10 @@ export default function App() {
     })
 
     return () => {
-      import('./services/project-service').then(({ disposeProjectService }) => {
-        disposeProjectService()
-      }).catch(() => {})
+      ignoreFailure('project service disposal failed', () =>
+        import('./services/project-service').then(({ disposeProjectService }) => {
+          disposeProjectService()
+        }))
       unsubActionToast()
       unsubAutoOpenNextChapter()
     }

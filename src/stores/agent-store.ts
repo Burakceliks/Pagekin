@@ -442,7 +442,6 @@ export const useAgentStore = create<AgentState>()((set, get) => ({
       if (abortController.signal.aborted) { await client.cancel(); return }
       let roundIndex = 0
       await runAgentLoop(
-        '', [], recovery.context.input.userMessage, recovery.modelId,
         async () => client.round(roundIndex++),
         {
           onTextChunk: (chunk) => {
@@ -511,10 +510,10 @@ export const useAgentStore = create<AgentState>()((set, get) => ({
             set({ generating: false, activeRequestId: null })
           },
         },
-        abortController.signal,
         Object.freeze({ ...executionContext, selectedModelId: recovery.modelId, writingLanguage: recovery.context.writingLanguage,
           uiLocale: recovery.context.input.uiLocale, interfaceLocale: errorLocaleForRun(recovery.context.input.uiLocale, executionContext.interfaceLocale),
           agentGeneration: client }),
+        abortController.signal,
       )
     } catch (error) {
       if (get().activeRequestId !== assistantMsg.id) return

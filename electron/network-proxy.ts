@@ -28,7 +28,6 @@ function install(proxy: ProxySettings): void {
   }
 }
 
-/** 主进程的 fetch 不读 HTTP(S)_PROXY 环境变量，要装成全局代理才生效。新地址非法时装回原来的再抛；返回的函数撤销这次更换。 */
 export function applyNetworkProxy(proxy: ProxySettings): () => void {
   const previous = installed?.settings
   try {
@@ -50,7 +49,6 @@ export function applySavedNetworkProxy(): void {
 
 type ConnectFailure = { syscall?: unknown; address?: unknown; port?: unknown; hostname?: unknown; errors?: ConnectFailure[] }
 
-/** fetch 失败时，连不上的端点在 cause 里（主机名解析出多个地址时在 cause.errors）；只有它正是当前代理，才是代理连不上。 */
 export function failedAtProxy(error: unknown): boolean {
   const proxy = installed
   const cause = (error as { cause?: ConnectFailure } | null)?.cause

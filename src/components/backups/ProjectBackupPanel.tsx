@@ -19,6 +19,7 @@ import { randomUUID } from '../../utils/id'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { Label } from '../ui/Label'
+import { SETTINGS_FIELD } from '../settings/settings-field'
 
 type Notice = { kind: 'error' | 'success' | 'info'; text: string } | null
 
@@ -36,7 +37,6 @@ const failureReason = (operation: 'export' | 'restore', result: ResultWithFailur
 const withOmitted = (message: string, omitted?: readonly DamagedReviewCycle[]) => {
   if (!omitted?.length) return message
   const locale = currentInterfaceLocale()
-  // 前半句是面板自己的文案，按界面语言接标点。
   return `${message}${localize(locale, '。', '. ', '。')}${omittedReviewCyclesMessage(locale, omitted)}`
 }
 
@@ -141,27 +141,29 @@ function ProjectBackupPanelSession({
     }
   }
 
+  const copyName = text('恢复副本', 'Restored copy', '復元したコピー')
+
   const restoreLocal = () => run(async () => {
     const archive = await ipc.invoke('dialog:select-project-archive')
     if (!archive) return
-    const target = await ipc.invoke('dialog:select-project-restore-target', project ? `${project.name}-恢复副本` : text('恢复副本', 'Restored copy', '復元したコピー'))
+    const target = await ipc.invoke('dialog:select-project-restore-target', project ? `${project.name}-${copyName}` : copyName)
     if (!target) return
     const result = await ipc.invoke('project:archive-restore', { archiveGrantId: archive.grantId, targetGrantId: target.grantId })
     if (!result.success) return fail(failureReason('restore', result))
-    setNotice({ kind: 'success', text: text(`已恢复新副本 ${result.receipt.targetProjectId}：${result.receipt.targetProjectRoot}`, `Restored copy ${result.receipt.targetProjectId}: ${result.receipt.targetProjectRoot}`, `新しいコピー ${result.receipt.targetProjectId} として復元しました：${result.receipt.targetProjectRoot}`) })
+    setNotice({ kind: 'success', text: text(`已恢复新副本：${result.receipt.targetProjectRoot}`, `Restored copy: ${result.receipt.targetProjectRoot}`, `新しいコピーとして復元しました：${result.receipt.targetProjectRoot}`) })
   })
 
   if (!project) {
     return <div className="space-y-3" data-testid="project-backup-panel">
-      <p className="text-sm text-[var(--color-text)]">{text('请先打开一个项目，再导出存档或配置云备份。', 'Open a project before exporting an archive or configuring cloud backup.', 'アーカイブのエクスポートやクラウドバックアップの設定を行うには、先にプロジェクトを開いてください。')}</p>
-      <p className="text-xs text-[var(--color-text-muted)]">{text('恢复操作始终创建新副本，不会替换当前项目。', 'Restore always creates a new copy and never replaces the current project.', '復元すると必ず新しいコピーが作成され、現在のプロジェクトが置き換えられることはありません。')}</p>
-      <Button type="button" variant="outline" onClick={() => void restoreLocal()} disabled={busy}><Download size={14} />{text('从本地存档恢复副本', 'Restore a copy from local archive', 'ローカルアーカイブからコピーを復元')}</Button>
+      <p className="text-sm text-[var(--ink)]">{text('请先打开一个项目，再导出存档或配置云备份。', 'Open a project before exporting an archive or configuring cloud backup.', 'アーカイブのエクスポートやクラウドバックアップの設定を行うには、先にプロジェクトを開いてください。')}</p>
+      <p className="text-xs text-[var(--ink-3)]">{text('恢复操作始终创建新副本，不会替换当前项目。', 'Restore always creates a new copy and never replaces the current project.', '復元すると必ず新しいコピーが作成され、現在のプロジェクトが置き換えられることはありません。')}</p>
+      <Button type="button" variant="secondary" size="sm" onClick={() => void restoreLocal()} disabled={busy}><Download size={14} />{text('从本地存档恢复副本', 'Restore a copy from local archive', 'ローカルアーカイブからコピーを復元')}</Button>
       {notice && <p role={notice.kind === 'error' ? 'alert' : 'status'} className="text-sm">{notice.text}</p>}
     </div>
   }
 
   if (!projectSession) {
-    return <p className="text-sm text-[var(--color-error-text)]">{text('当前项目缺少有效会话，请重新打开项目后再试。', 'The current project has no valid session. Reopen it and try again.', '現在のプロジェクトに有効なセッションがありません。プロジェクトを開き直してから、もう一度お試しください。')}</p>
+    return <p className="text-sm text-[var(--danger)]">{text('当前项目缺少有效会话，请重新打开项目后再试。', 'The current project has no valid session. Reopen it and try again.', '現在のプロジェクトに有効なセッションがありません。プロジェクトを開き直してから、もう一度お試しください。')}</p>
   }
 
   const exportLocal = () => run(async () => {
@@ -169,7 +171,6 @@ function ProjectBackupPanelSession({
     if (!target) return
     setExportProgress({ phase: 'snapshot', round: 1 })
     const exportId = crypto.randomUUID()
-    // 阶段只是提示：晚到或漏收的旧阶段不往回跳，也不影响导出结果。
     const stopListening = ipc.on('portable-export:progress', ({ exportId: from, phase, round }) => {
       if (from === exportId) setExportProgress(current => current && progressStep({ phase, round }) <= progressStep(current) ? current : { phase, round })
     })
@@ -266,14 +267,14 @@ function ProjectBackupPanelSession({
     const localEndpointAccountId = account?.accountId ?? binding?.localEndpointAccountId
     const bookId = cloudBookId.trim() || binding?.cloudBookId
     if (!localEndpointAccountId || !bookId || !selectedGenerationId) return fail(text('请先选择一个云端世代。', 'Select a cloud generation first.', '先にクラウド世代を選んでください。'))
-    const target = await ipc.invoke('dialog:select-project-restore-target', `${project.name}-恢复副本`)
+    const target = await ipc.invoke('dialog:select-project-restore-target', `${project.name}-${copyName}`)
     if (!target) return
     const operationId = randomUUID()
     setActiveOperationId(operationId)
     try {
       const result = await ipc.invoke('cloud-backup:restore-copy', { operationId, localEndpointAccountId, cloudBookId: bookId, generationId: selectedGenerationId, targetGrantId: target.grantId })
       if (!result.success) throw failed(result)
-      setNotice({ kind: 'success', text: text(`云端世代已恢复为新副本 ${result.receipt.targetProjectId}：${result.receipt.targetProjectRoot}${result.bindingSaved ? '' : '；绑定未保存'}`, `Cloud generation restored as copy ${result.receipt.targetProjectId}: ${result.receipt.targetProjectRoot}${result.bindingSaved ? '' : '; binding not saved'}`, `クラウド世代を新しいコピー ${result.receipt.targetProjectId} として復元しました：${result.receipt.targetProjectRoot}${result.bindingSaved ? '' : '。紐付けは保存されていません'}`) })
+      setNotice({ kind: 'success', text: text(`云端世代已恢复为新副本：${result.receipt.targetProjectRoot}${result.bindingSaved ? '' : '；绑定未保存'}`, `Cloud generation restored as copy: ${result.receipt.targetProjectRoot}${result.bindingSaved ? '' : '; binding not saved'}`, `クラウド世代を新しいコピーとして復元しました：${result.receipt.targetProjectRoot}${result.bindingSaved ? '' : '。紐付けは保存されていません'}`) })
     } finally {
       setActiveOperationId(current => current === operationId ? null : current)
     }
@@ -319,14 +320,14 @@ function ProjectBackupPanelSession({
   const writable = binding?.mode === 'writable'
 
   return <div className="space-y-5" data-testid="project-backup-panel">
-    <section className="space-y-3 rounded-lg border border-[var(--color-border)] p-4">
+    <section className="space-y-3 rounded-lg border border-[var(--rule)] p-4">
       <h3 className="flex items-center gap-2 text-sm font-semibold"><Archive size={16} />{text('本地便携存档', 'Local portable archive', 'ローカルのポータブルアーカイブ')}</h3>
-      <p className="text-xs text-[var(--color-text-muted)]">{text('导出完整项目；恢复始终创建新副本，不会打开或替换当前项目。', 'Export the complete project. Restore always creates a new copy without opening or replacing the current project.', 'プロジェクト全体をエクスポートします。復元すると必ず新しいコピーが作成され、現在のプロジェクトを開いたり置き換えたりすることはありません。')}</p>
+      <p className="text-xs text-[var(--ink-3)]">{text('导出完整项目；恢复始终创建新副本，不会打开或替换当前项目。', 'Export the complete project. Restore always creates a new copy without opening or replacing the current project.', 'プロジェクト全体をエクスポートします。復元すると必ず新しいコピーが作成され、現在のプロジェクトを開いたり置き換えたりすることはありません。')}</p>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" onClick={() => void exportLocal()} disabled={busy}><Upload size={14} />{text('导出本地存档', 'Export local archive', 'ローカルアーカイブをエクスポート')}</Button>
-        <Button type="button" variant="outline" onClick={() => void restoreLocal()} disabled={busy}><Download size={14} />{text('从本地存档恢复副本', 'Restore a copy from local archive', 'ローカルアーカイブからコピーを復元')}</Button>
+        <Button variant="primary" size="sm" type="button" onClick={() => void exportLocal()} disabled={busy}><Upload size={14} />{text('导出本地存档', 'Export local archive', 'ローカルアーカイブをエクスポート')}</Button>
+        <Button type="button" variant="secondary" size="sm" onClick={() => void restoreLocal()} disabled={busy}><Download size={14} />{text('从本地存档恢复副本', 'Restore a copy from local archive', 'ローカルアーカイブからコピーを復元')}</Button>
       </div>
-      {exportProgress && <div role="status" className="flex items-center gap-2 text-xs text-[var(--color-text-muted)]">
+      {exportProgress && <div role="status" className="flex items-center gap-2 text-xs text-[var(--ink-3)]">
         <Loader2 size={14} className="motion-safe:animate-spin" aria-hidden />
         {{
           snapshot: text('正在读取作品…', 'Reading your book…', '作品を読み込んでいます…'),
@@ -337,20 +338,20 @@ function ProjectBackupPanelSession({
       </div>}
     </section>
 
-    <section className="space-y-3 rounded-lg border border-[var(--color-border)] p-4">
+    <section className="space-y-3 rounded-lg border border-[var(--rule)] p-4">
       <h3 className="flex items-center gap-2 text-sm font-semibold"><Cloud size={16} />WebDAV</h3>
       {loadingView && <p role="status" className="text-xs">{text('正在读取云备份配置…', 'Loading cloud backup configuration…', 'クラウドバックアップの設定を読み込んでいます…')}</p>}
       {!loadingView && (!binding || binding.mode === 'unconfigured') && <p className="text-sm">{text('尚未配置 WebDAV。填写下方信息并明确连接、绑定后，才可手动上传。', 'WebDAV is not configured. Enter the details and explicitly connect and bind before manually uploading.', 'WebDAV はまだ設定されていません。手動でアップロードするには、下の情報を入力し、接続と紐付けを明示的に行ってください。')}</p>}
-      {binding?.mode === 'origin-readonly' && <p className="text-sm text-[var(--color-warning-text)]">{text('此项目携带来源只读绑定，或本机缺少对应凭据。重新选择账号、云书和父世代并确认绑定后才能上传。', 'This project has an origin-readonly binding or its credential is unavailable. Select an account, cloud book, and parents, then confirm the binding before uploading.', 'このプロジェクトには移行元の読み取り専用の紐付けがあるか、対応する認証情報がこのコンピューターにありません。アップロードするには、アカウント、クラウドブック、親世代を選び直し、紐付けを確定してください。')}</p>}
-      {binding?.mode === 'writable' && <p className="text-xs text-[var(--color-text-muted)]">{text(`可写绑定：${binding.localEndpointAccountId} / ${binding.cloudBookId}`, `Writable binding: ${binding.localEndpointAccountId} / ${binding.cloudBookId}`, `書き込み可能な紐付け：${binding.localEndpointAccountId} / ${binding.cloudBookId}`)}</p>}
-      {sessionOnlyCredential && <p role="status" className="text-sm text-[var(--color-warning-text)]">{text('凭据仅当前会话保存，重启后需重新输入。', 'The credential is saved for this session only and must be entered again after restart.', '認証情報は現在のセッションにのみ保存されるため、再起動後にもう一度入力する必要があります。')}</p>}
-      {bindingRefreshFailed && <p role="alert" className="text-sm text-[var(--color-error-text)]">{text('本机凭据已清除，但绑定状态刷新失败。请关闭并重新打开设置后再连接。', 'The local credential was cleared, but the binding state could not be refreshed. Close and reopen settings before connecting.', 'このコンピューターの認証情報は削除しましたが、紐付けの状態を更新できませんでした。設定を閉じて開き直してから接続してください。')}</p>}
+      {binding?.mode === 'origin-readonly' && <p className="text-sm text-[var(--warn)]">{text('此项目携带来源只读绑定，或本机缺少对应凭据。重新选择账号、云书和父世代并确认绑定后才能上传。', 'This project has an origin-readonly binding or its credential is unavailable. Select an account, cloud book, and parents, then confirm the binding before uploading.', 'このプロジェクトには移行元の読み取り専用の紐付けがあるか、対応する認証情報がこのコンピューターにありません。アップロードするには、アカウント、クラウドブック、親世代を選び直し、紐付けを確定してください。')}</p>}
+      {binding?.mode === 'writable' && <p className="text-xs text-[var(--ink-3)]">{text(`可写绑定：${binding.localEndpointAccountId} / ${binding.cloudBookId}`, `Writable binding: ${binding.localEndpointAccountId} / ${binding.cloudBookId}`, `書き込み可能な紐付け：${binding.localEndpointAccountId} / ${binding.cloudBookId}`)}</p>}
+      {sessionOnlyCredential && <p role="status" className="text-sm text-[var(--warn)]">{text('凭据仅当前会话保存，重启后需重新输入。', 'The credential is saved for this session only and must be entered again after restart.', '認証情報は現在のセッションにのみ保存されるため、再起動後にもう一度入力する必要があります。')}</p>}
+      {bindingRefreshFailed && <p role="alert" className="text-sm text-[var(--danger)]">{text('本机凭据已清除，但绑定状态刷新失败。请关闭并重新打开设置后再连接。', 'The local credential was cleared, but the binding state could not be refreshed. Close and reopen settings before connecting.', 'このコンピューターの認証情報は削除しましたが、紐付けの状態を更新できませんでした。設定を閉じて開き直してから接続してください。')}</p>}
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <div><Label htmlFor="backup-endpoint">{text('WebDAV 地址', 'WebDAV endpoint', 'WebDAV のアドレス')}</Label><Input id="backup-endpoint" value={endpoint} onChange={event => setEndpoint(event.target.value)} /></div>
-        <div><Label htmlFor="backup-username">{text('用户名', 'Username', 'ユーザー名')}</Label><Input id="backup-username" value={username} onChange={event => setUsername(event.target.value)} /></div>
-        <div><Label htmlFor="backup-secret">{text('密码或应用密钥', 'Password or app secret', 'パスワードまたはアプリパスワード')}</Label><Input id="backup-secret" type="password" value={secret} onChange={event => setSecret(event.target.value)} /></div>
-        <div><Label htmlFor="backup-cloud-book">{text('云书标识', 'Cloud book ID', 'クラウドブック ID')}</Label><Input id="backup-cloud-book" value={cloudBookId} onChange={event => {
+        <div><Label htmlFor="backup-endpoint">{text('WebDAV 地址', 'WebDAV endpoint', 'WebDAV のアドレス')}</Label><Input className={SETTINGS_FIELD} id="backup-endpoint" value={endpoint} onChange={event => setEndpoint(event.target.value)} /></div>
+        <div><Label htmlFor="backup-username">{text('用户名', 'Username', 'ユーザー名')}</Label><Input className={SETTINGS_FIELD} id="backup-username" value={username} onChange={event => setUsername(event.target.value)} /></div>
+        <div><Label htmlFor="backup-secret">{text('密码或应用密钥', 'Password or app secret', 'パスワードまたはアプリパスワード')}</Label><Input className={SETTINGS_FIELD} id="backup-secret" type="password" value={secret} onChange={event => setSecret(event.target.value)} /></div>
+        <div><Label htmlFor="backup-cloud-book">{text('云书标识', 'Cloud book ID', 'クラウドブック ID')}</Label><Input className={SETTINGS_FIELD} id="backup-cloud-book" value={cloudBookId} onChange={event => {
           setCloudBookId(event.target.value)
           if (event.target.value.trim() !== cloudBookId.trim()) {
             setGenerationSource(null)
@@ -361,36 +362,36 @@ function ProjectBackupPanelSession({
         }} /></div>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" onClick={() => void connectAndBind()} disabled={busy || bindingRefreshFailed}>{text('连接并绑定', 'Connect and bind', '接続して紐付け')}</Button>
-        {account && <Button type="button" variant="outline" onClick={() => void confirmRebind()} disabled={busy}>{text('确认父世代并重新绑定', 'Confirm parents and rebind', '親世代を確定して紐付け直す')}</Button>}
-        {(account || binding) && <Button type="button" variant="outline" onClick={() => void listGenerations()} disabled={busy}>{text('刷新云端世代', 'Refresh cloud generations', 'クラウド世代を更新')}</Button>}
-        {(account || binding?.localEndpointAccountId) && !confirmClearCredential && <Button type="button" variant="outline" onClick={() => setConfirmClearCredential(true)} disabled={busy}>{text('清除本机凭据', 'Clear local credential', 'このコンピューターの認証情報を削除')}</Button>}
+        <Button type="button" variant="secondary" size="sm" onClick={() => void connectAndBind()} disabled={busy || bindingRefreshFailed}>{text('连接并绑定', 'Connect and bind', '接続して紐付け')}</Button>
+        {account && <Button type="button" variant="secondary" size="sm" onClick={() => void confirmRebind()} disabled={busy}>{text('确认父世代并重新绑定', 'Confirm parents and rebind', '親世代を確定して紐付け直す')}</Button>}
+        {(account || binding) && <Button type="button" variant="secondary" size="sm" onClick={() => void listGenerations()} disabled={busy}>{text('刷新云端世代', 'Refresh cloud generations', 'クラウド世代を更新')}</Button>}
+        {(account || binding?.localEndpointAccountId) && !confirmClearCredential && <Button type="button" variant="secondary" size="sm" onClick={() => setConfirmClearCredential(true)} disabled={busy}>{text('清除本机凭据', 'Clear local credential', 'このコンピューターの認証情報を削除')}</Button>}
       </div>
       {confirmClearCredential && <div className="space-y-2 rounded border border-[var(--color-warning)] p-2 text-xs">
         <p>{text('只清除本机凭据并使绑定变为未配置；不会删除历史云世代。', 'This only clears the local credential and makes the binding unconfigured; it does not delete existing cloud generations.', 'このコンピューターの認証情報を削除し、紐付けを未設定にするだけです。これまでのクラウド世代は削除されません。')}</p>
         <div className="flex gap-2">
-          <Button type="button" variant="destructive" onClick={() => void clearCredential()} disabled={busy}>{text('确认清除本机凭据', 'Confirm clearing local credential', '認証情報の削除を確定')}</Button>
-          <Button type="button" variant="outline" onClick={() => setConfirmClearCredential(false)} disabled={busy}>{text('取消清除', 'Cancel clearing', '削除をキャンセル')}</Button>
+          <Button type="button" variant="danger-solid" size="sm" onClick={() => void clearCredential()} disabled={busy}>{text('确认清除本机凭据', 'Confirm clearing local credential', '認証情報の削除を確定')}</Button>
+          <Button type="button" variant="secondary" size="sm" onClick={() => setConfirmClearCredential(false)} disabled={busy}>{text('取消清除', 'Cancel clearing', '削除をキャンセル')}</Button>
         </div>
       </div>}
 
       {generations.length > 0 && <ul className="space-y-2">
-        {generations.map(generation => <li key={generation.generationId} className="rounded border border-[var(--color-border)] p-2 text-xs">
-          <label className="flex items-center gap-2 text-[var(--color-text)]"><input type="radio" name="restore-generation" value={generation.generationId} checked={selectedGenerationId === generation.generationId} onChange={() => setSelectedGenerationId(generation.generationId)} /><strong>{generation.generationId}</strong></label>
+        {generations.map(generation => <li key={generation.generationId} className="rounded border border-[var(--rule)] p-2 text-xs">
+          <label className="flex items-center gap-2 text-[var(--ink)]"><input className="focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]" type="radio" name="restore-generation" value={generation.generationId} checked={selectedGenerationId === generation.generationId} onChange={() => setSelectedGenerationId(generation.generationId)} /><strong>{generation.generationId}</strong></label>
           <p>{new Date(generation.createdAt).toLocaleString()} · {generation.archiveByteSize.toLocaleString()} bytes · SHA-256 {generation.archiveSha256.slice(0, 12)}…</p>
           <p>{text('备份点', 'Backup point', 'バックアップポイント')}: {generation.portableSnapshotGeneration} · {generation.hasSibling ? text(`分支同级：${generation.siblingGenerationIds.join(', ')}`, `Branch siblings: ${generation.siblingGenerationIds.join(', ')}`, `分岐した兄弟世代：${generation.siblingGenerationIds.join(', ')}`) : text('无分支同级', 'No branch sibling', '分岐した兄弟世代なし')}</p>
-          <label className="mt-1 flex items-center gap-2"><input type="checkbox" checked={parentIds.includes(generation.generationId)} onChange={() => toggleParent(generation.generationId)} />{text('作为下次备份父世代', 'Use as parent for the next backup', '次回のバックアップの親世代にする')}</label>
+          <label className="mt-1 flex items-center gap-2"><input className="focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]" type="checkbox" checked={parentIds.includes(generation.generationId)} onChange={() => toggleParent(generation.generationId)} />{text('作为下次备份父世代', 'Use as parent for the next backup', '次回のバックアップの親世代にする')}</label>
         </li>)}
       </ul>}
 
-      <label className="flex items-start gap-2 text-xs text-[var(--color-text-secondary)]"><input type="checkbox" name="cloud-disclosure" checked={disclosureConfirmed} onChange={event => setDisclosureConfirmed(event.target.checked)} /><span>{text('我确认：此备份不是端到端加密，内容对我的云端服务可见，并包含项目正文、配置和便携资产。', 'I understand this backup is not end-to-end encrypted, is visible to my cloud provider, and includes the manuscript, configuration, and portable assets.', 'このバックアップはエンドツーエンド暗号化されておらず、内容はクラウドサービスから見える状態になり、本文、設定、ポータブルアセットが含まれることを確認しました。')}</span></label>
+      <label className="flex items-start gap-2 text-xs text-[var(--ink-2)]"><input className="focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]" type="checkbox" name="cloud-disclosure" checked={disclosureConfirmed} onChange={event => setDisclosureConfirmed(event.target.checked)} /><span>{text('我确认：此备份不是端到端加密，内容对我的云端服务可见，并包含项目正文、配置和便携资产。', 'I understand this backup is not end-to-end encrypted, is visible to my cloud provider, and includes the manuscript, configuration, and portable assets.', 'このバックアップはエンドツーエンド暗号化されておらず、内容はクラウドサービスから見える状態になり、本文、設定、ポータブルアセットが含まれることを確認しました。')}</span></label>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" onClick={() => void backupNow()} disabled={busy || !writable}>{text('立即云备份', 'Back up now', '今すぐバックアップ')}</Button>
-        <Button type="button" variant="outline" onClick={() => void restoreCloudCopy()} disabled={busy || !selectedGenerationId}>{text('恢复所选云端世代为副本', 'Restore selected cloud generation as a copy', '選んだクラウド世代をコピーとして復元')}</Button>
-        {activeOperationId && <Button type="button" variant="destructive" onClick={() => void cancelActiveOperation()}>{text('取消当前云操作', 'Cancel current cloud operation', '現在のクラウド操作をキャンセル')}</Button>}
+        <Button type="button" variant="secondary" size="sm" onClick={() => void backupNow()} disabled={busy || !writable}>{text('立即云备份', 'Back up now', '今すぐバックアップ')}</Button>
+        <Button type="button" variant="secondary" size="sm" onClick={() => void restoreCloudCopy()} disabled={busy || !selectedGenerationId}>{text('恢复所选云端世代为副本', 'Restore selected cloud generation as a copy', '選んだクラウド世代をコピーとして復元')}</Button>
+        {activeOperationId && <Button type="button" variant="danger-solid" size="sm" onClick={() => void cancelActiveOperation()}>{text('取消当前云操作', 'Cancel current cloud operation', '現在のクラウド操作をキャンセル')}</Button>}
       </div>
     </section>
 
-    {notice && <p role={notice.kind === 'error' ? 'alert' : 'status'} className="text-sm" style={{ color: notice.kind === 'error' ? 'var(--color-error-text)' : notice.kind === 'success' ? 'var(--color-success-text)' : 'var(--color-text-secondary)' }}>{notice.text}</p>}
+    {notice && <p role={notice.kind === 'error' ? 'alert' : 'status'} className="text-sm" style={{ color: notice.kind === 'error' ? 'var(--danger)' : notice.kind === 'success' ? 'var(--ok)' : 'var(--ink-2)' }}>{notice.text}</p>}
   </div>
 }

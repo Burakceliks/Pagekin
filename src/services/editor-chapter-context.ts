@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../shared/ignore-failure'
 import { ipc } from './ipc-client'
 import { promptLanguageText } from './prompt-language'
 import { activeNarrativeThreadBlock, listRelevantNarrativeThreads, readCharacterProfiles } from './workflows/chapter-context-readers'
@@ -24,7 +25,8 @@ export async function prepareEditorChapterContext(request: {
   const wanted = new Map(EDITOR_CONTEXT_PLAN[request.action].flatMap(entry => 'maxChars' in entry ? [] : [[entry.kind, entry.required] as const]))
   let threadsLeftOut = 0
   const blueprint = wanted.has('blueprint') || wanted.has('characters') || wanted.has('threads')
-    ? await ipc.invokeWithProjectSession(session, 'db:blueprint-get', chapterNumber, path).catch(() => undefined) : null
+    ? await ignoreFailure('chapter blueprint unavailable', () =>
+      ipc.invokeWithProjectSession(session, 'db:blueprint-get', chapterNumber, path)) : null
   const names = blueprint?.characters ?? []
   const reads: Partial<Record<EditorContextReadKind, () => Promise<Read>>> = {
     style: async () => {

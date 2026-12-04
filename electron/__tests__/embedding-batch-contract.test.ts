@@ -154,7 +154,6 @@ describe('embedding batch response contract', () => {
       50,
     )).rejects.toThrow(/OpenAI Embedding 响应.*数量.*49.*50/)
 
-    // The later 51-item response cannot mask the first batch's missing item.
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 

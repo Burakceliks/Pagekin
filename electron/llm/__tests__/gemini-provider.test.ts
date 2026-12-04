@@ -328,7 +328,6 @@ describe('GeminiProvider', () => {
   })
 })
 
-// Gemini 流式要和 OpenAI 一样经 onDiagnostics 上报 HTTP 状态、阶段与结束原因（#484）。
 describe('Gemini stream transport diagnostics', () => {
   async function stream(response: unknown, signal = new AbortController().signal) {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
@@ -382,7 +381,6 @@ describe('Gemini stream transport diagnostics', () => {
     expect(snapshots.at(-1)).toMatchObject({ phase: 'stream', endReason: 'failed', errorCode: 'STREAM_INVALID' })
   })
 
-  // 作者取消后读流可能以非 AbortError 结束；取消要按调用方的 signal 判断，不能报成可重试的网络失败（PR #493 审计）。
   it('reports a caller cancellation even when the read rejects with a transport error', async () => {
     const controller = new AbortController()
     const reader = { read: vi.fn(async () => {
@@ -413,7 +411,6 @@ describe('Gemini stream transport diagnostics', () => {
   })
 })
 
-// 实测 gemini-3.8-flash 流式：总量 910 = 输入 20 + 正文 60 + 思考 830（#484）。
 describe('Gemini thinking token usage', () => {
   const usageMetadata = { promptTokenCount: 20, candidatesTokenCount: 60, thoughtsTokenCount: 830, totalTokenCount: 910 }
 
@@ -437,14 +434,12 @@ describe('Gemini thinking token usage', () => {
     const evidence = onUsageEvidence.mock.calls.at(-1)![0]
     expect(evidence).toEqual({ usage: { promptTokens: 20, completionTokens: 60, totalTokens: 910 }, reasoningTokens: 830,
       accounting: 'separately-billed', totalIncludesReasoning: true, protocol: 'gemini' })
-    // 预算按这份证据结算：思考单独计费，实际用量就是 Google 报的总量。
     expect(settleProviderUsage({ ...evidence.usage, reasoningTokens: evidence.reasoningTokens, accounting: evidence.accounting,
       totalIncludesReasoning: evidence.totalIncludesReasoning, trusted: true },
     { estimatorVersion: 'test', safetyMarginTokens: 0, reasoning: 'separately-billed', canBoundTotalLiability: true }))
       .toMatchObject({ trusted: true, inputTokens: 20, completionTokens: 60, reasoningTokens: 830, actualTokens: 910 })
   })
 
-  // usageMetadata 是未校验的 JSON；网关改写出的非数字不能拼成字符串或 NaN 流进调用记录（PR #493 审计）。
   it('ignores usage counts that are not numbers', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({
       candidates: [{ content: { parts: [{ text: '正文' }] }, finishReason: 'STOP' }],

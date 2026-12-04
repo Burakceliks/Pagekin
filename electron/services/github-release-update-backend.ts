@@ -11,7 +11,6 @@ interface ReleaseResponse {
 
 type ReleaseFetcher = (url: string, init?: RequestInit) => Promise<ReleaseResponse>
 
-/** macOS uses GitHub metadata only; opening the fixed download page is a separate main-process action. */
 export function createGitHubReleaseUpdateBackend(fetcher: ReleaseFetcher = fetch): UpdateBackend {
   return {
     async checkForUpdates() {

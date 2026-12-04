@@ -38,7 +38,7 @@ async function continueFirstLine(page) {
 const editorPrompt = fake => fake.chats.at(-1).messages.map(message => message.content).join('\n')
 
 export const EDITOR_CTX_SCENARIOS = {
-  'edctx-continue-insert': { model: true, shell: 'stage', setup: setup({ narrow: false }), run: async ({ page, fake, shoot }) => {
+  'edctx-continue-insert': { model: true, setup: setup({ narrow: false }), run: async ({ page, fake, shoot }) => {
     const toolbar = await continueFirstLine(page)
     const prompt = editorPrompt(fake)
     assert.ok(prompt.includes('【本章蓝图】') && prompt.includes('林岚在守塔人屋里听到父亲也问过钟'), '请求带上本章蓝图')
@@ -56,7 +56,7 @@ export const EDITOR_CTX_SCENARIOS = {
     await shoot('edctx-continue-inserted')
   } },
 
-  'edctx-trimmed-hint': { model: true, shell: 'stage', setup: setup({ narrow: true }), run: async ({ page, fake, shoot }) => {
+  'edctx-trimmed-hint': { model: true, setup: setup({ narrow: true }), run: async ({ page, fake, shoot }) => {
     const toolbar = await continueFirstLine(page)
     await toolbar.getByText('人物没带上：模型窗口不够').waitFor({ state: 'visible' })
     const prompt = editorPrompt(fake)
@@ -64,7 +64,7 @@ export const EDITOR_CTX_SCENARIOS = {
     await shoot('edctx-trimmed-hint')
   } },
 
-  'edctx-perf-112': { model: true, shell: 'stage', setup: async context => {
+  'edctx-perf-112': { model: true, setup: async context => {
     const { projectPath, session } = await seedLargeBook(context, 112)
     const content = chapterText(113)
     assert.equal((await context.invoke(context.page, 'db:draft-create', { chapterNumber: 113, version: 1, source: 'write', content,

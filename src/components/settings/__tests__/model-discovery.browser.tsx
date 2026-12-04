@@ -62,7 +62,7 @@ const modelNameInput = () => {
   return input
 }
 const apiKeyInput = () => {
-  const input = modelNameInput().closest('.rounded-xl')?.querySelector('input[type="password"]')
+  const input = modelNameInput().closest('div:has(> h3)')?.querySelector('input[type="password"]')
   if (!(input instanceof HTMLInputElement)) throw new Error('Missing API key input')
   return input
 }
@@ -1261,7 +1261,7 @@ describe('model discovery settings flow', () => {
     const discoverModels = listed('gpt-5.5-mini')
     await renderSettings(savedProfile(), discoverModels, 'zh-CN', [], false)
     await act(async () => { await page.getByRole('button', { name: '添加模型', exact: true }).click() })
-    const form = modelNameInput().closest('.rounded-xl')
+    const form = modelNameInput().closest('div:has(> h3)')
     const labels = Array.from(form?.querySelectorAll('label') ?? []).map(label => label.textContent?.trim())
     const order = ['服务商', '调用协议', 'base_url', 'API Key', 'model（模型名称）'].map(label => labels.indexOf(label))
     expect(order.every(index => index >= 0)).toBe(true)

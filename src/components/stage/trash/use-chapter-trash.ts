@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../../shared/ignore-failure'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DamagedTrashEntry, TrashedChapter } from '../../../shared/chapter-deletion'
 import { globalEventBus } from '../../../shared/event-bus'
@@ -26,17 +27,14 @@ export function useChapterTrash(): ChapterTrash | null {
 
   const load = useCallback(async (session: ProjectSessionContext) => {
     const request = trashReads.current.begin()
-    let trash: ChapterTrash | null = null
-    try {
+    const trash = await ignoreFailure('chapter trash unavailable', async () => {
       const result = await ipc.invokeWithProjectSession(session, 'chapter:trash-list', session.projectPath)
       if (result.success) {
         const byChapter = new Map<number, TrashedChapter>()
         for (const entry of result.entries) if (!byChapter.has(entry.chapterNumber)) byChapter.set(entry.chapterNumber, entry)
-        trash = { entries: result.entries, damaged: result.damaged, byChapter, stale: false }
+        return { entries: result.entries, damaged: result.damaged, byChapter, stale: false }
       }
-    } catch {
-      // 回收站读不到不影响写作，下次删除、恢复或重新打开作品时再读。
-    }
+    })
     if (!trashReads.current.isLatest(request) || !isProjectSessionCurrent(session)) return
     setState(previous => ({
       session,

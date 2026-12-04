@@ -21,7 +21,6 @@ function streamBody(...chunks: string[]) {
   }) }
 }
 
-/** 用真实 provider 跑一次流式请求，把它交出的报错按主进程生成的分类判一次。 */
 async function classify(provider: OpenAIProvider | GeminiProvider, model: ModelProfile, response: unknown): Promise<string> {
   return classifyFetch(provider, model, vi.fn().mockResolvedValue(response))
 }
@@ -41,7 +40,6 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-// main-generation-owner 曾按「无法读取响应流」「完成标记前结束」的中文原文判断网络失败（#474 B6），provider 改交码后仍要分对。
 describe('main generation provider failure classification', () => {
   it('treats a missing response body as a network failure', async () => {
     await expect(classify(new OpenAIProvider(), openAIModel, { ok: true, status: 200, body: null })).resolves.toBe('NETWORK_ERROR')
@@ -64,7 +62,6 @@ describe('main generation provider failure classification', () => {
     await expect(classify(new GeminiProvider(), geminiModel, { ...response, text: async () => 'boom' })).resolves.toBe('GENERATION_PROVIDER_FAILED')
   })
 
-  // undici 的真实报错形状：连接、DNS、TLS 失败是带 cause 的「fetch failed」，读流中途断开是带 cause 的「terminated」（#484）。
   const connectFailure = () => new TypeError('fetch failed', { cause: Object.assign(new Error('connect ENETUNREACH'), { code: 'ENETUNREACH' }) })
   const readFailure = () => new TypeError('terminated', { cause: Object.assign(new Error('other side closed'), { code: 'UND_ERR_SOCKET' }) })
   const providers = [['OpenAI', new OpenAIProvider(), openAIModel], ['Gemini', new GeminiProvider(), geminiModel]] as const
