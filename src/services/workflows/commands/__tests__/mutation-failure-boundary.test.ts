@@ -410,7 +410,7 @@ describe('workflow mutation failure boundaries', () => {
       PROJECT_PATH,
       { premise_result: 'premise' },
       context().projectSession!,
-      note('保存架构生成进度失败', 'Failed to save the architecture-generation progress.'),
+      note('保存架构生成进度失败', 'Failed to save the architecture-generation progress.', '構成生成の進捗を保存できませんでした。'),
     )).rejects.toThrow('保存架构生成进度失败')
   })
 

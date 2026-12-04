@@ -4,6 +4,7 @@ import { displayedErrorMessage, errorCodeOf, isRegisteredErrorCode, resultFailur
 import { copyLocale, translate } from '../../../i18n/core'
 import type { ErrorDisplayLocale } from '../../../i18n/types'
 import { shown } from '../../../i18n/__tests__/shown-locale'
+import type { Literal } from '../../../shared/failure'
 import type { GenerationAttemptReceipt, GenerationOutcome, GenerationSession } from '../../generation/generation-harness'
 import type { WorkflowContext } from '../../../stores/workflow-store'
 import { keepReceiptFailuresOnCancel } from '../commands/base-command'
@@ -11,14 +12,14 @@ import { workflowMainProcessError } from '../workflow-project-session'
 import { unwrapKnowledgeValue } from '../../knowledge-service'
 import { useLocaleStore } from '../../../stores/locale-store'
 
-function masterWorkflowMainProcessError(interfaceLocale: ErrorDisplayLocale, error: unknown, zhCNSummary: string, enUSSummary: string): Error {
+function expectedWorkflowError(interfaceLocale: ErrorDisplayLocale, error: unknown, zhCNSummary: string, enUSSummary: string, jaJPSummary: string): Error {
   const english = copyLocale(interfaceLocale) === 'en-US'
-  const summary = english ? enUSSummary : zhCNSummary
+  const summary = interfaceLocale === 'ja-JP' ? jaJPSummary : english ? enUSSummary : zhCNSummary
   if (typeof error !== 'string') return new Error(summary)
   const code = errorCodeOf(error)
   const reasonShown = displayedErrorMessage(interfaceLocale, error, summary)
   const reason = reasonShown === summary || (english && !isRegisteredErrorCode(error)) ? undefined : reasonShown
-  const failure = new Error(reason ? `${summary}${english ? ' ' : '：'}${reason}` : summary)
+  const failure = new Error(reason ? `${summary}${interfaceLocale === 'ja-JP' ? '' : english ? ' ' : '：'}${reason}` : summary)
   return code ? Object.assign(failure, { code }) : failure
 }
 
@@ -30,25 +31,25 @@ const MAIN_PROCESS_REASONS = [
   '定稿事务未提交', 'Error: 定稿事务未提交', 'The finalization transaction was not committed.',
 ]
 
-const sameAsMaster = (zh: string, en: string, reasons: readonly (string | undefined)[]) => {
+const checkWorkflowError = <Z extends string, E extends string, J extends string>(zh: Literal<Z>, en: Literal<E>, ja: Literal<J>, reasons: readonly (string | undefined)[]) => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   for (const locale of LOCALES) {
     for (const reason of reasons) {
       const failure = resultFailure({ error: reason })
-      const master = masterWorkflowMainProcessError(shown(locale), failure ? reason : undefined, zh, en)
-      const migrated = workflowMainProcessError(shown(locale), failure, zh as never, en as never)
+      const expected = expectedWorkflowError(shown(locale), failure ? reason : undefined, zh, en, ja)
+      const migrated = workflowMainProcessError(shown(locale), failure, zh, en, ja)
       expect({ message: migrated.message, code: migrated.code }, `${locale} ${String(reason)}`)
-        .toEqual({ message: master.message, code: (master as { code?: string }).code })
+        .toEqual({ message: expected.message, code: (expected as { code?: string }).code })
     }
   }
 }
 
 describe('三条已证伪路径的产生点（#844）', () => {
-  it('workflowMainProcessError 造的错误 error.code 和说明文字与 master 相同', () => {
-    sameAsMaster('定稿事务未提交', 'The finalization transaction was not committed.', MAIN_PROCESS_REASONS)
+  it('workflowMainProcessError 保留错误码，按界面语言显示说明', () => {
+    checkWorkflowError('定稿事务未提交', 'The finalization transaction was not committed.', '定稿を確定できませんでした。', MAIN_PROCESS_REASONS)
   })
 
-  it('知识库操作失败的 toast 与 master 相同', () => {
+  it('知识库操作失败的 toast 按界面语言显示概述和原因', () => {
     const results: Array<{ error?: string; errorCode?: string }> = [
       { error: 'EMBEDDING_SPACE_REGISTRY_INVALID' },
       { errorCode: 'LEGACY_VECTOR_MIGRATION_BLOCKED', error: '旧版知识库数据需要先修复后才能继续。请修正项目中的 vectors.json，然后重试。' },
@@ -57,12 +58,12 @@ describe('三条已证伪路径的产生点（#844）', () => {
       {},
     ]
     const reasons = results.map(result => result.errorCode ?? result.error)
-    for (const [zh, en] of [
-      ['重建检索失败', 'Could not rebuild search.'],
-      ['保存失败', 'Save failed.'],
-      ['更新检索失败', 'Could not update search.'],
-      ['清空知识库失败', 'Could not clear the knowledge base.'],
-    ] as const) sameAsMaster(zh, en, reasons)
+    for (const [zh, en, ja] of [
+      ['重建检索失败', 'Could not rebuild search.', '検索を再構築できませんでした。'],
+      ['保存失败', 'Save failed.', '保存できませんでした。'],
+      ['更新检索失败', 'Could not update search.', '検索を更新できませんでした。'],
+      ['清空知识库失败', 'Could not clear the knowledge base.', 'ナレッジベースをクリアできませんでした。'],
+    ] as const) checkWorkflowError(zh, en, ja, reasons)
   })
 
   it('作者取消后带收据失败码的结果仍抛出带原码的失败', async () => {
