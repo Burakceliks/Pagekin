@@ -19,8 +19,8 @@ describe('generated content deletion affordances', () => {
   it('localizes architecture document fallback and refresh affordance', () => {
     const archFileViewer = source('src/components/editor/ArchFileViewer.tsx')
 
-    expect(archFileViewer).toContain("text('架构文档', 'Architecture document')")
-    expect(archFileViewer).toContain("text('从磁盘重新加载（AI 生成完成后可点击刷新）', 'Reload from disk (refresh after AI generation completes)')")
+    expect(archFileViewer).toContain("text('架构文档', 'Architecture document', '物語の構成文書')")
+    expect(archFileViewer).toContain("text('从磁盘重新加载（AI 生成完成后可点击刷新）', 'Reload from disk (refresh after AI generation completes)', 'ディスクから再読み込み（AI生成の完了後に更新できます）')")
   })
 
   it('supports deleting one blueprint and clearing all blueprints through persisted IPC', () => {

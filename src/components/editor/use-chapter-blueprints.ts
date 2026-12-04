@@ -124,11 +124,12 @@ export function useChapterBlueprints({
     void ipc.invokeWithProjectSession(session, 'generation:find-blueprint-recovery').then(recovery => {
       if (!isCurrentProjectSession(session)) return
       setPlanningRecovery(recovery)
-      if (recovery) openPlanningRecoveryDraft(recovery, projectKey, useLocaleStore.getState().text('蓝图恢复稿', 'Blueprint recovery draft'))
+      if (recovery) openPlanningRecoveryDraft(recovery, projectKey, useLocaleStore.getState().text('蓝图恢复稿', 'Blueprint recovery draft', 'ブループリントの復元稿'))
     }).catch(() => {
       if (!isCurrentProjectSession(session)) return
       toast.error(useLocaleStore.getState().text('恢复稿还在，但没能打开\n\n读取时出错。请再点一次「编辑恢复稿」。',
-        'The recovery draft is still there but did not open.\n\nReading it failed. Click Edit recovery draft again.'))
+        'The recovery draft is still there but did not open.\n\nReading it failed. Click Edit recovery draft again.',
+        '復元稿は残っていますが、読み込めませんでした。\n\nもう一度「復元稿を編集」を選んでください。'))
     })
   }, [projectKey])
   const addLog = useWorkflowStore.getState().addLog
@@ -317,7 +318,7 @@ export function useChapterBlueprints({
       if (isLatestProjectRequest()) {
         const message = displayedErrorMessage(currentInterfaceLocale(), error)
         setAuthorityError(message)
-        addLog('error', text('读取章节蓝图失败', 'Could not load chapter blueprints'))
+        addLog('error', text('读取章节蓝图失败', 'Could not load chapter blueprints', '章のブループリントを読み込めませんでした。'))
       }
     } finally {
       if (isLatestProjectRequest()) setLoading(false)
@@ -423,11 +424,11 @@ export function useChapterBlueprints({
       setSaveOutcome(nextDirty.size === 0 ? 'saved' : 'idle')
       announceSaved(projectSession)
       onSaved?.(projectSession, [selected])
-      addLog('info', text(`第 ${selected.chapterNumber} 章蓝图已保存`, `Saved blueprint for Chapter ${selected.chapterNumber}`))
+      addLog('info', text(`第 ${selected.chapterNumber} 章蓝图已保存`, `Saved blueprint for Chapter ${selected.chapterNumber}`, `第${selected.chapterNumber}章のブループリントを保存しました。`))
     } catch (err) {
       if (!isCurrentProjectSession(projectSession)) return
       const message = displayedErrorMessage(currentInterfaceLocale(), err)
-      addLog('error', text(`保存第 ${selected.chapterNumber} 章蓝图失败：${message}`, `Could not save the blueprint for Chapter ${selected.chapterNumber}. ${message}`))
+      addLog('error', text(`保存第 ${selected.chapterNumber} 章蓝图失败：${message}`, `Could not save the blueprint for Chapter ${selected.chapterNumber}. ${message}`, `第${selected.chapterNumber}章のブループリントを保存できませんでした：${message}`))
       toast.error(blueprintFailureToast(currentInterfaceLocale(), SAVE_ONE_FAILED, caughtFailure(err)))
       setSaveOutcome('failed')
       if (propagateFailure) throw err
@@ -461,11 +462,11 @@ export function useChapterBlueprints({
       setSaveOutcome(nextDirty.size === 0 ? 'saved' : 'idle')
       announceSaved(projectSession)
       onSaved?.(projectSession, changed)
-      addLog('info', text(`已保存全部 ${saveInput.length} 章蓝图`, `Saved ${saveInput.length} chapter ${pluralEn(saveInput.length, 'blueprint')}`))
+      addLog('info', text(`已保存全部 ${saveInput.length} 章蓝图`, `Saved ${saveInput.length} chapter ${pluralEn(saveInput.length, 'blueprint')}`, `全${saveInput.length}章のブループリントを保存しました。`))
     } catch (err) {
       if (!isCurrentProjectSession(projectSession)) return
       const message = displayedErrorMessage(currentInterfaceLocale(), err)
-      addLog('error', text(`保存全部蓝图失败：${message}`, `Could not save all chapter blueprints. ${message}`))
+      addLog('error', text(`保存全部蓝图失败：${message}`, `Could not save all chapter blueprints. ${message}`, `ブループリントを一括保存できませんでした：${message}`))
       toast.error(blueprintFailureToast(currentInterfaceLocale(), SAVE_ALL_FAILED, caughtFailure(err)))
       setSaveOutcome('failed')
       if (propagateFailure) throw err
@@ -514,6 +515,7 @@ export function useChapterBlueprints({
       toast.warning(authorityError || text(
         '当前无法确定权威下一章，请先修复定稿章节。',
         'The authoritative next chapter is unavailable. Repair finalized chapters first.',
+        '次に執筆する章を確定できません。先に定稿済みの章を修復してください。',
       ))
       return
     }
@@ -529,6 +531,7 @@ export function useChapterBlueprints({
       toast.info(text(
         `第 ${nextWriteChapter} 章蓝图已存在，已新增第 ${chapterNumber} 章；写作入口仍为第 ${nextWriteChapter} 章。`,
         `The Chapter ${nextWriteChapter} blueprint already exists. Added Chapter ${chapterNumber}; the writing entry remains Chapter ${nextWriteChapter}.`,
+        `第${nextWriteChapter}章のブループリントはすでにあるため、第${chapterNumber}章を追加しました。執筆は引き続き第${nextWriteChapter}章から始めます。`,
       ))
     }
   }
@@ -571,7 +574,7 @@ export function useChapterBlueprints({
       projectPath: projectKey,
       projectSession,
     })
-    toast.success(text(`已删除第 ${target.chapterNumber} 章蓝图`, `Deleted the blueprint for Chapter ${target.chapterNumber}`))
+    toast.success(text(`已删除第 ${target.chapterNumber} 章蓝图`, `Deleted the blueprint for Chapter ${target.chapterNumber}`, `第${target.chapterNumber}章のブループリントを削除しました。`))
   }
 
   const handleClearAllBlueprints = async () => {
@@ -602,7 +605,7 @@ export function useChapterBlueprints({
       projectPath: projectKey,
       projectSession,
     })
-    toast.success(text('已清空全部蓝图', 'All chapter blueprints cleared'))
+    toast.success(text('已清空全部蓝图', 'All chapter blueprints cleared', 'すべてのブループリントを消去しました。'))
   }
 
   const handleBatchGenerate = async (params: DirectoryWorkflowParams, confirmWarning: (message: string) => Promise<boolean>): Promise<boolean> => {
@@ -613,9 +616,9 @@ export function useChapterBlueprints({
     const guard = await guardDirectoryGeneration(expectedProjectPath, projectSession)
     if (!isCurrentProjectSession(projectSession)) return false
     if (!guard.ok) {
-      const reason = guard.message || text('章节蓝图生成前置条件未满足', 'Blueprint prerequisites are not met.')
+      const reason = guard.message || text('章节蓝图生成前置条件未满足', 'Blueprint prerequisites are not met.', '章ブループリントを生成する前提条件が満たされていません。')
       // i18n-exempt: 前置校验的 message 是 workflow-guards 按文案语言写好的句子（日文界面用英文），不是报错原文
-      addLog('error', text(`前置条件未满足：${reason}`, 'A required precondition is not met.'))
+      addLog('error', text(`前置条件未满足：${reason}`, 'A required precondition is not met.', `前提条件が満たされていません：${reason}`))
       throw guardStop(currentInterfaceLocale(), guard, note('章节蓝图生成前置条件未满足', 'Blueprint prerequisites are not met.', '章ブループリントを生成する前提条件が満たされていません。'))
     }
     if (guard.message) {
@@ -623,11 +626,11 @@ export function useChapterBlueprints({
     }
 
     if (!isCurrentProjectSession(projectSession)) {
-      addLog('error', text('项目已切换，未启动章节蓝图生成', 'The project changed, so chapter blueprint generation was not started.'))
+      addLog('error', text('项目已切换，未启动章节蓝图生成', 'The project changed, so chapter blueprint generation was not started.', 'プロジェクトが切り替わったため、章ブループリントの生成を開始しませんでした。'))
       throw authorError(currentInterfaceLocale(), { note: note('项目已切换，未启动章节蓝图生成', 'The project changed, so blueprint generation was not started.', 'プロジェクトが切り替わったため、章ブループリントの生成を開始しませんでした。') })
     }
     await launchCreativeWorkflow({ workflow: 'generate_blueprint', params }, projectSession)
-    addLog('info', text('已启动章节蓝图生成', 'Chapter blueprint generation started'))
+    addLog('info', text('已启动章节蓝图生成', 'Chapter blueprint generation started', '章のブループリントの生成を開始しました。'))
     return true
   }
 
@@ -668,6 +671,7 @@ export function useChapterBlueprints({
       toast.success(text(
         '已清除误导入的正文产物；现在可从第 1 章开始写作。',
         'Incorrectly imported text was cleared. You can now start writing from Chapter 1.',
+        '誤って取り込んだ本文を消去しました。第1章から執筆できます。',
       ))
     } catch (error) {
       if (!isCurrentProjectSession(projectSession)) return
@@ -675,6 +679,7 @@ export function useChapterBlueprints({
       toast.error(text(
         `清除误导入正文失败\n\n${message}`,
         `Could not clear incorrectly imported text.\n\n${message}`,
+        `誤って取り込んだ本文を消去できませんでした。\n\n${message}`,
       ))
     } finally {
       if (isCurrentProjectSession(projectSession)) setRecoveringLegacyImportedText(false)

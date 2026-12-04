@@ -1,3 +1,4 @@
+import type { LocalizedText } from '../../i18n/core'
 import { ignoreFailureSync } from '../../shared/ignore-failure'
 import { useEffect, useState } from 'react'
 import { captureProjectSession, isProjectSessionCurrent, isProjectSessionPath } from '../project-session-gate'
@@ -248,7 +249,7 @@ export function useReviewChecklist({
   cycle,
 }: ReviewChecklistInput) {
   const text = useLocaleStore(s => s.text)
-  const parsedReport = parseReport(reportText, text('综合检查', 'General review'))
+  const parsedReport = parseReport(reportText, text('综合检查', 'General review', '総合チェック'))
   const [items, setItems] = useState<EditableReviewItem[]>(() => (
     editableItemsFromReview(parsedReport.issues, initialSnapshot, cycle)
   ))
@@ -335,7 +336,7 @@ export function useReviewChecklist({
         {
           id: 'author-' + Date.now() + '-' + (authorItemCount + 1),
           reviewItemIndex: current.length,
-          category: text('作者补充', 'Author note'),
+          category: text('作者补充', 'Author note', '作者による補足'),
           severity: 'warning',
           description: '',
           decision: 'apply',
@@ -350,6 +351,7 @@ export function useReviewChecklist({
       setChecklistError(text(
         '此审稿报告未关联到可修稿的草稿，无法确认清单。',
         'This review is not linked to a revisable draft, so its checklist cannot be confirmed.',
+        'レビューレポートに改稿できる草稿が紐付いていないため、チェックリストを確定できません。',
       ))
       return null
     }
@@ -357,6 +359,7 @@ export function useReviewChecklist({
       setChecklistError(text(
         '此审稿报告缺少原始审稿记录，无法确认。请重新运行 AI 审稿。',
         'This review has no source record, so it cannot be confirmed. Run AI review again.',
+        '元のレビュー記録がないため、レポートを確定できません。「AIレビュー」をもう一度実行してください。',
       ))
       return null
     }
@@ -365,6 +368,7 @@ export function useReviewChecklist({
       setChecklistError(text(
         '请填写或移除空白的人工问题后再确认。',
         'Fill in or remove blank author-added issues before confirming.',
+        '空欄の指摘を記入するか削除してから確定してください。',
       ))
       return null
     }
@@ -374,6 +378,7 @@ export function useReviewChecklist({
       setChecklistError(text(
         '当前项目会话已失效，请重新打开该项目后再确认。',
         'The current project session is no longer active. Reopen the project and try again.',
+        'プロジェクトのセッションが切れました。プロジェクトを開き直してから確定してください。',
       ))
       return null
     }
@@ -392,6 +397,7 @@ export function useReviewChecklist({
         setChecklistError(text(
           '找不到关联草稿，无法确认审稿清单。',
           'The associated draft could not be found, so the review checklist cannot be confirmed.',
+          '紐付いた草稿が見つからず、レビューのチェックリストを確定できません。',
         ))
         return null
       }
@@ -416,6 +422,7 @@ export function useReviewChecklist({
         setChecklistError(text(
           '源草稿已变化，无法确认这份旧审稿；请重新运行 AI 审稿。',
           'The source draft changed, so this stale review cannot be confirmed. Run AI review again.',
+          '元の草稿が変わったため、このレビューは確定できません。「AIレビュー」をもう一度実行してください。',
         ))
         return null
       }
@@ -451,6 +458,7 @@ export function useReviewChecklist({
         setChecklistError(text(
           '审稿清单包含未填写的分类、问题或严重程度；请补充后再确认。',
           'The checklist has an empty category, issue, or severity. Complete it before confirming.',
+          'チェックリストに分類、指摘、深刻度の空欄があります。記入してから確定してください。',
         ))
         return null
       }
@@ -503,12 +511,14 @@ export function useReviewChecklist({
       return text(
         '请先确认审稿清单后再启动修稿。',
         'Confirm the review checklist before starting a revision.',
+        'レビューのチェックリストを確定してから改稿を開始してください。',
       )
     }
     if (!hasIncludedReviewItems(checklist.snapshot)) {
       const error = text(
         '未纳入任何审稿项，无法启动修稿。请恢复至少一项错误或建议后重新确认。',
         'No review item is included. Restore at least one issue or suggestion, then confirm again before revising.',
+        '対象の指摘がないため、改稿を開始できません。問題か改善案を1件以上戻して、再度確定してください。',
       )
       setChecklistError(error)
       return error
@@ -517,6 +527,7 @@ export function useReviewChecklist({
       return text(
         '此审稿报告未关联到可修稿的草稿。',
         'This review is not linked to a revisable draft.',
+        'レビューレポートに改稿できる草稿が紐付いていません。',
       )
     }
 
@@ -525,6 +536,7 @@ export function useReviewChecklist({
       return text(
         '当前项目会话已失效，请重新打开该项目后再试。',
         'The current project session is no longer active. Reopen the project and try again.',
+        'プロジェクトのセッションが切れました。プロジェクトを開き直して再試行してください。',
       )
     }
 
@@ -537,6 +549,7 @@ export function useReviewChecklist({
         return text(
           '关联草稿为空或无法读取，未启动修稿。',
           'The associated draft is empty or unreadable; revision was not started.',
+          '紐付いた草稿が空か読み込めないため、改稿を開始できませんでした。',
         )
       }
 
@@ -548,6 +561,7 @@ export function useReviewChecklist({
         return text(
           '所选修稿模型已不可用。请选择一项可用于文本生成的模型后再试。',
           'The selected revision model is no longer available. Select a compatible generation model and try again.',
+          '選択した改稿用のモデルは利用できません。テキスト生成に対応するモデルを選んで再試行してください。',
         )
       }
 
@@ -562,6 +576,7 @@ export function useReviewChecklist({
         return text(
           '找不到关联草稿，未启动修稿。',
           'The associated draft could not be found; revision was not started.',
+          '紐付いた草稿が見つからず、改稿を開始できませんでした。',
         )
       }
       if (
@@ -571,6 +586,7 @@ export function useReviewChecklist({
         return text(
           '源草稿已变化，未启动修稿；请重新运行 AI 审稿并确认清单。',
           'The source draft changed, so revision was not started. Run AI review and confirm the checklist again.',
+          '元の草稿が変わったため、改稿を開始できませんでした。「AIレビュー」をもう一度実行し、チェックリストを確定してください。',
         )
       }
 
@@ -582,6 +598,7 @@ export function useReviewChecklist({
         return text(
           '所选修稿模型已不可用。请选择一项可用于文本生成的模型后再试。',
           'The selected revision model is no longer available. Select a compatible generation model and try again.',
+          '選択した改稿用のモデルは利用できません。テキスト生成に対応するモデルを選んで再試行してください。',
         )
       }
 
@@ -589,6 +606,7 @@ export function useReviewChecklist({
       const chapterTitle = draftMeta.chapterTitle || text(
         '第' + chapterNum + '章',
         'Chapter ' + chapterNum,
+        `第${chapterNum}章`,
       )
       const { useWorkflowStore } = await import('../../stores/workflow-store')
       if (!isProjectSessionCurrent(projectSession)) return null
@@ -622,6 +640,7 @@ export function useReviewChecklist({
       setRecheckMessage({ kind: 'error', text: text(
         '当前项目会话已失效，请重新打开项目后重试复验。',
         'The project session is no longer active. Reopen the project and retry the recheck.',
+        'プロジェクトのセッションが切れました。プロジェクトを開き直して再検証してください。',
       ) })
       return
     }
@@ -647,7 +666,7 @@ export function useReviewChecklist({
       const workflow = createReviewOnlyWorkflow({
         projectPath: projectSession.projectPath,
         chapterNumber: draftMeta.chapterNumber,
-        chapterTitle: draftMeta.chapterTitle || text(`第${draftMeta.chapterNumber}章`, `Chapter ${draftMeta.chapterNumber}`),
+        chapterTitle: draftMeta.chapterTitle || text(`第${draftMeta.chapterNumber}章`, `Chapter ${draftMeta.chapterNumber}`, `第${draftMeta.chapterNumber}章`),
         draftPath,
         draftContent,
         sourceDraft: { id: draftMeta.id, chapterNumber: draftMeta.chapterNumber, version: draftMeta.version,
@@ -671,10 +690,10 @@ export function useReviewChecklist({
       const refreshed = await ipc.invokeWithProjectSession(projectSession, 'db:review-cycle-get', sourceReviewId, projectSession.projectPath)
       if (!isProjectSessionCurrent(projectSession)) return
       if (refreshed?.recheckDisposition !== 'completed') throw authorError(currentInterfaceLocale(), { note: note('复验已运行，但持久化状态仍未完成，请重试。', 'The recheck ran, but its persisted state is still incomplete. Retry it.', '再検証は実行されましたが、保存された状態が未完了です。もう一度お試しください。') })
-      setRecheckMessage({ kind: 'success', text: text('合并后复验已完成。', 'The post-merge recheck is complete.') })
+      setRecheckMessage({ kind: 'success', text: text('合并后复验已完成。', 'The post-merge recheck is complete.', 'マージ後の再検証が完了しました。') })
     } catch (error) {
       if (isProjectSessionCurrent(projectSession)) setRecheckMessage({ kind: 'error', text: displayedErrorMessage(currentInterfaceLocale(), error,
-        text('启动合并后复验时发生错误。', 'An error occurred while starting the post-merge recheck.')) })
+        text('启动合并后复验时发生错误。', 'An error occurred while starting the post-merge recheck.', 'マージ後の再検証を開始できませんでした。')) })
     } finally {
       if (isProjectSessionCurrent(projectSession)) setRechecking(false)
     }
@@ -690,32 +709,32 @@ export function useReviewChecklist({
 
 export function severityCopy(
   severity: ReviewIssue['severity'],
-  text: (zhCNText: string, enUSText: string) => string,
+  text: LocalizedText,
 ) {
   switch (severity) {
     case 'unknown':
       return {
-        label: text('待核实', 'Needs verification'),
-        actionLabel: text('证据不足，不代表通过；默认不修稿', 'Insufficient evidence; not passed or included by default'),
-        countLabel: text('待核实', 'unverified'),
+        label: text('待核实', 'Needs verification', '要確認'),
+        actionLabel: text('证据不足，不代表通过；默认不修稿', 'Insufficient evidence; not passed or included by default', '根拠が足りないため合格とは判定できません。デフォルトでは改稿の対象外です。'),
+        countLabel: text('待核实', 'unverified', '要確認'),
       }
     case 'error':
       return {
-        label: text('严重问题', 'Critical issue'),
-        actionLabel: text('强烈建议修复', 'Strongly recommended to fix'),
-        countLabel: text('严重', 'critical'),
+        label: text('严重问题', 'Critical issue', '重大な問題'),
+        actionLabel: text('强烈建议修复', 'Strongly recommended to fix', '修正を強く推奨します。'),
+        countLabel: text('严重', 'critical', '重大'),
       }
     case 'warning':
       return {
-        label: text('改进建议', 'Improvement'),
-        actionLabel: text('建议酌情修复', 'Consider fixing'),
-        countLabel: text('建议', 'suggestions'),
+        label: text('改进建议', 'Improvement', '改善案'),
+        actionLabel: text('建议酌情修复', 'Consider fixing', '必要に応じて修正してください。'),
+        countLabel: text('建议', 'suggestions', '提案'),
       }
     default:
       return {
-        label: text('检查通过', 'Passed'),
-        actionLabel: text('无需处理', 'No action needed'),
-        countLabel: text('通过', 'passed'),
+        label: text('检查通过', 'Passed', 'チェック合格'),
+        actionLabel: text('无需处理', 'No action needed', '対応は不要です。'),
+        countLabel: text('通过', 'passed', '合格'),
       }
   }
 }

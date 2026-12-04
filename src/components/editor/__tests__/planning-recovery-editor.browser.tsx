@@ -135,7 +135,7 @@ describe('planning recovery editors', () => {
     await render('outline')
     await edit(renderPlotOutlineRange('## 第1章：雨夜\n找到信件。', { from: 1, to: 1 }, sourceExpected))
     pendingSave = async () => ({ success: false })
-    await act(async () => button('Save recovered outline').click())
+    await act(async () => button('復元したアウトラインを保存').click())
     expect(container.querySelector('[role="alert"]')?.textContent).toBe('復元したアウトラインの保存に失敗しました。もう一度お試しください。')
   })
 
