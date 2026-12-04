@@ -53,3 +53,15 @@
 - 硅基流动（实测）：提示词超长，或最大输出本身超过上下文
 - Gemini；没有 key，未实测。
 - Anthropic：提示词超长，或输入加 max_tokens 超过上下文
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/llm/generation-parameter-policy.ts`
+
+- `resolveGenerationCapabilityConstraints`：用户上限可收窄已验证容量，但不能作为服务端容量证据。（原文：Separates verified provider capability from user operational limits. The S07 planner may narrow a verified limit with the latter, but never treats a large user-entered number as proof that an endpoint can serve it.）
+
+### `electron/services/model-discovery-service.ts`
+
+- `ollamaConfiguredWindow`：只认 Modelfile 设过的 num_ctx。model_info 里的 context_length 是模型架构上限，不是实际运行值。
+- `lmStudioLoadedWindow`：只认已加载实例的运行值。max_context_length 是模型上限，未加载时实际窗口未知。
+- 读失败有意不外抛、不弹错，由 resolveContextWindow 兜底。

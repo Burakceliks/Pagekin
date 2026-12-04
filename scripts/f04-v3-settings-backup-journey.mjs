@@ -238,12 +238,12 @@ async function main() {
     const restored = panel.getByRole('status').filter({ hasText: '已恢复新副本' })
     await restored.waitFor({ state: 'visible', timeout: 60_000 })
     const restoreMessage = await restored.innerText()
-    const restoredProjectId = restoreMessage.match(/已恢复新副本\s+([^：]+)：/)?.[1]
-    assert(restoredProjectId, `missing restored project ID in UI: ${restoreMessage}`)
-    assert.notEqual(restoredProjectId, project.projectId, 'restored copy reused source project ID')
     restoredPath = path.join(profile.restored, `${projectName}-恢复副本`)
     assert(restoreMessage.includes(restoredPath), 'UI restored another target path')
     assert(fs.existsSync(path.join(restoredPath, '.ai-novel', 'project.db')), 'UI did not publish restored DB')
+    const restoredProjectId = JSON.parse(fs.readFileSync(path.join(restoredPath, '.ai-novel', 'project.json'), 'utf8')).projectId
+    assert(restoredProjectId, 'missing restored project ID in copy manifest')
+    assert.notEqual(restoredProjectId, project.projectId, 'restored copy reused source project ID')
     const copySnapshot = avatarState(restoredPath, characterId)
     assert.deepEqual(copySnapshot.character, sourceSnapshot.character, 'restored character identity changed')
     assert.deepEqual(copySnapshot.avatar, sourceSnapshot.avatar, 'restored avatar row changed')

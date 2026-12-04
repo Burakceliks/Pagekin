@@ -16,14 +16,15 @@ import {
   draftAIResourceClaims,
   finalizeResourceClaims,
   parseDraftMeta,
-  type DraftMeta,
   type DraftStatus,
   type FrozenDraftSourceIdentity,
 } from '../../services/workflows/chapter-workflow'
 import { DRAFT_STATUS_INFO } from '../../shared/draft-status'
-import { getPendingRevisions, getReviewsForVersion, type ReviewEntry, type RevisionEntry } from '../../services/draft-index'
+import type { DraftMeta } from '../../../electron/repositories/draft-repository'
+import type { RevisionMeta } from '../../../electron/repositories/revision-repository'
+import type { ReviewMeta } from '../../../electron/repositories/review-repository'
 import { isRevisionSourceCurrent, refreshChapterFacts } from '../../stores/navigation/chapter-facts'
-import { readDraftBody } from '../../stores/draft-store'
+import { readResourceContent } from '../../services/resource-protocol'
 import { markRestoredPublished, restoredPublicationKey, useRestoredPublicationStore } from '../../stores/restored-publication-store'
 import { ipc } from '../../services/ipc-client'
 import { finalizationFailure, retryFinalizationPublication } from '../../services/finalization-client'
@@ -46,7 +47,6 @@ type Text = (zh: string, en: string) => string
 
 const SAVE_FAILED = note('草稿保存失败', 'Could not save the draft', '草稿を保存できませんでした。')
 
-/** 审稿的检查维度。promptLabel 是交给工作流的固定中文名，不随界面语言变化。 */
 export function reviewDimensions(text: Text) {
   return [
     { key: 'continuity', label: text('剧情连贯性', 'Story continuity'), desc: text('与前文是否矛盾', 'Consistency with earlier chapters'), promptLabel: '剧情连贯性' },
@@ -64,10 +64,6 @@ const OCCUPIED_ACTION_VERB: Record<OccupiedAction, readonly [string, string]> = 
   refine: ['修稿', 'revise'],
 }
 
-/**
- * 谁占着、占着什么。批量自动定稿只写它自己的章节，但定稿都要更新全书共用的角色状态、
- * 连续性与章节要点，所以别的章节的批量也会拦住本章定稿；这时不能说「占着这一章」。
- */
 type Occupier = 'cancelling' | 'run' | 'batch-chapter' | 'paused-batch-chapter' | 'batch-shared' | 'paused-batch-shared'
 
 function occupierOf(run: WorkflowRun, chapterNumber: number): Occupier {
@@ -104,10 +100,6 @@ const OCCUPIED_REASON: Record<Occupier, (title: string, verbZh: string, verbEn: 
   ],
 }
 
-/**
- * 本章被别的运行占着时，作者点了动作要立即知道：正文没动、谁占着什么、怎么办。
- * draftSaved：这次动作已经把未保存的修改写盘，就不能再说正文保持原样。
- */
 function explainChapterOccupied(run: WorkflowRun, chapterNumber: number, action: OccupiedAction, text: Text, draftSaved: boolean) {
   const [verbZh, verbEn] = OCCUPIED_ACTION_VERB[action]
   const chapter = chapterLabel(chapterNumber, text)
@@ -129,8 +121,6 @@ function explainChapterOccupied(run: WorkflowRun, chapterNumber: number, action:
   })
 }
 
-export type DraftChapterMeta = DraftMeta & { chapterTitle?: string; filePath?: string }
-
 export interface MergeData {
   originalContent: string
   modifiedContent: string
@@ -147,13 +137,8 @@ interface DraftTarget {
   projectKey: string
 }
 
-/**
- * 一稿草稿的数据与动作：元数据、待合并修稿、审稿记录，以及保存、AI 修稿、AI 审稿、定稿、实体稿重试、修复定稿与修稿合并。
- * 单章视图用它。
- * 所有动作都以标签里的正文为准（含未保存的修改），并在每次异步之后核对项目会话。
- */
 export function useDraftActions({ tabId, filePath, content, projectKey }: DraftTarget) {
-  const [meta, setMeta] = useState<DraftChapterMeta | null>(null)
+  const [meta, setMeta] = useState<DraftMeta | null>(null)
   const editorTab = useEditorStore(
     state => state.tabs.find(tab => tab.id === tabId && tab.projectKey === projectKey),
   )
@@ -161,8 +146,8 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
   const text = useLocaleStore(s => s.text)
   const projectMatches = currentProject?.path === projectKey
   const tabDraftStatus = editorTab?.draftStatus
-  const [pendingRevisions, setPendingRevisions] = useState<RevisionEntry[]>([])
-  const [reviews, setReviews] = useState<ReviewEntry[]>([])
+  const [pendingRevisions, setPendingRevisions] = useState<RevisionMeta[]>([])
+  const [reviews, setReviews] = useState<ReviewMeta[]>([])
   const [loaded, setLoaded] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
   const [mergeData, setMergeData] = useState<MergeData | null>(null)
@@ -171,7 +156,6 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
   const currentBodyRef = useRef(content)
 
   const reload = useCallback(() => setReloadKey(key => key + 1), [])
-  // 打开修稿合并要先读修订与源稿；读的过程中作者关掉了合并或已合并完，晚到的结果不再摆出来。
   const mergeReads = useRef(new LatestRequestGate())
   const closeMerge = useCallback(() => {
     mergeReads.current.begin()
@@ -192,12 +176,10 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
       )
       if (cancelled || !isProjectSessionCurrent(projectSession)) return
       const bp = Array.isArray(bps) ? bps.find((b: unknown) => (b as { chapterNumber?: number }).chapterNumber === m.chapterNumber) : null
-      setMeta({ ...m, chapterTitle: bp ? (bp as { title?: string }).title : undefined, filePath, fileName: `v${m.version}`, createdAt: m.updatedAt ?? m.createdAt })
-      // 使用 DB 化的虚拟 chapterDir（用于 draft-index 兼容层解析章节号）
-      const chapterDir = `ai-novel://draft/ch${m.chapterNumber}`
+      setMeta({ ...m, chapterTitle: bp ? (bp as { title?: string }).title : undefined, createdAt: m.updatedAt ?? m.createdAt })
       const [pending, versionReviews] = await Promise.all([
-        getPendingRevisions(chapterDir, m.version, projectKey),
-        getReviewsForVersion(chapterDir, m.version, projectKey),
+        ipc.invoke('db:revision-get-pending', m.id, projectKey),
+        ipc.invoke('db:review-list', m.id, projectKey),
         refreshChapterFacts([m], projectSession),
       ])
       if (cancelled || !isProjectSessionCurrent(projectSession)) return
@@ -211,7 +193,6 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
     }
   }, [currentProject, filePath, projectKey, reloadKey])
 
-  // 审稿、修稿、定稿等工作流结束后，这一稿的审稿记录与待合并修稿可能变了。
   useEffect(() => globalEventBus.on('WORKFLOW_COMPLETE', ({ projectSession }) => {
     if (sameProjectSessionContext(projectSession, captureProjectSession(useProjectStore.getState().currentProject))) reload()
   }), [reload])
@@ -220,7 +201,6 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
   const isReadonly = DRAFT_STATUS_INFO[status].readOnly || !resourceWriteAllowed(filePath)
 
   const activeRuns = useWorkflowStore(s => s.activeRuns)
-  // 按运行占用的章节资源判断归属；标题随界面语言变化，英文界面里没有「第N章」。
   const activeChapterRun = activeRuns.find(r =>
     r.projectPath === projectKey
     && r.type === 'chapter_creation'
@@ -243,7 +223,6 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
 
   const annotationCommitRef = useRef<Promise<void> | null>(null)
 
-  /** 保存（ai-novel://draft/ 走 DB，其他走 FS） */
   const save = async (draftContent: string, propagateFailure = false) => {
     await annotationCommitRef.current?.catch(() => undefined)
     const projectSession = captureProjectSession(currentProject)
@@ -283,7 +262,6 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
         const settledTab = useEditorStore.getState().tabs.find(tab => tab.id === currentTab.id)
         setSaveOutcome(settledTab?.dirty ? 'idle' : 'saved')
       }
-      // 待合并的修稿按保存的正文判断能否合并，正文变了就要重读。
       if (pendingRevisions.length > 0) reload()
     } catch (error) {
       if (isProjectSessionCurrent(projectSession)) {
@@ -381,7 +359,6 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
     return true
   }
 
-  /** 本章被别的运行占着时说明原因并返回 true；调用方就此停下，不发起运行。 */
   const explainIfOccupied = (
     definition: Pick<WorkflowDefinition, 'projectPath' | 'resourceKeys' | 'readResourceKeys'>,
     action: OccupiedAction,
@@ -392,7 +369,6 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
     return Boolean(run)
   }
 
-  /** 执行 AI 修稿（含用户自定义提示词） */
   const refine = async (userRefinePrompt: string) => {
     const projectSession = captureProjectSession(currentProject)
     if (!projectMatches || !currentProject || !meta || !projectSession || !isProjectSessionPath(projectSession, projectKey)) return
@@ -421,7 +397,6 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
     }
   }
 
-  /** 执行 AI 审稿；reviewFocus 是勾选维度的 promptLabel 以顿号连接，全不勾时为空。 */
   const review = async (reviewFocus: string | undefined) => {
     const projectSession = captureProjectSession(currentProject)
     if (!projectMatches || !currentProject || !meta || !projectSession || !isProjectSessionPath(projectSession, projectKey)) return
@@ -450,19 +425,13 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
     }
   }
 
-  /**
-   * 能否定稿：项目、元数据就位，本章没有写作任务在跑，也没有进行中的定稿或待处理的定稿冲突（ADR 0003 要求冲突显式保留，
-   * 再定稿会清掉它）。所有定稿入口都看这一项，finalize 自己也再查一次。
-   */
   const canFinalize = Boolean(projectMatches && currentProject && meta && !isChapterBusy && !finalizationConflict && !finalizationPending)
 
-  /** 定稿入口（「更多」菜单、定稿主按钮）：本章或定稿要更新的共用资料被占着，就立即说明，不打开确认框。 */
   const requestFinalize = (openConfirm: () => void) => {
     if (meta && explainIfOccupied({ projectPath: projectKey, ...finalizeResourceClaims(meta.chapterNumber) }, 'finalize')) return
     openConfirm()
   }
 
-  /** 定稿：冻结标签里可见的正文（含未保存的修改）作为提交快照。 */
   const finalize = async () => {
     const projectSession = captureProjectSession(currentProject)
     if (!canFinalize || !currentProject || !meta || !projectSession || !isProjectSessionPath(projectSession, projectKey)) return
@@ -478,8 +447,6 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
       const snapshot = captureFinalizationSnapshot({
         tab: {
           ...targetTab,
-          // 老标签可能尚未填入这两个数据库身份；只能从已解析的当前标签元数据补齐，
-          // 正文仍严格取编辑器可见值，不再回读 SQLite。
           draftId: targetTab.draftId ?? meta.id,
           chapterNumber: targetTab.chapterNumber ?? meta.chapterNumber,
           content: targetTab.content ?? currentBodyRef.current,
@@ -496,7 +463,6 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
         draftContent: snapshot.content,
         snapshot,
       }, projectSession)
-      // 确认框开着时也可能有运行占上本章；先查，免得清掉标签上的定稿冲突却没有发起定稿。
       if (explainIfOccupied(definition, 'finalize')) return
       useEditorStore.setState(state => ({
         tabs: state.tabs.map(tab => tab.id === snapshot.tabId && tab.projectKey === snapshot.projectPath
@@ -518,7 +484,6 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
     }
   }
 
-  /** 实体稿失败后只按已提交的 finalizationId 重试；不再交回正文或路径。 */
   const retryManuscriptPublication = useCallback(async () => {
     const projectSession = captureProjectSession(currentProject)
     if (!projectSession || !isProjectSessionPath(projectSession, projectKey)) return
@@ -547,7 +512,6 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
     }
   }, [currentProject, meta, projectKey, restored, tabId, text])
 
-  /** 修复定稿后处理 — 不传 stepKey 时只重跑重试有用的失败步骤 */
   const repairFinalize = useCallback(async (stepKey?: string) => {
     const projectSession = captureProjectSession(currentProject)
     if (!projectMatches || !currentProject || !meta || isChapterBusy || !projectSession || !isProjectSessionPath(projectSession, projectKey)) return
@@ -571,8 +535,7 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
     }
   }, [currentProject, isChapterBusy, meta, projectKey, projectMatches, text])
 
-  /** 读出待合并修稿与它的真实冻结源，交给合并视图；正文有未保存修改或读取期间变了就不打开。 */
-  const openPendingRevision = async (rev: RevisionEntry) => {
+  const openPendingRevision = async (rev: RevisionMeta) => {
     const request = mergeReads.current.begin()
     const projectSession = captureProjectSession(currentProject)
     if (!meta || !projectSession || !isProjectSessionPath(projectSession, projectKey)) return
@@ -593,7 +556,7 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
     const revPath = formatResourceUri({ kind: 'revision', id: rev.id })
 
     const [currentSavedContent, revision] = await Promise.all([
-      readDraftBody(filePath, projectKey, projectSession),
+      readResourceContent(filePath, projectSession),
       ipc.invokeWithProjectSession(projectSession, 'db:revision-get-full', rev.id, projectKey),
     ])
     if (!isProjectSessionCurrent(projectSession) || !mergeReads.current.isLatest(request)) return
@@ -627,7 +590,6 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
           )
         : null
 
-    // 始终展示修订与其真实冻结源；旧行或 stale 源只读，不用当前正文重基。
     setMergeData({
       originalContent: source?.content ?? '',
       modifiedContent: revision.content,
@@ -638,7 +600,6 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
     })
   }
 
-  /** 合并完成 —— 就地覆写原草稿（不新建版本，仅蓝图写稿时才产生新版本）。返回是否已提交。 */
   const completeMerge = async (mergedText: string): Promise<boolean> => {
     const projectSession = captureProjectSession(currentProject)
     if (!meta || !mergeData || !projectSession || !isProjectSessionPath(projectSession, projectKey)) return false
@@ -646,7 +607,6 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
       toast.warning(mergeData.staleReason)
       return false
     }
-    const chapterDir = `ai-novel://draft/ch${meta.chapterNumber}`
     const currentTarget = useEditorStore.getState().tabs.find(
       tab => tab.id === tabId && tab.projectKey === projectKey,
     )
@@ -666,7 +626,6 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
     try {
       const { useDraftStore } = await import('../../stores/draft-store')
       const result = await useDraftStore.getState().applyMergedRevision(
-        chapterDir,
         meta.chapterNumber,
         filePath,
         mergeData.revisionPath,
@@ -681,7 +640,6 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
         closeMerge()
         forgetMergeChoices(mergeData.choicesKey)
         setMeta(prev => prev ? { ...prev, status: 'revised' } : prev)
-        // 标签上的稿状态优先于元数据，合并后同步改成已修稿，否则界面仍按合并前的状态显示。
         useEditorStore.setState(state => ({
           tabs: state.tabs.map(tab => tab.id === tabId && tab.projectKey === projectKey && tab.draftStatus !== undefined
             ? { ...tab, draftStatus: 'revised' }
@@ -703,7 +661,6 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
     return false
   }
 
-  /** 丢弃不能再合并的修稿（生成后正文改过）；修稿记录标为已弃用，复验周期随之对账。 */
   const discardRevisions = async (ids: readonly number[]) => {
     const projectSession = captureProjectSession(currentProject)
     if (!projectSession || !isProjectSessionPath(projectSession, projectKey)) return

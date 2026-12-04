@@ -16,20 +16,17 @@ import {
   type ProjectArchiveServiceErrorCode,
 } from './project-archive-service'
 
-/** 交给 worker 的导出任务：只有可结构化克隆的数据，函数留在主进程。 */
 export interface PortableExportJob {
   sourceProjectRoot: string
   projectSession: ProjectSessionContext
   targetArchivePath: string
   attemptParentPath: string
   snapshotGeneration?: string
-  /** ISO 时间；不给时用导出当时的时间。 */
   now?: string
 }
 
 export interface PortableExportWorkerData extends PortableExportJob {
   attemptRoot: string
-  /** 主进程里 electron 模块的导出名，worker 照着造一个空模块。 */
   electronExports: string[]
   commit: Int32Array
 }
@@ -38,10 +35,6 @@ const OPEN = 0
 const PUBLISHING = 1
 const STOPPED = 2
 
-/**
- * 发布存档是提交点。worker 发布前、主进程从外部停止前都抢这一个标志，先到的说了算：
- * worker 抢到就一定把结果交回来，主进程不再报失败；主进程抢到，worker 就不发布。消息在路上时也不会两边各判一次。
- */
 export function claimPublish(commit: Int32Array): boolean {
   return Atomics.compareExchange(commit, 0, OPEN, PUBLISHING) !== STOPPED
 }
@@ -59,7 +52,6 @@ function sourceLedgerNeedsAdmission(sourceProjectRoot: string): boolean {
   } catch { return true }
 }
 
-/** 跨线程会丢掉错误的类和 code，按两个控制器认的几种错误逐一带过去。 */
 export type SerializedExportError =
   | { kind: 'archive-service'; code: ProjectArchiveServiceErrorCode }
   | { kind: 'archive'; code: PortableProjectArchiveErrorCode }

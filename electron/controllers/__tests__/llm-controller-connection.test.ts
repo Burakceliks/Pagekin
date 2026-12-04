@@ -268,7 +268,6 @@ describe('connection probe conversation scope', () => {
   })
 })
 
-// 检索模型的连接测试：embedding 只交错误码（#474 B3），这里按系统语言换回可读说明，HTTP 状态与建议地址留着。
 describe('retrieval model connection test', () => {
   const retrievalModel: ModelProfile = { ...deepSeekModel, id: 'bge', modelName: 'bge-m3', baseUrl: 'https://embedding.example/v1', purposes: ['embedding'] }
 
@@ -356,7 +355,6 @@ describe('retrieval model connection test', () => {
   })
 })
 
-// 模型表单原样显示连接测试的 error（#474 B6）：provider 只交码，主进程按界面语言写成说明，HTTP 状态与服务返回留着。
 describe('generation model connection test failures', () => {
   it.each([
     ['en-US', 'Model request failed (HTTP 401)', /\p{Script=Han}|LLM_/u],

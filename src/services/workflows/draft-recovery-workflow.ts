@@ -10,7 +10,6 @@ import { GenerateDraftCommand } from './commands/generate-draft.command'
 import type { ChapterInfo } from './chapter-workflow'
 import { createBatchChapterWorkflow } from './batch-chapter-workflow'
 
-/** The author selects a durable identity; this never discovers a candidate by recency. */
 export async function createDraftRecoveryWorkflow(
   projectSession: ProjectSessionContext,
   selectedHandle: MainGenerationRunHandle,

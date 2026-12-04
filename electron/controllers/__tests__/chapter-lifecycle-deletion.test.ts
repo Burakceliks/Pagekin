@@ -137,7 +137,6 @@ describe('chapter lifecycle deletion IPC', () => {
     })
     expect(DraftRepository.getFull(draftId)).toBeNull()
     expect(fs.existsSync(path.join(projectRoot, targetFileName))).toBe(false)
-    // 进回收站：按章号登记的后处理改记到这份定稿名下，留到彻底删除，恢复时摘要、角色状态不必重算。
     expect(PostProcessRepository.getLatestRun('chapter_finalize', '1')).toBeNull()
     expect(PostProcessRepository.getLatestRun('chapter_finalize', `finalization:${finalizationId}`)).not.toBeNull()
     expect(PostProcessRepository.getLatestRun('chapter_finalize', 'finalization:unrelated')).not.toBeNull()

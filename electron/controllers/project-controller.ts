@@ -35,6 +35,7 @@ import { sanitizeProjectName } from './project-path'
 import { stopPortableExports } from '../services/portable-export-host'
 import { projectStoragePreflightFailure } from '../services/project-storage-preflight'
 import { verifyCanonicalProjectData } from '../services/project-data-locator'
+import { normalizeProjectPrompts } from '../services/prompt-file-normalization'
 import type { LedgerAdmission } from '../repositories/generation-ledger-admission'
 import { projectPeekService } from '../services/project-peek'
 import { probeProjectSqlite } from '../services/sqlite-project-migration'
@@ -58,12 +59,10 @@ function repairDuplicateFinalizationsOnOpen(): FinalizationRepairOnOpen {
   }
 }
 
-/** 按作者保存的界面语言选文案；没保存过时按系统语言，与渲染层一致。 */
 function text(zhCNText: string, enUSText: string): string {
   return mainText(app.getLocale(), zhCNText, enUSText)
 }
 
-/** 新建失败交给界面的码：登记过的码原样交出，其余系统报错按作者能做的事归成两类，原文只进日志。 */
 function projectCreateFailure(error: unknown): string {
   const registered = registeredErrorCode(error)
   if (registered) return registered
@@ -80,10 +79,6 @@ function projectFailure(error: unknown, label: string) {
   return codeFailure(code ?? 'PROJECT_OPERATION_FAILED')
 }
 
-/**
- * 打开项目时被拒的原因都是错误码，渲染层按 app-errors.ts 登记的文案解释。
- * 旧版项目与「选了上级目录」两种还带 errorCode：渲染层据此分流到导入旧项目，或提示改选项目根。
- */
 function projectRootSelectionFailure(error: unknown) {
   if (error instanceof Error && error.message === 'PROJECT_LEGACY_IMPORT_REQUIRED') {
     return { errorCode: 'PROJECT_LEGACY_IMPORT_REQUIRED' as const, error: error.message }
@@ -99,13 +94,8 @@ function projectRootSelectionFailure(error: unknown) {
   return null
 }
 
-/**
- * SQLite 3.53 的 Windows 实现截断不了别的进程还映射着的 project.db-shm，报 SQLITE_IOERR_TRUNCATE。
- * 强杀书童后旧进程先放开锁、过一会儿才拆映射，这段空档里打开就会撞上；失败的那次不改作品文件。
- */
 const FILES_BUSY_RETRY_MS = 3_000
 
-/** SQLite 的扩展码或 Node 文件系统的 errno 码（worker 里抛的也带回来了）。 */
 function systemCode(error: unknown): string | undefined {
   const code = error instanceof Error ? (error as { code?: unknown }).code : undefined
   return typeof code === 'string' ? code : undefined
@@ -119,7 +109,6 @@ const DELETE_FAILURE_CODES: Readonly<Record<string, string>> = {
 
 const filesStillMapped = (error: unknown) => systemCode(error) === 'SQLITE_IOERR_TRUNCATE'
 
-/** 按前缀从上往下认，TRUNCATE 要排在别的 IOERR 前面。 */
 const PROJECT_FILE_FAILURES = [
   ['SQLITE_IOERR_TRUNCATE', 'PROJECT_OPEN_FILES_BUSY'],
   ['SQLITE_IOERR', 'PROJECT_OPEN_IO_FAILED'],
@@ -169,7 +158,6 @@ function yieldToPendingOpenRequests(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve))
 }
 
-/** 换库前等当前这本书的在途导出停完：worker 还在读它时关库，会读到半关的库。 */
 async function stopExportsOfClosingProject(): Promise<void> {
   const closing = getCurrentProjectPath()
   if (closing) await stopPortableExports(closing)
@@ -181,11 +169,6 @@ interface ProjectDatabaseState {
   activeProjectPath: string | null
 }
 
-/**
- * A rollback boundary may only use authority observed and validated by the
- * main process before this create/open operation changes the database. The
- * renderer's remembered path is response metadata, never restoration input.
- */
 interface TrustedProjectRollbackSnapshot {
   session: ProjectSessionLease
   rootPath: string
@@ -202,8 +185,6 @@ function sameProjectPath(left: string | null, right: string | null): boolean {
   return projectAccess.sameCanonicalProjectRoot(left, right)
 }
 
-// 最近项目是导航元数据，删除后目录可能已经不存在，不能只依赖 realpath。
-// 用主进程 canonical root 优先，失败时退回与渲染端一致的 Windows 词法路径键。
 function sameRecentProjectPath(left: string, right: string): boolean {
   return sameProjectPath(left, right) || sameProjectPathKey(left, right)
 }
@@ -224,7 +205,6 @@ function narrativeThreadSettingsCoreUpdate(
     : { narrativeThreadDormantChapterThreshold: novelConfig.narrativeThreadDormantChapterThreshold }
 }
 
-/** 项目配置读写必须显式携带当前会话租约，路径本身不是授权。 */
 function assertRequiredProjectSession(
   projectId: string,
   data: Partial<ProjectData>,
@@ -263,8 +243,6 @@ function databaseStateFor(expectedProjectPath: string | null): ProjectDatabaseSt
 }
 
 function failedDatabaseState(): ProjectDatabaseState {
-  // 回滚快照缺失、过期或恢复失败时，不能留下指向半切换项目的数据库或租约。
-  // close 先于 invalidate，避免后续 IPC 将旧租约误认为仍可写。
   try {
     closeProjectDatabase()
   } catch (closeError) {
@@ -333,8 +311,6 @@ function captureProjectRollbackBoundary(): ProjectRollbackBoundary {
 function restoreTrustedProjectDatabase(
   snapshot: TrustedProjectRollbackSnapshot,
 ): ProjectDatabaseState {
-  // A matching path is not enough: reopening it creates a fresh lease. Check
-  // the frozen lease before any filesystem/database side effect.
   const activeSession = projectAccess.assertCurrentSession(snapshot.session)
   if (
     !sameProjectPath(activeSession.rootPath, snapshot.rootPath)
@@ -373,8 +349,6 @@ function restoreProjectRollbackBoundary(
     throw new Error('PROJECT_ROLLBACK_UNTRUSTED')
   }
 
-  // 首次启动没有旧项目可恢复。创建只负责落盘，因此显式关闭刚创建的
-  // 数据库并清空租约，保持 renderer 随后调用 project:open 前的中立态。
   closeProjectDatabase()
   projectAccess.invalidateCurrentSession()
   const databaseState = neutralDatabaseState()
@@ -388,7 +362,6 @@ function loadRecentProjects(): RecentProject[] {
   return readJsonFile<RecentProject[]>(RECENT_PROJECTS_PATH, [])
 }
 
-/** 最近项目导航元数据的唯一写入口。 */
 export function registerRecentProject(project: RecentProject): void {
   const list = loadRecentProjects()
   const filtered = list.filter((p) => !sameRecentProjectPath(p.path, project.path))
@@ -403,7 +376,6 @@ function removeRecentProject(projectPath: string) {
 }
 
 export interface ProjectControllerOptions {
-  /** Called only after the project directory is confirmed absent. */
   removeDeletedProjectBinding?(projectId: string): void
 }
 
@@ -448,7 +420,6 @@ export function registerProjectController(options: ProjectControllerOptions = {}
       ),
     })
     if (confirmation.response !== 1) return { state: 'cancelled' as const }
-    // 副本位置只来自 dialog:select-project-restore-target 签发、绑定本窗口的一次性授权。
     let targetRoot: string
     let sourceRoot: string
     try {
@@ -515,7 +486,6 @@ export function registerProjectController(options: ProjectControllerOptions = {}
     return { success: true }
   })
 
-  // 创建新项目
   handle('project:create', async (
     event,
     config: CreateProjectConfig,
@@ -590,8 +560,6 @@ export function registerProjectController(options: ProjectControllerOptions = {}
           projectId,
           updatedAt,
         })
-        // 创建只提交磁盘数据；渲染进程随后通过同一串行队列执行打开。
-        // 在此之前恢复旧项目，避免主进程与仍显示旧项目的界面身份分裂。
         const databaseState = requireReadyDatabase(
           restoreProjectRollbackBoundary(rollbackBoundary),
           'PROJECT_ROLLBACK_DATABASE_UNAVAILABLE',
@@ -629,7 +597,6 @@ export function registerProjectController(options: ProjectControllerOptions = {}
     })
   })
 
-  // 打开现有项目
   handle('project:open', async (
     event,
     target: ProjectOpenTarget,
@@ -637,7 +604,6 @@ export function registerProjectController(options: ProjectControllerOptions = {}
   ) => {
     latestProjectOpenRequestToken = requestToken
     return serializeProjectOpen(async () => {
-      // 让已经发出的后续打开请求先登记身份，避免旧请求抢先切换全局数据库。
       await yieldToPendingOpenRequests()
       const isLatestRequest = () => latestProjectOpenRequestToken === requestToken
       const rollbackBoundary = captureProjectRollbackBoundary()
@@ -659,7 +625,6 @@ export function registerProjectController(options: ProjectControllerOptions = {}
         const recent = typeof target === 'string'
           ? loadRecentProjects().find(project => project.path === target) : undefined
         const smokePath = process.env.AI_NOVEL_SMOKE_OPEN_PROJECT?.trim()
-        // Persisted recent entries are main-owned project references, not arbitrary path authority.
         const projectPath = typeof target === 'string'
           ? recent?.path ?? (smokePath && target === smokePath ? smokePath : null)
           : externalFileGrants.resolveDirectoryPath({
@@ -686,17 +651,17 @@ export function registerProjectController(options: ProjectControllerOptions = {}
         }
         const staleBeforeSwitch = () =>
           ({ success: false, project: null, requestToken, stale: true, ...databaseStateForRollbackBoundary(rollbackBoundary) })
+        await normalizeProjectPrompts(resolvedProjectPath)
+        if (!isLatestRequest()) return staleBeforeSwitch()
         let admission: LedgerAdmission | undefined
         let busySince: number | undefined
         for (let attempt = 1; !admission; attempt++) {
           try {
             openStep = 'verify'
-            // 重开当前这本时主进程正持有它，不另起 worker 校验（它已是当前版本）。
             const verified = sameProjectPath(getCurrentProjectPath(), resolvedProjectPath)
               ? undefined
               : await verifyCanonicalProjectData(resolvedProjectPath)
             if (!isLatestRequest()) return staleBeforeSwitch()
-            // 校验期间旧书照常开着、可能又起了导出，所以紧挨换库再停。
             await stopExportsOfClosingProject()
             if (!isLatestRequest()) return staleBeforeSwitch()
             openStep = 'connect'
@@ -705,7 +670,6 @@ export function registerProjectController(options: ProjectControllerOptions = {}
           } catch (error) {
             busySince ??= Date.now()
             if (!filesStillMapped(error) || Date.now() - busySince >= FILES_BUSY_RETRY_MS) throw error
-            // 等待期间别的请求要看到一本开着的书：先回到打开前的状态再等。
             if (currentProjectClosed) {
               requireReadyDatabase(restoreProjectRollbackBoundary(rollbackBoundary), 'PROJECT_ROLLBACK_DATABASE_UNAVAILABLE')
               currentProjectClosed = false
@@ -722,15 +686,12 @@ export function registerProjectController(options: ProjectControllerOptions = {}
         if (openedDatabase) adoptTransferredCharacterContinuityOnOpen({ database: openedDatabase,
           projectRoot: resolvedProjectPath, projectId: trustedProject.projectId })
 
-        // 从数据库读取配置
         const coreData = ProjectCoreRepository.get()
         if (!coreData) {
-          // 如果是从空目录新建并打开，尝试初始化
           const folderName = path.basename(resolvedProjectPath)
           ProjectCoreRepository.init(folderName)
         }
 
-        // 组装返回给前端的数据结构
         const updatedCoreData = ProjectCoreRepository.get()!
         const projectData: ProjectData = {
           id: trustedProject.projectId,
@@ -757,12 +718,10 @@ export function registerProjectController(options: ProjectControllerOptions = {}
           },
           aiSources: ProjectCoreRepository.getAiSources(),
           characterStates: updatedCoreData.characterStates,
-          createdAt: new Date().toISOString(), // 数据库中实际上有，但这里先提供时间值避免前端报错
+          createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         }
 
-        // 初始化与读取期间若同步触发了更新请求，旧事务必须恢复渲染进程仍展示的项目。
-        // 此处不再主动让出事件循环，避免其他项目级进程通信观察到尚未提交的数据库连接。
         if (!isLatestRequest()) {
           let databaseState: ProjectDatabaseState
           try {
@@ -842,8 +801,6 @@ export function registerProjectController(options: ProjectControllerOptions = {}
     })
   })
 
-  // 保存/更新项目配置
-  // 注意：这个接口前端可能还传入许多小说配置字段，需要映射到数据库。
   handle('project:save', async (
     _event,
     _projectId: string,
@@ -897,8 +854,6 @@ export function registerProjectController(options: ProjectControllerOptions = {}
         if (data.aiSources) ProjectCoreRepository.setAiSources(data.aiSources)
       })()
 
-      // 最近项目是导航便利数据，不属于项目核心提交。写入失败不能把已经
-      // 已提交的数据库保存即使被误报为失败，也不能让渲染进程保留过期草稿。
       try {
         registerRecentProject({
           name: data.name ?? ProjectCoreRepository.get()?.projectName ?? 'Unknown',
@@ -920,7 +875,6 @@ export function registerProjectController(options: ProjectControllerOptions = {}
     }
   })
 
-  // 项目配置更新遵循相同规则。
   handle('project:update-config', async (
     _event,
     _projectId: string,
@@ -1029,7 +983,6 @@ export function registerProjectController(options: ProjectControllerOptions = {}
       deletingCurrentProject = true
 
       if (deletingCurrentProject) {
-        // 在途导出占着知识库闸门和源库句柄，先停掉再关库删目录；等待期间作品可能被切走、目录可能被换，停完按删除授权重新核对。
         await stopPortableExports(resolvedPath)
         projectAccess.assertCurrentProjectContext(context, getCurrentProjectPath())
         const reauthorized = projectAccess.authorizeDeletion({
@@ -1059,8 +1012,6 @@ export function registerProjectController(options: ProjectControllerOptions = {}
       deletionError = error
     }
 
-    // 删除目录是不可逆提交点。rmSync 即使抛错也可能已经完成删除，
-    // 因此必须以磁盘事实决定返回语义，而不是只看异常。
     const directoryDeleted = !fs.existsSync(resolvedPath)
     if (deletionError) console.error('[Project] 删除作品文件夹时出错:', deletionError)
     if (!directoryDeleted) {
@@ -1083,7 +1034,6 @@ export function registerProjectController(options: ProjectControllerOptions = {}
     } catch {
       bindingCleared = false
     }
-    // 删目录时没占着打开队列，期间可能已经开了另一本书。
     if (projectAccess.captureCurrentSession()?.leaseId === deletedLeaseId) projectAccess.invalidateCurrentSession()
     try {
       removeRecentProject(resolvedPath)

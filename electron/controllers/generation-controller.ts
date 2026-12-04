@@ -40,7 +40,6 @@ type Owner = ReturnType<typeof createMainGenerationOwner>
 type OwnerChannels = LegacyRosterGenerationChannels & GraphGenerationChannels & GenerationOwnerChannels & CharacterProposalChannels & FinalizedCharacterGenerationChannels & ReviewRevisionGenerationInvokeChannels & AgentGenerationChannels & ImportGenerationChannels & EditorInlineGenerationChannels & FinalizationGenerationChannels
 const owners = new Map<Database.Database, { owner: Owner; session: ProjectSessionContext; subscribers: Set<WebContents> }>()
 const ownerSessions = new WeakMap<Owner, ProjectSessionContext>()
-/** Called synchronously inside the same SQLite transaction as the formal effect. */
 export function assertGenerationSourcesCurrent(handle: MainGenerationRunHandle, blueprintRange?: { startChapter: number; endChapter: number }): void {
   const database = getProjectDb()
   const entry = database && owners.get(database)
@@ -86,11 +85,6 @@ export function assertImportGenerationSourcesCurrent(handle: MainGenerationRunHa
 const GENERATION_ERROR_CODE = /^(?:GENERATION|ROOT_BUDGET|ARTIFACT|MAIN|CHARACTER|FINALIZED_CHARACTER|LEGACY_ROSTER)_[A-Z_]+$/u
 const DIAGNOSTIC_MESSAGE_LIMIT = 200
 
-/**
- * 生成 IPC 只向渲染端返回错误码。没有错误码的异常要先留下主进程诊断，再统一成
- * GENERATION_REQUEST_FAILED；诊断只记通道、异常类型、截断的消息与堆栈，不记请求参数，
- * 因为参数里可能有正文。
- */
 export function generationIpcErrorCode(channel: string, error: unknown): string {
   if (error instanceof TaskBudgetPreflightError) return error.message
   if (error instanceof GenerationPromptInvalidError) return `${error.message}:${error.file}`
@@ -105,7 +99,6 @@ export function generationIpcErrorCode(channel: string, error: unknown): string 
     channel,
     name: error instanceof Error ? error.name : typeof error,
     message: (error instanceof Error ? error.message : String(error)).slice(0, DIAGNOSTIC_MESSAGE_LIMIT),
-    // stack 开头带着完整消息，只留调用栈帧，免得绕过消息截断。
     stack: error instanceof Error ? errorStackFrames(error, 7) : undefined,
   })
   return 'GENERATION_REQUEST_FAILED'
@@ -196,11 +189,8 @@ export function registerGenerationController(options: {
       }
     })
   }
-  // 补写中间章时，本章及以后章节的定稿正文不能进取材，否则模型会提前写出或照抄后文。
   const laterFinalizedDocuments = (chapterNumber: number) => new Set([...FinalizationRepository.knowledgeDocumentChapters()]
     .filter(([, finalizedChapter]) => finalizedChapter >= chapterNumber).map(([documentId]) => documentId))
-  // 定稿后处理先导入、再登记文档身份，登记走另一条 IPC，不经过知识库门闩。
-  // 准备之后才登记的后文章节要拦下，所以查登记和放行必须在同一个同步块里，中间不能有 await。
   const admitPreparedDraft = <T>(owner: Owner, request: { operation: string; chapterNumber?: number; preparationId?: string }, admit: () => T) => {
     const knowledge = request.preparationId ? owner.preparedKnowledge(request.preparationId) : undefined
     return guardKnowledge(owner, knowledge, () => {
@@ -282,7 +272,6 @@ export function registerGenerationController(options: {
   register('agent-generation:commit-domain-tool', 1, (owner, request) => owner.agents.commitDomainTool(request.ref))
   register('generation:execute', 1, async (owner, request) => {
     const context = readActionContext(owner, request.handle)
-    // Release the short KB guard after dispatch starts; author edits during generation remain possible.
     const started = await guardKnowledge(owner, context.knowledgeSnapshot, () => ({ result: owner.execute(request) }))
     return started.result
   })

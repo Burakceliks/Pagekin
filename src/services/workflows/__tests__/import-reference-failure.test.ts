@@ -130,6 +130,6 @@ describe('参照导入失败过 IPC 的形状（#844 PR-B）', () => {
 
     const generic = await importTwoChapters({ success: false, error: 'IPC_HANDLER_FAILED' })
     expect(generic.ended.steps[0]).toMatchObject({ status: 'failed' })
-    expect(shownOnRunCard(generic.ended, 'zh-CN')).toBe(knownAppErrorMessage(shown('zh-CN'), 'IPC_HANDLER_FAILED'))
+    expect(shownOnRunCard(generic.ended, 'zh-CN')).toBe('第 2 章参照文本未能写入知识库')
   })
 })

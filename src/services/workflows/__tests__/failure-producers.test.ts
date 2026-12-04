@@ -11,7 +11,6 @@ import { workflowMainProcessError } from '../workflow-project-session'
 import { unwrapKnowledgeValue } from '../../knowledge-service'
 import { useLocaleStore } from '../../../stores/locale-store'
 
-/** 旧实现原样保留，作对照。原文不是码时旧实现在中文界面接上原文，现在只给概述。 */
 function masterWorkflowMainProcessError(interfaceLocale: ErrorDisplayLocale, error: unknown, zhCNSummary: string, enUSSummary: string): Error {
   const english = copyLocale(interfaceLocale) === 'en-US'
   const summary = english ? enUSSummary : zhCNSummary
@@ -71,7 +70,7 @@ describe('三条已证伪路径的产生点（#844）', () => {
     const contexts = [
       { uiLocale: 'zh-CN', interfaceLocale: 'zh-CN', fallback: 'AI 未正常完成生成，结果未被保存。' },
       { uiLocale: 'en-US', interfaceLocale: 'en-US', fallback: 'AI generation did not complete normally, so the result was not saved.' },
-      { uiLocale: 'en-US', interfaceLocale: 'ja-JP', fallback: 'AI generation did not complete normally, so the result was not saved.' },
+      { uiLocale: 'en-US', interfaceLocale: 'ja-JP', fallback: 'AI の生成が正常に完了しなかったため、結果を保存しませんでした。' },
     ] as const
     for (const { uiLocale, interfaceLocale, fallback } of contexts) {
       for (const failureCode of codes) {

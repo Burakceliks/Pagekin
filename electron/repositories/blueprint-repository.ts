@@ -1,8 +1,4 @@
-/**
- * BlueprintRepository — 章节蓝图 (blueprints 表)
- *
- * 取代旧的 chapter-repository.ts，管理章节的规划元数据。
- */
+import { ignoreFailureSync } from '../../src/shared/ignore-failure'
 import { createHash } from 'node:crypto'
 import type { BlueprintForPreflight } from '../../src/shared/consistency-preflight'
 
@@ -15,7 +11,6 @@ import { GenerationRunRepository } from './generation-run-repository'
 import { importBlueprintBatchCommitted, prepareImportsForBlueprintClearWithinTransaction } from './import-run-repository'
 import type { BlueprintNewCharacterCandidate } from '../../src/shared/blueprint-semantic-contract'
 
-/** 蓝图行类型（DB 蛇形命名） */
 export interface BlueprintRow {
     chapter_number: number
     title: string
@@ -31,7 +26,6 @@ export interface BlueprintRow {
     updated_at: string
 }
 
-/** 前端使用的驼峰接口 */
 export interface BlueprintData {
     chapterNumber: number
     title: string
@@ -39,15 +33,8 @@ export interface BlueprintData {
     purpose: string
     keyEvents: string
     characters: string[]
-    /** Important recurring characters first introduced by this blueprint. */
     newCharacterCandidates?: BlueprintNewCharacterCandidate[]
-    /**
-     * Relationship payload from the just-generated blueprint. It is not part
-     * of the editable blueprints table; an atomic range commit retains it in
-     * the immutable operation receipt so character sync can be replayed.
-     */
     relationshipHints?: unknown
-    /** 只出现在回执里：fill-empty 没有改动这一章，提示要往前找真正写入它的回执。 */
     retainedByFillEmpty?: true
     suspenseHook: string
     userGuidance: string
@@ -59,7 +46,6 @@ export type BlueprintRangeCommitMode = 'full' | 'replace-range'
 
 export interface BlueprintRangeCommitRequest {
     authorRecovery?: { sourceHandle: import('../../src/services/generation/generation-runtime').MainGenerationRunHandle; leaseEpoch: string }
-    /** Optional while legacy import consumers await S06D/S12; generated planning supplies it. */
     generationRunHandle?: import('../../src/services/generation/generation-runtime').MainGenerationRunHandle
     generationRequestedRange?: { startChapter: number; endChapter: number }
     mode: BlueprintRangeCommitMode
@@ -80,9 +66,7 @@ export interface BlueprintRangeCommitReceipt {
     endChapter: number
     chapterNumbers: number[]
     snapshot: BlueprintData[]
-    /** Frozen generation facts required to replay character-candidate sync. */
     characterSyncInput: BlueprintData[]
-    /** Durable post-commit work item; it survives renderer/app restarts. */
     characterSyncOperation: BlueprintCharacterSyncOperation
 }
 
@@ -91,7 +75,6 @@ export interface BlueprintCharacterSyncCompletionReceipt {
     operationId: string
     status: 'committed' | 'already-satisfied' | 'proposal-staged'
     proposalReceipt?: import('../../src/shared/character-proposal').CharacterProposalStageEvidence
-    /** Hash/revision evidence only; the authoritative roster snapshot stays in its fact tables. */
     rosterReceipt?: {
         operationId: string
         payloadHash: string
@@ -185,7 +168,6 @@ function ensureBlueprintCommitSchema(db: NonNullable<ReturnType<typeof getProjec
     `)
 }
 
-/** Caller owns the surrounding transaction when composing a multi-fact project clear. */
 export function clearBlueprintFactsWithinTransaction(
     db: NonNullable<ReturnType<typeof getProjectDb>>,
 ): void {
@@ -277,7 +259,6 @@ function readExactRange(
     return snapshot
 }
 
-/** 提交之后作者可以改、可以删这些章的蓝图，所以快照取当前还在的行，不要求范围完整。 */
 function committedOperationReceipt(
     db: NonNullable<ReturnType<typeof getProjectDb>>,
     operation: BlueprintCommitOperationRow,
@@ -460,13 +441,11 @@ function samePersistedBlueprint(left: BlueprintData, right: BlueprintData): bool
         && left.notesUpdatedAt === right.notesUpdatedAt
 }
 
-/** 这两列由定稿写入，不是规划内容。 */
 function planningContent(blueprint: BlueprintData): BlueprintData {
     return { ...blueprint, notes: '', notesUpdatedAt: '' }
 }
 
 export class BlueprintRepository {
-    /** 获取所有蓝图（按章节号排序） */
     static getAll(db = requireProjectDb()): BlueprintData[] {
 
         const rows = db.prepare(
@@ -476,7 +455,6 @@ export class BlueprintRepository {
         return rows.map(rowToData)
     }
 
-    /** 返回判定函数：这一章现在的规划内容是否就是 afterMs 之后某次正式提交写进去的那份。committed_at 只到秒，同一秒不算。 */
     static commitMatcherAfter(range: { from: number; to: number }, afterMs: number, db = requireProjectDb()): (chapterNumber: number) => boolean {
         const operations = db.prepare(`
           SELECT start_chapter, end_chapter, character_sync_input FROM blueprint_commit_operations
@@ -501,10 +479,6 @@ export class BlueprintRepository {
         }
     }
 
-    /**
-     * 被检查的内容和回执不同的章不返回：提示不再代表作者的安排。比的是传入的内容，写章前它可能是未保存的表单。
-     * 按 rowid 而不是 committed_at 排序：后者只到秒，且排在回执正文之后的列，排序要读穿整份回执。
-     */
     static committedRelationshipHints(blueprints: readonly BlueprintForPreflight[], db = requireProjectDb()): Record<number, unknown> {
         const covering = db.prepare(`
           SELECT operation_id FROM blueprint_commit_operations
@@ -514,12 +488,12 @@ export class BlueprintRepository {
         const readOperation = db.prepare('SELECT * FROM blueprint_commit_operations WHERE operation_id = ?')
         const receipts = new Map<string, Map<unknown, BlueprintData>>()
         const receipt = (operationId: string) => {
-            let written = receipts.get(operationId)
-            if (written) return written
-            written = new Map()
-            try {
+            const cached = receipts.get(operationId)
+            if (cached) return cached
+            const written = new Map<unknown, BlueprintData>()
+            ignoreFailureSync(`Failed to read blueprint commit receipt ${operationId}`, () => {
                 for (const item of readCharacterSyncInput(readOperation.get(operationId) as BlueprintCommitOperationRow)) written.set(item?.chapterNumber, item)
-            } catch { /* 损坏的回执等于没有回执 */ }
+            })
             receipts.set(operationId, written)
             return written
         }
@@ -534,7 +508,6 @@ export class BlueprintRepository {
         return hints
     }
 
-    /** 获取单个蓝图 */
     static getByChapter(chapterNumber: number): BlueprintData | null {
         const db = requireProjectDb()
 
@@ -545,7 +518,6 @@ export class BlueprintRepository {
         return row ? rowToData(row) : null
     }
 
-    /** 获取蓝图总数 */
     static count(): number {
         const db = requireProjectDb()
 
@@ -556,7 +528,6 @@ export class BlueprintRepository {
         return row.cnt
     }
 
-    /** 插入或更新蓝图 */
     static upsert(data: BlueprintData, db = requireProjectDb()): void {
 
         db.prepare(`
@@ -589,7 +560,6 @@ export class BlueprintRepository {
         )
     }
 
-    /** 批量插入/更新蓝图（事务） */
     static upsertMany(items: BlueprintData[]): void {
         const db = requireProjectDb()
 
@@ -601,7 +571,6 @@ export class BlueprintRepository {
         tx()
     }
 
-    /** Pure read-back of the operation ledger and its currently bound range/sync evidence. */
     static getCommittedRangeOperation(operationId: string, db = requireProjectDb()): BlueprintRangeCommitReceipt | null {
         if (!operationId.trim()) throw new Error('BLUEPRINT_OPERATION_ID_REQUIRED')
         ensureBlueprintCommitSchema(db)
@@ -613,10 +582,6 @@ export class BlueprintRepository {
         return operation ? committedOperationReceipt(db, operation, false) : null
     }
 
-    /**
-     * 完整逻辑范围只提交一次，并在同一事务内回读验证后返回收据。
-     * fill-empty 在提交事务里重读：此刻已有蓝图的章保持原样，只写还没有蓝图的章。
-     */
     static commitRange(
         request: BlueprintRangeCommitRequest,
         assertGenerationSources?: () => void,
@@ -639,8 +604,6 @@ export class BlueprintRepository {
                 return committedOperationReceipt(db, existingOperation, true)
             }
 
-            // An acknowledged operation is read-only on replay. New effects must
-            // revalidate frozen sources inside this same write transaction.
             assertGenerationSources?.()
             if (request.mode === 'full') {
                 db.prepare(
@@ -725,7 +688,6 @@ export class BlueprintRepository {
         return tx.immediate()
     }
 
-    /** 只补当前没有蓝图的章，已有的章不动。补的是提交时记下的那份，角色同步的证据才对得上。 */
     static fillMissingChapters(blueprints: readonly BlueprintData[], db = requireProjectDb()): void {
         const exists = db.prepare('SELECT 1 FROM blueprints WHERE chapter_number = ?').pluck()
         for (const blueprint of blueprints) {
@@ -733,7 +695,6 @@ export class BlueprintRepository {
         }
     }
 
-    /** Lists durable post-commit work that can be resumed after an app restart. */
     static listPendingCharacterSyncOperations(): BlueprintCharacterSyncOperation[] {
         const db = requireProjectDb()
         ensureBlueprintCommitSchema(db)
@@ -800,14 +761,12 @@ export class BlueprintRepository {
         return tx()
     }
 
-    /** 删除蓝图 */
     static delete(chapterNumber: number): void {
         const db = requireProjectDb()
 
         db.prepare('DELETE FROM blueprints WHERE chapter_number = ?').run(chapterNumber)
     }
 
-    /** 删除所有章节蓝图 */
     static clearAll(): void {
         const db = requireProjectDb()
         const tx = db.transaction(() => {
@@ -816,7 +775,6 @@ export class BlueprintRepository {
         tx()
     }
 
-    /** 仅更新 notes 字段 */
     static updateNotes(chapterNumber: number, notes: string, db = requireProjectDb()): boolean {
 
         const result = db.prepare(`

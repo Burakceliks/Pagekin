@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fixtureGenerationOutcome } from '../../../../../test/helpers/generation-outcome'
 import { createHash } from 'node:crypto'
 
 import type { ChapterInfo } from '../../chapter-workflow'
@@ -28,7 +29,7 @@ import type {
 } from '../../../generation/generation-harness'
 import { fakeLeaseModelId, fakeRuntimeDependencies } from './workflow-generation-runtime.fixture'
 import { EN_US_BUILTIN_PROMPTS } from '../../../prompt-language'
-import { BUILTIN_PROMPTS, clearProjectCustomPrompts } from '../../../prompt-templates'
+import { BUILTIN_PROMPTS } from '../../../prompt-templates'
 import { composeDraftVisibleContinuation, DRAFT_VISIBLE_TEXT_VERSION } from '../../../../shared/draft-visible-text'
 import { stripDraftShortOutlineBlock } from '../../../../shared/draft-short-outline'
 import { parseDraftReconciliation, renderDraftReconciliationBlock } from '../../../../shared/draft-reconciliation'
@@ -51,8 +52,6 @@ import { translate } from '../../../../i18n/core'
 import { runFailure } from '../../../../components/run/run-failure'
 import { useWorkflowStore } from '../../../../stores/workflow-store'
 
-// 默认原样透传真实装配；只有个别测试用 mockImplementationOnce 改写一次返回值，
-// 用来验证命令层对装配结果的独立复核。
 vi.mock('../../chapter-materials', async importOriginal => {
   const actual = await importOriginal<typeof import('../../chapter-materials')>()
   return { ...actual, assembleChapterMaterials: vi.fn(actual.assembleChapterMaterials) }
@@ -220,13 +219,14 @@ describe('built-in author-guidance prompt boundaries', () => {
   })
 })
 
-function attemptReceipt(
+function outcome(
+  content: string,
   finishReason: LLMFinishReason,
   attempt = 1,
   reasoning = false,
-): GenerationAttemptReceipt {
+): GenerationOutcome {
   const requestedOutputTokens = 4096
-  return {
+  return fixtureGenerationOutcome(content, {
     model: {
       id: 'frozen-model',
       configurationRevision: 'a'.repeat(64),
@@ -254,19 +254,7 @@ function attemptReceipt(
       deadlineAt: Date.now() + DRAFT_GENERATION_BUDGET.deadlineMs,
     },
     finishReason,
-  }
-}
-
-function outcome(
-  content: string,
-  finishReason: LLMFinishReason,
-  attempt = 1,
-  reasoning = false,
-): GenerationOutcome {
-  const receipt = attemptReceipt(finishReason, attempt, reasoning)
-  return finishReason === 'stop'
-    ? { status: 'completed', content, finishReason, receipt }
-    : { status: 'incomplete', content, finishReason, receipt }
+  })
 }
 
 function fakeRuntime(
@@ -275,7 +263,6 @@ function fakeRuntime(
     task: GenerationTask,
     options?: { signal?: AbortSignal; onChunk?: (chunk: string) => void },
   ) => GenerationOutcome | Promise<GenerationOutcome>,
-  // 生成前定稿对账单独记录，默认返回不可解析的输出（按无对账继续），不计入正文尝试。
   reconcileAttempt: (task: GenerationTask) => GenerationOutcome | Promise<GenerationOutcome> = () => outcome('{}', 'stop'),
 ) {
   let attempt = 0
@@ -335,7 +322,6 @@ function leaseReceipt(overrides: Partial<ModelExecutionLeaseReceipt> = {}): Mode
   }
 }
 
-// 只钉住共享合同的行为锚点和接线，避免复制整段生产提示词。
 const FINALIZED_FACT_PRECEDENCE = {
   'zh-CN': {
     heading: '【本章执行合同】',
@@ -374,7 +360,6 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
-    clearProjectCustomPrompts()
     useProjectStore.setState({ currentProject: null })
     useEditorStore.setState(editorState, true)
   })
@@ -446,6 +431,7 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
     sourceDraft?: { id: number; version: number }
     customDraftTemplate?: typeof BUILTIN_PROMPTS[number]
   }) {
+    const leaseId = options.customDraftTemplate ? 'lease-custom-draft-template' : 'lease-generation-runtime'
     let recoveryCandidateSequence = 0
     const invoke = vi.fn(async (channel: string, ...args: unknown[]): Promise<unknown> => {
       if (channel === 'prompt:load-global') return { templates: [], diagnostics: [] }
@@ -583,7 +569,7 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
         id: 'generation-runtime',
         name: 'generation-runtime',
         path: projectPath,
-        sessionLease: 'lease-generation-runtime',
+        sessionLease: leaseId,
         novelConfig: {
           writingLanguage: options.writingLanguage ?? 'zh-CN',
           totalChapters: 10,
@@ -602,7 +588,7 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
       projectPath,
       projectSession: {
         projectId: 'generation-runtime',
-        leaseId: 'lease-generation-runtime',
+        leaseId,
         projectPath,
       },
       data: {},
@@ -1039,7 +1025,6 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
 
     expect(legacy.createRuntime).not.toHaveBeenCalled()
     const executed = f.invoke.mock.calls.filter(([channel]) => channel === 'generation:execute')
-    // 新 run 直接生成正文，唯一压缩仍使用同一 run。
     expect(executed.map(([, request]) => (request as { task: GenerationTask }).task.purpose))
       .toEqual(['chapter-draft-short-outline', 'chapter-draft', 'chapter-draft-condense'])
     expect(f.invoke.mock.calls.filter(([channel]) => channel === 'generation:compose-visible')).toHaveLength(2)
@@ -1160,7 +1145,6 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
         composition: !draftPending ? { algorithm: DRAFT_VISIBLE_TEXT_VERSION, text: seed, textHash: hash(seed), artifactIds: ['原片'], sources: [] } : null,
         lastCompositionFinishReason: !draftPending ? 'length' : null,
         attemptedPurposes: !draftPending ? ['chapter-draft-reconcile', 'chapter-draft'] : ['chapter-draft-reconcile'],
-        // 首稿发出时未带注入块：主进程不再提供对账结果，续写与首稿保持一致。
         draftReconciliation: { artifactIds: ['对账片'], completedOutput: withoutBlock ? null : recorded } }
       if (channel === 'generation:execute') {
         if ((args[0] as { task: GenerationTask }).task.purpose === 'chapter-draft-short-outline')
@@ -1719,7 +1703,6 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
   })
 
   it('retains all three author fields in the final task when a custom draft template omits chapter_info', async () => {
-    clearProjectCustomPrompts()
     let observedTask: GenerationTask | undefined
     const runtime = fakeRuntime((_attempt, task) => {
       observedTask = task
@@ -1917,8 +1900,6 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
   })
 
   it('sends the sanitized material decision of this exact admission into the frozen run', async () => {
-    // S10B 步骤 3：写稿路径的材料准入先于运行开启，所以本次准入的脱敏收据随 selection
-    // 一起交给主进程去冻进 sourceManifest 并被恢复指纹绑定。
     let observedTask: GenerationTask | undefined
     const runtime = fakeRuntime((_attempt, task) => {
       observedTask = task
@@ -1950,14 +1931,12 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
 
     const decision = runtime.createRuntime.mock.calls[0]?.[1]?.selection.materialDecision
     expect(decision).toMatchObject({ version: 1, verdict: 'admitted', coverage: { required: 2, included: 2, complete: true } })
-    // 收据记的来源就是提示词里真正出现的那几份材料。
     expect(decision?.included.map(item => item.sourceId)).toContain('author:required')
     expect(decision?.included.map(item => item.sourceId)).toContain('finalized:41')
     const prompt = observedTask?.messages.find(message => message.role === 'user')?.content ?? ''
     expect(decision?.promptHash).toBe(createHash('sha256').update(stripDraftShortOutlineBlock(prompt, '目标：读信；前驱：信已送到；行动与结果：本章读完信；结尾：保留原约束。')!).digest('hex'))
     expect(prompt).toContain('【定稿原文 · 第1章 · draft 41】')
     expect(prompt).toContain('上一章定稿结尾哨兵。')
-    // 脱敏：收据只是编号、原因码与数字，没有任何材料正文。
     const serialized = JSON.stringify(decision)
     expect(serialized).not.toContain('上一章定稿结尾哨兵。')
     expect(serialized).not.toContain('作者第一章正文。')
@@ -2524,7 +2503,6 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
     })
 
     it('independently refuses to start when the direct finalized predecessor did not reach the prompt', async () => {
-      // 命令层不信任装配层的保证：来源存在不等于模型收到了它。这里让装配「意外」漏掉定稿块。
       const actual = await vi.importActual<typeof import('../../chapter-materials')>('../../chapter-materials')
       vi.mocked(assembleChapterMaterials).mockImplementationOnce(async input => {
         const bundle = await actual.assembleChapterMaterials(input)
@@ -2661,7 +2639,6 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
     const prompt = observedTask?.messages.find(message => message.role === 'user')?.content ?? ''
     expect(prompt).toContain(completedBoundary)
     expect(prompt).toContain(forbiddenReplay)
-    // 第 1 条法则引用的标题必须真实存在；运行时留空的上下文段连同标题一起裁掉。
     for (const heading of presentHeadings) expect(prompt).toContain(heading)
     for (const section of prunedSections) expect(prompt).not.toContain(section)
     expect(prompt).not.toMatch(/\n{3,}/u)
@@ -2728,8 +2705,6 @@ describe('GenerateDraftCommand generation runtime boundary', () => {
   it.each(['## ', ''])('bounds an explicit long chapter outline with heading prefix %j while retaining author facts', async (headingPrefix) => {
     const worldbuilding = [
       '世界规则开始：月桂港每天只有一次退潮。',
-      // 必需材料现在也受预算（决定 1B），这份世界设定会同时进入架构与作者资料，
-      // 所以长度要留在材料容量之内，同时仍然长到足以验证架构侧的精确去重。
       '港务规则必须服从潮汐钟。'.repeat(300),
       '世界观尾部关键事实：顾舟不会游泳。',
     ].join('\n')
@@ -3035,7 +3010,6 @@ ${headingPrefix}第3章：潮门
   })
 
   describe('作者取消时正文请求返回带失败码的结果（#587）', () => {
-    // 主进程把存储、预算这些失败写进收据后照常返回结果；取消截断的结果收据里没有失败码。
     const failedWhileCancelling = (failureCode: 'GENERATION_STORAGE_FAILED' | 'ROOT_BUDGET_EXHAUSTED' | undefined, attempt: number) => {
       const result = outcome('写到一半', 'error', attempt)
       if (failureCode) result.receipt.failureCode = failureCode
@@ -3547,7 +3521,6 @@ ${headingPrefix}第3章：潮门
     const prompt = observedTask?.messages.find(message => message.role === 'user')?.content ?? ''
     expect(prompt).toContain('她在河边承认自己不会游泳。')
     expect(prompt).not.toContain('早期事实哨兵')
-    // Complete adjacent paragraphs are preserved even when only the hit drove retrieval.
     expect(prompt).toContain('周远穿上新鞋。')
     expect(prompt).not.toContain('无关事实哨兵')
     expect(callbacks.log).toHaveBeenCalledWith(expect.stringContaining('定稿连续性原文（1 条候选）'))
@@ -3953,7 +3926,6 @@ ${headingPrefix}第3章：潮门
 
     function resumeFixture(recordedTasks: unknown[] | undefined, currentThreads: NarrativeThreadView[], timeline: { recorded?: string; nodes?: ContinuityNode[] } = {}) {
       const handle: MainGenerationRunHandle = { projectId: 'generation-runtime', epoch: 'lease-generation-runtime', rootActionId: '原根', runId: '原正文' }
-      // 从恢复入口进来时，章节信息就是记录里的 JSON 原样展开，格式坏的任务也在里面。
       const f = setup({ runtime: fakeOutcomes(), mainDefault: true, resumeHandle: handle, wordsTarget: 900, narrativeThreads: currentThreads,
         threadTasks: recordedTasks, characters: ['林岚'], continuityNodes: timeline.nodes,
         characterCards: [{ name: '林岚', characterId: 'lin', role: 'protagonist', relationships: [{ target: '周砚', relation: '档案里的关系' }], currentState: {} }] })
@@ -4416,15 +4388,12 @@ ${headingPrefix}第3章：潮门
     const condensePrompt = condenseTask.messages.at(-1)!.content
     expect(condensePrompt).toContain('1400–2600')
     expect(condensePrompt).toContain('目标 2000 字（按汉字计，不含标点）；请写到约 1700–2000 字。2600 字是参考上限')
-    // 与自动续写相同的作者资料块，随后才是篇幅合同、执行卡与待压缩正文。
-    // 篇幅现状块：目标 2000、待压缩 2700 单位 → 约 1780、不超过 2100、删 920（34%）。
     expect(condensePrompt).toContain('【篇幅现状】待压缩正文当前约 2700 字，超出上限。请压缩到约 1780 字（参考上限 2100 字），即删去约 920 字，约占全文 34%。')
     const order = ['【篇幅现状】', '【硬性要求】', '【本章蓝图】', '【全局写作要求】\n压缩全局要求哨兵', '【文风要求】\n压缩文风哨兵', '【文风适用边界】',
       '【小说配置事实】', '【作者资料（保留原文', '- 必需事件: 压缩必需事件哨兵', '【本章篇幅合同】', '【待压缩正文】']
       .map(marker => condensePrompt.indexOf(marker))
     expect(order.every(index => index >= 0)).toBe(true)
     expect(order).toEqual([...order].sort((left, right) => left - right))
-    // 首章压缩复用合同，但不注入依赖前章的事实与时点规则。
     const zhPrecedence = FINALIZED_FACT_PRECEDENCE['zh-CN']
     const zhRule = condenseTask.messages[0]!.content
     expect(zhRule).toContain('可以写与既有事实相容的新行动和结果；普通无代价情节无需增加代价。')
@@ -4454,13 +4423,11 @@ ${headingPrefix}第3章：潮门
     const condensePrompt = runtime.complete.mock.calls[1]![0].messages.at(-1)!.content
     expect(condensePrompt).toContain('between 630 and 1170 words')
     expect(condensePrompt).toContain('[Chapter length contract]')
-    // 篇幅现状块：目标 900、待压缩 1200 词 → 约 801、不超过 945、删 399（33%）。
     expect(condensePrompt).toContain('[Current length] The manuscript to condense is about 1200 words, above the ceiling. Condense it to about 801 words (reference maximum 945 words), which means cutting about 399 words, roughly 33% of the text.')
     const order = ['[Current length]', '[Requirements]', '[Current chapter blueprint]', '[Project-wide writing guidance]', '[Writing style]', '[Novel configuration facts]',
       '[Author material (verbatim', '[Chapter length contract]', '[Manuscript to condense]'].map(marker => condensePrompt.indexOf(marker))
     expect(order.every(index => index >= 0)).toBe(true)
     expect(order).toEqual([...order].sort((left, right) => left - right))
-    // 首章压缩复用合同，但不注入依赖前章的事实与时点规则。
     const enPrecedence = FINALIZED_FACT_PRECEDENCE['en-US']
     const enRule = runtime.complete.mock.calls[1]![0].messages[0]!.content
     expect(enRule).toContain('New actions and outcomes consistent with established facts are allowed. Ordinary events need no added cost.')
@@ -4471,9 +4438,7 @@ ${headingPrefix}第3章：潮门
   })
 
   it.each([
-    // 目标 900、待压缩 1300：约 801、不超过 945、删 499（38%）。
     { label: 'target 900 with a 1300-unit draft', target: 900, draftUnits: 1300, condensedUnits: 850, aim: 801, ceil: 945, cut: 499, percent: 38 },
-    // 最小合法目标 100（上限 130）：ceilUnits=105 未被上限夹住，且严格大于 aimUnits=89；待压缩 140 → 删 51（36%）。
     { label: 'the minimum target 100 with a 140-unit draft', target: 100, draftUnits: 140, condensedUnits: 100, aim: 89, ceil: 105, cut: 51, percent: 36 },
   ])('states the current length, aim, ceiling and cut in the zh condense prompt: $label', async ({ target, draftUnits, condensedUnits, aim, ceil, cut, percent }) => {
     const draft = `${'长'.repeat(draftUnits)}。`
@@ -5037,7 +5002,7 @@ ${headingPrefix}第3章：潮门
       const cases = [
         [{ uiLocale: 'zh-CN' }, 'AI 输出达到本次请求长度限制，尚未完整生成。请缩短本次任务或拆分为更小批次后重试。'],
         [{ uiLocale: 'en-US' }, 'AI output reached the model maximum length and is incomplete. Increase the maximum output tokens or shorten the task, then try again.'],
-        [{ uiLocale: 'en-US', interfaceLocale: 'ja-JP' }, 'AI output reached the model maximum length and is incomplete. Increase the maximum output tokens or shorten the task, then try again.'],
+        [{ uiLocale: 'en-US', interfaceLocale: 'ja-JP' }, 'AI の出力が長さの上限に達し、生成が途中で止まりました。今回の作業を短くするか、小分けにしてから、もう一度お試しください。'],
       ] as const
       for (const [locales, expected] of cases) {
         const results = [outcome('初'.repeat(1000), 'length', 1)]

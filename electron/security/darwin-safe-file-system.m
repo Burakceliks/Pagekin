@@ -426,6 +426,30 @@ static NSDictionary *Exists(
   return @{ @"ok": @YES, @"exists": @YES };
 }
 
+static NSDictionary *RenameWithoutReplacing(
+  NSString *rootPath,
+  uint64_t expectedDevice,
+  uint64_t expectedFileIndex,
+  NSArray<NSString *> *source,
+  NSArray<NSString *> *target
+) {
+  NSString *errorCode = nil;
+  NSString *sourceName = nil;
+  NSString *targetName = nil;
+  int sourceParent = OpenParentDirectory(rootPath, expectedDevice, expectedFileIndex, source, &sourceName, &errorCode);
+  if (sourceParent < 0) return Failure(errorCode);
+  int targetParent = OpenParentDirectory(rootPath, expectedDevice, expectedFileIndex, target, &targetName, &errorCode);
+  if (targetParent >= 0) {
+    if (renameatx_np(sourceParent, sourceName.fileSystemRepresentation,
+                     targetParent, targetName.fileSystemRepresentation, RENAME_EXCL) < 0) {
+      errorCode = errno == EEXIST ? @"SECURE_FS_ALREADY_EXISTS" : CodeForErrno(errno);
+    }
+    close(targetParent);
+  }
+  close(sourceParent);
+  return errorCode ? Failure(errorCode) : Success();
+}
+
 static NSDictionary *MakeDirectory(
   NSString *rootPath,
   uint64_t expectedDevice,
@@ -627,6 +651,14 @@ int main(void) {
       WriteResponse(ReadText(rootPath, expectedRootDevice, expectedRootFileIndex, segments, maxBytes));
     } else if ([operation isEqualToString:@"write"]) {
       WriteAtomically(request, rootPath, expectedRootDevice, expectedRootFileIndex, segments);
+    } else if ([operation isEqualToString:@"rename"]) {
+      NSString *targetRelativePath = nil;
+      if (!GetString(request, @"targetRelativePath", &targetRelativePath, &errorCode)) {
+        WriteResponse(Failure(errorCode));
+        return 0;
+      }
+      NSArray<NSString *> *target = SegmentsForRelativePath(targetRelativePath, &errorCode);
+      WriteResponse(target ? RenameWithoutReplacing(rootPath, expectedRootDevice, expectedRootFileIndex, segments, target) : Failure(errorCode));
     } else if ([operation isEqualToString:@"mkdir"]) {
       WriteResponse(MakeDirectory(rootPath, expectedRootDevice, expectedRootFileIndex, segments));
     } else if ([operation isEqualToString:@"exists"]) {

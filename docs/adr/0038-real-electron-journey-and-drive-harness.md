@@ -31,7 +31,7 @@
 
 ### 四、启动验收与旧数据
 
-1. RD-10 起外观只读写 v3 键，旧键（v1、v2）只读不写；两个都去掉，下次启动就从更早的主题键迁移。旧版本把图片皮肤记在全局数据的 `skins/manifest.json`，新版本不再读它，迁移时原样带进新数据目录留给回退。
+1. ~~旧键（v1、v2）只读不写；两个都去掉，下次启动就从更早的主题键迁移。~~（已作废，2026-12-02，#867 移除旧键迁移。）新版本只读写 v3 外观键，不再读旧键。旧版本把图片皮肤记在全局数据的 `skins/manifest.json`，新版本不再读它，迁移时原样带进新数据目录留给回退。
 2. 切换后失效的旧来源不得重新获得写权限；先重定位 appData 再让 Electron 推导 userData，保留产品的默认档案名。
 3. 旅程脚本是 `.mjs`，导入不了无扩展名导入的 `desktop-registry.ts`，所以从源码读常量；v0.2.5 早于 `AI_NOVEL_VELA_HOME`，会从 `os.homedir()` 推导 `.vela`，所以升级夹具要覆盖 `USERPROFILE`。独立夹具 oracle 显式列出评审过的值，防止生产计数器回归让升级验收夹具重复同一实现而通过；夹具逐字取自 v0.2.5 的 `database.ts`，新版本可追加迁移列但须保留全部旧列的原顺序。
 4. 2026-10-05 起只有正常结束（`stop`）的正文能直接存成草稿，按长度截断的要先续写或精简。
@@ -549,7 +549,7 @@
 - dispatch：浮起的运行侧页盖住「返回」时直接对按钮派发点击。
 - 设置在新外壳里是内容面板里的一页：左侧「设置分组」导航，当前一页的标题是一级标题。
 - 设置的入口：打开着作品时在流程脊底部，书房里在顶栏右侧；设置是外壳里的一页。
-- 设置里沿用旧面板的页只有模型编辑、提示词模板、写作 Skills、项目备份，它们带 .stage-set-legacy。
+- 设置里沿用旧面板的页只有模型编辑、提示词模板、写作 Skills、项目备份；页面内容在 .stage-set-inner 里，标题 .stage-set-head 之后。
 - 顶栏作品名从 RD-X3 起是按钮里单独的一段，之前是按钮本身，所以选择器写了两个。
 - 顶栏作品名按钮（作品菜单）出现，就说明这部作品已在外壳里打开，旅程拿它当「已打开」的信号。
 
@@ -712,7 +712,6 @@
 - 主进程的错误码在显示处按界面语言说明（#474）。先试把打开着的作品文件夹改名（真实触发，结果记进 measured.rename）； 改不动时让 kb:clear-all 返回会话失效码（与作品切换后守卫拒绝的返回同形）。中文、英文各从知识库清空一次并截图： 提示是登记的说明，不出现裸错误码。
 - 新建作品：选好上级文件夹后它被换成同名的新文件夹，主进程按授权目标已变化拒绝（#478 CodeRabbit 提的路径）。
 - RD-V 起新外壳里的旧按钮变体换成纸墨按钮，旧 default 成了 pi-btn--primary
-- RD-10 之前的外观配置只在旧键里：去掉 v3 键、写入旧键后重载，按旧主题迁成深色或浅色，不阻塞启动，旧键逐字节不变（供回滚）。 galaxy 与 paper 各走一遍，外壳偏好写成旧外壳也照样进纸墨外壳。
 - 第 1 章回到了草稿，但最后一章在写的仍是第 4 章，所以打开作品落在第 4 章；从章节列表点第 1 章打开的是这份新草稿。
 - RD-5 评审导览：空书房、新建作品进入设定页、补齐必填、设置三组与深色、回书房看书架与删除确认。配 --video 录评审视频。
 - 比较作品文件夹时，数据库这类每次内容不同的文件只比文件名。
@@ -813,3 +812,16 @@
 - 377 R1：蓝图页改了第 5 章标题并「保存此章」，流程脊的章节列表随之显示新标题。
 - 377 R2：点了第 4 章、正文还没读完就去设定，读完后第 4 章不把标签抢回来。
 - 记下界面发给主进程的最近一次带项目会话的调用参数，驱动用同一会话读数据库。
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/main.ts`
+
+- `explicitUserData`：安装包验证须让 Electron 定位器与 Chromium 的 profile 参数一致，普通启动沿用既有目录。（原文：Qualification already supplies this Chromium profile flag. Keep the same profile in Electron's locator too; ordinary launches retain their existing userData path.）
+- 即便验证使用隔离配置，也须排除对该配置的并发写者。（原文：The profile is isolated, but competing writers to that profile still require exclusion.）
+- 验证诊断只打印受控固定码，不得输出配置值。（原文：Controlled qualification errors have safe fixed codes; never print config values.）
+
+### `electron/services/release-official-homepage-smoke.ts`
+
+- `response`：主页验证跨渲染边界只发送固定无参意图，不传凭据、URL 或任意渲染数据。（原文：The string contains only the fixed no-argument trusted intent. The token, URL, and any arbitrary renderer data never cross this renderer boundary.）
+- `runReleaseOfficialHomepageSmoke`：安装包主页验证用隐藏本地文档及真实 preload，替换外链打开操作以保持离线。（原文：Runs from the packaged Electron main entry. It opens only a hidden local document with the packaged preload bridge; `openExternal` is substituted at the controller seam so this qualification cannot launch a browser or use a network connection.）

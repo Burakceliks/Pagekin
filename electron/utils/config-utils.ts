@@ -1,3 +1,4 @@
+import { ignoreFailureSync } from '../../src/shared/ignore-failure'
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -5,8 +6,6 @@ import { GlobalConfig } from '../../src/shared/ipc-channels'
 import { GLOBAL_CONFIG_PATH, VELA_HOME, assertGlobalDataReady, assertGlobalPathAccess } from '../services/app-data-locator'
 import { retryWhileWindowsFileBusy } from './windows-file-busy-retry'
 export { VELA_HOME, GLOBAL_CONFIG_PATH, MODELS_CONFIG_PATH, RECENT_PROJECTS_PATH } from '../services/app-data-locator'
-
-/** Compatibility function name; only the admitted canonical generation may be created. */
 
 export function ensureVelaHome() {
   assertGlobalDataReady()
@@ -27,10 +26,6 @@ export type JsonFileReadResult<T> =
   | { status: 'ok'; value: T }
   | { status: 'error'; error: unknown }
 
-/**
- * 区分“文件不存在”与“文件存在但不可读取/不可解析”。
- * 对全局配置做增量写入的调用方必须在 error 时拒绝覆盖原文件。
- */
 export function tryReadJsonFile<T>(filePath: string): JsonFileReadResult<T> {
   assertGlobalPathAccess(filePath)
   if (!fs.existsSync(filePath)) return { status: 'missing' }
@@ -62,23 +57,17 @@ export function writeJsonFile(filePath: string, data: unknown) {
   fs.mkdirSync(directory, { recursive: true })
 
   try {
-    // 同目录临时文件保证 rename 不会跨卷；wx 避免意外覆盖其他进程的临时文件。
     temporaryFile = fs.openSync(temporaryPath, 'wx', 0o600)
     fs.writeFileSync(temporaryFile, JSON.stringify(data, null, 2), 'utf-8')
     fs.fsyncSync(temporaryFile)
     fs.closeSync(temporaryFile)
     temporaryFile = undefined
 
-    // Windows Defender / 索引服务可能短暂阻止替换；只重试典型占用错误。
-    // 若最终仍失败，原文件保持原样，finally 只清理尚未安装的临时文件。
     retryWhileWindowsFileBusy(() => fs.renameSync(temporaryPath, filePath))
   } finally {
-    if (temporaryFile !== undefined) {
-      try {
-        fs.closeSync(temporaryFile)
-      } catch {
-        // 保留原始写入异常；下面仍会尝试清理临时文件。
-      }
+    const descriptor = temporaryFile
+    if (descriptor !== undefined) {
+      ignoreFailureSync(`Failed to close temporary config file ${temporaryPath}`, () => fs.closeSync(descriptor))
     }
     try {
       fs.unlinkSync(temporaryPath)

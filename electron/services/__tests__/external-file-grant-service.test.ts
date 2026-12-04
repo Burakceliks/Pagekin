@@ -407,7 +407,6 @@ describe('ExternalFileGrantService 精确路径授权（供仍以路径为入参
     expect(fs.existsSync(target)).toBe(false)
     expect(grants.resolveExactPath({ grantId: grant.grantId, webContentsId: 17, operation: 'create' }))
       .toBe(path.join(fs.realpathSync.native(root), 'backup.ainovel'))
-    // 单次授权：消费后即删除，不能重放。
     expect(grants.activeCount()).toBe(0)
     expect(() => grants.resolveExactPath({ grantId: grant.grantId, webContentsId: 17, operation: 'create' }))
       .toThrow('EXTERNAL_FILE_GRANT_NOT_FOUND')

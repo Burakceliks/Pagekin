@@ -38,10 +38,8 @@ Output the complete revised chapter as plain prose only, without a preface, expl
 export interface RefineFromReviewParams extends ReviewRevisionCommandSource {
   confirmedReviewContent?: string
   reviewSourceId?: number
-  /** @deprecated Only the persisted confirmation is a revision input. */
   reviewReport?: string
   reviewFileName?: string
-  /** @deprecated Author guidance is read from the persisted confirmation. */
   userRefinePrompt?: string
 }
 
@@ -57,10 +55,10 @@ export class RefineFromReviewCommand extends ReviewRevisionCommand {
   override execute(params: CommandExecuteParams): Promise<string> {
     if (!this.requested.recoveryHandle) {
       if (!Number.isSafeInteger(this.requested.reviewSourceId) || (this.requested.reviewSourceId ?? 0) <= 0) {
-        return Promise.reject(authorError(params.context.interfaceLocale, { note: note('审稿修稿需要已保存的人工确认快照，未调用模型。', 'Review-based revision requires a saved human-confirmed review snapshot. The model was not called.') }))
+        return Promise.reject(authorError(params.context.interfaceLocale, { note: note('审稿修稿需要已保存的人工确认快照，未调用模型。', 'Review-based revision requires a saved human-confirmed review snapshot. The model was not called.', '確認済みのレビューが保存されていないため、モデルに改稿を依頼しませんでした。') }))
       }
       if (!parseHumanConfirmedReviewSnapshot(this.requested.confirmedReviewContent ?? '')) {
-        return Promise.reject(authorError(params.context.interfaceLocale, { note: note('审稿修稿需要有效的人工确认快照，未调用模型。', 'Review-based revision requires a valid human-confirmed review snapshot. The model was not called.') }))
+        return Promise.reject(authorError(params.context.interfaceLocale, { note: note('审稿修稿需要有效的人工确认快照，未调用模型。', 'Review-based revision requires a valid human-confirmed review snapshot. The model was not called.', '確認済みのレビューの記録が無効なため、モデルに改稿を依頼しませんでした。') }))
       }
     }
     return super.execute(params)
@@ -72,11 +70,11 @@ export class RefineFromReviewCommand extends ReviewRevisionCommand {
     }
     const frozen = prepared.materials
     const confirmation = frozen.confirmation?.snapshot
-    if (!confirmation?.sourceDraft || !hasIncludedReviewItems(confirmation)) throw authorError(params.context.interfaceLocale, { note: note('缺少有效的已确认审稿清单，请重新确认。', 'A valid confirmed review checklist is required. Confirm the review again.') })
+    if (!confirmation?.sourceDraft || !hasIncludedReviewItems(confirmation)) throw authorError(params.context.interfaceLocale, { note: note('缺少有效的已确认审稿清单，请重新确认。', 'A valid confirmed review checklist is required. Confirm the review again.', '有効な確認済みレビューチェックリストがありません。もう一度確認してください。') })
     params.callbacks.log(workflowUiText(params.context, '正在根据已确认的审稿项精准修复...', 'Revising from the confirmed review checklist...'))
     const projectSession = requireWorkflowProjectSession(params.context)
     const template = await resolvePromptTemplate('refine_from_review', projectSession, frozen.writingLanguage)
-    if (!template) throw authorError(params.context.interfaceLocale, { note: note('未找到审稿修复模板', 'The review-based revision template was not found.') })
+    if (!template) throw authorError(params.context.interfaceLocale, { note: note('未找到审稿修复模板', 'The review-based revision template was not found.', 'レビューに基づく改稿用のテンプレートが見つかりません。') })
     const current = { projectId: projectSession.projectId, epoch: projectSession.leaseId }
     const aiReviewSourceId = `review:confirmed:${frozen.confirmation!.reviewSourceId}`
     const render = (admitted: ReviewRevisionMaterialAdmission['admitted']) => {
@@ -100,7 +98,7 @@ export class RefineFromReviewCommand extends ReviewRevisionCommand {
         this.nonMaterialUnits(params, bare.prompt, bare.systemRole))
     } catch (error) {
       if (!(error instanceof ChapterMaterialCapacityError)) throw error
-      throw authorError(params.context.interfaceLocale, { note: note('审稿修稿必需材料超出上下文容量，已停止修稿。请精简必需材料后重试。', 'The confirmed review checklist exceeds the context capacity, so the revision stopped. Trim the review items and try again.') })
+      throw authorError(params.context.interfaceLocale, { note: note('审稿修稿必需材料超出上下文容量，已停止修稿。请精简必需材料后重试。', 'The confirmed review checklist exceeds the context capacity, so the revision stopped. Trim the review items and try again.', 'レビューに基づく改稿に必要な資料がモデルの入力上限を超えたため、改稿を停止しました。必要な資料を短くしてから、もう一度お試しください。') })
     }
     const { prompt, systemRole } = render(admission.admitted)
     await this.bindMaterialDecision(params, admission.decision, prompt)

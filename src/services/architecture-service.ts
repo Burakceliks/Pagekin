@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../shared/ignore-failure'
 import type { NovelConfig, ProjectSessionContext } from '../shared/ipc-channels'
 import type { GenerationRecoveryContext } from '../shared/generation-owner-contract'
 import { CANONICAL_PROJECT_DIRECTORY } from '../shared/project-format'
@@ -14,12 +15,13 @@ export async function readArchCheckpointWithOutline(projectSession: ProjectSessi
   outline: GenerationRecoveryContext | null
 }> {
   const { projectPath } = projectSession
-  const result = await ipc.invokeWithProjectSession(projectSession, 'fs:read-json', `${projectPath}/${CANONICAL_PROJECT_DIRECTORY}/partial_arch.json`, projectPath)
-    .catch(() => null)
+  const result = await ignoreFailure('partial_arch.json unavailable', () =>
+    ipc.invokeWithProjectSession(projectSession, 'fs:read-json', `${projectPath}/${CANONICAL_PROJECT_DIRECTORY}/partial_arch.json`, projectPath))
   const checkpoint = result?.success === true ? (result as { data?: Record<string, unknown> }).data : undefined
   const handle = architectureRecoveryHandle(checkpoint, 'synopsis', projectSession.projectId)
   if (!checkpoint || !handle) return { checkpoint, outline: null }
-  const outline = await ipc.invokeWithProjectSession(projectSession, 'generation:read-context', { handle }).catch(() => null)
+  const outline = await ignoreFailure('outline recovery context unavailable', () =>
+    ipc.invokeWithProjectSession(projectSession, 'generation:read-context', { handle })) ?? null
   if (!outline?.plotOutlineRecovery || planningRecoverable(outline)) return { checkpoint, outline }
   return { checkpoint: Object.fromEntries(Object.entries(checkpoint).filter(([key]) => !key.startsWith('synopsis_'))), outline }
 }

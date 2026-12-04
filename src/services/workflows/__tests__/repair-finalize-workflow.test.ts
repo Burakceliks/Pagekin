@@ -87,7 +87,6 @@ function postProcessStatus(characterOk = true, notesOk = true): PostProcessStatu
   }
 }
 
-/** 上次后处理留下一个失败的角色状态步骤：整卡重试会选中它。其他通道不该被调用。 */
 function failedCharacterRun(channel: string) {
   if (channel === 'db:post-process-get-latest-run') {
     return { id: 9, triggerSourceType: 'chapter_finalize', triggerSourceId: '3', sourceLabel: '第3章定稿', allCriticalPassed: true, createdAt: '', updatedAt: '' }
@@ -362,11 +361,14 @@ describe('createRepairFinalizeWorkflow', () => {
       await expect(retryCard([englishRow])).rejects.toThrow('后处理修复失败：导入知识库。')
     })
 
-    it('英文运行在日文界面修复失败：报错句是英文，步骤名与分隔符跟句子同用英文', async () => {
-      useLocaleStore.setState({ locale: 'en-US', interfaceLocale: 'ja-JP' })
+    it.each([
+      ['ja-JP', '日文步骤名与「、」', '後処理の修復に失敗しました（ナレッジベースに取り込む、章のプロット要点）。'],
+      ['en-US', '英文步骤名与逗号', 'Post-processing repair failed: Import into knowledge base, Chapter plot notes.'],
+    ] as const)('英文运行在 %s 界面修复失败时使用%s', async (interfaceLocale, _description, expected) => {
+      useLocaleStore.setState({ locale: 'en-US', interfaceLocale })
       const rows = [{ stepKey: 'kb_import', ok: false, errorMsg: '向量服务没有响应' }, { stepKey: 'chapter_notes', ok: false, errorMsg: '模型长时间没有响应' }]
       postProcess.execute.mockResolvedValue(statusOf(rows))
-      await expect(retryCard(rows)).rejects.toThrow('Post-processing repair failed: Import into knowledge base, Chapter plot notes.')
+      await expect(retryCard(rows)).rejects.toThrow(expected)
     })
 
     it('reruns only once: a second report that the notes no longer count is left for the author to retry', async () => {

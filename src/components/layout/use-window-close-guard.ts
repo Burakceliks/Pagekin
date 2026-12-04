@@ -15,10 +15,6 @@ export interface ExitRequest {
   workflowBlocked?: boolean
 }
 
-/**
- * 主进程关窗前发来 window:close-requested，渲染端必须回复，否则窗口关不掉。
- * App 在外壳之外调用一次，外壳渲染出错时也照样回复；外壳只负责呈现确认对话框。
- */
 export function useWindowCloseGuard() {
   const [exitRequest, setExitRequest] = useState<ExitRequest | null>(null)
   const [exitBusy, setExitBusy] = useState(false)

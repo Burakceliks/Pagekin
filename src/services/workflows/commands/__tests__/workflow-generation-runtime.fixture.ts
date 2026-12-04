@@ -119,5 +119,4 @@ export function createWorkflowRuntimeDependencies(
   }
 }
 
-/** Default test adapter for ordinary workflow-command fixtures. */
 export const workflowRuntimeDependencies = createWorkflowRuntimeDependencies()

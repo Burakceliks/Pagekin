@@ -15,7 +15,6 @@ export function isAgentDomainToolCurrent(db: Database.Database, receipt: AgentDo
   return !!current && textHash(JSON.stringify(current)) === receipt.afterHash
 }
 
-/** Called only inside the captured project's transaction, with a confirmed actual action. */
 export function commitAgentDomainTool(db: Database.Database, toolCallId: string, name: string, args: Record<string, unknown>): AgentDomainToolReceipt {
   if (!db.inTransaction || !['propose_novel_config', 'propose_chapter_blueprint'].includes(name)) fail()
   const candidate = args.changes

@@ -38,7 +38,6 @@ import { useLocaleStore } from '../../../src/stores/locale-store'
 import type { MainGenerationRunHandle } from '../../../src/services/generation/generation-runtime'
 import { GenerationRunRepository } from '../../repositories/generation-run-repository'
 import { PLOT_OUTLINE_PROTOCOL, renderPlotOutlineSynopsis } from '../../../src/shared/plot-outline-contract'
-import { clearProjectCustomPrompts } from '../../../src/services/prompt-templates'
 import { exportPortableProject } from '../../services/project-archive-service'
 import { restorePortableProject } from '../../services/project-restore-service'
 import { readPortableRuntimeFreeze } from '../../services/portable-runtime-freeze'
@@ -79,7 +78,7 @@ beforeEach(() => {
   session = { projectId: project.projectId, projectPath: project.rootPath, leaseId: lease.leaseId }
   sender.send.mockClear()
 })
-afterEach(() => { closeProjectDatabase(); projectAccess.invalidateCurrentSession(); useProjectStore.setState({ currentProject: null }); clearProjectCustomPrompts(); vi.unstubAllGlobals(); vi.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true }) })
+afterEach(() => { closeProjectDatabase(); projectAccess.invalidateCurrentSession(); useProjectStore.setState({ currentProject: null }); vi.unstubAllGlobals(); vi.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true }) })
 type TestedChannels = GenerationOwnerChannels & FinalizedCharacterGenerationChannels & ReviewRevisionGenerationInvokeChannels & FinalizationGenerationChannels
 function invoke<C extends keyof TestedChannels>(channel: C, ...args: TestedChannels[C]['args']) {
   return mocks.handlers.get(channel)!({ sender }, ...args, { ...session }) as Promise<TestedChannels[C]['return']>
@@ -288,7 +287,7 @@ describe('generation public IPC with actual project authority and SQLite', () =>
     const run = await invoke('generation:begin', selection)
     const failed = await invoke('generation:execute', { handle: run.handle, invocationNonce: 'original',
       task: { purpose: 'chapter-draft-short-outline', output: 'visible-text', messages: [{ role: 'user', content: prompt }] } })
-    const failedAttemptId = failed.outcome.receipt.visibleArtifact!.attemptId
+    const failedAttemptId = failed.outcome.receipt.visibleArtifact.attemptId
     await invoke('generation:pause', run.handle)
     const resumed = await invoke('generation:resume', run.handle)
     const before = getProjectDb()!.prepare('SELECT * FROM generation_attempts WHERE attempt_id=?').get(failedAttemptId)
@@ -326,7 +325,6 @@ describe('generation public IPC with actual project authority and SQLite', () =>
     const kb = await knowledgeBaseLoader.load()
     return kb.importText(content, fileName, session.projectPath, 'openai', { provider: '', baseUrl: '', apiKey: '' })
   }
-  /** 照定稿后处理的顺序：先提交定稿，再导入知识库，最后登记文档身份。 */
   async function finalizeIntoKnowledge(chapterNumber: number, title: string, content: string, link = true) {
     const draftId = DraftRepository.create({ chapterNumber, source: 'write', content, wordCount: content.length })
     const targetFileName = `第${chapterNumber}章 ${title}.txt`
@@ -393,10 +391,6 @@ describe('generation public IPC with actual project authority and SQLite', () =>
     expect(getProjectDb()!.prepare('SELECT COUNT(*) FROM generation_roots').pluck().get()).toBe(0)
     expect(fetch).not.toHaveBeenCalled()
   })
-  /**
-   * 写正文的请求停在知识库门闩上时作者点了取消：取消照产品里的路径走（store 取消 → 主进程取消生成根），
-   * inWindow 是同一时刻主进程里发生的事。请求放行后的拒绝原样交给 store，看运行最后记成什么。
-   */
   async function draftRejectedAfterCancel(inWindow: (handle: MainGenerationRunHandle) => Promise<unknown>) {
     await seedKnowledge()
     const fetch = stream()
@@ -483,8 +477,6 @@ describe('generation public IPC with actual project authority and SQLite', () =>
     expect(fetch).not.toHaveBeenCalled()
   })
   it('admits a chapter draft that carries the sanitized material decision of its own admission', async () => {
-    // S10B 步骤 3：写稿入口在 prepare 之后才拿到准入裁决，所以收据必须能与已签发的
-    // preparation 并存——它不属于「准备期冻结源」，但必须被冻进运行并折进上下文指纹。
     const fetch = stream(), fixture = await selectedSourceFixture()
     const prepared = await invoke('generation:prepare-draft-context', fixture.prepareRequest)
     const decision = materialDecision()
@@ -636,13 +628,13 @@ describe('generation public IPC with actual project authority and SQLite', () =>
   })
   it.each(['core', 'template'])('rejects a changed %s at the actual formal commit channel and keeps the candidate', async source => {
     stream()
-    const template = path.join(getProjectDataRoot(session.projectPath), 'prompts/first_chapter_draft.json')
+    const template = path.join(getProjectDataRoot(session.projectPath), 'prompts/first_chapter_draft.zh-CN.json')
     fs.mkdirSync(path.dirname(template), { recursive: true })
-    fs.writeFileSync(template, JSON.stringify({ key: 'first_chapter_draft', content: '作者模板原文' }))
+    fs.writeFileSync(template, JSON.stringify({ key: 'first_chapter_draft', writingLanguage: 'zh-CN', content: '作者模板原文' }))
     const run = await invoke('generation:begin', request)
     await invoke('generation:execute', { handle: run.handle, invocationNonce: 'candidate', task: { purpose: 'draft', output: 'visible-text', messages: [{ role: 'user', content: '中文正文' }] } })
     if (source === 'core') getProjectDb()!.exec("UPDATE project_core SET global_guidance='作者更新约束'")
-    else fs.writeFileSync(template, JSON.stringify({ key: 'first_chapter_draft', content: '作者新模板' }))
+    else fs.writeFileSync(template, JSON.stringify({ key: 'first_chapter_draft', writingLanguage: 'zh-CN', content: '作者新模板' }))
     const before = ProjectCoreRepository.get()
     const result = await mocks.handlers.get('db:project-core-commit-generated')!({ sender },
       { data: { worldbuilding: '不得覆盖的生成设定' }, aiSources: { worldSetting: { kind: 'filled', hash: '0000abcd' } }, generationRunHandle: run.handle }, session.projectPath, session)
@@ -652,9 +644,9 @@ describe('generation public IPC with actual project authority and SQLite', () =>
     expect((await invoke('generation:read', run.handle)).candidates?.[0].text).toBe('中文候选')
   })
   it('checks live source bytes and writes once in the same actual SQLite transaction', async () => {
-    const template = path.join(getProjectDataRoot(session.projectPath), 'prompts/first_chapter_draft.json')
+    const template = path.join(getProjectDataRoot(session.projectPath), 'prompts/first_chapter_draft.zh-CN.json')
     fs.mkdirSync(path.dirname(template), { recursive: true })
-    fs.writeFileSync(template, JSON.stringify({ key: 'first_chapter_draft', content: '原始模板' }))
+    fs.writeFileSync(template, JSON.stringify({ key: 'first_chapter_draft', writingLanguage: 'zh-CN', content: '原始模板' }))
     const run = await invoke('generation:begin', request), database = getProjectDb()!
     const originalRead = fs.readFileSync, sourceTransactions: boolean[] = []
     vi.spyOn(fs, 'readFileSync').mockImplementation((...args: Parameters<typeof fs.readFileSync>) => {
@@ -785,7 +777,7 @@ describe('chapter outline command through registered main IPC and formal CAS', (
     if (options.customTemplate) {
       const dir = path.join(getProjectDataRoot(session.projectPath), 'prompts')
       fs.mkdirSync(dir, { recursive: true })
-      fs.writeFileSync(path.join(dir, 'synopsis.json'), JSON.stringify({ key: 'synopsis', name: '作者自定义', content: '以行动和后果组织当前章。', variables: {} }))
+      fs.writeFileSync(path.join(dir, 'synopsis.zh-CN.json'), JSON.stringify({ key: 'synopsis', writingLanguage: 'zh-CN', name: '作者自定义', content: '以行动和后果组织当前章。', variables: {} }))
     }
     const syncProject = () => useProjectStore.setState({ currentProject: { id: session.projectId, path: session.projectPath,
       name: '合成小说', sessionLease: session.leaseId, novelConfig: config, characterStates: '', createdAt: '', updatedAt: '' } })
@@ -939,7 +931,6 @@ describe('chapter outline command through registered main IPC and formal CAS', (
       expect(ProjectCoreRepository.get(restored)!.synopsis).toBe(synopsis)
       expect(restored.prepare('SELECT binding_json FROM generation_runs WHERE run_id=?').pluck().get(handle.runId)).toBe('{}')
       expect(readPortableRuntimeFreeze(restoredRoot).isFrozen('generation_runs', handle.runId)).toBe(true)
-      // 导入后的冻结历史原样带着原作品号：只有原作品号能在索引里认出它。
       const index = runIndexOf(restored)
       expect(index.lookup(click => click.projectId === session.projectId).hits.map(entry => entry.runId)).toEqual([handle.runId])
       expect(index.lookup(click => click.projectId !== session.projectId).hits).toEqual([])
@@ -1038,7 +1029,7 @@ describe('chapter outline command through registered main IPC and formal CAS', (
     if (changed === 'other-core') getProjectDb()!.prepare('UPDATE project_core SET worldbuilding=?').run('作者更新世界观')
     if (changed === 'prompt') {
       const dir = path.join(getProjectDataRoot(session.projectPath), 'prompts')
-      fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'synopsis.json'), JSON.stringify({ key: 'synopsis', content: '新模板' }))
+      fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'synopsis.zh-CN.json'), JSON.stringify({ key: 'synopsis', writingLanguage: 'zh-CN', content: '新模板' }))
     }
     if (changed === 'model') model.temperature = 0.1
     const saved = ProjectCoreRepository.get()!

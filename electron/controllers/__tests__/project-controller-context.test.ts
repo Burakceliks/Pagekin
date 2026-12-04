@@ -60,7 +60,6 @@ const mocks = vi.hoisted(() => ({
     leaseId: string
   },
   leaseSequence: 0,
-  /** 作者在设置里保存过的界面语言；没保存时主进程按系统语言选。 */
   storedLocale: undefined as undefined | 'zh-CN' | 'en-US',
   systemLocale: 'zh-CN',
   projectPeekService: {
@@ -108,7 +107,6 @@ vi.mock('../../database', () => ({
     const resolved = path.resolve(projectPath)
     mocks.initCalls.push(resolved)
     mocks.initVerified.push(verified)
-    // Mirrors the production initializer's `.vela/vela.db` parent creation.
     mocks.createdVelaDirectories.add(path.join(resolved, '.vela'))
     if (mocks.failInitPaths.has(resolved)) {
       throw new Error(`cannot initialize ${resolved}`)
@@ -523,7 +521,6 @@ describe('project controller project identity', () => {
     expect(mocks.initCalls).not.toEqual([])
   })
 
-  // #702：长篇升级要半分钟，放在 worker 里跑；期间旧书照常开着，验完才换库。
   it('project:open：另一本书在 worker 里升级校验，验完才换库，换库用的就是这次校验', async () => {
     let verified!: (value: unknown) => void
     mocks.verifyCanonicalProjectData.mockImplementationOnce(() => new Promise(resolve => { verified = resolve }))
@@ -727,8 +724,6 @@ describe('project controller project identity', () => {
       dbReady: true,
     })
 
-    // `initProjectDatabase` creates `<root>/.vela/vela.db` in production. A
-    // renderer-supplied ordinary directory must never reach that authority.
     expect(mocks.initCalls).toEqual([projectD, projectA])
     expect(mocks.initCalls).not.toContain(ordinaryDirectory)
     expect(mocks.createdVelaDirectories).not.toContain(path.join(ordinaryDirectory, '.vela'))
@@ -1045,8 +1040,6 @@ describe('project controller project identity', () => {
   it('fails closed rather than reviving an old same-root lease after that lease expires during recovery', async () => {
     mocks.failCorePaths.add(projectD)
     mocks.onCoreGet = () => {
-      // Same root, but a later open has already issued a new lease. The old
-      // operation's snapshot is no longer trusted even though its path matches.
       mocks.activeSession = {
         kind: 'manifest',
         projectId: 'project-A',
@@ -1549,7 +1542,6 @@ describe('legacy project copy import target grant', () => {
   })
 })
 
-// #702：强杀书童后马上重开，旧进程还没拆掉 project.db-shm 的映射段，SQLite 首个连接截断它时报这个错。
 const shmStillMapped = () => Object.assign(new Error('disk I/O error'), { name: 'SqliteError', code: 'SQLITE_IOERR_TRUNCATE' })
 
 describe('project:open：作品文件暂时被占用（#702）', () => {

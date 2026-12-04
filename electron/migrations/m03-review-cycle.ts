@@ -23,10 +23,6 @@ const integer = (value: unknown, minimum = 0): value is number => Number.isSafeI
 const record = (value: unknown): Record<string, unknown> | null => value !== null && typeof value === 'object'
   && !Array.isArray(value) ? value as Record<string, unknown> : null
 
-/**
- * 证明里随版本不同的那几项。封存只把 v1 的这几项换成 v2 的，其余核对原样；
- * 封存前后这一项都过，循环的结论才不因封存改变（ADR-0031 决定 8）。
- */
 export function versionedProofFieldsOk(context: Record<string, unknown>): boolean {
   return context.version === 1
     ? !!context.config && typeof context.characterStates === 'string' && typeof context.worldbuilding === 'string'
@@ -52,7 +48,6 @@ export interface M03FindingDescriptor {
   confirmationItemIndex: number | null
 }
 
-/** Canonical order is finding identity order; a null span is the explicit unverified-anchor marker. */
 export function canonicalM03FindingSetHash(findings: readonly M03FindingDescriptor[]): string {
   const immutable = findings.map(finding => ({ findingId: finding.findingId,
     sourceProjectId: finding.source.projectId, sourceEpoch: finding.source.epoch, sourceId: finding.source.sourceId,
@@ -116,7 +111,6 @@ CREATE TABLE review_findings (
    OR (status<>'author-waived' AND confirmation_item_index IS NULL))
 );`
 
-/** The central runner owns the transaction and user_version. Existing reviews are deliberately not inferred or backfilled. */
 export function applyM03ReviewCycle(db: Database.Database): void {
   if (!db.inTransaction) throw new Error('REVIEW_CYCLE_MIGRATION_TRANSACTION_REQUIRED')
   for (const table of ['reviews', 'revisions', 'generation_roots', 'generation_runs', 'generation_attempts']) {
@@ -132,10 +126,6 @@ export const M06_REVIEW_CYCLE_MERGE_SQL = `CREATE TABLE review_cycle_merges (
  body TEXT NOT NULL
 );`
 
-/**
- * Only a still-current, hash-matched v6 merge can supply a historical snapshot.
- * 哈希对不上的合并在 v6 已经验不过，这里不补快照，迁移后照旧验不过；放不放行由通道的校验决定（ADR-0029）。
- */
 export function applyM06ReviewCycleMerge(db: Database.Database): void {
   if (!db.inTransaction) throw new Error('REVIEW_CYCLE_MIGRATION_TRANSACTION_REQUIRED')
   const merged = db.prepare(`SELECT rc.cycle_id,rc.merged_hash,c.body FROM review_cycles rc
@@ -311,30 +301,22 @@ function exactSchema(db: Database.Database, table: string, columns: readonly str
 
 type CycleTables = { mergeTable: boolean; draftRows: 'drafts_all' | 'drafts' }
 
-/** v7 起必须有合并快照表。 */
 function cycleTables(db: Database.Database): CycleTables | null {
   const mergeTable = Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='review_cycle_merges'").get())
-  // drafts 自 M07 起不含回收站，直接读会让删过章的作品校验失败。
   const draftRows = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='drafts_all'").get() ? 'drafts_all' : 'drafts'
   if (!mergeTable && Number(db.pragma('user_version', { simple: true })) >= 7) return null
   return { mergeTable, draftRows }
 }
 
 export interface UnprovableReviewCycle {
-  /** TEXT 主键允许 NULL；为 NULL 的循环无法按主键放行，总是算新增失败。 */
   cycleId: string | null
   location: DamagedReviewCycle
 }
 export interface M03Inspection {
-  /** 为假时 unprovable 为空，整本拒绝。 */
   structureOk: boolean
   unprovable: readonly UnprovableReviewCycle[]
 }
 
-/**
- * 全书校验，只在迁移注册表的校验里跑：升级旧作品、verifyProjectSqlite、备份与导出、存档导入。仓库读写用 verifyM03ReviewCycleById。
- * 验不过的循环列成清单，由调用方按通道决定放不放行（ADR-0029）。
- */
 export function inspectM03ReviewCycles(db: Database.Database): M03Inspection {
   const broken: M03Inspection = { structureOk: false, unprovable: [] }
   try {
@@ -358,7 +340,6 @@ export function inspectM03ReviewCycles(db: Database.Database): M03Inspection {
       'cycle_id TEXT NOT NULL REFERENCES review_cycles(cycle_id) ON DELETE CASCADE',
       "status IN ('unverified','author-waived')", "span_unit='utf16-code-unit'", "status='author-waived'",
     ])) return broken
-    // TEXT 主键允许 NULL，外键也不查 NULL：无主快照只有这里能拦下。
     if (tables.mergeTable && db.prepare('SELECT 1 FROM review_cycle_merges WHERE cycle_id IS NULL LIMIT 1').get()) return broken
     const cycles = db.prepare('SELECT * FROM review_cycles ORDER BY cycle_id').all() as CycleRow[]
     const unprovable = cycles.filter(cycle => { try { return !verifyCycle(db, tables, cycle) } catch { return true } })
@@ -372,7 +353,6 @@ export function verifyM03ReviewCycle(db: Database.Database): boolean {
   return structureOk && unprovable.length === 0
 }
 
-/** 结构坏了，或有 `accepted` 之外的循环验不过，就拒绝。`accepted` 不传即从严（导入、恢复）。 */
 export function assertM03ReviewCycle(db: Database.Database, accepted?: AcceptedReviewCycleFailures): true {
   const { structureOk, unprovable } = inspectM03ReviewCycles(db)
   if (!structureOk) throw new SchemaMigrationError('MIGRATION_VERIFICATION_FAILED')
@@ -383,29 +363,19 @@ export function assertM03ReviewCycle(db: Database.Database, accepted?: AcceptedR
   return true
 }
 
-/** 现在验不过的循环主键。没有循环表或结构坏了时为空：那时由 assertM03ReviewCycle 整本拒绝，不存在可放行的循环。 */
 export function unprovableReviewCycleIds(db: Database.Database): ReadonlySet<string> {
   return new Set(inspectM03ReviewCycles(db).unprovable.flatMap(item => item.cycleId === null ? [] : [item.cycleId]))
 }
 
-/**
- * 迁移前已经验不过的循环，第一次用到时才扫。原地迁移的库，迁移前的校验通过后调 `freezeIfUnread()`：
- * 那次校验没取它，迁移前就没有坏循环，迁移新弄坏的不能算成已有的。
- */
 export function priorReviewCycleFailures(db: Database.Database): { accepted: AcceptedReviewCycleFailures; freezeIfUnread(): void } {
   let ids: ReadonlySet<string> | undefined
   return { accepted: () => (ids ??= unprovableReviewCycleIds(db)), freezeIfUnread: () => { ids ??= new Set() } }
 }
 
-/**
- * 这条循环属于哪一章。循环自己的审稿证据要指向这次审稿，冻结的来源（草稿、章号、版本）要与审稿行和草稿行一致，
- * 才报章节；任何一处对不上或读不出，就不报，免得指错章。
- */
 function cycleLocation(db: Database.Database, { draftRows }: CycleTables, cycle: CycleRow): DamagedReviewCycle {
   const unknown: DamagedReviewCycle = { chapterNumber: null, chapterTitle: '', inTrash: false }
   try {
     const outboxRows = draftRows === 'drafts_all' ? 'finalization_outbox_all' : 'finalization_outbox'
-    // 审稿可能指向被替换的旧定稿；章名取同一删除组里唯一的当前定稿，取不到才用这一稿自己的。
     const trashTitle = draftRows === 'drafts_all'
       ? `(SELECT CASE WHEN COUNT(*)=1 THEN MAX(o.chapter_title) END FROM drafts_all p JOIN finalization_outbox_all o ON o.draft_id=p.id
           WHERE d.status='deleted' AND p.deletion_id=d.deletion_id AND p.chapter_number=d.chapter_number AND p.deleted_from_status='finalized')`
@@ -431,13 +401,11 @@ function cycleLocation(db: Database.Database, { draftRows }: CycleTables, cycle:
     })
     if (!pinned) return unknown
     const inTrash = row.status === 'deleted'
-    // 回收站里那一项按它自己定稿时的章名；同章号可能已重写，蓝图标题是新章的。
     const chapterTitle = (inTrash ? row.ownTitle : row.blueprintTitle ?? row.ownTitle) ?? ''
     return { chapterNumber: row.chapterNumber, chapterTitle, inTrash }
   } catch { return unknown }
 }
 
-/** 只校验这一条循环；全库外键和结构检查已在打开作品时做过，见 verifyOpenedSchema。 */
 export function verifyM03ReviewCycleById(db: Database.Database, cycleId: string): boolean {
   try {
     if (db.pragma('foreign_keys', { simple: true }) !== 1) return false
@@ -450,7 +418,6 @@ export function verifyM03ReviewCycleById(db: Database.Database, cycleId: string)
 function verifyCycle(db: Database.Database, { mergeTable, draftRows }: CycleTables, cycle: CycleRow): boolean {
   const mergeSnapshot = mergeTable ? db.prepare('SELECT body FROM review_cycle_merges WHERE cycle_id=?')
     .get(cycle.cycle_id) as { body: string } | undefined : undefined
-  // 已合并 ⇔ 有合并快照行；孤儿快照由全书校验的 foreign_key_check 挡。
   if (mergeTable && (cycle.revision_status === 'merge-committed') !== Boolean(mergeSnapshot)) return false
   if (!nonempty(cycle.cycle_id) || !nonempty(cycle.root_action_id) || !integer(cycle.review_id, 1)
     || !HASH.test(cycle.review_content_hash) || !HASH.test(cycle.source_hash) || !HASH.test(cycle.finding_set_hash)
@@ -464,7 +431,6 @@ function verifyCycle(db: Database.Database, { mergeTable, draftRows }: CycleTabl
     || hash(review.source_content) !== cycle.source_hash) return false
   const root = db.prepare('SELECT action_json,blocked_code FROM generation_roots WHERE root_action_id=?').get(cycle.root_action_id) as {
     action_json: string; blocked_code: string | null } | undefined
-  // 证据尝试都在这条根下；封存的根里是占位值，不能当证据。
   if (!root || root.blocked_code === GENERATION_LEDGER_UNREADABLE) return false
   const action = JSON.parse(root.action_json) as Record<string, unknown>
   if (!nonempty(action.projectId) || !nonempty(action.epoch)) return false

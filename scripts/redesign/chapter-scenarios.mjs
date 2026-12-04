@@ -167,7 +167,7 @@ async function openTiming(page, target, text) {
 
 const COMMIT_REVIEW = 'review-revision:commit-review'
 
-async function rereviewChapter3({ app, page, fake }, { unsaved = false } = {}) {
+export async function rereviewChapter3({ app, page, fake }, { unsaved = false } = {}) {
   await chapterView.open(page, 3)
   const reviewsBefore = fake.chats.filter(chat => chat.kind === 'review').length
   const reviewRequests = () => fake.chats.filter(chat => chat.kind === 'review').length - reviewsBefore
@@ -190,7 +190,7 @@ async function rereviewChapter3({ app, page, fake }, { unsaved = false } = {}) {
   }
 }
 
-async function reopenRunSheet({ page, reload }) {
+export async function reopenRunSheet({ page, reload }) {
   await reload()
   await stage.openFromLibrary(page, STAGE_SAMPLE.name)
   await runSheet.openFromPalette(page)
@@ -342,6 +342,20 @@ export const CHAPTER_SCENARIOS = {
     assert.equal(await chapterView.reviseButton(page).isEnabled(), true)
     assert.deepEqual(await sheetLayout(page), { sheets: ['审稿报告'], overlap: false }, '审稿完成后只开审稿侧页，不盖住纸面')
     await assertContrast(page, CONTRAST.sheet, '审稿侧页')
+    const stats = await sheet.locator('.pi-sheet-body').evaluate(async body => {
+      const grid = body.querySelector('.pi-stats').getBoundingClientRect()
+      const fields = [...body.querySelectorAll('.pi-stat-label, .pi-stat-value')].map(field => field.getBoundingClientRect())
+      const overflowing = body.scrollHeight > body.clientHeight
+      body.scrollTop = body.scrollHeight
+      await new Promise(requestAnimationFrame)
+      const scrolled = body.scrollTop > 0
+      body.scrollTop = 0
+      return { gridHeight: Math.round(grid.height), fieldHeights: fields.map(box => Math.round(box.height)),
+        fieldsInside: fields.every(box => box.height > 0 && box.top >= grid.top && box.bottom <= grid.bottom), overflowing, scrolled }
+    })
+    assert.deepEqual({ ...stats, gridHeight: stats.gridHeight > 0, fieldHeights: stats.fieldHeights.length }, { gridHeight: true, fieldHeights: 6, fieldsInside: true, overflowing: true, scrolled: true },
+      `内容多的审稿报告顶部三个统计格完整可见，其余照常滚动：${JSON.stringify(stats)}`)
+    return stats
   } },
 
   'chapter-write-after-edited-chain': { model: true, setup: seed({ extra: async ({ page, invoke, path, session }) => {

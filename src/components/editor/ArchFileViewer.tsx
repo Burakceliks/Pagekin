@@ -54,8 +54,6 @@ import {
 import { note } from '../../shared/failure'
 
 
-/** 与 Sidebar / WorldBuildingEditor 保持一致的架构文件元信息 */
-/** 视图头与生成按钮的名字取 ARCH_STEP_NAMES；角色名单一节在这里看到的是名单的只读全文。 */
 const ARCH_META: Record<ArchStepKey, { iconName: string; view: readonly [string, string]; desc: string; descEn: string }> = {
   premise: { iconName: 'target', view: ARCH_STEP_NAMES.premise, desc: 'Logline、核心冲突、金手指定位', descEn: 'Logline, central conflict, and story hook' },
   characters: { iconName: 'users', view: ['角色名单全文', 'Cast as text'], desc: '角色弧光、关系网、矛盾交织', descEn: 'Character arcs, relationships, and conflicts' },
@@ -63,15 +61,10 @@ const ARCH_META: Record<ArchStepKey, { iconName: string; view: readonly [string,
   synopsis: { iconName: 'map', view: ARCH_STEP_NAMES.synopsis, desc: '三幕式情节骨架', descEn: 'Three-act story structure' },
 }
 
-/**
- * 名单全文由主进程按名单生成，开头的「# 角色图谱」标题是持久投影的一部分（改它会让既有作品的投影校验全部失配），
- * 只在查看时去掉，标签与视图头已写明「角色名单全文」。
- */
 function castTextForView(markdown: string): string {
   return markdown.replace(/^# (?:角色图谱|Character graph)\n+/u, '')
 }
 
-/** 从文件路径推断出 ArchStepKey */
 function detectStepKey(filePath: string): ArchStepKey | null {
   const field = parseCoreField(filePath)
   const coreKey = Object.keys(CORE_FIELD_MAP).find(key => CORE_FIELD_MAP[key] === field)
@@ -91,11 +84,6 @@ interface Props {
   savedContent: string
 }
 
-/**
- * 架构文件编辑器（Markdown 文件 WYSIWYG 编辑）
- * - 使用 CodeMirrorEditor（document 模式）+ hideStatusBar，底部栏信息整合到本组件工具栏
- * - 脏状态通过比较内容字符串判断，不依赖 onChange 时机
- */
 export default function ArchFileViewer(props: Props) {
   const currentProject = useProjectStore(s => s.currentProject)
   const projectSession = captureProjectSession(currentProject)
@@ -103,7 +91,6 @@ export default function ArchFileViewer(props: Props) {
     ? `${projectSession.projectId}:${projectSession.leaseId}`
     : `inactive:${props.projectKey}`
 
-  // 同一路径重新打开会产生新 lease；重挂载可隔离旧会话的编辑器临时状态。
   return <ArchFileViewerSession key={sessionKey} {...props} />
 }
 
@@ -146,11 +133,8 @@ function ArchFileViewerSession({
     void refreshRecovery().catch(error => setRecoveryError(appErrorMessage(currentInterfaceLocale(), error)))
   }, [hasRecovery, refreshRecovery])
 
-  // 磁盘上的内容（已保存的基准）
   const savedContentRef = useRef(initialSavedContent)
-  // 编辑器当前内容（用 ref 而非 state，避免每次键入都重渲染导致光标跳末尾）
   const currentContentRef = useRef(initialContent)
-  // 传给 CodeMirrorEditor 的初始内容（只有『外部重载』时才更新，不随用户键入变化）
   const [editorContent, setEditorContent] = useState(initialContent)
 
   const [saving, setSaving] = useState(false)
@@ -174,16 +158,13 @@ function ArchFileViewerSession({
     migrate: handleRepairCharacterRoster,
   } = useCharacterRosterRepair({ projectKey, enabled: isCharacterProjection })
 
-  // 中文字数（由 CodeMirrorEditor 回调更新）
   const [charCount, setCharCount] = useState(0)
 
-  // 脚状态（独立 state，不跟着 content 走）
   const [isDirty, setIsDirty] = useState(initialContent !== initialSavedContent)
   const visibleBlockedMessage = projectMatches
     ? refreshBlockedMessage
     : ARCH_PROJECT_MISMATCH_MESSAGE
 
-  // 外部内容更新时的热重载（拦截 store.syncTabContent 带来的 props.content 更新）
   useEffect(() => {
     if (!projectMatches) return
     const decision = decideArchExternalRefresh({
@@ -211,7 +192,6 @@ function ArchFileViewerSession({
   }, [initialContent, projectMatches, tabId])
 
 
-  // 内容变化回调：更新 ref，不触发重渲染，避免 content prop 回传导致光标跳末尾
   const handleChange = useCallback((md: string) => {
     if (isCharacterProjection) return
     reloadGateRef.current.invalidate()
@@ -224,11 +204,9 @@ function ArchFileViewerSession({
     })
     const dirty = storeAction === 'update-dirty'
     setIsDirty(dirty)
-    // 同步 editor-store 的 tab.dirty，供标题栏警示灯、Tab 圆点、关闭确认使用
     writeArchEditState(useEditorStore.getState(), tabId, md, storeAction)
   }, [isCharacterProjection, tabId])
 
-  /** 保存（统一走 ai-novel://core/ DB 路径） */
   const handleSave = useCallback(async (md: string, propagateFailure = false) => {
     if (isCharacterProjection) return
     const projectSession = captureProjectSession(useProjectStore.getState().currentProject)
@@ -274,7 +252,7 @@ function ArchFileViewerSession({
           ...submission.request, authorRecovery: { ...submission.request.authorRecovery, leaseEpoch: candidate.leaseEpoch },
         }, projectKey)
         if (!result.success && !pending && isProjectSessionCurrent(session)) useEditorStore.getState().setPlanningSaveSnapshot(tabId, undefined)
-        requireIpcSuccess(result, ['保存恢复大纲', 'save the recovered outline', '復元した大綱の保存'])
+        requireIpcSuccess(result, ['保存恢复大纲', 'save the recovered outline', '復元したアウトラインの保存'])
         if (!isProjectSessionCurrent(session)) return
         submittedSnapshot = { ...submission, content: submission.request.synopsis }
         const currentTab = useEditorStore.getState().tabs.find(tab => tab.id === tabId)
@@ -295,7 +273,7 @@ function ArchFileViewerSession({
           'db:project-core-update',
           { [dbField]: md },
           projectSession.projectPath,
-        ), ['保存架构文件', 'save the architecture file', 'アーキテクチャファイルの保存'])
+        ), ['保存架构文件', 'save the architecture file', '物語の構成の保存'])
       }
       if (isProjectSessionCurrent(projectSession)) {
         reloadGateRef.current.invalidate()
@@ -324,7 +302,6 @@ function ArchFileViewerSession({
         setSaveOutcome('failed')
         toast.error(appErrorMessage(currentInterfaceLocale(), error))
       }
-      // Exit-save must reject so the caller cannot close an unsaved document.
       if (propagateFailure) throw error
     } finally {
       if (isProjectSessionCurrent(projectSession)) setSaving(false)
@@ -333,9 +310,6 @@ function ArchFileViewerSession({
 
   useEffect(() => {
     if (isCharacterProjection) return
-    // EditorArea unmounts the inactive tab. The store removes this handler only
-    // when the tab itself closes, so an inactive dirty document can still save
-    // during application exit.
     registerEditorExitSaveHandler({
       tabId,
       type: 'arch-file',
@@ -344,7 +318,6 @@ function ArchFileViewerSession({
     })
   }, [handleSave, isCharacterProjection, projectKey, tabId])
 
-  /** 从 DB 重新加载（AI 生成后刷新用） */
   const handleReload = useCallback(async () => {
     if (recoveryRef.current) {
       try {
@@ -387,7 +360,6 @@ function ArchFileViewerSession({
           ? String(core[dbField as keyof typeof core] ?? '')
           : ''
       } else {
-        // 数据库存储后，架构文件不应再有物理路径。
         console.warn('[ArchFileViewer] 非预期的物理路径刷新:', filePath)
         const res = await ipc.invokeWithProjectSession(
           projectSession,
@@ -447,7 +419,6 @@ function ArchFileViewerSession({
     }
   }, [])
 
-  // 监听架构生成完成事件，自动刷新当前页面
   useEffect(() => {
     return globalEventBus.on('WORKFLOW_COMPLETE', (payload) => {
       const projectSession = captureProjectSession(useProjectStore.getState().currentProject)
@@ -463,7 +434,6 @@ function ArchFileViewerSession({
     })
   }, [handleReload, loadCharacterRosterStatus, projectKey])
 
-  /** 确认后启动架构生成工作流 */
   const handleConfirm = async (
     selectedSteps: ArchStepKey[],
     stepGuidance: Record<string, string>,
@@ -497,19 +467,15 @@ function ArchFileViewerSession({
       )
       if (!isProjectSessionCurrent(projectSession)) return
       const source = archOutlineSource(core, currentProject?.novelConfig)
-      // 分批检查点只用来认出被打断的一批；读不到时与架构页一样按没有检查点判定。
-      // 名单视图的 hook 只在角色页启用，其他文档页要直接读库，否则就绪的名单会被当成新生成并默认勾选重写。
       const [checkpoint, roster] = await Promise.all([
         readArchCheckpoint(projectSession),
         ipc.invokeWithProjectSession(projectSession, 'db:character-roster-read', projectSession.projectPath),
       ])
       if (!isProjectSessionCurrent(projectSession)) return
-      // 有内容决定覆盖还是新生成，已确认决定默认勾选；两者与架构页共用 judgeArchCore。
       const judged = judgeArchCore(core, outlineProgress(source.synopsis, checkpoint, source.writingLanguage, source.totalChapters).kind)
       const rosterReady = roster.status === 'ready'
       const status: Record<string, boolean> = { ...judged.hasContent, characters: rosterReady }
       const confirmed: Record<string, boolean> = { ...judged.confirmed, characters: rosterReady }
-      // 当前文件在编辑器里有未保存的内容时，生成会覆盖它而不是新生成。是否已确认只影响默认勾选，而当前文件总是勾选的，不必按编辑器内容再判。
       if (archSectionHasContent(currentContentRef.current)) status[stepKey] = true
       setFullArchStatus(status)
       setFullArchConfirmed(confirmed)
@@ -549,8 +515,6 @@ function ArchFileViewerSession({
   const canRepairRoster = canExplicitlyRepairCharacterRoster(rosterPresentation)
   const discardCharacterProjectionDraft = useCallback(() => {
     if (!isCharacterProjection) return
-    // 旧版未保存 Markdown 草稿仍停留在只读编辑器中，作者可先复制。只有
-    // 明确点击后才放弃该草稿并接受当前确定性投影。
     const projection = rosterSnapshot?.renderedMarkdown ?? initialSavedContent
     savedContentRef.current = projection
     currentContentRef.current = projection
@@ -611,66 +575,61 @@ function ArchFileViewerSession({
     )
   }
 
+  const reloadLabel = text('从磁盘重新加载（AI 生成完成后可点击刷新）', 'Reload from disk (refresh after AI generation completes)')
   return (
     <div className="h-full flex flex-col overflow-hidden">
-      {/* 工具栏（背景与编辑区一致，内嵌在内容区中而非独立标题栏） */}
       <div
         className="flex items-center justify-between gap-2 px-3 h-9 flex-shrink-0"
         style={{
-          borderBottom: '1px solid var(--color-border)',
-          backgroundColor: 'var(--color-editor-bg)',
+          borderBottom: '1px solid var(--rule-strong)',
+          backgroundColor: 'var(--paper)',
         }}
       >
-        {/* 左侧：Emoji + 标题 + 描述 */}
         <div className="flex items-center gap-1.5 min-w-0">
-          <span className="flex-shrink-0" style={{ color: 'var(--color-text-muted)', opacity: 0.6 }}>{meta ? renderIcon(meta.iconName, 14) : <FileText size={14} />}</span>
-          <span className="text-xs font-medium flex-shrink-0" style={{ color: 'var(--color-text-secondary)' }}>
+          <span className="flex-shrink-0" style={{ color: 'var(--ink-3)', opacity: 0.6 }}>{meta ? renderIcon(meta.iconName, 14) : <FileText size={14} />}</span>
+          <span className="text-xs font-medium flex-shrink-0" style={{ color: 'var(--ink-2)' }}>
             {meta ? text(...meta.view) : text('架构文档', 'Architecture document')}
           </span>
           {meta && (
-            <span className="text-xs truncate hidden sm:inline" style={{ color: 'var(--color-text-muted)' }}>
+            <span className="text-xs truncate hidden sm:inline" style={{ color: 'var(--ink-3)' }}>
               — {text(meta.desc, meta.descEn)}
             </span>
           )}
         </div>
 
-        {/* 右侧：字数 + 状态 + 操作按钮 */}
         <div className="flex items-center gap-2 flex-shrink-0">
           {isCharacterProjection && (
             <CharacterCardImportButton projectKey={projectKey} disabled={!projectMatches} />
           )}
 
-          {/* 字数 */}
           {charCount > 0 && (
-            <span className="text-xs tabular-nums" style={{ color: 'var(--color-text-muted)' }}>
+            <span className="text-xs tabular-nums" style={{ color: 'var(--ink-3)' }}>
               {charCount.toLocaleString()} {text('字', 'characters')}
             </span>
           )}
 
-          {/* 保存状态 */}
           {saving && (
-            <span className="text-xs" style={{ color: 'var(--color-accent)' }}>{text('保存中...', 'Saving...')}</span>
+            <span className="text-xs" style={{ color: 'var(--accent)' }}>{text('保存中...', 'Saving...')}</span>
           )}
           {isDirty && !saving && (
             <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: 'var(--color-warning)' }} title={text('有未保存的修改', 'Unsaved changes')} />
           )}
           <SaveFeedback dirty={isDirty} saving={saving} outcome={saveOutcome} />
 
-          {/* 刷新按钮 */}
           <Button
-            variant="ghost"
-            size="icon"
+            variant="icon"
+            size="sm"
             onClick={handleReload}
-            title={text('从磁盘重新加载（AI 生成完成后可点击刷新）', 'Reload from disk (refresh after AI generation completes)')}
+            title={reloadLabel}
+            aria-label={reloadLabel}
             disabled={loading || !projectMatches}
           >
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
           </Button>
 
-          {/* 保存按钮（有修改时才显示） */}
           {!isCharacterProjection && isDirty && (
             <Button
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={() => { void handleSave(currentContentRef.current) }}
               disabled={saving || !projectMatches}
@@ -681,9 +640,9 @@ function ArchFileViewerSession({
             </Button>
           )}
 
-          {/* 旧项目只可显式安全修复；不再从 Markdown 标题/排版提取角色卡。 */}
           {stepKey === 'characters' && canRepairRoster && !isArchRunning && rosterPresentation?.actionLabel && (
             <Button
+              variant="primary"
               size="sm"
               disabled={extracting || !projectMatches}
               onClick={() => { void handleRepairCharacterRoster() }}
@@ -698,10 +657,9 @@ function ArchFileViewerSession({
             </Button>
           )}
 
-          {/* AI 生成按钮 */}
           {stepKey && meta && (
             <Button
-              variant="ai"
+              variant="primary"
               size="sm"
               onClick={handleOpenDialog}
               disabled={checkingArch || !projectMatches}
@@ -723,10 +681,10 @@ function ArchFileViewerSession({
           className="flex items-start gap-2 px-3 py-2 text-xs"
           style={{
             color: rosterPresentation.kind === 'ready' || rosterPresentation.kind === 'empty'
-              ? 'var(--color-text-secondary)'
-              : 'var(--color-warning-text)',
-            backgroundColor: 'var(--color-editor-bg)',
-            borderBottom: '1px solid var(--color-border)',
+              ? 'var(--ink-2)'
+              : 'var(--warn)',
+            backgroundColor: 'var(--paper)',
+            borderBottom: '1px solid var(--rule-strong)',
           }}
         >
           {rosterPresentation.kind === 'ready' || rosterPresentation.kind === 'empty'
@@ -741,15 +699,15 @@ function ArchFileViewerSession({
           role="note"
           className="flex items-center justify-between gap-3 px-3 py-2 text-xs"
           style={{
-            color: 'var(--color-text-secondary)',
-            backgroundColor: 'var(--color-editor-bg)',
-            borderBottom: '1px solid var(--color-border)',
+            color: 'var(--ink-2)',
+            backgroundColor: 'var(--paper)',
+            borderBottom: '1px solid var(--rule-strong)',
           }}
         >
           <span>{text('这是角色名单的只读全文，由名单自动生成。修改角色身份、档案和关系请到「角色名单」页。', 'This is the read-only text of the cast, generated from it. Edit identities, profiles and relationships on the Cast page.')}</span>
           {isDirty && (
             <Button
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={discardCharacterProjectionDraft}
               title={text('旧草稿可先复制；点击后明确放弃并加载当前的角色名单全文', 'Copy the legacy draft first; this explicitly discards it and loads the current cast text.')}
@@ -765,9 +723,9 @@ function ArchFileViewerSession({
           role="status"
           className="flex items-center gap-2 px-3 py-2 text-xs"
           style={{
-            color: 'var(--color-warning-text)',
-            backgroundColor: 'var(--color-editor-bg)',
-            borderBottom: '1px solid var(--color-border)',
+            color: 'var(--warn)',
+            backgroundColor: 'var(--paper)',
+            borderBottom: '1px solid var(--rule-strong)',
           }}
         >
           <AlertTriangle size={13} className="flex-shrink-0" />
@@ -775,10 +733,8 @@ function ArchFileViewerSession({
         </div>
       )}
 
-      {/* CodeMirrorEditor document 模式，隐藏底部栏（信息已整合到上方工具栏） */}
       <div className="flex-1 overflow-hidden">{editor}</div>
 
-      {/* AI 生成确认弹窗 */}
       {stepKey && (
         <ArchitectureConfirmDialog
           isOpen={showDialog}

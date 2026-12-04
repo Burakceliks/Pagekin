@@ -1,10 +1,25 @@
 import { describe, expect, it } from 'vitest'
 import { catalogNote, displayedErrorMessage, failureText, importFailureRecord, wireFailure } from '../app-errors'
 import { SUPPORTED_LOCALES } from '../types'
+import { jaJP } from '../messages/ja-JP'
 import { note } from '../../shared/failure'
 import { shown } from './shown-locale'
 
 describe('作者看到的报错不露码、不用内部用词', () => {
+  it('日文导入报错沿用作者原稿、取り込み、登場人物一覧和人物の提案', () => {
+    expect.soft(Object.values(jaJP).join('\n')).not.toContain('著者原稿')
+    expect.soft(jaJP['error.blueprintClearImportRunning']).toBe('取り込みがまだブループリントを推定しています。止まってから消去してください。')
+    expect.soft(jaJP['error.importRosterUnsafe']).toBe('登場人物一覧を安全に取り込めません。先に旧プロジェクトの修復を終えるか、データの不整合を解消してください。')
+    expect(jaJP['error.importBlueprintSyncFailed']).toBe('第 {start}–{end} 章の取り込みブループリントは確定しましたが、人物の提案の同期に失敗しました。同期の記録を使って安全にやり直せます。ブループリントを作り直す必要はありません。')
+  })
+
+  it.each([
+    ['zh-CN', '项目目录已删除'], ['en-US', 'The project folder was deleted'], ['ja-JP', 'プロジェクトのフォルダーは削除しました'],
+  ] as const)('%s 的绑定清理与最近项目列表更新都失败时，删除结果只说明一次', (locale, deleted) => {
+    const message = failureText(shown(locale), { code: 'PROJECT_DELETE_BINDING_AND_RECENT_LIST_FAILED' })
+    expect(message.split(deleted)).toHaveLength(2)
+  })
+
   it('AI 生成的小说配置写进作品后作品被切换：说明已保存，不退回成通用说明', () => {
     const error = new Error('GENERATION_CONFIG_COMMIT_FAILED')
     expect(displayedErrorMessage(shown('zh-CN'), error)).toBe('AI 生成的小说配置已保存。保存时作品被切换了，请重新打开该作品查看。')

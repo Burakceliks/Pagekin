@@ -34,9 +34,17 @@ import { buildReviewCycleRecheckReport } from '../../../src/shared/review-cycle'
 import { shown } from '../../../src/i18n/__tests__/shown-locale'
 
 vi.mock('../../database', () => ({ getProjectDb: vi.fn(), getCurrentProjectPath: vi.fn(() => null) }))
+let legacyApp = false
+vi.mock('../review-revision-context', async importOriginal => {
+  const actual = await importOriginal<typeof import('../review-revision-context')>()
+  return { ...actual, captureReviewRevisionContext: (...args: Parameters<typeof actual.captureReviewRevisionContext>) => {
+    const captured = actual.captureReviewRevisionContext(...args)
+    return legacyApp ? { frozen: { version: 1 as const, ...captured.materials }, materials: captured.materials } : captured
+  } }
+})
 const Database = createRequire(import.meta.url)('better-sqlite3') as typeof import('better-sqlite3')
 const cleanup: (() => void)[] = []
-afterEach(() => { for (const dispose of cleanup.splice(0)) dispose(); vi.restoreAllMocks(); vi.unstubAllGlobals(); useProjectStore.setState({ currentProject: null }) })
+afterEach(() => { legacyApp = false; for (const dispose of cleanup.splice(0)) dispose(); vi.restoreAllMocks(); vi.unstubAllGlobals(); useProjectStore.setState({ currentProject: null }) })
 const prose = '林岚走进北塔，灯火照亮了石阶。'.repeat(20)
 const revisedProse = prose.replace('灯火', '月光')
 const report = JSON.stringify({ summary: '检查完成', items: [{ category: '表达', severity: 'warning', description: '补充动作细节', quote: '林岚走进北塔' }] })
@@ -188,7 +196,6 @@ describe('review and revision generation through the actual owner and SQLite', (
     expect(usage.reviewRevisionEffect.reportVersion).toBe(2)
     let expected = saved
     if (version === 1) {
-      // Retained v1 bytes are constructed independently of the new parser.
       const legacy = JSON.parse(saved.content)
       legacy.summary = Array.from(output.summary).slice(0, 120).join('')
       legacy.items[0].description = Array.from(output.items[0]!.description).slice(0, 200).join('')
@@ -331,7 +338,6 @@ describe('review and revision generation through the actual owner and SQLite', (
   it('admits the renderer author-material receipt through main and retains the frozen recovery context', async () => {
     const f = fixture(), prepared = f.prepare(), selection = f.selection(prepared)
     const view = f.owner.begin(selection)
-    // 审修先开运行、后选材：收据绑定前额度来自运行冻结的模型。
     const frozenAdmission = f.owner.readContext(view.handle).materialAdmission!
     expect(frozenAdmission).toMatchObject({ kind: 'budget', budget: { reservedOutputTokens: expect.any(Number) } })
     const admission = await selectFrozenReviewRevisionMaterials(prepared.materials, { projectId: 'project', epoch: 'epoch-1' }, frozenAdmission, 0)
@@ -483,13 +489,11 @@ describe('review and revision generation through the actual owner and SQLite', (
     expect(recovery).not.toHaveProperty('contextId')
   })
   it('refuses to resume or commit a stop revision with an obviously duplicated paragraph', async () => {
-    // Long enough and different from the source, but the same long paragraph appears twice.
     const paragraph = '\u6797\u5c9a\u8d70\u8fdb\u5317\u5854\uff0c\u6708\u5149\u7167\u4eae\u4e86\u77f3\u9636\u3002'.repeat(10)
     const duplicated = `${paragraph}\n\n${paragraph}`
     const f = fixture(async (_request, options) => { options.onVisible({ kind: 'delta', text: duplicated }); return { finishReason: 'stop', usage: null } })
     const request = await f.run('refine-draft')
     const composition = f.owner.composeVisible(request.handle, [request.artifact.artifactId], textHash(duplicated), 'visible-append-v1')
-    // The author reopens the run after the first execution rejected this exact composition.
     const recovery = f.owner.readReviewRevisionRecovery(request.handle)
     expect(recovery.lastCompositionFinishReason).toBe('stop')
     expect(recovery.canResume).toBe(false)
@@ -540,7 +544,6 @@ describe('review and revision generation through the actual owner and SQLite', (
     const f = fixture(), history = await f.run('refine-draft')
     const original = await f.run(), saved = f.owner.commitReview(original)
     const intact = f.db.prepare('SELECT usage_receipt_json FROM generation_attempts WHERE run_id=?').pluck().get(history.handle.runId)
-    // Portable export retains the attempt row while projecting its machine usage receipt to SQL NULL.
     f.db.prepare('UPDATE generation_attempts SET usage_receipt_json=NULL WHERE run_id=?').run(history.handle.runId)
     const snapshot = createHumanConfirmedReviewSnapshot({ sourceReviewId: saved.id, sourceDraft: saved.source,
       summary: '作者确认', authorGuidance: '', items: [{ category: '表达', severity: 'warning',
@@ -692,7 +695,7 @@ describe('review and revision generation through the actual owner and SQLite', (
     expect(f.db.prepare('SELECT COUNT(*) FROM generation_attempts').pluck().get()).toBe(attemptsBeforeNoOpMerge)
     expect(f.spy).toHaveBeenCalledTimes(dispatchesBeforeNoOpMerge)
   })
-  it.each([1, 2] as const)('resumes a settled semantic v1 recheck and replays wrapped report derivation v%i', async reportVersion => {
+  it.each([1, 2] as const)('replays a semantic v1 recheck saved before the upgrade with wrapped report derivation v%i', async reportVersion => {
     const source = prose + '门闩上的裂纹仍在。'
     const revised = prose + '门闩上的裂纹已用石蜡封住。'
     const targetedReport = JSON.stringify({ summary: '发现门闩事实需要修复。',
@@ -759,7 +762,7 @@ describe('review and revision generation through the actual owner and SQLite', (
       targetId: finding.target_id, resolved: true, evidenceQuote: '门闩上的裂纹已用石蜡封住', reason: '正文出现新证据。' }] })}\n\`\`\`\n说明结束`
     const storedBinding = JSON.parse(f.db.prepare('SELECT binding_json FROM generation_runs WHERE run_id=?')
       .pluck().get(recheckView.handle.runId) as string)
-    // 升级前开跑的复核是整份 v1 证明，复核契约也是 v1。
+    legacyApp = true
     storedBinding.sourceManifest.reviewRevisionContext = { version: 1, ...recheckPrepared.materials,
       recheck: { ...recheckPrepared.materials.recheck!, version: 1 } }
     const frozenContext = JSON.stringify(storedBinding.sourceManifest.reviewRevisionContext)
@@ -815,7 +818,6 @@ describe('review and revision generation through the actual owner and SQLite', (
       expect(usage.reviewRevisionEffect.reportVersion).toBe(2)
       let expectedSaved = savedRecheck
       if (reportVersion === 1) {
-        // Historical strict parsing kept this complete wrapped artifact but saved an invalid-output report.
         const content = JSON.stringify({ summary: '复核输出无效；受影响项目保持待核实。', items: [{
           category: parsed.items[0].category, severity: 'unknown', findingId: finding.finding_id,
           targetId: finding.target_id, description: '复核未提供唯一且可验证的新证据。',
@@ -828,6 +830,7 @@ describe('review and revision generation through the actual owner and SQLite', (
         expectedSaved = { ...savedRecheck, content, contentHash: textHash(content) }
       }
       reopened.suspendForProjectClose()
+      legacyApp = false
       const again = f.reopenStorage()
       try {
         expect(again.readReviewRevisionRecovery(resumed.handle).saved).toEqual(expectedSaved)
@@ -847,7 +850,6 @@ describe('review and revision generation through the actual owner and SQLite', (
         }
         expectDigestOf(digest(again), expectedSaved.content)
         if (reportVersion === 2) {
-          // 升级前的版本按第 1 版语义保存：同一份复核输出存成已解决。
           const frozen = recovery.context.recheck!
           const legacyReport = buildReviewCycleRecheckReport(recheckOutput, recovery.context.source.content, frozen, 'zh-CN')
           const legacyContent = JSON.stringify({ summary: legacyReport.summary, items: legacyReport.items }, null, 2)

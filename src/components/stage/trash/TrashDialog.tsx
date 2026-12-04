@@ -17,7 +17,6 @@ import './trash.css'
 
 type Text = (zh: string, en: string) => string
 type PurgeTarget = { kind: 'one'; entry: TrashedChapter } | { kind: 'damaged'; deletionId: string } | { kind: 'all'; deletionIds: readonly string[] }
-/** 确认框描述的是弹出那一刻的作品和回收站，确认时只对这些生效。 */
 type PurgeAsk = PurgeTarget & { session: ProjectSessionContext }
 
 function modeHint(entry: TrashedChapter, text: Text): string | null {
@@ -68,7 +67,6 @@ function TrashItem({ entry, busy, onRun, onPurge }: {
   )
 }
 
-/** 回收站：每次删除一项，可恢复、重试清理、彻底删除；读不全的项单独列出，不挡其余各项。 */
 export default function TrashDialog({ open, onOpenChange, trash }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -150,7 +148,6 @@ export default function TrashDialog({ open, onOpenChange, trash }: {
               ))}
             </ul>
           )}
-        {/* 放在回收站对话框里面：Radix 只把 React 树里嵌套的对话框当作上一层，平级的会被外层挡住点击。 */}
         <DangerConfirm
           open={ask !== null}
           onOpenChange={next => { if (!next) setAsk(null) }}

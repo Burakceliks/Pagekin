@@ -8,6 +8,7 @@ import { useWorkflowStore } from '../stores/workflow-store'
 import { currentInterfaceLocale, useLocaleStore } from '../stores/locale-store'
 import { failureText, reasonOf } from '../i18n/app-errors'
 import { note, type AuthorNote } from '../shared/failure'
+import { promptCatalog } from './prompt-templates'
 import {
   projectSessionContextFromProject,
   sameProjectSessionContext,
@@ -173,6 +174,7 @@ export async function onProjectOpened(
   const results = await Promise.allSettled([
     useCharacterStore.getState().load(projectSession.projectPath, projectSession),
     useDraftStore.getState().loadAllDrafts(projectSession.projectPath, projectSession),
+    promptCatalog.list(projectSession),
   ])
   if (!isProjectSessionCurrent(projectSession)) return { warnings: [] }
   const warnings: string[] = []
@@ -183,10 +185,10 @@ export async function onProjectOpened(
   ))
   const loadWarning = (summary: AuthorNote, error: unknown) => failureText(currentInterfaceLocale(), { note: summary, because: reasonOf(error) })
   if (results[0].status === 'rejected' && !characterError) {
-    warnings.push(loadWarning(note('角色卡读取失败', 'Could not load character cards.'), results[0].reason))
+    warnings.push(loadWarning(note('角色卡读取失败', 'Could not load character cards.', 'キャラクターカードを読み込めませんでした。'), results[0].reason))
   }
   if (results[1].status === 'rejected') {
-    warnings.push(loadWarning(note('草稿列表读取失败', 'Could not load the draft list.'), results[1].reason))
+    warnings.push(loadWarning(note('草稿列表读取失败', 'Could not load the draft list.', '草稿の一覧を読み込めませんでした。'), results[1].reason))
   }
 
   globalEventBus.emit('PROJECT_CHANGED', {

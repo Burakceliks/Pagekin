@@ -1,7 +1,7 @@
 import { act } from 'react'
 import { EditorView } from '@codemirror/view'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { BlueprintRecoveryDiagnostic, GenerationRecoveryContext } from '../../../shared/generation-owner-contract'
 import { setActiveProjectSessionContext } from '../../../shared/project-session-context'
 import { renderPlotOutlineRange } from '../../../shared/plot-outline-contract'
@@ -128,6 +128,17 @@ async function setEnd(value: string) {
 function noModel() { expect(invoke.mock.calls.some(([channel]) => channel === 'generation:execute' || channel === 'generation:begin' || channel === 'generation:restart')).toBe(false) }
 
 describe('planning recovery editors', () => {
+  it('日文界面保存恢复大纲失败时写明「復元したアウトラインの保存」', async () => {
+    const original = useLocaleStore.getState()
+    onTestFinished(() => useLocaleStore.setState(original))
+    useLocaleStore.setState({ interfaceLocale: 'ja-JP', locale: 'en-US' })
+    await render('outline')
+    await edit(renderPlotOutlineRange('## 第1章：雨夜\n找到信件。', { from: 1, to: 1 }, sourceExpected))
+    pendingSave = async () => ({ success: false })
+    await act(async () => button('Save recovered outline').click())
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('復元したアウトラインの保存に失敗しました。もう一度お試しください。')
+  })
+
   it('新外壳里蓝图恢复稿标签打开纸墨恢复页：保存终点、保存与继续两个按钮、原始候选，保存只按作者选的终点写入', async () => {
     context = fixture('blueprint')
     openPlanningRecoveryDraft(context, session.projectPath, '蓝图恢复稿')

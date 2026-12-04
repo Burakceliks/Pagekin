@@ -34,7 +34,6 @@ function text(zhCNText: string, enUSText: string): string {
 }
 const BetterSqlite = require('better-sqlite3') as typeof import('better-sqlite3')
 const ARCHIVE_EXTENSION = 'ainovel'
-/** 选择器签发的一次性授权；恢复需要连续选择两次，故留出足够的选择时间。 */
 const ARCHIVE_GRANT_TTL_MS = 10 * 60 * 1_000
 const PORTABLE_ERROR_CODES = new Set<PortableProjectOperationErrorCode>([
   'PORTABLE_ARCHIVE_INVALID',
@@ -78,11 +77,6 @@ function sourceFailure(operation: 'export' | 'restore', code: unknown): string {
   return code === 'ENOENT' ? 'PORTABLE_RESTORE_ARCHIVE_MISSING' : 'PORTABLE_RESTORE_ARCHIVE_UNREADABLE'
 }
 
-/**
- * 不是码的报错（SqliteError、带路径的 ENOENT）是英文原文，不交给界面：原错误记进主进程日志，界面按操作说明。
- * 读源和写目标会报同样的 errno，只有出错的路径分得开：落在作品或所选存档上的算读源失败，其余才按 errno 算目标写不进。
- */
-/** 打开作品也报 MIGRATION_VERIFICATION_FAILED，说的是别的事；导出时它指有一项数据无法安全打包。 */
 const exportFailureCode = (code: string) => code === 'MIGRATION_VERIFICATION_FAILED' ? 'PORTABLE_UNSAFE_PROJECTION' : code
 
 function failure(operation: 'export' | 'restore', error: unknown, source?: string) {
@@ -160,7 +154,6 @@ interface ArchiveGrantEvent {
   }
 }
 
-/** 选择结果只以不透明授权标识交给渲染进程；授权绑定该窗口，窗口销毁即撤销。 */
 function issueSelectedGrant(
   grants: ExternalFileGrantService,
   event: ArchiveGrantEvent,
@@ -171,10 +164,6 @@ function issueSelectedGrant(
   return { grantId: issued.grantId, displayName: path.basename(selectedPath) }
 }
 
-/**
- * 归档服务仍以路径为入参，因此授权在服务边界前由主进程解析成路径。
- * 无授权、他窗口授权、操作或范围不符、过期或已消费的授权一律折叠为同一个不含路径的错误码。
- */
 function resolveGrantedPath(
   grants: ExternalFileGrantService,
   event: ArchiveGrantEvent,

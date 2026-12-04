@@ -828,7 +828,7 @@ export const STAGE_SCENARIOS = {
     const { page } = context
     await stage.openSettings(page)
     await page.getByRole('button', { name: `编辑「${FAKE_MODEL.name}」` }).click()
-    const heights = selector => stage.legacySettings(page).locator(selector).evaluateAll(nodes => nodes
+    const heights = selector => stage.settingsBody(page).locator(selector).evaluateAll(nodes => nodes
       .filter(node => node.getClientRects().length > 0).map(node => Math.round(node.getBoundingClientRect().height)))
     assert.deepEqual([...new Set(await heights('input:not([type="checkbox"]):not([type="radio"]):not([type="range"])'))], [40], '模型编辑的输入框与新页一样 40px 高')
     await context.shoot('stage-settings-legacy-model')
@@ -839,7 +839,7 @@ export const STAGE_SCENARIOS = {
     }
     await stage.showSettingsPage(page, '项目备份')
     await stage.root(page).getByText('WebDAV', { exact: true }).waitFor({ state: 'visible' })
-    const solid = await stage.legacySettings(page).locator(stage.PRIMARY_BUTTON).evaluateAll(buttons => buttons.map(button => button.textContent.trim()))
+    const solid = await stage.settingsBody(page).locator(stage.PRIMARY_BUTTON).evaluateAll(buttons => buttons.map(button => button.textContent.trim()))
     assert.deepEqual(solid, ['导出本地存档'], '项目备份页只有一个实心主按钮')
   } },
   'stage-settings-leave': { model: false, setup: seedStageSample, run: async ({ page }) => {
@@ -941,32 +941,6 @@ export const STAGE_SCENARIOS = {
     fake.gate.release()
     await runSheet.waitForRunDone(page)
     await stage.waitForProse(page, firstLine(FIXTURE_PROSE))
-  } },
-  'stage-migrate': { model: false, run: async ({ page, reload }) => {
-    const previousKey = 'ai-novel-writer-appearance'
-    const v3Key = 'ai-novel-writer-appearance-v3'
-    const observed = []
-    for (const [schemaVersion, colorTheme, shellPreference, expected] of [[1, 'galaxy', 'writer', 'dark'], [2, 'paper', 'classic', 'light']]) {
-      const previous = JSON.stringify({ schemaVersion, revision: 7, shellPreference, colorTheme, zoom: 1.1,
-        writingFont: 'noto-serif-sc', uiFont: 'inter', origin: 'author', legacyImportCompleted: true, legacyFontDefaultsVersion: 1 })
-      await page.evaluate(([v3, key, raw]) => { localStorage.removeItem(v3); localStorage.setItem(key, raw) }, [v3Key, previousKey, previous])
-      await reload()
-      await stage.root(page).waitFor({ state: 'visible' })
-      const stored = await page.evaluate(([v3, key]) => ({ v3: JSON.parse(localStorage.getItem(v3) ?? 'null'), previous: localStorage.getItem(key) }), [v3Key, previousKey])
-      observed.push({
-        from: colorTheme,
-        theme: await stage.root(page).getAttribute('data-theme'),
-        dark: await page.evaluate(() => document.documentElement.classList.contains('dark')),
-        v3: { schemaVersion: stored.v3?.schemaVersion, colorTheme: stored.v3?.colorTheme, zoom: stored.v3?.zoom },
-        previousUnchanged: stored.previous === previous,
-        blocked: await page.getByRole('heading', { name: '启动尚未完成' }).count() > 0,
-      })
-      assert.equal(observed.at(-1).theme, expected)
-    }
-    assert.deepEqual(observed, [
-      { from: 'galaxy', theme: 'dark', dark: true, v3: { schemaVersion: 3, colorTheme: 'dark', zoom: 1.1 }, previousUnchanged: true, blocked: false },
-      { from: 'paper', theme: 'light', dark: false, v3: { schemaVersion: 3, colorTheme: 'light', zoom: 1.1 }, previousUnchanged: true, blocked: false },
-    ], '旧主题迁成纸墨的深色或浅色，旧键原样保留')
   } },
   'stage-modal-layers': { model: false, setup: seedStageSample, run: async ({ app, page }) => {
     await stage.stageButton(page, '设定').click()

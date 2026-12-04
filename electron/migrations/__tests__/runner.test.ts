@@ -12,7 +12,6 @@ import {
 } from '../registry'
 import { migrateSchema, probeSchema, verifySchema } from '../runner'
 
-// Deliberately empty fixture registry; production uses getDesktopMigrationRegistry().
 const migrationRegistry = createMigrationRegistry()
 
 class FixtureDatabase implements SchemaWriter {
@@ -69,7 +68,6 @@ describe('desktop single schema lane', () => {
     const db = new Database(path.join(root, 'baseline.db'))
     try {
       initializeLegacyBaselineSchema(db)
-      // This signature is deliberately the frozen M00 domain, not the latest installed lane.
       migrateSchema(new SqliteSchemaAdapter(db), getDesktopMigrationRegistry(), 1)
       expect(db.prepare('SELECT * FROM blueprint_character_sync_operations').all()).toEqual([])
       expect(db.pragma('user_version', { simple: true })).toBe(1)

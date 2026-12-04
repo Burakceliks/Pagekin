@@ -1,3 +1,4 @@
+import { ignoreFailureSync } from '../../src/shared/ignore-failure'
 import type { IpcMainInvokeEvent } from 'electron'
 import { IPC_HANDLER_FAILED, importFailureRecord, registeredErrorCode, wireNote } from '../../src/i18n/app-errors'
 import { failureCode, type WireFailure } from '../../src/shared/failure'
@@ -13,7 +14,6 @@ import { readPortableCurrentAuthority } from '../services/portable-current-autho
 import { currentDerivedCharacterFields } from '../services/current-character-projection'
 import { assertRequiredExpectedProjectPath } from '../utils/project-context'
 
-// 导入所有 Repository
 import {
   ProjectCoreRepository,
   ProjectCoreData,
@@ -62,7 +62,6 @@ import { ReviewCycleRepository } from '../repositories/review-cycle-repository'
 import type { ExpectedDraftSource, ProjectSessionContext } from '../../src/shared/ipc-channels'
 import { PostProcessRepository } from '../repositories/post-process-repository'
 
-// 沿用的旧表
 import { LLMHistoryRepository } from '../repositories/llm-repository'
 import { SummaryRepository } from '../repositories/summary-repository'
 import { ConsistencyExemptionRepository } from '../repositories/consistency-exemption-repository'
@@ -111,8 +110,6 @@ const MUTATING_DATABASE_CHANNELS = new Set([
   'db:recovery-candidate-update',
   'db:recovery-candidate-resolve',
   'db:finalization-link-knowledge-document',
-  'db:revision-create',
-  'db:revision-replace-pending',
   'db:revision-merge',
   'db:revision-mark-discarded',
   'db:review-create',
@@ -122,7 +119,6 @@ const MUTATING_DATABASE_CHANNELS = new Set([
   'db:post-process-create-run',
   'db:post-process-mark-step-ok',
   'db:post-process-mark-step-failed',
-  'db:log-llm-call',
   'db:narrative-thread-plan-create',
   'db:narrative-thread-plan-update',
   'db:narrative-thread-plan-delete',
@@ -159,7 +155,6 @@ export function registerDatabaseController() {
   const unexplained = {
     handle: (channel: string, handler: ProjectDatabaseHandler) => registerMigratedDatabaseHandler(channel, handler, { code: IPC_HANDLER_FAILED }),
   }
-  // 失败时故事设定没有改动：update、大纲提交各是一条语句，生成提交与作者恢复各在一个事务里。
   const projectCore = {
     handle: (channel: string, handler: ProjectDatabaseHandler) => registerMigratedDatabaseHandler(channel, handler, {
       code: 'PROJECT_CORE_WRITE_FAILED',
@@ -169,8 +164,6 @@ export function registerDatabaseController() {
 
   unexplained.handle('db:close', async (_event, expectedProjectPath: string) => {
     assertRequiredExpectedProjectPath(getCurrentProjectPath(), expectedProjectPath)
-    // 导出 worker 还在读这本书时不能关库；等它停完后作品可能已换或被重新打开，路径和会话都再核对一次。
-    // 导出登记用的是会话作品根；传入路径的大小写可能与它不同。
     const lease = projectAccess.captureCurrentSession()
     await stopPortableExports(lease?.rootPath ?? getCurrentProjectPath()!)
     assertRequiredExpectedProjectPath(getCurrentProjectPath(), expectedProjectPath)
@@ -180,9 +173,6 @@ export function registerDatabaseController() {
     return { success: true }
   })
 
-  // ============================================================
-  // 1. project_core — 项目主台账
-  // ============================================================
   projectCore.handle('db:project-core-get', async (_event, expectedProjectPath: string) => {
     assertRequiredExpectedProjectPath(getCurrentProjectPath(), expectedProjectPath)
     return ProjectCoreRepository.get()
@@ -254,7 +244,6 @@ export function registerDatabaseController() {
     return { success: true, receipt: ImportGlobalFactsRepository.commit(request) }
   })
 
-  // 失败时什么都没清：库内清除在一个事务里，挪进废纸篓的文件在事务失败时挪回原处。
   registerMigratedDatabaseHandler('db:project-clear-generated-data', async (
     _event,
     options: ProjectClearOptions,
@@ -532,10 +521,6 @@ export function registerDatabaseController() {
     return { success: true, run: ImportRunRepository.complete(runId, execution) }
   })
 
-  // ============================================================
-  // 2. blueprints — 章节蓝图
-  // ============================================================
-  // 失败时已有的蓝图都还在：upsert、delete 各是一条语句，批量写、按范围提交、清空各在一个事务里。
   const blueprints = {
     handle: (channel: string, handler: ProjectDatabaseHandler) => registerMigratedDatabaseHandler(channel, handler, {
       code: 'BLUEPRINT_WRITE_FAILED',
@@ -629,7 +614,6 @@ export function registerDatabaseController() {
 
   unexplained.handle('db:blueprint-update-notes', async (_event, _chapterNumber: number, _notes: string, expectedProjectPath: string) => {
     assertRequiredExpectedProjectPath(getCurrentProjectPath(), expectedProjectPath)
-    // Derived finalization notes are committed with their artifact and ACK in one main transaction.
     throw new Error('GENERATION_FINALIZATION_ADMISSION_REQUIRED')
   })
 
@@ -645,9 +629,6 @@ export function registerDatabaseController() {
     return { success: true }
   })
 
-  // ============================================================
-  // 3. characters — 角色卡
-  // ============================================================
   roster.handle('db:character-get-all', async (_event, expectedProjectPath: string) => {
     assertRequiredExpectedProjectPath(getCurrentProjectPath(), expectedProjectPath)
     return CharacterRepository.getAll()
@@ -674,10 +655,10 @@ export function registerDatabaseController() {
     const session = projectAccess.captureCurrentSession()
     let currentDerivedFields = {}
     if (database && session) {
-      try {
+      currentDerivedFields = ignoreFailureSync(`Failed to read derived character field proof for ${session.projectId}`, () => {
         const authority = readPortableCurrentAuthority({ database, projectStorageRoot: getProjectDataRoot(session.rootPath), projectId: session.projectId })
-        currentDerivedFields = currentDerivedCharacterFields(database, session.projectId, authority?.originProjectId)
-      } catch { /* Missing source proof never makes a derived field current; raw author/history remains readable. */ }
+        return currentDerivedCharacterFields(database, session.projectId, authority?.originProjectId)
+      }) ?? {}
     }
     return { ...roster, currentDerivedFields }
   })
@@ -718,10 +699,6 @@ export function registerDatabaseController() {
       }) }
   })
 
-  // ============================================================
-  // 4. drafts — 草稿
-  // ============================================================
-  // 失败时已存的稿件都还在：新建、删除各在一个事务里，改状态是一条语句，改正文不删稿。
   const drafts = {
     handle: (channel: string, handler: ProjectDatabaseHandler) => registerMigratedDatabaseHandler(channel, handler, {
       code: 'DRAFT_WRITE_FAILED',
@@ -921,7 +898,6 @@ export function registerDatabaseController() {
     return { success: true }
   })
 
-  // 审稿、批注写入各在一个事务里（review-repository.ts、annotation-commit），失败整次撤回。
   const reviews = {
     handle: (channel: string, handler: ProjectDatabaseHandler) => registerMigratedDatabaseHandler(channel, handler, {
       code: 'REVIEW_WRITE_FAILED',
@@ -1013,7 +989,6 @@ export function registerDatabaseController() {
     return { success: true }
   })
 
-  // 定稿先提交（finalize-chapter.command.ts 的 commitFinalizationSnapshot），后处理写失败不影响已保存的定稿。
   const postProcess = {
     handle: (channel: string, handler: ProjectDatabaseHandler) => registerMigratedDatabaseHandler(channel, handler, {
       code: 'POST_PROCESS_WRITE_FAILED',
@@ -1034,44 +1009,12 @@ export function registerDatabaseController() {
     }
   })
 
-  // ============================================================
-  // 5. revisions — 修稿
-  // ============================================================
-  // 修稿写入各在一个事务里（revision-repository.ts），失败整次撤回，草稿不变。
   const revisions = {
     handle: (channel: string, handler: ProjectDatabaseHandler) => registerMigratedDatabaseHandler(channel, handler, {
       code: 'REVISION_WRITE_FAILED',
       note: wireNote('error.revisionWriteFailed'),
     }),
   }
-
-  revisions.handle('db:revision-create', async (_event, params: {
-    baseDraftId: number
-    revisionType: 'refine' | 'review-fix'
-    userPrompt?: string
-    reviewSourceId?: number
-    content: string
-    wordCount: number
-    expectedSource?: ExpectedDraftSource
-  }, expectedProjectPath: string) => {
-    assertRequiredExpectedProjectPath(getCurrentProjectPath(), expectedProjectPath)
-    const created = RevisionRepository.create(params)
-    return { success: true, id: created.id, revisionIndex: created.revisionIndex }
-  })
-
-  revisions.handle('db:revision-replace-pending', async (_event, params: {
-    baseDraftId: number
-    revisionType: 'refine' | 'review-fix'
-    userPrompt?: string
-    reviewSourceId?: number
-    content: string
-    wordCount: number
-    expectedSource?: ExpectedDraftSource
-  }, expectedProjectPath: string) => {
-    assertRequiredExpectedProjectPath(getCurrentProjectPath(), expectedProjectPath)
-    const created = RevisionRepository.replacePending(params)
-    return { success: true, id: created.id, revisionIndex: created.revisionIndex }
-  })
 
   revisions.handle('db:revision-list', async (_event, baseDraftId: number, expectedProjectPath: string) => {
     assertRequiredExpectedProjectPath(getCurrentProjectPath(), expectedProjectPath)
@@ -1099,9 +1042,6 @@ export function registerDatabaseController() {
     return { success: true }
   })
 
-  // ============================================================
-  // 6. reviews — 审稿
-  // ============================================================
   reviews.handle('db:review-create', async (_event, params: {
     baseDraftId: number
     reviewIndex?: number
@@ -1151,9 +1091,6 @@ export function registerDatabaseController() {
     return ReviewRepository.getNextIndex(baseDraftId)
   })
 
-  // ============================================================
-  // 7. post_process — 后处理跑批
-  // ============================================================
   postProcess.handle('db:post-process-create-run', async (
     _event,
     params: {
@@ -1196,19 +1133,9 @@ export function registerDatabaseController() {
     return PostProcessRepository.isAllCriticalPassed(sourceType, sourceId)
   })
 
-  // ============================================================
-  // 沿用旧表
-  // ============================================================
-  // 只有脚本与场景写调用记录，没有作者看得到的调用点，写失败只回通用码。
   const llmCalls = {
     handle: (channel: string, handler: ProjectDatabaseHandler) => registerMigratedDatabaseHandler(channel, handler, { code: IPC_HANDLER_FAILED }),
   }
-
-  llmCalls.handle('db:log-llm-call', async (_event, call, expectedProjectPath: string) => {
-    assertRequiredExpectedProjectPath(getCurrentProjectPath(), expectedProjectPath)
-    LLMHistoryRepository.logCall(call)
-    return { success: true }
-  })
 
   llmCalls.handle('db:get-llm-stats', async (_event, expectedProjectPath: string) => {
     assertRequiredExpectedProjectPath(getCurrentProjectPath(), expectedProjectPath)

@@ -41,7 +41,6 @@ function sheetMark(config: NovelConfig, aiSources: AiSources | undefined, field:
   return source ? `ai-${source}` : null
 }
 
-/** 作者此刻在哪：活动标签、书房还是作品、设置页开没开。 */
 function authorPlace(): string {
   const { sidebarView, settingsOpen } = useLayoutStore.getState()
   return JSON.stringify([useEditorStore.getState().activeTabId, sidebarView, settingsOpen])
@@ -52,7 +51,6 @@ export default function StageSetup({ projectKey }: { projectKey: string }) {
   return <SetupSession key={novelConfigSessionKey(currentProject, projectKey)} projectKey={projectKey} />
 }
 
-/** 数字框允许暂时为空，失焦时回退到默认值。 */
 function NumberInput({ id, value, fallback, min, max, label, onChange }: {
   id?: string
   value: number | ''
@@ -78,7 +76,6 @@ function NumberInput({ id, value, fallback, min, max, label, onChange }: {
   )
 }
 
-/** 不可用按钮的原因藏在旁边，读屏用户聚焦按钮时能听到；看得见的原因在页面别处（缺模型提示条、必填标记）。 */
 function DisabledReason({ id, reason }: { id: string; reason: string | null }) {
   return reason ? <span id={id} className="stage-visually-hidden">{reason}</span> : null
 }
@@ -107,7 +104,6 @@ function AiButton({ field, label, form, disabledReason }: { field: GeneratableFi
   )
 }
 
-/** 单项 AI 生成失败时写在那一项下面，直到下次生成。 */
 function GenerateError({ field, label, form }: { field: GeneratableField; label: string; form: Form }) {
   const text = useLocaleStore(s => s.text)
   if (form.generateError?.field !== field) return null
@@ -121,7 +117,6 @@ function GenerateError({ field, label, form }: { field: GeneratableField; label:
   )
 }
 
-/** 还空着的必填项写「必填」；alert 时（作者离开了空着的这一项，或只差这一项）转成危险色。 */
 function RequiredLabel({ htmlFor, id, name, missing, alert }: { htmlFor?: string; id?: string; name: string; missing: boolean; alert: boolean }) {
   const text = useLocaleStore(s => s.text)
   return (
@@ -169,7 +164,6 @@ function SheetRow({ field, config, aiSources, form, aiReason }: { field: SheetFi
   )
 }
 
-/** 下拉的值不在选项里（旧数据或坏数据）时，把原值作为一项留着，不悄悄显示成第一项。 */
 function OptionSelect<V extends string>({ id, value, options, onChange }: {
   id: string
   value: unknown
@@ -253,7 +247,6 @@ function SetupSession({ projectKey }: { projectKey: string }) {
       } catch {
         return
       }
-      // 保存期间作者可能回了书房、开了设置页或换到别的标签；这时不再把作者拉去架构。
       if (authorPlace() !== before) return
     }
     navigate({ kind: 'stage', stage: 'architecture' })

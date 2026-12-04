@@ -3,7 +3,6 @@ import type {
   CharacterRosterEntry,
   CharacterRosterRelationship,
 } from '../shared/character-roster'
-import { normalizeCharacterRole } from '../shared/character-role'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
@@ -61,7 +60,7 @@ export function characterCardFromRosterEntry(entry: CharacterRosterEntry): Chara
   return {
     characterId: entry.characterId,
     name: entry.name,
-    role: normalizeCharacterRole(entry.role),
+    role: entry.role,
     gender: entry.gender,
     age: entry.age,
     appearance: entry.appearance,

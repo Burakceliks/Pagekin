@@ -7,7 +7,7 @@ import * as bookshelf from './pages/bookshelf.mjs'
 import * as materials from './pages/materials.mjs'
 import * as runSheet from './pages/run-sheet.mjs'
 import * as stage from './pages/stage.mjs'
-import { FAKE_MODEL } from './fake-model.mjs'
+import { insertLlmCalls } from './run-scenarios.mjs'
 import { STAGE_SAMPLE } from './stage-sample.mjs'
 import { seedStageSample } from './scenarios.mjs'
 
@@ -39,12 +39,7 @@ const stubClipboard = (page, ok) => page.evaluate(succeed => {
 
 const liveToastTitles = page => page.locator('.pi-toast:not([data-exiting]) .pi-toast-title').allInnerTexts()
 
-async function seedCalls({ page, invoke, path: projectPath, session }) {
-  for (const [purpose, durationMs] of [['chapter-draft', 41_000], ['review-chapter', 27_000]]) {
-    assert.equal((await invoke(page, 'db:log-llm-call', { modelId: FAKE_MODEL.id, modelName: FAKE_MODEL.name, purpose, promptTokens: 4000,
-      completionTokens: 1200, totalTokens: 5200, durationMs, success: true }, projectPath, session)).success, true)
-  }
-}
+const seedCalls = ({ path: projectPath }) => insertLlmCalls(projectPath, [['chapter-draft', 4000, 1200, 41_000, true], ['review-chapter', 4000, 1200, 27_000, true]])
 
 const attached = locator => locator.first().waitFor({ state: 'attached' })
 async function loaded(page, selector) {
@@ -73,7 +68,7 @@ const SHEET_PAGES = [
   ['settings', stage.openSettings],
 ]
 
-const crushedText = page => page.evaluate(() => {
+export const crushedText = page => page.evaluate(() => {
   const area = document.querySelector('.stage-body')
   const found = new Set()
   const check = (target, text) => {
@@ -102,7 +97,7 @@ const areaWidths = page => page.evaluate(() => {
 
 const SHEET_VIEWPORTS = [[1440, 900], [1280, 800], [1152, 720], [1024, 768], [820, 640], [683, 512]]
 
-async function resize(page, width, height) {
+export async function resize(page, width, height) {
   await page.setViewportSize({ width, height })
   await page.waitForFunction(expected => innerWidth === expected, width)
 }
@@ -172,8 +167,7 @@ export const VISUAL_SCENARIOS = {
         await settle(page)
         const crushed = await crushedText(page)
         measured[`${name}-${width}`] = { ...await areaWidths(page), crushed }
-        const owned = name === 'settings' && width < 820
-        if (crushed.length && !owned) failures.push(`${name} @${width}：${crushed.join('、')}`)
+        if (crushed.length) failures.push(`${name} @${width}：${crushed.join('、')}`)
         await shoot(`rdv-sheet-${name}-${width}`)
         if (name === 'settings') await stage.closeSettings(page, { dispatch: true })
       }

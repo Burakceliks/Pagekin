@@ -24,7 +24,6 @@ function finiteInteger(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
-/** Normalize UI, persisted, and workflow targets to the supported chapter range. */
 export function normalizeChapterWordsTarget(value: unknown, fallback: unknown = DEFAULT_CHAPTER_WORDS_TARGET): number {
   const requested = finiteInteger(value)
   if (requested !== null) {
@@ -39,7 +38,6 @@ export function normalizeChapterWordsTarget(value: unknown, fallback: unknown = 
   return DEFAULT_CHAPTER_WORDS_TARGET
 }
 
-/** Convert the dialog's string-oriented form state into the workflow's stable input. */
 export function createChapterInfoFromDialogInput(input: ChapterCreationDialogInput): ChapterInfo {
   const requestedChapterNumber = finiteInteger(input.chapterNumber)
   const chapterNumber = requestedChapterNumber && requestedChapterNumber >= 1 ? requestedChapterNumber : 1

@@ -1,6 +1,6 @@
 import type { ProjectDirectoryGrant } from '../../shared/ipc-channels'
 import { useState, useCallback, useEffect } from 'react'
-import { FileUp, FolderOpen, BookOpen, FileText, Zap, Clock, AlertTriangle, RotateCcw } from 'lucide-react'
+import { Check, FileUp, FolderOpen, BookOpen, FileText, Zap, Clock, AlertTriangle, RotateCcw } from 'lucide-react'
 import { useProjectStore } from '../../stores/project-store'
 import { useWorkflowStore } from '../../stores/workflow-store'
 import { ipc } from '../../services/ipc-client'
@@ -24,7 +24,7 @@ import {
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { Label } from '../ui/Label'
-import { Check } from '../ui/Check'
+import { Check as Checkbox } from '../ui/Check'
 import { currentInterfaceLocale, useLocaleStore } from '../../stores/locale-store'
 import { authorError, caughtFailure, displayedErrorMessage, failureText, resultFailure, wireFailure } from '../../i18n/app-errors'
 import { errorLocaleForRun } from '../../i18n/core'
@@ -49,7 +49,6 @@ const ESTIMATE_BOX_STYLE = {
   border: '1px solid color-mix(in srgb, var(--color-info) 15%, transparent)',
 }
 
-/** 小说拆解与仿写向导对话框 */
 export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogProps) {
   const createProject = useProjectStore((s) => s.createProject)
   const currentProject = useProjectStore((s) => s.currentProject)
@@ -58,7 +57,6 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
   const text = useLocaleStore(s => s.text)
   const locale = useLocaleStore(s => s.locale)
 
-  // 表单状态
   const [name, setName] = useState('')
   const [savePath, setSavePath] = useState<ProjectDirectoryGrant | null>(null)
   const [targetMode, setTargetMode] = useState<'new' | 'current'>('new')
@@ -73,7 +71,6 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
     }
   }
 
-  // 拆章结果
   const [inspection, setInspection] = useState<ImportInspectionSummary | null>(null)
   const [splitting, setSplitting] = useState(false)
   const [splitDone, setSplitDone] = useState(false)
@@ -83,7 +80,6 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
   const [selectionPreparation, setSelectionPreparation] = useState<ImportRunPreparationResult | null>(null)
   const [selectionProjectLeaseId, setSelectionProjectLeaseId] = useState('')
 
-  // 导入流程
   const [importing, setImporting] = useState(false)
   const [importNotice, setImportNotice] = useState('')
   const [resumableState, setResumableState] = useState<{
@@ -97,7 +93,6 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
   const resumableRun = resumableRuns.find(run => run.id === selectedResumableRunId)
     ?? resumableRuns[0]
     ?? null
-  // 取消的运行也会残留上次的原因，只在失败时显示。
   const resumableFailure = resumableRun?.status === 'failed' ? failureText(currentInterfaceLocale(), wireFailure(resumableRun.lastFailure)) : ''
   const resumableRunIsActive = resumableRun
     ? activeWorkflows.some(workflow => workflow.id === resumableRun.id)
@@ -188,7 +183,6 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
     if (nextPurpose === 'author-manuscript') setTargetMode('current')
   }, [])
 
-  /** 选择文件 */
   const handleSelectFiles = useCallback(async (
     explicitRun?: Pick<ImportRunSnapshot, 'id' | 'locale'>,
   ) => {
@@ -255,6 +249,7 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
           totalWords: preparedRun?.manifestWordCount ?? 0,
           totalBytes: preparedRun?.totalContentSize ?? 0,
           preview: [],
+          previewRemaining: chapterCount,
         })
         setSplitDone(true)
       } else {
@@ -268,7 +263,6 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
     }
   }, [createProject, locale, name, purpose, savePath, targetMode])
 
-  /** 选择保存路径 */
   const handleSelectFolder = useCallback(async () => {
     const selected = await ipc.invoke('dialog:select-folder', 'project-create')
     if (selected) setSavePath(selected)
@@ -343,7 +337,6 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
     await launchRun(preparation.run)
   }, [launchRun, text])
 
-  /** 执行导入 */
   const handleImport = useCallback(async () => {
     if (
       !inspection
@@ -529,10 +522,10 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-[560px]">
-        <DialogHeader>
+      <DialogContent style={{ width: 'calc(100vw - 48px)', maxWidth: 560, maxHeight: 'none', overflow: 'auto' }}>
+        <DialogHeader style={{ flexDirection: 'column', gap: 2, paddingRight: 56 }}>
           <DialogTitle className="flex items-center gap-2">
-            <FileUp size={18} className="text-[var(--color-accent)]" />
+            <FileUp size={18} className="text-[var(--accent)]" />
             {purpose === 'reference'
               ? text('小说拆解与仿写', 'Novel analysis and style study')
               : text('导入作者原稿', 'Import author manuscript')}
@@ -556,39 +549,43 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
             <div className="grid grid-cols-2 gap-2" role="group" aria-label={text('文本用途', 'Text purpose')}>
               <Button
                 type="button"
-                variant={purpose === 'reference' ? 'default' : 'outline'}
+                variant="secondary"
+                size="sm"
                 aria-pressed={purpose === 'reference'}
                 data-testid="import-purpose-reference"
                 onClick={() => changePurpose('reference')}
               >
+                {purpose === 'reference' && <Check aria-hidden />}
                 <BookOpen size={14} />
                 {text('参考小说', 'Reference novel')}
               </Button>
               <Button
                 type="button"
-                variant={purpose === 'author-manuscript' ? 'default' : 'outline'}
+                variant="secondary"
+                size="sm"
                 aria-pressed={purpose === 'author-manuscript'}
                 data-testid="import-purpose-author"
                 onClick={() => changePurpose('author-manuscript')}
               >
+                {purpose === 'author-manuscript' && <Check aria-hidden />}
                 <FileText size={14} />
                 {text('我的原稿', 'My manuscript')}
               </Button>
             </div>
-            <div className="mt-2 text-xs" style={{ color: 'var(--color-text-secondary)' }} data-testid="import-purpose-explanation">
+            <div className="mt-2 text-xs" style={{ color: 'var(--ink-2)' }} data-testid="import-purpose-explanation">
               {purpose === 'reference'
                 ? text('用于知识库、结构与文风拆解，不会变成章节草稿或正文。', 'Used for knowledge, structure, and style analysis. It never becomes a draft or manuscript chapter.')
                 : text('按章节号导入为不可变权威定稿，用于连续性与后续写作；不会进入参考语料或生成仿写拆解。', 'Imported by chapter number as immutable authoritative finalized text for continuity and future writing. It is not added to reference corpus or imitation analysis.')}
             </div>
             {purpose === 'author-manuscript' && (
               <div className="mt-3" data-testid="author-inference-option">
-                <Check
+                <Checkbox
                   checked={authorInference}
                   onChange={setAuthorInference}
                   label={(
                     <span className="flex flex-col gap-0.5">
                       <span>{text('同时反推设定、架构、角色和蓝图', 'Also infer settings, architecture, characters, and blueprints')}</span>
-                      <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+                      <span className="text-xs" style={{ color: 'var(--ink-2)' }}>
                         {text('只补空白，不覆盖已有内容', 'Fills only what is empty; existing content is kept')}
                       </span>
                     </span>
@@ -603,7 +600,8 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
             <div className="grid grid-cols-2 gap-2" role="group" aria-label={text('导入目标', 'Import destination')}>
               <Button
                 type="button"
-                variant={targetMode === 'new' ? 'default' : 'outline'}
+                variant="secondary"
+                size="sm"
                 aria-pressed={targetMode === 'new'}
                 data-testid="import-target-new"
                 disabled={purpose === 'author-manuscript'}
@@ -617,11 +615,13 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
                   setSplitDone(false)
                 }}
               >
+                {targetMode === 'new' && <Check aria-hidden />}
                 {text('创建新项目', 'Create new project')}
               </Button>
               <Button
                 type="button"
-                variant={targetMode === 'current' ? 'default' : 'outline'}
+                variant="secondary"
+                size="sm"
                 aria-pressed={targetMode === 'current'}
                 data-testid="import-target-current"
                 disabled={!currentProject}
@@ -635,16 +635,17 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
                   setSplitDone(false)
                 }}
               >
+                {targetMode === 'current' && <Check aria-hidden />}
                 {text('导入当前项目', 'Import into current project')}
               </Button>
             </div>
             {targetMode === 'current' && currentProject && (
-              <div className="mt-2 text-xs" style={{ color: 'var(--color-text-secondary)' }} data-testid="import-current-project-name">
+              <div className="mt-2 text-xs" style={{ color: 'var(--ink-2)' }} data-testid="import-current-project-name">
                 {text(`当前项目：${currentProject.name}`, `Current project: ${currentProject.name}`)}
               </div>
             )}
             {purpose === 'author-manuscript' && !currentProject && (
-              <div className="mt-2 text-xs" style={{ color: 'var(--color-error-text)' }}>
+              <div className="mt-2 text-xs" style={{ color: 'var(--danger)' }}>
                 {text('请先打开或创建项目，再导入我的原稿。', 'Open or create a project before importing your manuscript.')}
               </div>
             )}
@@ -653,7 +654,7 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
           {targetMode === 'current' && resumableRun && (
             <div
               className="rounded-lg px-3 py-3 space-y-2"
-              style={{ border: '1px solid var(--color-warning)', backgroundColor: 'var(--color-hover)' }}
+              style={{ border: '1px solid var(--color-warning)', backgroundColor: 'var(--sunken)' }}
               data-testid="import-resumable-run"
             >
               <div className="flex items-center gap-2 text-xs font-medium">
@@ -666,12 +667,13 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
                     key={run.id}
                     type="button"
                     size="sm"
-                    variant={run.id === resumableRun.id ? 'default' : 'outline'}
+                    variant="secondary"
                     aria-pressed={run.id === resumableRun.id}
                     className="w-full"
                     data-testid={`import-resumable-choice-${run.id}`}
                     onClick={() => setSelectedResumableRunId(run.id)}
                   >
+                    {run.id === resumableRun.id && <Check aria-hidden />}
                     <span className="min-w-0 flex-1 truncate text-left">{
                       (run.stage === 'parsing' ? run.unfinishedSourceDisplay?.[0]?.displayName : undefined)
                       ?? run.sourceDisplay[0]?.displayName
@@ -681,7 +683,7 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
                   </Button>
                 ))}
               </div>
-              <div className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+              <div className="text-xs" style={{ color: 'var(--ink-2)' }}>
                 {text(
                   `阶段：${resumableRun.stage}；进度：${runProgress(resumableRun).completed}/${runProgress(resumableRun).total}${resumableFailure ? `；上次失败：${resumableFailure}` : ''}`,
                   `Stage: ${resumableRun.stage}; progress: ${runProgress(resumableRun).completed}/${runProgress(resumableRun).total}${resumableFailure ? ` — ${resumableFailure}` : ''}`,
@@ -690,7 +692,7 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
               {resumableRun.stage === 'parsing' && (resumableRun.unfinishedSourceDisplay?.length ?? 0) > 0 && (
                 <div
                   className="text-xs"
-                  style={{ color: 'var(--color-text-secondary)' }}
+                  style={{ color: 'var(--ink-2)' }}
                   data-testid="import-unfinished-sources"
                 >
                   {text(
@@ -702,7 +704,7 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
               {resumableRun.purpose === 'author-manuscript' && (
                 <div
                   className="text-xs"
-                  style={{ color: 'var(--color-text-secondary)' }}
+                  style={{ color: 'var(--ink-2)' }}
                   data-testid="author-import-continue-guidance"
                 >
                   {text(
@@ -712,11 +714,11 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
                 </div>
               )}
               <div className="flex gap-2">
-                <Button type="button" size="sm" onClick={handleResume} disabled={importing || resumableRunIsActive}>
+                <Button variant="primary" type="button" size="sm" onClick={handleResume} disabled={importing || resumableRunIsActive}>
                   {text('继续导入', 'Continue import')}
                 </Button>
                 {resumableRunCanRestart && (
-                  <Button type="button" size="sm" variant="outline" onClick={handleRestart} disabled={importing || resumableRunIsActive}>
+                  <Button type="button" size="sm" variant="secondary" onClick={handleRestart} disabled={importing || resumableRunIsActive}>
                     <RotateCcw size={13} />
                     {text('重新开始', 'Start over')}
                   </Button>
@@ -725,7 +727,6 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
             </div>
           )}
 
-          {/* ===== 文件选择 ===== */}
           <div>
             <Label>{purpose === 'reference'
               ? text('选择参考小说文件', 'Reference novel files')
@@ -735,8 +736,8 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
                 className="flex-1 flex items-center gap-2 px-3 py-2 rounded-lg text-xs truncate"
                 style={{
                   backgroundColor: 'var(--color-input)',
-                  border: '1px solid var(--color-border)',
-                  color: inspection ? 'var(--color-text)' : 'var(--color-text-muted)',
+                  border: '1px solid var(--rule-strong)',
+                  color: inspection ? 'var(--ink)' : 'var(--ink-3)',
                 }}
               >
                 <BookOpen size={14} style={{ flexShrink: 0 }} />
@@ -746,20 +747,20 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
               </div>
               <Button
                 data-testid="import-source-choose"
-                variant="outline"
+                variant="secondary"
+                size="sm"
                 onClick={() => { void handleSelectFiles() }}
                 disabled={splitting}
               >
                 <FolderOpen size={14} />
-                {text('选择', 'Choose')}
+                {text('选择', 'Choose', '選択')}
               </Button>
             </div>
           </div>
 
-          {/* ===== 拆章预览 ===== */}
           {splitting && (
             <div className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs"
-              style={{ backgroundColor: 'var(--color-hover)', color: 'var(--color-text-secondary)' }}>
+              style={{ backgroundColor: 'var(--sunken)', color: 'var(--ink-2)' }}>
               <div className="animate-spin w-3 h-3 border-2 border-current border-t-transparent rounded-full" />
               {purpose === 'reference'
                 ? text('正在拆章并准备结构拆解...', 'Splitting chapters and preparing analysis...')
@@ -769,7 +770,7 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
 
           {splitError && (
             <div className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs"
-              style={{ backgroundColor: 'color-mix(in srgb, var(--color-error) 8%, transparent)', color: 'var(--color-error-text)' }}>
+              style={{ backgroundColor: 'color-mix(in srgb, var(--color-error) 8%, transparent)', color: 'var(--danger)' }}>
               <AlertTriangle size={14} />
               {splitError}
             </div>
@@ -778,7 +779,7 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
           {importNotice && (
             <div
               className="px-3 py-2 rounded-lg text-xs"
-              style={{ backgroundColor: 'var(--color-hover)', color: 'var(--color-text-secondary)' }}
+              style={{ backgroundColor: 'var(--sunken)', color: 'var(--ink-2)' }}
               data-testid="import-classification-notice"
             >
               {importNotice}
@@ -787,33 +788,31 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
 
           {splitDone && inspection && (
             <div className="rounded-lg overflow-hidden"
-              style={{ border: '1px solid var(--color-border)' }}>
-              {/* 统计头 */}
+              style={{ border: '1px solid var(--rule-strong)' }}>
               <div className="flex items-center gap-4 px-3 py-2"
-                style={{ backgroundColor: 'var(--color-hover)' }}>
-                <span className="text-xs font-medium" style={{ color: 'var(--color-text)' }}>
+                style={{ backgroundColor: 'var(--sunken)' }}>
+                <span className="text-xs font-medium" style={{ color: 'var(--ink)' }}>
                   {text(`共 ${inspection.chapterCount} 章`, `${inspection.chapterCount} ${pluralEn(inspection.chapterCount, 'chapter')}`)}
                 </span>
-                <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
+                <span className="text-xs" style={{ color: 'var(--ink-3)' }}>
                   {text(`${inspection.totalWords.toLocaleString()} 字`, `${inspection.totalWords.toLocaleString()} ${pluralEn(inspection.totalWords, 'word')}`)}
                 </span>
-                <span className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
+                <span className="text-xs" style={{ color: 'var(--ink-3)' }}>
                   {text(
                     `平均 ${Math.round(inspection.totalWords / inspection.chapterCount).toLocaleString()} 字/章`,
                     `Average ${Math.round(inspection.totalWords / inspection.chapterCount).toLocaleString()} ${pluralEn(Math.round(inspection.totalWords / inspection.chapterCount), 'word')}/chapter`,
                   )}
                 </span>
               </div>
-              {/* 章节列表（最多显示 8 行 + 省略） */}
               <div className="px-3 py-2 space-y-1" style={{ maxHeight: '160px', overflowY: 'auto' }}>
                 {(purpose === 'author-manuscript' && authorPreview
                   ? authorPreview.chapters
                   : inspection.preview).map((ch) => (
                   <div key={ch.number} className="flex items-center justify-between text-xs">
-                    <span className="min-w-0 flex-1 truncate" style={{ color: 'var(--color-text-secondary)' }}>
+                    <span className="min-w-0 flex-1 truncate" style={{ color: 'var(--ink-2)' }}>
                       {text(`第${ch.number}章 ${ch.title}`, `Chapter ${ch.number} ${ch.title}`)}
                     </span>
-                    <span className="flex items-center gap-2" style={{ color: 'var(--color-text-muted)' }}>
+                    <span className="flex items-center gap-2" style={{ color: 'var(--ink-3)' }}>
                       <span>{text(`${ch.wordCount.toLocaleString()} 字`, `${ch.wordCount.toLocaleString()} ${pluralEn(ch.wordCount, 'word')}`)}</span>
                       {purpose === 'author-manuscript' && 'disposition' in ch && (
                         <span data-testid={`author-preview-target-${ch.number}`}>
@@ -826,7 +825,7 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
                       )}
                       {purpose === 'reference' && 'targetStatus' in ch && ch.targetStatus && (
                         <span
-                          style={{ color: 'var(--color-text-secondary)' }}
+                          style={{ color: 'var(--ink-2)' }}
                           data-testid={`import-preview-status-${ch.number}`}
                         >
                           {ch.targetStatus === 'new'
@@ -840,15 +839,15 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
                   </div>
                 ))}
                 {purpose === 'reference'
-                  && (inspection.previewRemaining ?? inspection.chapterCount - inspection.preview.length) > 0 && (
+                  && inspection.previewRemaining > 0 && (
                   <div
                     className="text-xs text-center py-1"
-                    style={{ color: 'var(--color-text-muted)' }}
+                    style={{ color: 'var(--ink-3)' }}
                     data-testid="import-preview-summary"
                   >
                     {text(
-                      `已显示 ${inspection.preview.length}/${inspection.chapterCount}；剩余 ${inspection.previewRemaining ?? inspection.chapterCount - inspection.preview.length} 章`,
-                      `Showing ${inspection.preview.length} of ${inspection.chapterCount}; ${inspection.previewRemaining ?? inspection.chapterCount - inspection.preview.length} remaining`,
+                      `已显示 ${inspection.preview.length}/${inspection.chapterCount}；剩余 ${inspection.previewRemaining} 章`,
+                      `Showing ${inspection.preview.length} of ${inspection.chapterCount}; ${inspection.previewRemaining} remaining`,
                     )}
                   </div>
                 )}
@@ -857,7 +856,7 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
           )}
 
           {purpose === 'author-manuscript' && splitDone && inspection && (
-            <div className="rounded-lg px-3 py-2 text-xs" style={{ backgroundColor: 'var(--color-hover)' }} data-testid="author-import-confirmation-summary">
+            <div className="rounded-lg px-3 py-2 text-xs" style={{ backgroundColor: 'var(--sunken)' }} data-testid="author-import-confirmation-summary">
               {authorPreviewLoading
                 ? text('正在核对章节连续性与项目权威状态…', 'Checking chapter continuity and project authority…')
                 : authorPreview?.classification === 'ready'
@@ -871,7 +870,6 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
             </div>
           )}
 
-          {/* ===== 项目信息 ===== */}
           {targetMode === 'new' && (
             <>
               <div>
@@ -892,9 +890,9 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
                     placeholder={text('选择项目保存目录', 'Choose a project folder')}
                     className="flex-1"
                   />
-                  <Button variant="outline" onClick={handleSelectFolder}>
+                  <Button variant="secondary" size="sm" onClick={handleSelectFolder}>
                     <FolderOpen size={14} />
-                    {text('选择', 'Choose')}
+                    {text('选择', 'Choose', '選択')}
                   </Button>
                 </div>
               </div>
@@ -904,12 +902,12 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
           {authorNewChapters !== null && (
             <div data-testid="author-import-workload" className="rounded-lg px-3 py-2.5 space-y-1.5" style={ESTIMATE_BOX_STYLE}>
               <div className="flex items-center gap-1.5">
-                <Zap size={13} style={{ color: 'var(--color-accent)' }} />
-                <span className="text-xs font-medium" style={{ color: 'var(--color-text)' }}>
+                <Zap size={13} style={{ color: 'var(--accent)' }} />
+                <span className="text-xs font-medium" style={{ color: 'var(--ink)' }}>
                   {text('AI 工作量', 'AI workload')}
                 </span>
               </div>
-              <div className="text-xs space-y-0.5" style={{ color: 'var(--color-text-muted)' }}>
+              <div className="text-xs space-y-0.5" style={{ color: 'var(--ink-3)' }}>
                 <p>{text(
                   `新增 ${authorNewChapters} 章通常需 ${authorNewChapters * 2} 次 AI 请求（每章剧情要点、角色状态各一次），重试另计。`,
                   `Adding ${authorNewChapters} new ${pluralEn(authorNewChapters, 'chapter')} usually takes ${authorNewChapters * 2} AI requests (plot notes and character state for each). Retries add more.`,
@@ -924,19 +922,19 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
           {costEstimate && (
             <div className="rounded-lg px-3 py-2.5 space-y-1.5" style={ESTIMATE_BOX_STYLE}>
               <div className="flex items-center gap-1.5">
-                <Zap size={13} style={{ color: 'var(--color-accent)' }} />
-                <span className="text-xs font-medium" style={{ color: 'var(--color-text)' }}>
+                <Zap size={13} style={{ color: 'var(--accent)' }} />
+                <span className="text-xs font-medium" style={{ color: 'var(--ink)' }}>
                   {text('预估 AI 消耗', 'Estimated AI usage')}
                 </span>
               </div>
-              <div className="text-xs space-y-0.5" style={{ color: 'var(--color-text-muted)' }}>
+              <div className="text-xs space-y-0.5" style={{ color: 'var(--ink-3)' }}>
                 {[
                   text(`· 全局推演：~${kTokens(costEstimate.globalTokens)}`, `Global analysis: ~${kTokens(costEstimate.globalTokens)}`),
                   text(`· 蓝图推演：~${kTokens(costEstimate.blueprintTokens)}`, `Chapter blueprints: ~${kTokens(costEstimate.blueprintTokens)}`),
                   text(`· 总计：~${kTokens(costEstimate.estimatedTokens)}`, `Total: ~${kTokens(costEstimate.estimatedTokens)}`),
                 ].map((line, i) => <div key={i}>{line}</div>)}
               </div>
-              <div className="flex items-center gap-1 text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+              <div className="flex items-center gap-1 text-xs" style={{ color: 'var(--ink-2)' }}>
                 <Clock size={11} />
                 {text(
                   `预计耗时 ~${costEstimate.estimatedMinutes} 分钟（因模型速度而异）`,
@@ -947,9 +945,11 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
           )}
         </div>
 
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>{text('取消', 'Cancel')}</Button>
+        <DialogFooter style={{ justifyContent: 'space-between' }}>
+          <Button variant="text" size="sm" onClick={onClose}>{text('取消', 'Cancel')}</Button>
           <Button
+            variant="primary"
+            size="sm"
             onClick={handleImport}
             disabled={
               importing

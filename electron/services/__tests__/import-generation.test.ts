@@ -125,7 +125,6 @@ it('ADR-0030 同槽位第一条导入运行的 open_key 读不出：报槽位不
  expect(()=>f.reopenStorage().readImportGeneration(f.slot)).toThrow('GENERATION_IMPORT_SLOT_AMBIGUOUS')
 })
 it("ADR-0030 跨记录认运行只看身份键：点击号属于别的槽位的导入运行不算这个槽位的，绑定里写的槽位不看",()=>{
- // 写入时绑定与点击一致，这种行只能是改坏的库。
  const f=fixture()
  const first=f.owner.begin(f.selection)
  forgeSlotRetry(f.db, first.handle.runId, "import:另一个槽位")
@@ -140,7 +139,6 @@ it("ADR-0030 跨记录认运行只看身份键：点击号同槽位、操作不�
 it('ADR-0030 别的导入的阶段绑定读不出、开树点击证明属于别的导入：新的导入照常开始；证明不了的报记录已损坏',()=>{
  const f=fixture()
  const first=f.owner.begin(f.selection)
- // 作者取消了那次导入，它的树静止；之后它的绑定坏了，打开时的进门不查静止树。
  new GenerationRunRepository(()=>f.db).pause(first.handle.rootActionId,true)
  f.db.prepare("UPDATE generation_runs SET binding_json='{坏' WHERE run_id=?").run(first.handle.runId)
  f.db.prepare("UPDATE import_runs SET status='cancelled' WHERE id='导入任务'").run()
@@ -316,7 +314,6 @@ async function globalEffect(kind: 'unproven' | 'inference' | 'retried' | 'needle
    currentState: { location:'海港',powerLevel:'普通',physicalState:'正常',mentalState:'警觉',keyItems:'信件',recentEvents:'寻信',updatedAtChapter:0 } }))
  if (kind !== 'unproven' && kind !== 'inference' && kind !== 'retried' && kind !== 'needless-retry' && kind !== 'forged') generated[0].relationships = [{ target:'苏绾', relation:'同乡' }, { target:'掌柜', relation:'雇主' }]
  const delta = { ...generated[1], name:'掌柜' }
- // master 上一次补卡可以在同一份 delta 里补完所有悬空端点（最多补到 8 张）。
  const legacy = ['掌柜','船夫','阿婆','渔娘','货郎'].map(name => ({ ...generated[1], name }))
  if (kind === 'legacy-delta') generated[0].relationships = legacy.map(card => ({ target: card.name, relation: '旧识' }))
  const others = ['船夫','阿婆','渔娘','货郎','更夫','茶博士','漕丁','稳婆','账房','镖头','船娘','药童','书吏','渡工','盐丁','灯匠']
@@ -453,7 +450,6 @@ it('ADR-0030 导入运行的绑定读不出：「这一阶段绑过生成」查�
  expect(f.db.prepare('SELECT COUNT(*) FROM import_run_receipts').pluck().get()).toBe(0)
 })
 
-/** 照抄一条运行，open_key 里的点击号换成别的槽位：绑定的槽位不变，键仍读得出。 */
 function forgeSlotRetry(db: import("better-sqlite3").Database, runId: string, nonce: string) {
   const columns = (db.prepare("SELECT name FROM pragma_table_info('generation_runs')").pluck().all() as string[]).filter(name => name !== "run_id" && name !== "open_key")
   const [click, root] = JSON.parse(db.prepare("SELECT open_key FROM generation_runs WHERE run_id=?").pluck().get(runId) as string) as [string, string]

@@ -1,3 +1,4 @@
+import { fixtureGenerationOutcome } from '../../../../../test/helpers/generation-outcome'
 import { WORKFLOW_GENERATION_BUDGETS } from '../base-command'
 import { TerminalProviderFailureError } from '../../../generation/generation-harness'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,6 +10,7 @@ import {
   GenerationAttemptError,
   GenerationHarnessError,
   type GenerationAttemptReceipt,
+  type GenerationOutcome,
   type GenerationSession,
   type GenerationTask,
 } from '../../../generation/generation-harness'
@@ -119,12 +121,13 @@ function blueprintJson(chapterNumbers: readonly number[]): string {
   return JSON.stringify({ blueprints: chapterNumbers.map(chapterNumber => modelBlueprint(chapterNumber)) })
 }
 
-function generationReceipt(
+function directoryOutcome(
+  content: string,
   attempt: number,
   finishReason: GenerationAttemptReceipt['finishReason'],
   purpose?: string,
-): GenerationAttemptReceipt {
-  return {
+): GenerationOutcome {
+  return fixtureGenerationOutcome(content, {
     ...(purpose ? { purpose } : {}),
     model: {
       id: 'model-1',
@@ -153,7 +156,7 @@ function generationReceipt(
       deadlineAt: Number.MAX_SAFE_INTEGER,
     }),
     finishReason,
-  }
+  })
 }
 
 function generationSession(
@@ -338,12 +341,7 @@ describe('GenerateDirectoryCommand', () => {
       authorityFingerprint: 'a'.repeat(64),
     }
     const invoke = stubIpcInvoke(successfulCommitHandler())
-    const session = generationSession(async () => ({
-      status: 'completed',
-      content: blueprintJson([10]),
-      finishReason: 'stop',
-      receipt: generationReceipt(1, 'stop'),
-    }))
+    const session = generationSession(async () => directoryOutcome(blueprintJson([10]), 1, 'stop'))
     const command = new GenerateDirectoryCommand(
       { mode: 'append', count: 1 },
       { ...projectSnapshot, novelConfig: { ...projectSnapshot.novelConfig, totalChapters: 10 } },
@@ -366,12 +364,7 @@ describe('GenerateDirectoryCommand', () => {
       authorityFingerprint: 'a'.repeat(64),
     }
     const invoke = stubIpcInvoke(successfulCommitHandler())
-    const session = generationSession(async () => ({
-      status: 'completed',
-      content: blueprintJson([10]),
-      finishReason: 'stop',
-      receipt: generationReceipt(1, 'stop'),
-    }))
+    const session = generationSession(async () => directoryOutcome(blueprintJson([10]), 1, 'stop'))
     const command = new GenerateDirectoryCommand(
       { mode: 'append', count: 1 },
       { ...projectSnapshot, novelConfig: { ...projectSnapshot.novelConfig, totalChapters: 10 } },
@@ -422,18 +415,13 @@ describe('GenerateDirectoryCommand', () => {
     const session = generationSession(async task => {
       observedTasks.push(task)
       const compact = task.purpose.includes(':compact-single:')
-      return {
-        status: 'completed',
-        content: JSON.stringify({
-          blueprints: [modelBlueprint(1, {
-            relationshipHints: forceCompact && !compact
-              ? [{ from: '主角', to: '未声明角色', relation: '对手' }]
-              : [],
-          })],
-        }),
-        finishReason: 'stop',
-        receipt: generationReceipt(observedTasks.length, 'stop', task.purpose),
-      }
+      return directoryOutcome(JSON.stringify({
+        blueprints: [modelBlueprint(1, {
+          relationshipHints: forceCompact && !compact
+            ? [{ from: '主角', to: '未声明角色', relation: '对手' }]
+            : [],
+        })],
+      }), observedTasks.length, 'stop', task.purpose)
     })
     const command = new GenerateDirectoryCommand(
       { mode: 'full', count: 1 },
@@ -474,20 +462,15 @@ describe('GenerateDirectoryCommand', () => {
       observedTasks.push(task)
       const prompt = task.messages.find(message => message.role === 'user')?.content ?? ''
       const diagnosticRebuild = prompt.includes('[Previous contract violation]')
-      return {
-        status: 'completed',
-        content: JSON.stringify({
-          blueprints: [modelBlueprint(1, {
-            role: 'inciting incident',
-            relationshipHints: diagnosticRebuild
-              ? []
-              : [{ from: '主角', to: 'Unknown character', relation: 'rival' }],
-            suspenseHook: 'A sealed letter names the next suspect.',
-          })],
-        }),
-        finishReason: 'stop',
-        receipt: generationReceipt(observedTasks.length, 'stop', task.purpose),
-      }
+      return directoryOutcome(JSON.stringify({
+        blueprints: [modelBlueprint(1, {
+          role: 'inciting incident',
+          relationshipHints: diagnosticRebuild
+            ? []
+            : [{ from: '主角', to: 'Unknown character', relation: 'rival' }],
+          suspenseHook: 'A sealed letter names the next suspect.',
+        })],
+      }), observedTasks.length, 'stop', task.purpose)
     })
     const command = new GenerateDirectoryCommand(
       { mode: 'full', count: 1 },
@@ -546,12 +529,7 @@ describe('GenerateDirectoryCommand', () => {
     const session = generationSession(async task => {
       attempt += 1
       if (attempt === 1) {
-        return {
-          status: 'completed',
-          content: malformedBlueprint,
-          finishReason: 'stop',
-          receipt: generationReceipt(attempt, 'stop', task.purpose),
-        }
+        return directoryOutcome(malformedBlueprint, attempt, 'stop', task.purpose)
       }
 
       const system = task.messages.find(message => message.role === 'system')?.content ?? ''
@@ -563,12 +541,7 @@ describe('GenerateDirectoryCommand', () => {
       expect(system).not.toContain('你是结构化 JSON 语法修复器')
       expect(user).toContain(malformedBlueprint)
       expect(user).toContain('Café 夜航')
-      return {
-        status: 'completed',
-        content: completeBlueprint,
-        finishReason: 'stop',
-        receipt: generationReceipt(attempt, 'stop', task.purpose),
-      }
+      return directoryOutcome(completeBlueprint, attempt, 'stop', task.purpose)
     })
     const command = new GenerateDirectoryCommand(
       { mode: 'full', count: 1 },
@@ -611,12 +584,7 @@ describe('GenerateDirectoryCommand', () => {
         ? [operation]
         : commitHandler(channel, ...args)
     ))
-    const session = generationSession(async () => ({
-      status: 'completed',
-      content: blueprintJson([1]),
-      finishReason: 'stop',
-      receipt: generationReceipt(1, 'stop'),
-    }))
+    const session = generationSession(async () => directoryOutcome(blueprintJson([1]), 1, 'stop'))
     const createRuntime = vi.fn(async () => testRuntime(session))
     const command = new GenerateDirectoryCommand(
       { mode: 'full', count: 1 },
@@ -646,12 +614,7 @@ describe('GenerateDirectoryCommand', () => {
         { length: range[1] - range[0] + 1 },
         (_, index) => range[0] + index,
       )
-      return {
-        status: 'completed',
-        content: blueprintJson(chapters),
-        finishReason: 'stop',
-        receipt: generationReceipt(observedRanges.length, 'stop'),
-      }
+      return directoryOutcome(blueprintJson(chapters), observedRanges.length, 'stop')
     })
     const createRuntime = vi.fn(async () => testRuntime(session))
     const command = new GenerateDirectoryCommand(
@@ -689,12 +652,7 @@ describe('GenerateDirectoryCommand', () => {
         { length: range[1] - range[0] + 1 },
         (_, index) => range[0] + index,
       )
-      return {
-        status: 'completed',
-        content: blueprintJson(chapters),
-        finishReason: 'stop',
-        receipt: generationReceipt(observedRanges.length, 'stop'),
-      }
+      return directoryOutcome(blueprintJson(chapters), observedRanges.length, 'stop')
     })
     const createRuntime = vi.fn(async () => testRuntime(session))
     const command = new GenerateDirectoryCommand(
@@ -719,12 +677,7 @@ describe('GenerateDirectoryCommand', () => {
     const invoke = stubIpcInvoke(successfulCommitHandler())
     const session = generationSession(async task => {
       const range = taskRange(task)
-      return {
-        status: 'completed',
-        content: blueprintJson([range[0], range[1]]),
-        finishReason: 'stop',
-        receipt: generationReceipt(1, 'stop'),
-      }
+      return directoryOutcome(blueprintJson([range[0], range[1]]), 1, 'stop')
     })
     const command = new GenerateDirectoryCommand(
       { mode: 'append', startChapter: 2, count: 2 },
@@ -753,17 +706,12 @@ describe('GenerateDirectoryCommand', () => {
     const session = generationSession(async () => {
       attempt += 1
       if (attempt === 1) {
-        return {
-          status: 'completed',
-          content: blueprintJson([1, 2, 3, 4, 5]),
-          finishReason: 'stop',
-          receipt: generationReceipt(attempt, 'stop'),
-        }
+        return directoryOutcome(blueprintJson([1, 2, 3, 4, 5]), attempt, 'stop')
       }
       throw new GenerationAttemptError(
         'PROVIDER_REQUEST_FAILED',
         '模型请求失败。',
-        generationReceipt(attempt, 'error'),
+        directoryOutcome('', attempt, 'error').receipt,
       )
     })
     const command = new GenerateDirectoryCommand(
@@ -790,7 +738,7 @@ describe('GenerateDirectoryCommand', () => {
       const range = taskRange(task)
       ranges.push(range)
       if (ranges.length > 32) throw new Error('ROOT_BUDGET_EXHAUSTED')
-      return { status: 'completed', content: blueprintJson(Array.from({ length: range[1] - range[0] + 1 }, (_, i) => range[0] + i)), finishReason: 'stop', receipt: generationReceipt(ranges.length, 'stop') }
+      return directoryOutcome(blueprintJson(Array.from({ length: range[1] - range[0] + 1 }, (_, i) => range[0] + i)), ranges.length, 'stop')
     })
     const createRuntime = vi.fn(async () => testRuntime(session))
     const command = new GenerateDirectoryCommand({ mode: 'full', count }, { ...projectSnapshot, novelConfig: { ...projectSnapshot.novelConfig, totalChapters: count } }, { createRuntime })
@@ -826,10 +774,21 @@ describe('GenerateDirectoryCommand', () => {
       step: {},
       context: workflowContext(),
       callbacks: stepCallbacks(),
-    })).rejects.toThrow(/章节范围无效/u)
+    })).rejects.toThrow(/^原有蓝图未改动。所选章节超出了可生成的范围，请改选章节范围后重试。$/u)
 
     expect(createRuntime).not.toHaveBeenCalled()
     expect(invoke.mock.calls.map(([channel]) => channel)).not.toContain('db:blueprint-commit-range')
+  })
+
+  it('日文界面用日文说明无效的蓝图章节范围', async () => {
+    stubIpcInvoke(successfulCommitHandler())
+    const command = new GenerateDirectoryCommand({ mode: 'append', startChapter: 6, count: 1 }, projectSnapshot)
+
+    await expect(command.execute({
+      step: {},
+      context: { ...workflowContext(), interfaceLocale: shown('ja-JP') },
+      callbacks: stepCallbacks(),
+    })).rejects.toMatchObject({ message: '既存のブループリントは変更していません。選んだ章は生成できる範囲外です。範囲を選び直して、もう一度お試しください。' })
   })
 
   it('splits a five-chapter length outcome into ordered 2+3 batches and commits once', async () => {
@@ -844,23 +803,13 @@ describe('GenerateDirectoryCommand', () => {
       observedRanges.push(range)
       observedPrompts.push(task.messages.find(message => message.role === 'user')?.content ?? '')
       if (attempt === 1) {
-        return {
-          status: 'incomplete',
-          content: '{"blueprints":[',
-          finishReason: 'length',
-          receipt: generationReceipt(attempt, 'length'),
-        }
+        return directoryOutcome('{"blueprints":[', attempt, 'length')
       }
       const chapters = Array.from(
         { length: range[1] - range[0] + 1 },
         (_, index) => range[0] + index,
       )
-      return {
-        status: 'completed',
-        content: blueprintJson(chapters),
-        finishReason: 'stop',
-        receipt: generationReceipt(attempt, 'stop'),
-      }
+      return directoryOutcome(blueprintJson(chapters), attempt, 'stop')
     })
     const command = new GenerateDirectoryCommand(
       { mode: 'full', count: 5 },
@@ -904,23 +853,13 @@ describe('GenerateDirectoryCommand', () => {
         expect(task.promptBudget).toBeUndefined()
       }
       if (attempt <= 2) {
-        return {
-          status: 'incomplete',
-          content: '{"blueprints":[',
-          finishReason: 'length',
-          receipt: generationReceipt(attempt, 'length'),
-        }
+        return directoryOutcome('{"blueprints":[', attempt, 'length')
       }
       const chapters = Array.from(
         { length: range[1] - range[0] + 1 },
         (_, index) => range[0] + index,
       )
-      return {
-        status: 'completed',
-        content: blueprintJson(chapters),
-        finishReason: 'stop',
-        receipt: generationReceipt(attempt, 'stop'),
-      }
+      return directoryOutcome(blueprintJson(chapters), attempt, 'stop')
     })
     const createRuntime = vi.fn(async () => testRuntime(session))
     const command = new GenerateDirectoryCommand(
@@ -967,12 +906,9 @@ describe('GenerateDirectoryCommand', () => {
     const session = generationSession(async task => {
       physicalDispatch(task)
       if (task.purpose.includes(':compact-single:')) {
-        return { status: 'completed', content: blueprintJson([1]), finishReason: 'stop', receipt: generationReceipt(2, 'stop', task.purpose) }
+        return directoryOutcome(blueprintJson([1]), 2, 'stop', task.purpose)
       }
-      return {
-        status: 'incomplete', content: '{"blueprints":[', finishReason: 'length',
-        receipt: generationReceipt(1, 'length', task.purpose),
-      }
+      return directoryOutcome('{"blueprints":[', 1, 'length', task.purpose)
     })
     const command = new GenerateDirectoryCommand(
       { mode: 'full', count: 1 },
@@ -996,12 +932,7 @@ describe('GenerateDirectoryCommand', () => {
     let attempt = 0
     const session = generationSession(async (task) => {
       attempt += 1
-      return {
-        status: 'incomplete',
-        content: '{"blueprints":[',
-        finishReason: 'length',
-        receipt: generationReceipt(attempt, 'length', task.purpose),
-      }
+      return directoryOutcome('{"blueprints":[', attempt, 'length', task.purpose)
     })
     const command = new GenerateDirectoryCommand(
       { mode: 'full', count: 1 },
@@ -1028,9 +959,7 @@ describe('GenerateDirectoryCommand', () => {
   it('蓝图生成失败的英文说明不含 code= 和 reason=', async () => {
     stubIpcInvoke(successfulCommitHandler())
     const callbacks = stepCallbacks()
-    const session = generationSession(async task => ({
-      status: 'incomplete', content: '{"blueprints":[', finishReason: 'length', receipt: generationReceipt(1, 'length', task.purpose),
-    }))
+    const session = generationSession(async task => directoryOutcome('{"blueprints":[', 1, 'length', task.purpose))
     const command = new GenerateDirectoryCommand({ mode: 'full', count: 1 }, projectSnapshot,
       { createRuntime: vi.fn(async () => testRuntime(session)) })
     const run = (uiLocale: 'zh-CN' | 'en-US') => command.execute({
@@ -1054,10 +983,10 @@ describe('GenerateDirectoryCommand', () => {
     let attempt = 0
     const session = generationSession(async task => {
       attempt += 1
-      if (attempt === 1) return { status: 'incomplete', content: '{"blueprints":[', finishReason: 'length', receipt: generationReceipt(attempt, 'length') }
-      if (attempt === 2) return { status: 'completed', content: blueprintJson([1, 2]), finishReason: 'stop', receipt: generationReceipt(attempt, 'stop') }
-      if (cause === 'GENERATION_CONTEXT_LENGTH_EXCEEDED') throw new TerminalProviderFailureError(cause, generationReceipt(attempt, 'error', task.purpose))
-      throw new GenerationAttemptError(cause, '模型请求失败。', generationReceipt(attempt, 'error'))
+      if (attempt === 1) return directoryOutcome('{"blueprints":[', attempt, 'length')
+      if (attempt === 2) return directoryOutcome(blueprintJson([1, 2]), attempt, 'stop')
+      if (cause === 'GENERATION_CONTEXT_LENGTH_EXCEEDED') throw new TerminalProviderFailureError(cause, directoryOutcome('', attempt, 'error', task.purpose).receipt)
+      throw new GenerationAttemptError(cause, '模型请求失败。', directoryOutcome('', attempt, 'error').receipt)
     })
     const command = new GenerateDirectoryCommand({ mode: 'full', count: 5 }, projectSnapshot,
       { createRuntime: vi.fn(async () => testRuntime(session)) })
@@ -1071,7 +1000,7 @@ describe('GenerateDirectoryCommand', () => {
   it('fails with the registered code when the provider rejects the request as too long', async () => {
     stubIpcInvoke(successfulCommitHandler())
     const session = generationSession(async task => {
-      throw new TerminalProviderFailureError('GENERATION_CONTEXT_LENGTH_EXCEEDED', generationReceipt(1, 'error', task.purpose))
+      throw new TerminalProviderFailureError('GENERATION_CONTEXT_LENGTH_EXCEEDED', directoryOutcome('', 1, 'error', task.purpose).receipt)
     })
     const command = new GenerateDirectoryCommand({ mode: 'full', count: 1 }, projectSnapshot,
       { createRuntime: vi.fn(async () => testRuntime(session)) })
@@ -1089,12 +1018,7 @@ describe('GenerateDirectoryCommand', () => {
       const range = taskRange(task)
       observed.push({ range, purpose: task.purpose })
       if (lengthAttempts.has(attempt)) {
-        return {
-          status: 'incomplete',
-          content: '{"blueprints":[{"chapterNumber":18,"keyEvents":"不可信截断片段',
-          finishReason: 'length',
-          receipt: generationReceipt(attempt, 'length', task.purpose),
-        }
+        return directoryOutcome('{"blueprints":[{"chapterNumber":18,"keyEvents":"不可信截断片段', attempt, 'length', task.purpose)
       }
       if (task.purpose.includes(':compact-single:')) {
         const prompt = task.messages.find(message => message.role === 'user')?.content ?? ''
@@ -1105,12 +1029,7 @@ describe('GenerateDirectoryCommand', () => {
         { length: range[1] - range[0] + 1 },
         (_, index) => range[0] + index,
       )
-      return {
-        status: 'completed',
-        content: blueprintJson(chapters),
-        finishReason: 'stop',
-        receipt: generationReceipt(attempt, 'stop', task.purpose),
-      }
+      return directoryOutcome(blueprintJson(chapters), attempt, 'stop', task.purpose)
     })
     const command = new GenerateDirectoryCommand(
       { mode: 'append', startChapter: 10, count: 11 },
@@ -1151,9 +1070,9 @@ describe('GenerateDirectoryCommand', () => {
     let attempt = 0
     const session = generationSession(async task => {
       attempt += 1
-      if (attempt === 1) return { status: 'incomplete', content: '{"blueprints":[', finishReason: 'length', receipt: generationReceipt(attempt, 'length') }
-      if (attempt === 2) return { status: 'completed', content: blueprintJson([1, 2]), finishReason: 'stop', receipt: generationReceipt(attempt, 'stop') }
-      throw new TerminalProviderFailureError('GENERATION_CONTEXT_LENGTH_EXCEEDED', generationReceipt(attempt, 'error', task.purpose))
+      if (attempt === 1) return directoryOutcome('{"blueprints":[', attempt, 'length')
+      if (attempt === 2) return directoryOutcome(blueprintJson([1, 2]), attempt, 'stop')
+      throw new TerminalProviderFailureError('GENERATION_CONTEXT_LENGTH_EXCEEDED', directoryOutcome('', attempt, 'error', task.purpose).receipt)
     })
     const command = new GenerateDirectoryCommand({ mode: 'full', count: 5 }, projectSnapshot,
       { createRuntime: vi.fn(async () => testRuntime(session)) })
@@ -1169,25 +1088,15 @@ describe('GenerateDirectoryCommand', () => {
     const session = generationSession(async () => {
       attempt += 1
       if (attempt === 1) {
-        return {
-          status: 'incomplete',
-          content: '{"blueprints":[',
-          finishReason: 'length',
-          receipt: generationReceipt(attempt, 'length'),
-        }
+        return directoryOutcome('{"blueprints":[', attempt, 'length')
       }
       if (attempt === 2) {
-        return {
-          status: 'completed',
-          content: blueprintJson([1, 2]),
-          finishReason: 'stop',
-          receipt: generationReceipt(attempt, 'stop'),
-        }
+        return directoryOutcome(blueprintJson([1, 2]), attempt, 'stop')
       }
       throw new GenerationAttemptError(
         'PROVIDER_REQUEST_FAILED',
         '模型请求失败。',
-        generationReceipt(attempt, 'error'),
+        directoryOutcome('', attempt, 'error').receipt,
       )
     })
     const command = new GenerateDirectoryCommand(
@@ -1209,12 +1118,7 @@ describe('GenerateDirectoryCommand', () => {
 
   it('requires exact chapter coverage before any database write', async () => {
     const invoke = stubIpcInvoke(successfulCommitHandler())
-    const session = generationSession(async () => ({
-      status: 'completed',
-      content: blueprintJson([1, 3]),
-      finishReason: 'stop',
-      receipt: generationReceipt(1, 'stop'),
-    }))
+    const session = generationSession(async () => directoryOutcome(blueprintJson([1, 3]), 1, 'stop'))
     const command = new GenerateDirectoryCommand(
       { mode: 'full', count: 3 },
       projectSnapshot,
@@ -1233,14 +1137,9 @@ describe('GenerateDirectoryCommand', () => {
   it('saves a complete long hook including its final cancellation without an extra model request', async () => {
     const invoke = stubIpcInvoke(successfulCommitHandler())
     const overlongHook = `${'h'.repeat(160)}但上述计划已撤销`
-    const complete = vi.fn(async (task: GenerationTask) => ({
-      status: 'completed',
-      content: JSON.stringify({ blueprints: [modelBlueprint(1, {
-        suspenseHook: task.purpose.includes(':compact-single:') ? '上述计划已撤销' : overlongHook,
-      })] }),
-      finishReason: 'stop',
-      receipt: generationReceipt(complete.mock.calls.length, 'stop', task.purpose),
-    } as const))
+    const complete = vi.fn(async (task: GenerationTask) => directoryOutcome(JSON.stringify({ blueprints: [modelBlueprint(1, {
+      suspenseHook: task.purpose.includes(':compact-single:') ? '上述计划已撤销' : overlongHook,
+    })] }), complete.mock.calls.length, 'stop', task.purpose))
     const session = generationSession(complete)
     const command = new GenerateDirectoryCommand(
       { mode: 'full', count: 1 },
@@ -1264,14 +1163,9 @@ describe('GenerateDirectoryCommand', () => {
     const invoke = stubIpcInvoke(successfulCommitHandler())
     const complete = vi.fn(async (task: GenerationTask) => {
       if (task.purpose.includes(':compact-single:')) throw new Error('ROOT_BUDGET_EXHAUSTED')
-      return {
-        status: 'completed',
-        content: JSON.stringify({ blueprints: [modelBlueprint(1, {
+      return directoryOutcome(JSON.stringify({ blueprints: [modelBlueprint(1, {
           keyEvents: `${'事'.repeat(1_200)}但主角已撤销该行动`,
-        })] }),
-        finishReason: 'stop',
-        receipt: generationReceipt(1, 'stop', task.purpose),
-      } as const
+        })] }), 1, 'stop', task.purpose)
     })
     const command = new GenerateDirectoryCommand(
       { mode: 'full', count: 1 },
@@ -1295,17 +1189,12 @@ describe('GenerateDirectoryCommand', () => {
         : { success: true },
     }))
     const overlongRelation = `${'r'.repeat(80)}但盟约已解除`
-    const complete = vi.fn(async (task: GenerationTask) => ({
-      status: 'completed',
-      content: JSON.stringify({
-        blueprints: [modelBlueprint(1, {
-          characters: ['主角', '盟友'],
-          relationshipHints: [{ from: '主角', to: '盟友', relation: overlongRelation }],
-        })],
-      }),
-      finishReason: 'stop',
-      receipt: generationReceipt(complete.mock.calls.length, 'stop', task.purpose),
-    } as const))
+    const complete = vi.fn(async (task: GenerationTask) => directoryOutcome(JSON.stringify({
+      blueprints: [modelBlueprint(1, {
+        characters: ['主角', '盟友'],
+        relationshipHints: [{ from: '主角', to: '盟友', relation: overlongRelation }],
+      })],
+    }), complete.mock.calls.length, 'stop', task.purpose))
     const session = generationSession(complete)
     const command = new GenerateDirectoryCommand(
       { mode: 'full', count: 1 },
@@ -1338,12 +1227,7 @@ describe('GenerateDirectoryCommand', () => {
     delete candidate.relationships
     const longRelation = `${'r'.repeat(105)}但盟约已解除`
     candidate.relationshipHints = [{ from: '主角', to: '盟友', relation: longRelation }]
-    const complete = vi.fn(async (task: GenerationTask) => ({
-      status: 'completed',
-      content: JSON.stringify({ blueprints: [candidate] }),
-      finishReason: 'stop',
-      receipt: generationReceipt(complete.mock.calls.length, 'stop', task.purpose),
-    } as const))
+    const complete = vi.fn(async (task: GenerationTask) => directoryOutcome(JSON.stringify({ blueprints: [candidate] }), complete.mock.calls.length, 'stop', task.purpose))
     const command = new GenerateDirectoryCommand(
       { mode: 'full', count: 1 },
       { ...projectSnapshot, novelConfig: { ...projectSnapshot.novelConfig, totalChapters: 1 } },
@@ -1369,12 +1253,7 @@ describe('GenerateDirectoryCommand', () => {
     const invoke = stubIpcInvoke(successfulCommitHandler())
     const missingTitle: Record<string, unknown> = modelBlueprint(1)
     delete missingTitle.title
-    const session = generationSession(async () => ({
-      status: 'completed',
-      content: JSON.stringify({ blueprints: [missingTitle] }),
-      finishReason: 'stop',
-      receipt: generationReceipt(1, 'stop'),
-    }))
+    const session = generationSession(async () => directoryOutcome(JSON.stringify({ blueprints: [missingTitle] }), 1, 'stop'))
     const command = new GenerateDirectoryCommand(
       { mode: 'full', count: 1 },
       { ...projectSnapshot, novelConfig: { ...projectSnapshot.novelConfig, totalChapters: 1 } },
@@ -1394,12 +1273,7 @@ describe('GenerateDirectoryCommand', () => {
     const invoke = stubIpcInvoke(successfulCommitHandler())
     const incomplete = modelBlueprint(1)
     delete incomplete.relationships
-    const session = generationSession(async () => ({
-      status: 'completed',
-      content: JSON.stringify({ blueprints: [incomplete] }),
-      finishReason: 'stop',
-      receipt: generationReceipt(1, 'stop'),
-    }))
+    const session = generationSession(async () => directoryOutcome(JSON.stringify({ blueprints: [incomplete] }), 1, 'stop'))
     const command = new GenerateDirectoryCommand(
       { mode: 'full', count: 1 },
       { ...projectSnapshot, novelConfig: { ...projectSnapshot.novelConfig, totalChapters: 1 } },
@@ -1427,12 +1301,7 @@ describe('GenerateDirectoryCommand', () => {
       title: `第${chapterNumber}章（事务回读）`,
     }))
     const invoke = stubIpcInvoke(successfulCommitHandler({ snapshot: readback }))
-    const session = generationSession(async () => ({
-      status: 'completed',
-      content: blueprintJson([1, 2, 3]),
-      finishReason: 'stop',
-      receipt: generationReceipt(1, 'stop'),
-    }))
+    const session = generationSession(async () => directoryOutcome(blueprintJson([1, 2, 3]), 1, 'stop'))
     const command = new GenerateDirectoryCommand(
       { mode: 'full', count: 3 },
       projectSnapshot,
@@ -1463,12 +1332,7 @@ describe('GenerateDirectoryCommand', () => {
     const context = workflowContext()
     const session = generationSession(async () => {
       context.cancelled = true
-      return {
-        status: 'completed',
-        content: blueprintJson([1, 2, 3]),
-        finishReason: 'stop',
-        receipt: generationReceipt(1, 'stop'),
-      }
+      return directoryOutcome(blueprintJson([1, 2, 3]), 1, 'stop')
     })
     const command = new GenerateDirectoryCommand(
       { mode: 'full', count: 3 },
@@ -1507,12 +1371,7 @@ describe('GenerateDirectoryCommand', () => {
         return { success: true }
       },
     }))
-    const session = generationSession(async () => ({
-      status: 'completed',
-      content: JSON.stringify({ blueprints: [modelBlueprint(1, committed)] }),
-      finishReason: 'stop',
-      receipt: generationReceipt(1, 'stop'),
-    }))
+    const session = generationSession(async () => directoryOutcome(JSON.stringify({ blueprints: [modelBlueprint(1, committed)] }), 1, 'stop'))
     const context = workflowContext()
     const command = new GenerateDirectoryCommand(
       { mode: 'full', count: 1 },
@@ -1551,12 +1410,7 @@ describe('GenerateDirectoryCommand', () => {
         return { success: true }
       },
     }))
-    const session = generationSession(async () => ({
-      status: 'completed',
-      content: JSON.stringify({ blueprints: [modelBlueprint(1, committed)] }),
-      finishReason: 'stop',
-      receipt: generationReceipt(1, 'stop'),
-    }))
+    const session = generationSession(async () => directoryOutcome(JSON.stringify({ blueprints: [modelBlueprint(1, committed)] }), 1, 'stop'))
     const command = new GenerateDirectoryCommand(
       { mode: 'full', count: 1 },
       { ...projectSnapshot, novelConfig: { ...projectSnapshot.novelConfig, totalChapters: 1 } },
@@ -1610,12 +1464,7 @@ describe('GenerateDirectoryCommand', () => {
         return { success: true }
       },
     }))
-    const complete = vi.fn<GenerationSession['complete']>(async () => ({
-      status: 'completed',
-      content: JSON.stringify({ blueprints: [modelBlueprint(1, committed)] }),
-      finishReason: 'stop',
-      receipt: generationReceipt(1, 'stop'),
-    }))
+    const complete = vi.fn<GenerationSession['complete']>(async () => directoryOutcome(JSON.stringify({ blueprints: [modelBlueprint(1, committed)] }), 1, 'stop'))
     const context = workflowContext()
     const command = new GenerateDirectoryCommand(
       { mode: 'full', count: 1 },
@@ -1662,12 +1511,7 @@ describe('GenerateDirectoryCommand', () => {
       if (channel === 'db:blueprint-commit-range') context.cancelled = true
       return result
     })
-    const session = generationSession(async () => ({
-      status: 'completed',
-      content: blueprintJson([1]),
-      finishReason: 'stop',
-      receipt: generationReceipt(1, 'stop'),
-    }))
+    const session = generationSession(async () => directoryOutcome(blueprintJson([1]), 1, 'stop'))
     const command = new GenerateDirectoryCommand(
       { mode: 'full', count: 1 },
       { ...projectSnapshot, novelConfig: { ...projectSnapshot.novelConfig, totalChapters: 1 } },
@@ -1683,7 +1527,6 @@ describe('GenerateDirectoryCommand', () => {
   })
 })
 
-// #587 第八轮：作者点了取消之后，蓝图批次以真实的存储或预算失败结束，运行要记失败并带原码；只有取消造成的中止才记已取消。
 describe('GenerateDirectoryCommand：作者点了取消，批次随后失败（真实 workflow-store）', () => {
   const RUN_ID = 'directory-cancel-window-run'
   const storageFailure = () => Object.assign(new Error('生成记录写入失败：磁盘空间不足'), { code: 'GENERATION_STORAGE_FAILED' })
@@ -1721,9 +1564,7 @@ describe('GenerateDirectoryCommand：作者点了取消，批次随后失败（�
     return { finished: useWorkflowStore.getState().history[0], commits }
   }
 
-  const firstBatch = (attempt: number) => ({
-    status: 'completed' as const, content: blueprintJson([1, 2, 3, 4, 5]), finishReason: 'stop' as const, receipt: generationReceipt(attempt, 'stop'),
-  })
+  const firstBatch = (attempt: number) => directoryOutcome(blueprintJson([1, 2, 3, 4, 5]), attempt, 'stop')
 
   it.each([
     ['GENERATION_STORAGE_FAILED', storageFailure],

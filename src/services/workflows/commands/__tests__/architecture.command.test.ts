@@ -26,9 +26,7 @@ import {
   type FakeGenerateStream,
 } from './workflow-generation-runtime.fixture'
 import {
-  clearProjectCustomPrompts,
   getBuiltinPromptTemplate,
-  loadProjectCustomPrompts,
   saveProjectCustomPrompt,
 } from '../../../prompt-templates'
 import { shown } from '../../../../i18n/__tests__/shown-locale'
@@ -196,6 +194,7 @@ const readyRoster: CharacterRosterSnapshot = {
   factHash: 'fact-hash',
   nameOnlyFactHash: 'fact-hash',
 }
+let opened = 0
 const context: WorkflowContext = {
   runId: 'architecture-config-run',
   projectPath: projectAPath,
@@ -214,13 +213,15 @@ function project(path: string) {
     id: 'main',
     name: path,
     path,
-    sessionLease: `lease-${path === projectAPath ? 'main' : 'other'}`,
+    sessionLease: path === projectAPath ? context.projectSession.leaseId : 'lease-other',
     novelConfig: {},
   }
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
+  opened += 1
+  context.projectSession = { ...context.projectSession, leaseId: `lease-main-${opened}` }
   vi.stubGlobal('window', {
     aiNovelAPI: {
       invoke: vi.fn(async (channel: string, ...args: unknown[]) => {
@@ -249,7 +250,6 @@ afterEach(() => {
   useLLMStore.setState({ defaultModelId: originalDefaultModelId })
   useFakeModelStream.setState({ generateStream: originalGenerateStream })
   useProjectStore.setState({ currentProject: null })
-  clearProjectCustomPrompts()
 })
 
 describe('GenerateConfigCommand error boundaries', () => {
@@ -591,7 +591,6 @@ describe('GenerateConfigCommand error boundaries', () => {
   })
 })
 
-/** 身份清单没通过校验：作者看到的是概述，解析器的具体原因只留在 cause 上进日志。 */
 const invalidManifest = (detail: string | RegExp) => ({
   message: '角色身份清单无效，没有保存角色数据',
   cause: expect.objectContaining({ message: typeof detail === 'string' ? detail : expect.stringMatching(detail) }),
@@ -622,7 +621,6 @@ describe('GenerateCharactersCommand structured roster seam', () => {
       data: {},
     }
     const englishCallbacks = callbacks
-    // synopsis 批次契约：完成输出必须携带英文批次进度行（1–20/20）
     const enProgressMark = '[Outline batch progress: covered chapters 1-20 of 20]'
     const outlineOutput = `Chapters 1-20: Shared threshold\n${modelOutput}`
     let englishCallCount = 0
@@ -739,7 +737,7 @@ describe('GenerateCharactersCommand structured roster seam', () => {
 
     await expect(new GenerateWorldBuildingCommand(snapshot, workflowRuntimeDependencies, {
       resumeWorldBuilding: true,
-      resumeHandle: { projectId: 'main', epoch: 'lease-main', rootActionId: 'fixture-root', runId: 'fixture-run' },
+      resumeHandle: { projectId: 'main', epoch: context.projectSession.leaseId, rootActionId: 'fixture-root', runId: 'fixture-run' },
     }).execute({ step: {}, context: makeContext(), callbacks })).resolves.toContain(final)
 
     expect(generateStream).toHaveBeenCalledTimes(3)
@@ -1166,7 +1164,6 @@ describe('GenerateCharactersCommand structured roster seam', () => {
     vi.stubGlobal('window', {
       aiNovelAPI: { invoke, on: vi.fn(), once: vi.fn(), send: vi.fn(), setZoomLevel: vi.fn(), setZoomFactor: vi.fn(), getZoomLevel: vi.fn() },
     })
-    await loadProjectCustomPrompts(context.projectSession!)
     const characterTemplate = getBuiltinPromptTemplate('character_dynamics', 'zh-CN')!
     await expect(saveProjectCustomPrompt(context.projectSession!, {
       ...characterTemplate,
@@ -1307,7 +1304,6 @@ describe('GenerateCharactersCommand structured roster seam', () => {
     const details = detailResponses(entries).map(response => (JSON.parse(response) as { entries: unknown[] }).entries[0])
     const generateStream = createResponseStream([JSON.stringify(manifestFor(entries)), JSON.stringify({ entries: details.slice(0, 3) })])
     let requests = 0
-    // 主进程在根预算用完时让 generation:execute 抛出 ROOT_BUDGET_EXHAUSTED；第三次请求起照此模拟。
     const rootBudgetAfterTwo: WorkflowGenerationRuntimeDependencies = { createRuntime: async options => {
       const runtime = await proposalRuntimeFixture().createRuntime(options)
       return { ...runtime, execute: operation => runtime.execute(({ session }) => operation({ session: {
@@ -1417,7 +1413,7 @@ describe('GenerateCharactersCommand structured roster seam', () => {
       novelConfig: { genre: '玄幻', totalChapters: 100, wordsPerChapter: 3000 } as never,
     })
 
-    await expect(command.execute({ step: {}, context, callbacks })).rejects.toThrow('结构化输出项不符合合同')
+    await expect(command.execute({ step: {}, context, callbacks })).rejects.toThrow(/^已有角色没有变动，角色详情没有生成出来：模型返回的内容格式不对$/u)
     expect(vi.mocked(callbacks.log).mock.calls.map(([line]) => line)).toContainEqual(expect.stringContaining('角色详情 slotId=slot-1 字段 relationships 不得出现'))
     expect(domainIpcChannels(invoke)).toEqual(['db:project-core-get'])
   })
@@ -2377,7 +2373,7 @@ describe('GenerateCharactersCommand structured roster seam', () => {
       })
 
       await expect(command.execute({ step: {}, context, callbacks }))
-        .rejects.toThrow('结构化输出项不符合合同')
+        .rejects.toThrow(/^已有角色没有变动，角色详情没有生成出来：模型返回的内容格式不对$/u)
         expect(vi.mocked(callbacks.log).mock.calls.map(([line]) => line)).toContainEqual(expect.stringContaining('角色详情 slotId=slot-1 字段 age 必须是非空文本'))
       expect(domainIpcChannels(invoke)).toEqual(['db:project-core-get'])
     }
@@ -2409,7 +2405,7 @@ describe('GenerateCharactersCommand structured roster seam', () => {
         })
 
         await expect(command.execute({ step: {}, context, callbacks }))
-          .rejects.toThrow('结构化输出项不符合合同')
+          .rejects.toThrow(/^已有角色没有变动，角色详情没有生成出来：模型返回的内容格式不对$/u)
           expect(vi.mocked(callbacks.log).mock.calls.map(([line]) => line)).toContainEqual(expect.stringContaining(`角色详情 slotId=slot-1 字段 currentState.${field} 必须是非空文本`))
         expect(domainIpcChannels(invoke)).toEqual(['db:project-core-get'])
       }
@@ -2438,7 +2434,7 @@ describe('GenerateCharactersCommand structured roster seam', () => {
       novelConfig: { genre: '玄幻', totalChapters: 100, wordsPerChapter: 3000 } as never,
     })
 
-    await expect(command.execute({ step: {}, context, callbacks })).rejects.toThrow('结构化输出项不符合合同')
+    await expect(command.execute({ step: {}, context, callbacks })).rejects.toThrow(/^已有角色没有变动，角色详情没有生成出来：模型返回的内容格式不对$/u)
     expect(vi.mocked(callbacks.log).mock.calls.map(([line]) => line)).toContainEqual(expect.stringContaining('角色详情 slotId=slot-1 字段 currentState 必填'))
     expect(domainIpcChannels(invoke)).toEqual(['db:project-core-get'])
   })
@@ -2501,7 +2497,7 @@ describe('GenerateCharactersCommand structured roster seam', () => {
       novelConfig: { genre: '玄幻', totalChapters: 100, wordsPerChapter: 3000 } as never,
     })
     await expect(command.execute({ step: {}, context, callbacks }))
-      .rejects.toThrow('结构化输出无法按合同解码')
+      .rejects.toThrow(/^已有角色没有变动，角色详情没有生成出来：模型返回的内容读不出$/u)
     expect(vi.mocked(callbacks.log).mock.calls.map(([line]) => line))
       .toContainEqual(expect.stringContaining('code=invalid_output reason=invalid_item'))
 

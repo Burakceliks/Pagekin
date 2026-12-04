@@ -508,7 +508,6 @@ function recheckContext(cycle: RecheckCycleRow, db: Database.Database): ReviewCy
 }
 
 export class ReviewCycleRepository {
-  /** 恢复会换新 projectId，以此认出恢复前的循环（ADR-0018 C17）。 */
   static isRestoredHistory(rootActionId: string, projectId: string, db: Database.Database): boolean {
     return Boolean(db.prepare(`SELECT 1 FROM generation_roots WHERE root_action_id=? AND json_valid(action_json)
       AND json_type(action_json,'$.projectId')='text' AND json_extract(action_json,'$.projectId') NOT IN ('', ?)`).get(rootActionId, projectId))
@@ -779,7 +778,7 @@ export class ReviewCycleRepository {
       const update = db.prepare(`UPDATE review_findings SET status=?,evidence_hash=?,confirmation_item_index=NULL
         WHERE cycle_id=? AND finding_id=? AND status NOT IN ('resolved','author-waived')`)
       for (const finding of plan.context.findings) {
-        if (finding.mustShow) continue // The old finding has no quote and remains unverified in M03.
+        if (finding.mustShow) continue
         const candidates = mappings.filter(mapping => mapping?.findingId === finding.findingId)
         const mapping = candidates.length === 1 ? candidates[0] : null
         const valid = mapping && mapping.targetId === finding.targetId && integer(mapping.reviewItemIndex)
