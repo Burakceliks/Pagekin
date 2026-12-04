@@ -104,7 +104,7 @@ it('失败说明里的长文件路径可折行不撑出卡片（#936）', async 
   const longPath = String.raw`C:\Users\author\Documents\VeryLongNovelWorkspaceFolder\chapters\Chapter003DraftBackup20261130.md`
   await failedCard(new AuthorError(
     {
-      note: note('无法写入 {path}', 'Failed to write {path}', { path: authorOwned(longPath) }),
+      note: note('无法写入 {path}', 'Failed to write {path}', '{path} に書き込めませんでした。', { path: authorOwned(longPath) }),
     },
     `无法写入 ${longPath}`,
   ))
