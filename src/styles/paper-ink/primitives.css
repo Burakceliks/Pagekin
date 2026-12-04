@@ -317,7 +317,7 @@
 .pi-notice > svg { grid-column: 1; width: 16px; height: 16px; margin-top: 3px; color: var(--pi-tone); stroke-width: 1.75; }
 .pi-notice-body { grid-column: 2; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .pi-notice-title { margin: 0; font: 600 var(--fs-14)/1.6 var(--font-display); letter-spacing: .02em; color: var(--ink); text-wrap: pretty; }
-.pi-notice-text { margin: 0; max-width: 44em; color: var(--ink-2); line-height: 1.7; text-wrap: pretty; }
+.pi-notice-text { margin: 0; max-width: 44em; color: var(--ink-2); line-height: 1.7; text-wrap: pretty; overflow-wrap: anywhere; }
 .pi-notice-text > p { margin: 0; }
 .pi-notice-text > p + p { margin-top: 2px; }
 .pi-notice-actions { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }

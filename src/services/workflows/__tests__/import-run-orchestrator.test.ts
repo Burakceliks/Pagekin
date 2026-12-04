@@ -1147,7 +1147,7 @@ describe('ImportRunOrchestrator failure copy follows the import run locale', () 
       const { deps } = harness(1, { stage: 'blueprints' })
       const stop = importStopFailure('ROOT_BUDGET_EXHAUSTED', true)!
       deps.inferBlueprints = vi.fn(async () => {
-        throw authorError(shown('zh-CN'), { note: note('蓝图推演失败', 'Blueprint inference failed.'), because: stop })
+        throw authorError(shown('zh-CN'), { note: note('蓝图推演失败', 'Blueprint inference failed.', '章の設計図を推定できませんでした。'), because: stop })
       })
 
       await new ImportRunOrchestrator(deps)
@@ -1170,7 +1170,7 @@ describe('ImportRunOrchestrator failure copy follows the import run locale', () 
 
     it.each([
       ['原文报错', new Error("ENOENT: open 'C:\\Users\\Private\\secret.txt'")],
-      ['只有中英两句的说明', authorError(shown('zh-CN'), { note: note('某个说明。', 'Some explanation.') })],
+      ['只有三语说明', authorError(shown('zh-CN'), { note: note('某个说明。', 'Some explanation.', '説明です。') })],
     ])('%s不进记录，只存通用码', async (_case, thrown) => {
       const { deps } = harness(1, { stage: 'global' })
       deps.inferGlobal = vi.fn(async () => { throw thrown })

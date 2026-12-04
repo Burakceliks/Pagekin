@@ -61,6 +61,7 @@ export const CG2_SCENARIOS = {
     await language.selectOption('en-US')
     const confirm = page.getByRole('dialog', { name: '放弃未保存的修改？' })
     await confirm.waitFor({ state: 'visible' })
+    assert.match(await confirm.textContent(), /这一页有还没保存的修改，切换后会丢失。丢弃后无法恢复。想保留就选「继续编辑」，先保存再切换。/u, '切换语言的确认框说切换，不说离开')
     await shoot('cg2-prompt-draft-language-confirm')
     await confirm.getByRole('button', { name: '继续编辑', exact: true }).click()
     await confirm.waitFor({ state: 'hidden' })

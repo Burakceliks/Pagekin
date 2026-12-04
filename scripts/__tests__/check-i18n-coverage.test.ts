@@ -1027,21 +1027,12 @@ describe('Japanese copy coverage report (#722)', () => {
       ].join('\n'),
     }
 
-    it('classifies every call shape: Japanese present is translated, absent is missing, unreadable is undetermined', () => {
+    it('excludes author notes from the Japanese copy report', () => {
       withFixture(notes, (root) => {
         const report = runChecker(root, ['--ja-report'])
 
         expect(report.status, report.output).toBe(0)
-        expect(report.output).toContain('): 11 calls, 5 with Japanese, 4 missing, 2 undetermined')
-        const without = report.output.split('Author notes without Japanese (missing or undetermined):\n')[1].trim().split('\n')
-        expect(without).toEqual([
-          'src/components/shelf/notes.ts:7\tnote',
-          'src/components/shelf/notes.ts:8\tnote',
-          'src/components/shelf/notes.ts:9\tnote',
-          'src/components/shelf/notes.ts:10\tnote',
-          'src/components/shelf/notes.ts:12\tnote',
-          'src/components/shelf/notes.ts:13\tworkflowMainProcessError(useLocaleStore.getState().locale)',
-        ])
+        expect(report.output).not.toContain('Author notes')
         expect(report.output).toContain('Japanese copy coverage: 1 calls, 0 with Japanese, 1 missing, 0 undetermined')
         expect(report.output).toContain('src/components/shelf/notes.ts:16\ttext')
       })

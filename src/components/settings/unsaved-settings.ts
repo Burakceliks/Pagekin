@@ -16,7 +16,10 @@ export function useUnsavedSettings(dirty: boolean): void {
   }, [dirty])
 }
 
-export const useSettingsLeave = create<{ pending: { proceed: () => void; stay?: () => void } | null }>(() => ({ pending: null }))
+export type SettingsLeaveKind = 'leave' | 'switch-language'
+
+export const useSettingsLeave = create<{ pending: { proceed: () => void; stay?: () => void } | null; kind: SettingsLeaveKind }>(
+  () => ({ pending: null, kind: 'leave' }))
 
 export function settleSettingsLeave(discard: boolean): void {
   const pending = useSettingsLeave.getState().pending
@@ -29,12 +32,12 @@ export function useSettingsLeaveHost(): void {
   useEffect(() => () => settleSettingsLeave(false), [])
 }
 
-export function leaveSettings(action: () => void, stay?: () => void): void {
+export function leaveSettings(action: () => void, stay?: () => void, kind: SettingsLeaveKind = 'leave'): void {
   if (unsaved.size === 0) action()
   else if (useSettingsLeave.getState().pending) {
     stay?.()
     toast.info(useLocaleStore.getState().text('请先处理「放弃未保存的修改？」', 'Resolve “Discard unsaved changes?” first'))
-  } else useSettingsLeave.setState({ pending: { proceed: action, stay } })
+  } else useSettingsLeave.setState({ pending: { proceed: action, stay }, kind })
 }
 
 export function leaveSettingsThen(action: () => void, stay?: () => void): void {

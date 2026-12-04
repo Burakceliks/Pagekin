@@ -132,9 +132,15 @@ describe('审稿与修稿中断', () => {
   })
 
   it('来源变化且未保存时只能复制', () => {
-    const entry = review({ sourceStatus: 'conflict' })
+    const entry = review({ sourceStatus: 'conflict', context: { version: 2, operation: 'review-chapter', source: { chapterNumber: 3 } } })
     expect(entry.canAct).toBe(false)
     expect(entry.notes).toEqual(['来源已变化；候选仍可复制，不能直接保存。'])
+  })
+
+  it('升级前开跑的旧版本运行说明来自旧版本，不说来源已变化', () => {
+    const v1 = { sourceStatus: 'conflict', canResume: false, context: { version: 1, operation: 'review-chapter', source: { chapterNumber: 3 } } }
+    expect(review(v1).notes).toEqual(['这次运行来自旧版本；候选仍可复制，不能直接保存。'])
+    expect(review(v1, { locale: 'en-US' }).notes).toEqual(['This run is from an older version; copy the candidate to preserve it. Direct saving is unavailable.'])
   })
 
   it('没有完整审稿报告时提示重新审稿会再调用模型', () => {

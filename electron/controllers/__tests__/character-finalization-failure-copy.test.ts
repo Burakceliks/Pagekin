@@ -59,18 +59,18 @@ async function thrownText(pending: Promise<unknown>, locale: InterfaceLocale, sh
   return show(shown(locale), error)
 }
 
-async function finalizationText(pending: Promise<unknown>, locale: InterfaceLocale, summary: readonly [string, string]): Promise<string> {
+async function finalizationText(pending: Promise<unknown>, locale: InterfaceLocale, summary: typeof NOT_COMMITTED | typeof PUBLICATION_PENDING | typeof NOT_REPUBLISHED): Promise<string> {
   const result = receivedIpcResult(await pending) as { success: boolean; failure?: Failure; error?: string }
   expect(result.success).toBe(false)
   const reason = 'failure' in result
     ? (await import('../../../src/services/finalization-client')).finalizationFailure(result as never)
     : resultFailure(result)
-  return workflowMainProcessError(shown(locale), reason, summary[0] as '定稿事务未提交', summary[1] as 'The finalization transaction was not committed.').message
+  return workflowMainProcessError(shown(locale), reason, summary[0], summary[1], summary[2]).message
 }
 
-const NOT_COMMITTED = ['定稿事务未提交', 'The finalization transaction was not committed.'] as const
-const PUBLICATION_PENDING = ['定稿已提交、实体稿待发布', 'Finalization was committed, but manuscript publication is still pending.'] as const
-const NOT_REPUBLISHED = ['实体稿没有重新发布', 'The manuscript was not published again.'] as const
+const NOT_COMMITTED = ['定稿事务未提交', 'The finalization transaction was not committed.', '定稿を確定できませんでした。'] as const
+const PUBLICATION_PENDING = ['定稿已提交、实体稿待发布', 'Finalization was committed, but manuscript publication is still pending.', '定稿は確定しましたが、原稿ファイルへの反映は保留中です。'] as const
+const NOT_REPUBLISHED = ['实体稿没有重新发布', 'The manuscript was not published again.', '原稿ファイルは再公開されませんでした。'] as const
 
 const ownerFails = (method: string, error: Error) => { mocks.owner[method] = vi.fn(() => { throw error }) }
 

@@ -119,7 +119,7 @@ describe('运行侧页', () => {
     useLocaleStore.setState({ interfaceLocale: 'en-US', locale: 'en-US' })
     const outline = run('outline', 'failed', {
       type: 'architecture_generation', uiLocale: 'en-US',
-      failure: { recovery: 'resume-plot-outline', note: note('点「继续生成情节大纲」接着写第 1–3 章。', 'Click “Continue plot outline” to finish chapters 1-3; if the batch is too large, first choose a smaller per-batch range in “Generate story architecture”.') },
+      failure: { recovery: 'resume-plot-outline', note: note('点「继续生成情节大纲」接着写第 1–3 章。', 'Click “Continue plot outline” to finish chapters 1-3; if the batch is too large, first choose a smaller per-batch range in “Generate story architecture”.', '「プロット大綱の生成を続ける」を押して、第1章から第3章までの続きを書いてください。') },
     })
     useWorkflowStore.setState({ history: [outline] })
     await render({ kind: 'run', tab: 'history', runId: outline.id })
@@ -156,7 +156,7 @@ describe('运行侧页', () => {
 
   it('大纲保存被来源检查拒绝：失败卡说明原因并只给「打开架构页」，不露错误码', async () => {
     const reason = '本批第 6 章大纲已生成完，但保存前模型设置、作品设定、提示词模板或写作 Skill 改过，正式保存被拒绝。请到「架构」页重新生成情节大纲，从第 6 章开始。'
-    const failure: Failure = { code: 'GENERATION_SOURCE_CHANGED', note: note(reason, 'The source changed before saving.'), recovery: 'restart-plot-outline' }
+    const failure: Failure = { code: 'GENERATION_SOURCE_CHANGED', note: note(reason, 'The source changed before saving.', '保存前に元のデータが変更されました。'), recovery: 'restart-plot-outline' }
     useWorkflowStore.setState({ activeRuns: [run('大纲', 'failed', { type: 'architecture_generation', title: '生成故事架构', failure,
       steps: [{ id: 'synopsis', name: { key: 'architecture.synopsis' }, description: '', status: 'failed', progress: 0, logs: [], failure }] })] })
     await render()
@@ -215,7 +215,7 @@ describe('运行侧页', () => {
   ] as const)('作者取消的运行标为已取消，不显示成失败（%s）', async (locale, label, failure) => {
     useLocaleStore.setState({ locale })
     const cancelled = run('4', 'cancelled', {
-      type: 'batch_generate', title: '批量草稿待审 · 第 3 至 4 章', uiLocale: locale, failure: { note: note('工作流已取消', 'Workflow was cancelled.') },
+      type: 'batch_generate', title: '批量草稿待审 · 第 3 至 4 章', uiLocale: locale, failure: { note: note('工作流已取消', 'Workflow was cancelled.', 'ワークフローをキャンセルしました。') },
       completedAt: '2026-10-12T08:20:00.000Z',
       steps: [
         { id: 'c3', name: { key: 'batch.review-draft', params: { chapter: 3 } }, description: '', status: 'completed', logs: [], startedAt: '2026-10-12T08:10:00.000Z', completedAt: '2026-10-12T08:15:00.000Z' },
@@ -242,7 +242,7 @@ describe('运行侧页', () => {
     useLocaleStore.setState({ locale })
     const cancelled = run('4', 'cancelled', {
       type: 'batch_generate', title: '批量草稿待审 · 第 3 至 4 章', uiLocale: locale, currentStepIndex: 1,
-      failure: { note: note('工作流已取消', 'Workflow was cancelled.') }, completedAt: '2026-10-12T08:20:00.000Z',
+      failure: { note: note('工作流已取消', 'Workflow was cancelled.', 'ワークフローをキャンセルしました。') }, completedAt: '2026-10-12T08:20:00.000Z',
       steps: [
         { id: 'c3', name: { key: 'batch.review-draft', params: { chapter: 3 } }, description: '', status: 'completed', logs: [], startedAt: '2026-10-12T08:10:00.000Z', completedAt: '2026-10-12T08:15:00.000Z' },
         { id: 'c4', name: { key: 'batch.review-draft', params: { chapter: 4 } }, description: '', status: 'cancelled', logs: [], startedAt: '2026-10-12T08:15:00.000Z',

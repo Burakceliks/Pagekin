@@ -4,6 +4,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { StoreApi } from 'zustand'
 
+import { AuthorError, authorOwned, note } from '../../../../shared/failure'
 import { setActiveProjectSessionContext } from '../../../../shared/project-session-context'
 import { useLocaleStore } from '../../../../stores/locale-store'
 import { useProjectStore } from '../../../../stores/project-store'
@@ -96,4 +97,19 @@ describe('没登记的码不显示给作者，只进日志（#859）', () => {
     expect(host.querySelector('.pi-notice-text p')?.textContent).toContain(generic)
     expect(vi.mocked(console.warn).mock.calls.flat().join(' ')).toContain(code)
   })
+})
+
+it('失败说明里的长文件路径可折行不撑出卡片（#936）', async () => {
+  host.style.width = '320px'
+  const longPath = String.raw`C:\Users\author\Documents\VeryLongNovelWorkspaceFolder\chapters\Chapter003DraftBackup20261130.md`
+  await failedCard(new AuthorError(
+    {
+      note: note('无法写入 {path}', 'Failed to write {path}', '{path} に書き込めませんでした。', { path: authorOwned(longPath) }),
+    },
+    `无法写入 ${longPath}`,
+  ))
+  const noticeText = host.querySelector<HTMLElement>('.pi-notice-text')
+  expect(noticeText).not.toBeNull()
+  expect(noticeText!.textContent).toContain(longPath)
+  expect(noticeText!.scrollWidth).toBeLessThanOrEqual(noticeText!.clientWidth + 1)
 })

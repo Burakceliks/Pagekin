@@ -11,16 +11,16 @@ export const STAGE_NAMES: Record<WorkStage, [string, string]> = {
   manuscript: ['正文', 'Manuscript'],
 }
 
-export const CHAPTER_PHASE_TEXT: Record<ChapterPhase, [string, string]> = {
-  todo: ['待写', 'To write'],
-  draft: ['待审稿', 'To review'],
-  reviewed: ['待修稿', 'To revise'],
-  merge: ['待合并', 'To merge'],
-  revised: ['待定稿', 'To finalize'],
-  final: ['定稿', 'Final'],
+export const CHAPTER_PHASE_TEXT: Record<ChapterPhase, [string, string, string]> = {
+  todo: ['待写', 'To write', '執筆待ち'],
+  draft: ['待审稿', 'To review', 'レビュー待ち'],
+  reviewed: ['待修稿', 'To revise', '改稿待ち'],
+  merge: ['待合并', 'To merge', 'マージ待ち'],
+  revised: ['待定稿', 'To finalize', '定稿待ち'],
+  final: ['定稿', 'Final', '定稿'],
 }
 
-export const CHAPTER_RUNNING_TEXT: [string, string] = ['生成中', 'Writing']
+export const CHAPTER_RUNNING_TEXT: [string, string, string] = ['生成中', 'Writing', '生成中']
 
 export const RESOURCE_NAMES: Record<ResourcePage, [string, string]> = {
   plot: ['剧情与伏笔', 'Plot & threads'],
