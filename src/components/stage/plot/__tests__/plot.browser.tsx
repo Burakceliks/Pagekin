@@ -171,6 +171,14 @@ describe('线索延后的痕迹', () => {
 })
 
 describe('剧情与伏笔', () => {
+  it('日文界面显示日文的剧情树空状态说明', async () => {
+    useLocaleStore.setState({ interfaceLocale: 'ja-JP', locale: 'en-US' })
+    plotSnapshot = null
+    await render('plot-tree')
+    await vi.waitFor(() => expect(host?.textContent).toContain('一度整理すると、本筋とサブプロットの流れを章ごとに振り返れます。'))
+    expect(host?.textContent).not.toContain('Build it once to look back at the main plot and subplots chapter by chapter.')
+  })
+
   it('剧情树分主线与支线两轨，写明它是只读快照、不参与写作', async () => {
     await render('plot-tree')
     await vi.waitFor(() => expect(document.querySelector('table[aria-label="剧情树"]')).toBeTruthy())
