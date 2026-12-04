@@ -86,7 +86,7 @@ function BatchWriteDialogSession(props: BatchChapterProps) {
             />
           </div>
           <div className="pi-field">
-            <label htmlFor={ids.words}>{text('每章目标字数', 'Target words', '1章あたりの目標字数')}</label>
+            <label htmlFor={ids.words}>{text('每章目标字数', 'Target words', '1章あたりの目標の長さ')}</label>
             <input
               id={ids.words} type="number" className="pi-input" min={CHAPTER_WORDS_TARGET_MIN} max={CHAPTER_WORDS_TARGET_MAX}
               value={form.chapterWordsTarget} disabled={starting}

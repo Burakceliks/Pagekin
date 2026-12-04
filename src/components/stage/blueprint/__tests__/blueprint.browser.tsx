@@ -1229,6 +1229,21 @@ describe('蓝图阶段', () => {
   })
 })
 
+describe('日文界面的批量创作', () => {
+  it('每章目标的标签不写死「字数」，英文作品按词计也说得对', async () => {
+    useLocaleStore.setState({ interfaceLocale: 'ja-JP', locale: 'en-US' })
+    try {
+      await act(async () => root?.render(<div className="paper-ink"><StageBlueprint projectKey={PROJECT_PATH} /></div>))
+      await act(async () => page.getByRole('button', { name: '一括執筆' }).click())
+      const dialog = page.getByRole('dialog', { name: '一括執筆' })
+      await expect.element(dialog.getByLabelText('1章あたりの目標の長さ')).toBeVisible()
+      expect(document.body.textContent).not.toContain('目標字数')
+    } finally {
+      useLocaleStore.setState({ interfaceLocale: 'zh-CN', locale: 'zh-CN' })
+    }
+  })
+})
+
 describe('保存此章被主进程拒绝时按界面语言说明（#939）', () => {
   it.each([
     ['zh-CN', '保存此章', '保存失败'],
