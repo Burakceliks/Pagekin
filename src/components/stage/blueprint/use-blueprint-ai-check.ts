@@ -118,9 +118,9 @@ export function useBlueprintAiCheck(projectKey: string, blueprints: readonly Cha
       if (!shown()) return
       const code = errorCodeOf(error)
       if (code === 'GENERATION_GRAPH_CONTINUITY_TIMELINE_REQUIRED') { setHasTimeline(false); setStatus({ kind: 'idle' }); return }
-      const fallback = text('蓝图没有改动。这次没查成，再点一次“AI 检查”。', 'Your blueprints are unchanged. The check did not finish. Choose AI check again.')
+      const fallback = text('蓝图没有改动。这次没查成，再点一次“AI 检查”。', 'Your blueprints are unchanged. The check did not finish. Choose AI check again.', 'ブループリントは元のままです。チェックできなかったため、もう一度「AIチェック」を選んでください。')
       setStatus({ kind: 'failed', message: code === 'GENERATION_GRAPH_BLUEPRINT_REQUIRED'
-        ? text('没有还没定稿的章节要检查。', 'Every chapter is finalized, so there is nothing to check.')
+        ? text('没有还没定稿的章节要检查。', 'Every chapter is finalized, so there is nothing to check.', 'チェック対象の未定稿の章はありません。')
         : code === IPC_HANDLER_FAILED ? fallback : displayedErrorMessage(currentInterfaceLocale(), error, fallback) })
     })
   }, [readExemptions, readTimeline])
@@ -148,7 +148,7 @@ export function useBlueprintAiCheck(projectKey: string, blueprints: readonly Cha
     if (!session) return
     const modelId = routeStageModel('planning', useLLMStore.getState()).modelId
     if (!modelId) {
-      setStatus({ kind: 'failed', message: text('蓝图没有改动。还没有能用的模型，到“分工模型”选一个，再点“AI 检查”。', 'Your blueprints are unchanged. No model is available. Pick one in Model roles, then choose AI check again.') })
+      setStatus({ kind: 'failed', message: text('蓝图没有改动。还没有能用的模型，到“分工模型”选一个，再点“AI 检查”。', 'Your blueprints are unchanged. No model is available. Pick one in Model roles, then choose AI check again.', 'ブループリントは元のままです。使えるモデルがないため、「工程別モデル」でモデルを選んでから「AIチェック」を選んでください。') })
       return
     }
     setStatus({ kind: 'running' })
@@ -186,7 +186,7 @@ export function useBlueprintAiCheck(projectKey: string, blueprints: readonly Cha
     setBusy(true)
     try {
       const saved = await saveFindingExemption(session, finding, scope, text).catch(() => null)
-      if (!saved?.success) { toast.error(text('没记下，提示还在。再点一次试试。', 'Not saved. The reminder stays. Try again.')); return }
+      if (!saved?.success) { toast.error(text('没记下，提示还在。再点一次试试。', 'Not saved. The reminder stays. Try again.', '記録できず、引き続き表示されます。もう一度お試しください。')); return }
       setExempted({ session, finding, scope })
       await ignoreFailure('exemptions unavailable after save', () => readExemptions(session))
     } finally { setBusy(false) }
@@ -200,7 +200,7 @@ export function useBlueprintAiCheck(projectKey: string, blueprints: readonly Cha
       const revoked = await ipc.invokeWithProjectSession(session, 'db:consistency-exemption-revoke', finding.stableFactKey,
         exemptionChapter(finding, scope), session.projectPath).catch(() => null)
       if (!revoked?.success) {
-        toast.error(useLocaleStore.getState().text('没撤销，这条还是不提示。再点一次试试。', 'Not undone. This stays dismissed. Try again.'))
+        toast.error(useLocaleStore.getState().text('没撤销，这条还是不提示。再点一次试试。', 'Not undone. This stays dismissed. Try again.', '取り消せなかったため、引き続き表示されません。もう一度お試しください。'))
         return
       }
       setExempted(null)

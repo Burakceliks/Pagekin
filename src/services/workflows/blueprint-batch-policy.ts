@@ -67,10 +67,16 @@ export function planBlueprintGenerationCost(chapterCount: number): BlueprintGene
 }
 
 export function getBlueprintBatchAdvice(
-  locale: 'zh-CN' | 'en-US',
+  locale: 'zh-CN' | 'en-US' | 'ja-JP',
   chapterCount?: number,
 ): string {
   const plan = chapterCount === undefined ? null : planBlueprintGenerationCost(chapterCount)
+  if (locale === 'ja-JP') {
+    const estimate = plan === null
+      ? ''
+      : `モデルの呼び出しは最低${plan.expectedCalls}回、自動分割と復元を含めて最大${plan.recoveryCallBound}回の見込みです。`
+    return `1つのまとまりは最大5章です。${estimate}章数が多いほど時間と呼び出し回数が増え、出力上限に達すると自動でさらに分割します。`
+  }
   if (locale === 'en-US') {
     const estimate = plan === null
       ? ''
