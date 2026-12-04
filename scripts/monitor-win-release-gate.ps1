@@ -866,7 +866,6 @@ $script:AiNovelGateMonitorStoppedAt = ''
 function Add-AiNovelGateEvidenceContent {
   param([string]$Path, [Parameter(ValueFromPipeline)][string]$Line)
   process {
-    # #582/#592: Windows runners may stall for 15-25 seconds.
     $timer = [Diagnostics.Stopwatch]::StartNew()
     while ($true) {
       try {

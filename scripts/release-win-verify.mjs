@@ -63,9 +63,6 @@ const evidencePath = join(monitorRoot, 'evidence')
 const monitorProcessPath = join(monitorRoot, 'monitor-process.json')
 const monitorScript = resolve('scripts/monitor-win-release-gate.ps1')
 const launchGateScript = resolve('scripts/release-win-launch-gate.mjs')
-// The monitor's completion and stop paths wait up to ~10s for process exit and
-// the quiet period, then append process-tree and capture-summary evidence in
-// sequence. Each append can retry for 30s, so the worst case is ~70s.
 const MONITOR_STEP_COMPLETION_TIMEOUT_MS = 90_000
 const packageVersion = JSON.parse(readFileSync(resolve('package.json'), 'utf8')).version
 const acceptancePath = process.env.AI_NOVEL_RELEASE_EVIDENCE_ROOT
@@ -558,7 +555,6 @@ async function main() {
   await startReleaseMonitor()
   releaseFinalizationRequired = true
 
-  // #970 并发启动时，为 #582/#592 记录的磁盘延迟留出时间。
   await waitForMonitorState(['ready'], 30_000)
 
   for (const step of releaseVerificationSteps) {

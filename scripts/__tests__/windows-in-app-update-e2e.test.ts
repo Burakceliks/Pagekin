@@ -284,8 +284,6 @@ describe('Windows official in-app update E2E contract', () => {
 
   it('resolves waitForChild even when the launch gate process already exited', async () => {
     const exited = spawn(process.execPath, ['-e', 'process.exitCode = 7'], { stdio: 'ignore' })
-    // Wait through a listener attached in the spawn tick, so the exit event has
-    // already been emitted by the time waitForChild attaches its own listener.
     await new Promise<void>((resolvePromise, rejectPromise) => {
       exited.once('exit', () => resolvePromise())
       exited.once('error', rejectPromise)

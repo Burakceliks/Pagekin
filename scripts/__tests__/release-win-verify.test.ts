@@ -85,7 +85,6 @@ function readJsonWhenAvailable(path: string): Record<string, unknown> | undefine
   }
 }
 
-// 监视器追加时允许读取；遇到其他句柄造成的短暂 EBUSY 时重试。
 function readMonitorAppendLog(path: string): string {
   const deadline = Date.now() + 5_000
   for (;;) {
@@ -127,7 +126,6 @@ async function waitForGateTerminal(
   throw new Error(`Timed out waiting for a release gate terminal state: ${JSON.stringify(readJsonWhenAvailable(statusPath))}`)
 }
 
-// #970 并发启动和 #582/#592 的磁盘延迟会推迟文件出现。
 async function waitForFile(path: string, timeoutMilliseconds = 15_000): Promise<void> {
   const deadline = Date.now() + timeoutMilliseconds
   while (Date.now() < deadline) {
@@ -866,7 +864,6 @@ describe('Windows release verification orchestration', () => {
     expect(monitor).toContain('New-AiNovelGateQuietDeadline -NowUtc $NowUtc -QuietSeconds 5')
     expect(monitor).toContain('$timer.Elapsed.TotalSeconds -ge 30')
     expect(timeoutLiteral).toBeDefined()
-    // 5s process-exit deadline + 5s quiet period + two sequential 30s append retries = 70s.
     expect(Number(timeoutLiteral?.replaceAll('_', ''))).toBeGreaterThan(70_000)
     expect(script).toContain("waitForMonitorState(['stopped'], MONITOR_STEP_COMPLETION_TIMEOUT_MS)")
     expect(Number(e2eCompletionLiteral?.replaceAll('_', ''))).toBeGreaterThan(70_000)
