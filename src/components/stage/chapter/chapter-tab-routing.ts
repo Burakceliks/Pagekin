@@ -40,7 +40,7 @@ export async function swapChapterTab(tabId: string, open: () => Promise<boolean>
   const old = useEditorStore.getState().tabs.find(tab => tab.id === tabId)
   if (old?.dirty && old.content !== before) {
     const text = useLocaleStore.getState().text
-    toast.warning(text('原来那一稿在切换时又有了修改，它的标签留着，请保存后再关闭。', 'The previous draft changed while switching, so its tab stays open. Save it before closing.'))
+    toast.warning(text('原来那一稿在切换时又有了修改，它的标签留着，请保存后再关闭。', 'The previous draft changed while switching, so its tab stays open. Save it before closing.', '切り替え中に元の原稿が変更されたため、タブを開いたままにしました。保存してから閉じてください。'))
     return
   }
   useEditorStore.getState().closeTab(tabId)
@@ -80,8 +80,8 @@ async function showDraft(filePath: string, chapterNumber: number, session: Proje
       if (!sameProjectSessionContext(session, getActiveProjectSessionContext())) return
       const text = useLocaleStore.getState().text
       toast.warning(opened
-        ? text(`第 ${chapterNumber} 章这一稿已被删除，已打开这一章现在的内容。`, `That draft of chapter ${chapterNumber} was deleted. Opened the chapter's current content instead.`)
-        : text(`第 ${chapterNumber} 章这一稿已被删除。`, `That draft of chapter ${chapterNumber} was deleted.`))
+        ? text(`第 ${chapterNumber} 章这一稿已被删除，已打开这一章现在的内容。`, `That draft of chapter ${chapterNumber} was deleted. Opened the chapter's current content instead.`, `第${chapterNumber}章のこの原稿は削除されたため、現在の本文を開きました。`)
+        : text(`第 ${chapterNumber} 章这一稿已被删除。`, `That draft of chapter ${chapterNumber} was deleted.`, `第${chapterNumber}章のこの原稿は削除されました。`))
       return
     }
     const plan = useEditorStore.getState().tabs.find(tab => tab.id === chapterPlanTabId(chapterNumber, session.projectPath))
@@ -118,7 +118,7 @@ export function installChapterTabRouting(): () => void {
       void showDraft(active.filePath, chapterNumber, session).catch(error => {
         const { text } = useLocaleStore.getState()
         const reason = displayedErrorMessage(currentInterfaceLocale(), error)
-        toast.error(text(`打开第 ${chapterNumber} 章失败：${reason}`, `Could not open chapter ${chapterNumber}: ${reason}`))
+        toast.error(text(`打开第 ${chapterNumber} 章失败：${reason}`, `Could not open chapter ${chapterNumber}: ${reason}`, `第${chapterNumber}章を開けませんでした：${reason}`))
       })
       return
     }

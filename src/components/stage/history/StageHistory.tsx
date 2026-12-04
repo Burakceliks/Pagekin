@@ -20,7 +20,7 @@ import { pluralEn } from '../../../shared/plural-en'
 
 type Text = (zh: string, en: string) => string
 
-const TYPE_NAMES: Record<VersionKind, readonly [string, string]> = {
+const TYPE_NAMES: Record<VersionKind, readonly [string, string, string]> = {
   draft: DRAFT_STATUS_INFO.draft.label,
   refined: DRAFT_STATUS_INFO.revised.label,
   final: DRAFT_STATUS_INFO.finalized.label,
