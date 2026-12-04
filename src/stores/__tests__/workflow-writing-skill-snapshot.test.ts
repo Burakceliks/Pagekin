@@ -37,7 +37,7 @@ beforeEach(() => {
 
 describe('workflow writing skill snapshot', () => {
   it('fails before step execution when configured writing skills cannot be frozen', async () => {
-    freezeWritingSkillsSnapshot.mockRejectedValue(authorError(shown('en-US'), { note: note('写作 Skill 绑定目标不存在：{skillId}', 'The bound writing Skill is missing: {skillId}', { skillId: authorOwned('user:gone') }) }))
+    freezeWritingSkillsSnapshot.mockRejectedValue(authorError(shown('en-US'), { note: note('写作 Skill 绑定目标不存在：{skillId}', 'The bound writing Skill is missing: {skillId}', '関連付けた執筆スキルが見つかりません：{skillId}', { skillId: authorOwned('user:gone') }) }))
     const executor = vi.fn().mockResolvedValue(undefined)
 
     await useWorkflowStore.getState().startWorkflow({

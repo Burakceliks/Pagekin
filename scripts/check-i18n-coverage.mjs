@@ -839,7 +839,6 @@ export function reportJapaneseCoverage(root = process.cwd(), area = '') {
   const prefix = area.replaceAll('\\', '/').replace(/\/$/u, '')
   const calls = collectJaCopyCalls(root).filter(call => !prefix || call.file === prefix || call.file.startsWith(`${prefix}/`))
   const shared = calls.filter(call => call.status !== 'local')
-  const notes = shared.filter(isNoteCall)
   const copy = shared.filter(call => !isNoteCall(call))
   const runCode = copy.filter(isRunCode)
   const counted = copy.filter(call => !isRunCode(call) && call.status !== 'copy-locale')
@@ -862,13 +861,6 @@ export function reportJapaneseCoverage(root = process.cwd(), area = '') {
     '',
     'Undetermined (spread arguments, or a lone variable after the English copy):',
     ...counted.filter(call => call.status === 'undetermined').map(describe),
-    '',
-    `Author notes (note, workflowMainProcessError; rendered in the interface language, so run code may carry Japanese): ${notes.length} calls, ${total('translated', notes)} with Japanese, ${total('missing', notes)} missing, ${total('undetermined', notes)} undetermined`,
-    'Author notes by directory (missing / calls):',
-    ...countBy(notes, call => path.posix.dirname(call.file)).map(([group, entry]) => `  ${group}	${entry.missing} / ${entry.calls}`),
-    '',
-    'Author notes without Japanese (missing or undetermined):',
-    ...notes.filter(call => call.status !== 'translated').map(describe),
   ]
   console.log(lines.join('\n'))
   const violations = jaViolations(calls)
