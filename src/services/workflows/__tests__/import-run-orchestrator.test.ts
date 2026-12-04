@@ -25,7 +25,6 @@ import { shown } from '../../../i18n/__tests__/shown-locale'
 import type { InterfaceLocale } from '../../../i18n/types'
 import { shownFailure } from '../../../stores/__tests__/run-failure-expect'
 
-/** 续导入面板按界面语言说明存下的失败。 */
 const storedText = (run: ImportRunSnapshot, locale: InterfaceLocale) => failureText(shown(locale), wireFailure(run.lastFailure))
 
 function runSnapshot(overrides: Partial<ImportRunSnapshot> = {}): ImportRunSnapshot {

@@ -780,8 +780,6 @@ describe('workflow mutation failure boundaries', () => {
   })
 
 
-  // Domain field/CAS/identity and same-artifact persistence retry coverage now
-  // runs against actual SQLite in finalized-character-state and consumer suites.
   it('#512 every step finalization runs today can be retried after an ordinary failure, and no other step name can', () => {
     const keys = buildFinalizePostProcessSteps({ path: PROJECT_PATH }, 1, '第一章', '正文', { complete: vi.fn() }).map(step => step.key)
     const plan = planFinalizationRetry(Object.fromEntries([...keys, 'style_analysis'].map(key => [key, { ok: false, error: '模型长时间没有响应' }])))
@@ -1043,7 +1041,6 @@ describe('workflow mutation failure boundaries', () => {
     let prompt = ''
     const generateStream = vi.fn(async (messages, streamCallbacks) => {
       prompt = messages.map((message: { content: string }) => message.content).join('\n')
-      // A late editor change must not replace the checklist sent with this draft.
       blueprint.keyEvents = '仅准备相册'
       streamCallbacks.onDone?.(JSON.stringify({
         summary: '全部通过',
@@ -1434,8 +1431,6 @@ describe('workflow mutation failure boundaries', () => {
   })
 
   it('recovers a stop-reported truncated review with one complete replacement before persistence', async () => {
-    // 模型/网关在输出上限截断时把 finishReason 报成 stop（而非 length）：
-    // 坏 JSON 直接进入解析 → 命令应自动补一次完整替代输出并成功保存。
     const completeReview = JSON.stringify({
       items: [{ category: '剧情连贯性', severity: 'pass', description: '未发现矛盾' }],
       summary: '审稿完成',
@@ -1501,7 +1496,7 @@ describe('workflow mutation failure boundaries', () => {
     expect(rebuildPrompts[0]).toContain(originalDraft)
     expect(rebuildPrompts[0]).not.toContain('生成期间外部改写的目标')
     expect(saved.goalReview).toMatchObject({ coverage: 'complete', items: [{ text: '归还借书', status: 'completed' }] })
-    expect(saved.items).toHaveLength(2) // 通用项+目标项，只有最终有效响应被归一化一次。
+    expect(saved.items).toHaveLength(2)
     expect(invoke.mock.calls.filter(([channel]) => channel === 'db:review-create')).toHaveLength(1)
   })
 

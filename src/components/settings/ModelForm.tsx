@@ -19,7 +19,6 @@ import { openModelProviderResource } from './model-provider-resource'
 import { ModelNameField } from './ModelNameField'
 import { SETTINGS_FIELD } from './settings-field'
 
-/** 停止输入 base_url 或 API Key 这么久之后自动获取模型列表。 */
 const AUTO_DISCOVERY_DELAY_MS = 500
 
 const DISCOVERY_NOTICES: Record<ModelDiscoveryErrorCode, readonly [string, string]> = {
@@ -34,7 +33,6 @@ const DISCOVERY_NOTICES: Record<ModelDiscoveryErrorCode, readonly [string, strin
 
 type ModelDiscoveryState =
   | { status: 'idle' }
-  /** 手动刷新时旧列表留在原处（暂不可点），拿到结果再替换。 */
   | { status: 'loading', previous: DiscoveredModel[] }
   | { status: 'loaded', models: DiscoveredModel[] }
   | { status: 'failed', errorCode: ModelDiscoveryErrorCode }
@@ -84,14 +82,12 @@ function settleWindow(local: boolean, read: WindowRead, listed: number | null, l
   return read === 'unavailable' ? listed ?? read : read
 }
 
-/** 候选列表里显示的模型：刷新期间沿用旧列表，还没拉到时为空。 */
 function shownModels(state: ModelDiscoveryState): DiscoveredModel[] {
   if (state.status === 'loaded') return state.models
   if (state.status === 'loading') return state.previous
   return []
 }
 
-/** 模型编辑表单 */
 export function ModelForm({
   model, onChange, onSave, onCancel, saving, presets,
 }: {
@@ -101,7 +97,6 @@ export function ModelForm({
   onCancel: () => void
   saving: boolean
   purposeOptions: ModelProfile['purposes']
-  /** 服务商预设（来自 BUILTIN_PRESETS 常量） */
   presets: ProviderPreset[]
 }) {
   const text = useLocaleStore(s => s.text)
@@ -154,7 +149,6 @@ export function ModelForm({
   const canDiscover = (config: Pick<ModelProfile, 'provider' | 'baseUrl' | 'apiKey'>) =>
     parseHttpEndpoint(config.baseUrl) !== null && hasRequiredApiKey(config)
 
-  /** 端点配置一改，旧列表作废；停止输入后用新配置自动再取一次。 */
   const invalidateDiscovery = () => {
     discoveryRevision.current += 1
     setDiscovery({ status: 'idle' })
@@ -168,7 +162,6 @@ export function ModelForm({
   const usage = modelUsage(model)
   const isGeneration = usage === 'generation'
   const embeddingOptions = normalizeEmbeddingOptions(model.embeddingOptions)
-  // 将预设数组转换为以 provider 为键的 Map 方便查找
   const presetMap = new Map(presets.map((p) => [p.provider, p]))
   const preset = presetMap.get(model.provider)
   const providerOptions = PROVIDER_OPTIONS.filter(({ provider }) => usage === 'rerank'
@@ -183,7 +176,6 @@ export function ModelForm({
       : { ...model, modelName, capabilities: undefined, capabilitySources: undefined })
   }
 
-  /** 更新单个字段 */
   const up = <K extends keyof ModelProfile>(key: K, val: ModelProfile[K]) => {
     if (key === 'provider' || key === 'protocol' || key === 'baseUrl' || key === 'apiKey') {
       invalidateDiscovery()
@@ -234,7 +226,6 @@ export function ModelForm({
     })
   }
 
-  /** 切换服务商：从预设填 baseUrl 与协议；模型名与 Key 清空，旧服务商的 Key 不会被自动拉取发给新端点。 */
   const handleProviderChange = (provider: ModelProfile['provider']) => {
     const p = presetMap.get(provider)
     invalidateDiscovery()
@@ -333,7 +324,6 @@ export function ModelForm({
     window.clearTimeout(autoDiscoveryTimer.current)
     const requestRevision = discoveryRevision.current + 1
     discoveryRevision.current = requestRevision
-    // 自动获取从定时器里调用，这次渲染的 model 可能已经落后于表单，请求参数只读 ref。
     const requestConfig = { ...currentDiscoveryConfig.current }
     const isCurrentRequest = () => {
       const current = currentDiscoveryConfig.current
@@ -396,7 +386,6 @@ export function ModelForm({
         {model.name ? text(`编辑：${model.name}`, `Edit: ${model.name}`) : text('新建模型配置', 'New model configuration')}
       </h3>
 
-      {/* 显示名称 */}
       <div>
         <Label>{text('显示名称', 'Display name')}</Label>
         <Input className={SETTINGS_FIELD}
@@ -406,7 +395,6 @@ export function ModelForm({
         />
       </div>
 
-      {/* 服务商 + 协议 */}
       <div className={usage === 'rerank' ? undefined : 'grid grid-cols-2 gap-3'}>
         <div>
           <Label>{text('服务商', 'Provider')}</Label>
@@ -432,7 +420,6 @@ export function ModelForm({
         )}
       </div>
 
-      {/* Base URL */}
       <div>
         <Label>{text('base_url', 'base_url')}</Label>
         <Input className={SETTINGS_FIELD}
@@ -447,7 +434,6 @@ export function ModelForm({
         )}
       </div>
 
-      {/* API Key */}
       <div>
         <Label>{text('API Key', 'API Key')}</Label>
         <div className="relative">

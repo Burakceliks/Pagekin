@@ -27,7 +27,6 @@ export interface ReviewChapterParams extends ReviewRevisionCommandSource {
 
 export { reviewHistoryMaterials } from './review-revision-materials'
 
-/** Uses the same contract for recovery UI and the zero-request save path. */
 export function canCommitRecoveredReview(recovery: ReviewRevisionRecovery | undefined): boolean {
   if (!recovery?.latestArtifact || recovery.latestArtifactFinishReason !== 'stop') return false
   if (recovery.context.recheck) return true
@@ -52,7 +51,6 @@ export class ReviewChapterCommand extends ReviewRevisionCommand {
     const projectSession = requireWorkflowProjectSession(params.context)
     const template = await resolvePromptTemplate('consistency_check', projectSession, language)
     if (!template) throw authorError(params.context.interfaceLocale, { note: note('未找到审稿模板', 'The review prompt template was not found.', 'レビュー用のテンプレートが見つかりません。') })
-    // 与写稿路径同一套准入：材料成员由合同判定，绝不按「最近/相关」自行拼凑。
     const render = (admitted: ReviewRevisionMaterialAdmission['admitted']) => {
       const builder = new ReviewPromptBuilder(template, language)
         .withChapterContent(frozen.source.content)
@@ -111,7 +109,6 @@ export class ReviewChapterCommand extends ReviewRevisionCommand {
       admission = await selectFrozenReviewRevisionMaterials(frozen, { projectId: projectSession.projectId, epoch: projectSession.leaseId },
         await this.materialAdmission(params), this.nonMaterialUnits(params, bare.reviewPrompt, bare.builder.getSystemRole()))
     } catch (error) {
-      // 必需材料装不下：显式失败，绝不静默省略必需事实。
       if (!(error instanceof ChapterMaterialCapacityError)) throw error
       const blocked = error.decision.decision === 'capacity-conflict'
         ? `${error.decision.blockingSourceId}:${error.decision.blockingReason}`

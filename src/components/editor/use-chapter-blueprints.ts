@@ -80,10 +80,6 @@ export function isCurrentProjectSession(projectSession: ProjectSessionContext): 
   )
 }
 
-/**
- * 章节蓝图的数据：读写蓝图表、未保存修改的草稿账本（顶栏保存状态与 ⌘S 都认它）、权威下一章与缺口、蓝图恢复候选。
- * 蓝图阶段用它；删除、清空、生成前警告的确认由页面负责。
- */
 export function useChapterBlueprints({
   projectKey,
   initialChapterNumber,
@@ -93,11 +89,8 @@ export function useChapterBlueprints({
 }: {
   projectKey: string
   initialChapterNumber?: number
-  /** 再次请求选中同一章时递增，选中才会重新生效。 */
   selectRequest?: number
-  /** saved 是这次真正写入的章。 */
   onSaved?: (session: ProjectSessionContext, saved: readonly ChapterBlueprint[]) => void
-  /** 蓝图被本页保存以外的来源改过。 */
   onExternalRefresh?: () => void
 }) {
   const text = useLocaleStore(s => s.text)
@@ -125,7 +118,6 @@ export function useChapterBlueprints({
       }))
     return () => { current = false }
   }, [projectKey, currentProject?.sessionLease, latestDirectoryRun, recoveryRevision])
-  /** 打开蓝图恢复稿，以点击时主进程的最新判定为准。 */
   const openPlanningRecovery = useCallback(() => {
     const session = currentProjectSessionForPath(projectKey)
     if (!session) return
@@ -139,10 +131,8 @@ export function useChapterBlueprints({
         'The recovery draft is still there but did not open.\n\nReading it failed. Click Edit recovery draft again.'))
     })
   }, [projectKey])
-  // ✅ action 用 getState() 获取，不订阅 workflow store 高频更新
   const addLog = useWorkflowStore.getState().addLog
   const [blueprints, setBlueprints] = useState<ChapterBlueprint[]>([])
-  // 选中按章号记：重新加载、删除与新增都会改变下标，章号不变；选中的章不在列表里时回到第一章。
   const [selectedChapter, setSelectedChapter] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
   const [saveOutcome, setSaveOutcome] = useState<SaveOutcome>('idle')
@@ -171,7 +161,6 @@ export function useChapterBlueprints({
 
   const [recoveringLegacyImportedText, setRecoveringLegacyImportedText] = useState(false)
 
-  // 标签请求选中某章（含再次请求同一章）时才改选中；之后的重新加载不再改回去。
   const selectKey = initialChapterNumber === undefined ? null : `${initialChapterNumber}:${selectRequest ?? ''}`
   const [appliedSelectKey, setAppliedSelectKey] = useState<string | null>(null)
   if (initialChapterNumber !== undefined && selectKey !== appliedSelectKey) {
@@ -309,7 +298,6 @@ export function useChapterBlueprints({
           }
         },
       })
-      // 项目可能在远端读取期间切换；旧项目结果不会进入 commit。
       if (!restored || !isLatestProjectRequest()) return
       try {
         const chapters = await readWritableChapters(projectSession, locale)
@@ -353,7 +341,6 @@ export function useChapterBlueprints({
     return () => { mounted = false }
   }, [loadBlueprints, projectKey])
 
-  // 监听工作流完成事件，如果蓝图生成完毕则自动刷新
   useEffect(() => {
     return globalEventBus.on('WORKFLOW_COMPLETE', (payload) => {
       if (
@@ -368,7 +355,6 @@ export function useChapterBlueprints({
     })
   }, [loadBlueprints, projectKey])
 
-  // 单章或批量定稿后，重新读取连续定稿状态，避免旧版异常记录造成跳章入口。
   useEffect(() => {
     return globalEventBus.on('FINALIZE_COMPLETE', ({ projectPath, projectSession }) => {
       if (
@@ -397,7 +383,6 @@ export function useChapterBlueprints({
 
   const selected = projectDataReady ? blueprints[selectedIdx] ?? null : null
 
-  /** 更新选中章节蓝图的字段 */
   const updateField = <K extends EditableChapterBlueprintField>(
     key: K,
     value: ChapterBlueprint[K],
@@ -408,17 +393,12 @@ export function useChapterBlueprints({
     )), selected.chapterNumber)
   }
 
-  /**
-   * 保存后让流程脊的章节标题与 Ctrl P 的蓝图快照重读。本地已是保存后的内容，自己的监听认出这一条就不重读，
-   * 免得编辑器闪成加载态、丢焦点与滚动。
-   */
   const announceSaved = (projectSession: ProjectSessionContext) => {
     const payload: EventPayloadMap['REFRESH_RESOURCE'] = { resources: ['blueprints'], projectPath: projectKey, projectSession }
     ownSaveRefresh.current = payload
     globalEventBus.emit('REFRESH_RESOURCE', payload)
   }
 
-  /** 保存当前章节蓝图 */
   const handleSaveOne = async (propagateFailure = false) => {
     const projectSession = currentProjectSessionForPath(projectKey)
     if (
@@ -456,7 +436,6 @@ export function useChapterBlueprints({
     }
   }
 
-  /** 全量保存到 SQLite */
   const handleSaveAll = async (propagateFailure = false) => {
     const projectSession = currentProjectSessionForPath(projectKey)
     if (
@@ -554,7 +533,6 @@ export function useChapterBlueprints({
     }
   }
 
-  /** 删除指定的一章：章号在作者打开确认时就定下，确认期间重新加载或换选中都不改变删除目标。 */
   const handleDeleteChapter = async (chapterNumber: number) => {
     const projectSession = currentProjectSessionForPath(projectKey)
     const target = blueprintsRef.current.find(blueprint => blueprint.chapterNumber === chapterNumber)
@@ -596,7 +574,6 @@ export function useChapterBlueprints({
     toast.success(text(`已删除第 ${target.chapterNumber} 章蓝图`, `Deleted the blueprint for Chapter ${target.chapterNumber}`))
   }
 
-  /** 清空全部章节蓝图 */
   const handleClearAllBlueprints = async () => {
     const projectSession = currentProjectSessionForPath(projectKey)
     if (
@@ -628,24 +605,20 @@ export function useChapterBlueprints({
     toast.success(text('已清空全部蓝图', 'All chapter blueprints cleared'))
   }
 
-  /** 触发蓝图批量生成（来自生成对话框的确认回调）。返回是否已启动：作者取消架构警告时返回 false。 */
   const handleBatchGenerate = async (params: DirectoryWorkflowParams, confirmWarning: (message: string) => Promise<boolean>): Promise<boolean> => {
     const projectSession = currentProjectSessionForPath(projectKey)
     if (!projectMatches || !projectSession) throw authorError(currentInterfaceLocale(), { note: note('项目会话已切换，未启动章节蓝图生成', 'The project changed, so blueprint generation was not started.', 'プロジェクトのセッションが切り替わったため、章ブループリントの生成を開始しませんでした。') })
     const expectedProjectPath = projectKey
 
-    // 前置校验：故事架构是否就绪
     const guard = await guardDirectoryGeneration(expectedProjectPath, projectSession)
     if (!isCurrentProjectSession(projectSession)) return false
     if (!guard.ok) {
-      // 校验失败：阻断并提示
       const reason = guard.message || text('章节蓝图生成前置条件未满足', 'Blueprint prerequisites are not met.')
       // i18n-exempt: 前置校验的 message 是 workflow-guards 按文案语言写好的句子（日文界面用英文），不是报错原文
       addLog('error', text(`前置条件未满足：${reason}`, 'A required precondition is not met.'))
       throw guardStop(currentInterfaceLocale(), guard, note('章节蓝图生成前置条件未满足', 'Blueprint prerequisites are not met.', '章ブループリントを生成する前提条件が満たされていません。'))
     }
     if (guard.message) {
-      // 有警告但允许继续：由界面确认
       if (!await confirmWarning(guard.message)) return false
     }
 
@@ -658,10 +631,6 @@ export function useChapterBlueprints({
     return true
   }
 
-  /**
-   * 写作此章 — 将当前蓝图信息注入创作弹窗
-   * 支持指定章节（默认为当前选中章）
-   */
   const handleWriteChapter = (bp: ChapterBlueprint) => {
     const projectSession = currentProjectSessionForPath(projectKey)
     if (
@@ -682,10 +651,6 @@ export function useChapterBlueprints({
     insertBlankBlueprint(chapterNumber)
   }
 
-  /**
-   * 旧版“小说拆解与仿写”曾把参考原文误写为草稿和定稿；此处只给用户一个
-   * 明确确认后的恢复入口，不尝试自动判定或删除任何项目内容。
-   */
   const handleClearLegacyImportedText = async () => {
     const projectSession = currentProjectSessionForPath(projectKey)
     if (

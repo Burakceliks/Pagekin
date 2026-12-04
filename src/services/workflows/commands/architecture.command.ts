@@ -57,8 +57,6 @@ import { pluralEn } from '../../../shared/plural-en'
 import { recordAiSources, type AiSources } from '../../../shared/novel-config-ai-sources'
 import { WorkflowCancelledError } from '../workflow-cancellation'
 
-// --- 基础工具库 ---
-
 function stepAuthorInputs(context: WorkflowContext, key: 'premise' | 'characters' | 'worldbuilding' | 'synopsis',
   snapshot: ArchitectureProjectSnapshot, synopsisRange?: PlotOutlineChapterRange | null, resuming = false): { id: string; text: string }[] {
   const value = (context.data.stepGuidance as Record<string, unknown> | undefined)?.[key]
@@ -77,18 +75,12 @@ interface PartialArchData extends SynopsisCheckpoint {
   character_dynamics_result?: string
   character_state_result?: string
   world_building_result?: string
-  /** 世界观输出达到长度上限时保存的未完成候选；不写入正式 worldbuilding。 */
   world_building_partial_result?: string
   world_building_incomplete?: boolean
-  /** 候选赖以生成的输入指纹；项目事实变化后禁止自动续写。 */
   world_building_facts_fingerprint?: string
-  /** 候选创建时正式世界观的指纹；避免恢复时覆盖后来编辑的完整成果。 */
   world_building_db_hash?: string
-  /** 候选实际使用的作者步骤指导；恢复时沿用，不读取新输入。 */
   world_building_step_guidance?: string
-  /** 大纲赖以生成的源事实指纹；源事实变化后禁止续写旧检查点。 */
   synopsis_facts_fingerprint?: string
-  /** 本批实际使用的作者步骤指导；恢复必须沿用，不读取新输入。 */
   synopsis_step_guidance?: string
 }
 
@@ -124,16 +116,11 @@ function restoreSynopsisCheckpoint(
   return restored
 }
 
-/** 大纲章节范围。 */
 export interface PlotOutlineChapterRange {
   from: number
   to: number
 }
 
-/**
- * 情节大纲生成被输出长度等原因中断、且已完成部分已自动保存时抛出的错误。
- * 运行侧页凭 recovery 给出「继续生成情节大纲」；码是中断的原因。
- */
 export class PlotOutlineResumeAvailableError extends AuthorError {
   constructor(locale: ErrorDisplayLocale, interrupted: Failure) {
     const failure: Failure = { ...interrupted, recovery: 'resume-plot-outline' }
@@ -144,10 +131,6 @@ export class PlotOutlineResumeAvailableError extends AuthorError {
 
 const PLOT_OUTLINE_SOURCE_CHANGED_CODES: ReadonlySet<string> = new Set(['GENERATION_SOURCE_CHANGED', 'GENERATION_SOURCE_CHANGED_MODEL'])
 
-/**
- * 情节大纲生成途中，冻结的来源（模型设置、作品设定、提示词模板、写作 Skill）被改动，主进程拒绝了下一章或正式保存。
- * 同一运行无法恢复，运行侧页凭 recovery 给出「去架构页重新生成」入口；码仍是主进程给的原因。
- */
 export class PlotOutlineSourceChangedError extends AuthorError {
   constructor(locale: ErrorDisplayLocale, code: FailureCode, summary: AuthorNote, options: { cause: unknown }) {
     const failure: Failure = { code, note: summary, recovery: 'restart-plot-outline' }
@@ -156,7 +139,6 @@ export class PlotOutlineSourceChangedError extends AuthorError {
   }
 }
 
-/** 原因能显示出来才用末尾带「原因」标签的那句，免得标签后面空着。 */
 function explained(locale: ErrorDisplayLocale, labelled: AuthorNote, plain: AuthorNote, because: Failure | undefined): Failure {
   if (!because) return { note: plain }
   const shown = failureText(locale, { note: labelled, because }) !== failureText(locale, { note: labelled })
@@ -170,7 +152,6 @@ export class WorldBuildingResumeAvailableError extends AuthorError {
   }
 }
 
-/** 返回可供查看、复制或续写的世界观候选；候选不是正式世界观。 */
 export function recoverableWorldBuildingCandidate(value: unknown): string {
   if (!value || typeof value !== 'object') return ''
   const partial = value as PartialArchData
@@ -181,10 +162,6 @@ export function recoverableWorldBuildingCandidate(value: unknown): string {
 }
 
 
-/**
- * 批次进度行的双语模板，仅辅助定位本批范围。完整覆盖本批后可附上该行；
- * 缺少进度行不代表截断，附带时范围必须准确，完成判断仍以正文覆盖为准。
- */
 function plotOutlineProgressLine(
   writingLanguage: WritingLanguage,
   from: number,
@@ -227,7 +204,6 @@ function findPlotOutlineProgressMark(text: string): PlotOutlineProgressMark | nu
   return null
 }
 
-/** 从已确认正文中移除批次进度行（成功批次落盘前剔除）。 */
 function stripPlotOutlineProgressLine(text: string): string {
   return text
     .replace(ZH_PROGRESS_MARK_RE, '')
@@ -243,7 +219,6 @@ interface PlotOutlineTitleRange {
   headingLineEnd: number
 }
 
-/** 口径与架构页的恢复稿提示（run-recovery.ts outlineSourceChangedNote）一致。 */
 function sourceChangedMidBatch(model: boolean, stoppedAt: number, from: number): AuthorNote {
   const chapters = { stoppedAt, from, lastKept: stoppedAt - 1 }
   if (stoppedAt - 1 < from) {
@@ -428,11 +403,6 @@ function synopsisInputsFingerprint(
   ])
 }
 
-/**
- * 「本批生成范围」指令：批次可任意处于第 from–to 章。当 from > 1 时模型
- * 必须从已有前缀（seed）末尾自然衔接继续写；to < total 时剩余章节只允许
- * 一行占位概览，等待后续批次补齐。
- */
 function synopsisBatchInstruction(
   writingLanguage: WritingLanguage,
   from: number,
@@ -470,7 +440,6 @@ function synopsisBatchInstruction(
   return contract
 }
 
-/** 正常结束后以正文覆盖为准；可选自报进度不能与本批冲突。 */
 function assertPlotOutlineBatchComplete(
   merged: string,
   from: number,
@@ -617,10 +586,6 @@ function decodeCompleteNovelConfig(
   }
 }
 
-/**
- * 不可由设置页模板覆盖的结构契约。用户仍可调整角色创作指导，但角色身份
- * 不再依赖 Markdown 标题或后续第二次模型提取。
- */
 const MIN_CHARACTER_SLOTS = 3
 const MANIFEST_LENGTH_REPLACEMENTS = 2
 const CHARACTER_DETAIL_BATCH_SIZE = 3
@@ -698,7 +663,6 @@ async function writeArchToDb(
     throw workflowMainProcessError(context.interfaceLocale, specificWriteFailure(result), '故事架构写入数据库失败', 'Failed to write story architecture to the database.', '物語の構成をデータベースに保存できませんでした。')
   }
 
-  // 通知 UI 层实时刷新架构完成状态
   const { globalEventBus } = await import('../../../shared/event-bus')
   globalEventBus.emit('ARCH_FILE_UPDATED', {
     fileName: `${key}.md`,
@@ -707,8 +671,6 @@ async function writeArchToDb(
     runId,
   })
 }
-
-// --- 独立命令类 ---
 
 export class GenerateConfigCommand extends BaseWorkflowCommand<string> {
   constructor(
@@ -1230,7 +1192,6 @@ export class GenerateCharactersCommand extends BaseWorkflowCommand<string> {
           : []),
         `attempts=${attempts}`,
       ].join(' ')
-      // detail 是只给诊断看的中文原文，和收据一起进运行日志。
       const { detail, failure } = detailExecution.failure
       callbacks.log(text(
         `角色详情失败收据：${detail ? `${detail}；` : ''}${failureReceipt}`,
@@ -1583,11 +1544,9 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
     private snapshot: ArchitectureProjectSnapshot,
     generationDependencies?: WorkflowGenerationRuntimeDependencies,
     private readonly options: {
-      /** 从上次中断点续写当前批次（需要有效检查点：incomplete=true 且指纹匹配）。 */
       resumeSynopsis?: boolean
       resumeHandle?: MainGenerationRunHandle
         restartHandle?: MainGenerationRunHandle
-      /** 本次生成范围 [from..to]；缺省 = 第 1 章到全书（显式覆盖重写）。 */
       synopsisRange?: PlotOutlineChapterRange | null
     } = {},
   ) {
@@ -1674,7 +1633,6 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
     )
     const pov = getNarrativePOVLabel(config.narrativePOV || 'third_limited', writingLanguage)
 
-    // ===== 状态机：解析本次批次模式与检查点 =====
     const partial = (context.data.partial as PartialArchData) || await loadPartialData(expectedProjectPath, projectSession)
     context.data.partial = partial
     const coveredTo = partial.synopsis_covered_to ?? 0
@@ -1689,7 +1647,6 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
     let effectiveStepGuidance = requestedStepGuidance
 
     if (resumeRequested) {
-      // ---- 断点续写：无有效检查点必须 fail-closed，绝不退化为覆盖生成 ----
       if (!interrupted) {
         throw authorError(context.interfaceLocale, { note: note('没有可续写的情节大纲。请从「AI 生成故事架构」重新生成。', 'There is no interrupted plot outline to resume. Regenerate from “Generate story architecture”.', '続きを生成できるプロットのアウトラインがありません。「Generate story architecture」からもう一度生成してください。') })
       }
@@ -1752,8 +1709,6 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
       from = requested?.from ?? 1
       to = requested?.to ?? totalChapters
       if (from === 1) {
-        // 覆盖重写（显式发起）或首次生成。若只覆盖到一半会静默丢弃
-        // 第 to+1–coveredTo 章的已确认大纲 → 拒绝，要求续批或全量重写。
         if (!interrupted && coveredTo > 0 && to < coveredTo) {
           throw authorError(context.interfaceLocale, { note: note(
             '本批只生成到第 {to} 章，将丢弃已确认的第 {firstDiscarded}–{coveredTo} 章大纲。若只需补充，请从第 {continueFrom} 章发起续批；若确定重写，请生成 1–{fullTo} 章全量覆盖。',
@@ -1764,7 +1719,6 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
         }
         mode = 'fresh'
       } else {
-        // 连续续批：不得跳跃、不得重写已确认前缀、源事实不得变化
         if (interrupted) {
           throw authorError(context.interfaceLocale, { note: note('当前存在未完成的批次（可断点续写）。请先完成该批次，再发起下一批生成。', 'A batch is still incomplete (it can be resumed). Finish that batch before starting the next one.', '途中から再開できる未完了のバッチがあります。先にこのバッチを完了してから、次のバッチを生成してください。') })
         }
@@ -1863,7 +1817,6 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
       ? composeVisibleContinuation(confirmedPrefix, seedText)
       : seedText
 
-    // ===== 有界生成：seed 续写 + 自动续写；任何失败先交出已合并文本 =====
     let interruptedContent = ''
     let merged = ''
     const runCompletion = async (): Promise<string> => {
@@ -1890,7 +1843,6 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
       return merged
     }
 
-    // 中断/机械校验失败时：落盘已完成部分并抛出可续写错误
     const persistAndRaiseResume = async (
       partialBody: string,
       cause: Error,
@@ -1925,7 +1877,6 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
         `已完成部分（约 ${partialBody.length} 字）已保存，可点击「继续生成情节大纲」从断点续写`,
         `The completed part (about ${partialBody.length} ${pluralEn(partialBody.length, 'character')}) was saved. Click “Continue plot outline” to resume from the break point.`,
       ))
-      // 已保存的部分不少于 MIN_SYNOPSIS_PARTIAL_PERSIST_CHARS 字，英文只用复数。
       const params = { chars: partialBody.length, from, to }
       throw new PlotOutlineResumeAvailableError(context.interfaceLocale, explained(context.interfaceLocale,
         note('情节大纲没生成完就中断了，已完成的约 {chars} 字已保存。\n点「继续生成情节大纲」接着写第 {from}–{to} 章；本批太大就先在「AI 生成架构」调小每批章数。\n中断原因', 'Plot-outline generation stopped early. The finished part (about {chars} characters) was saved.\nClick “Continue plot outline” to finish chapters {from}-{to}; if the batch is too large, first choose a smaller per-batch range in “Generate story architecture”.\nReason:', 'アウトラインの生成は中断しましたが、書き終えた約 {chars} 字は保存しました。範囲が広すぎる場合は「Generate story architecture」で一度に生成する章数を減らし、「Continue plot outline」で第 {from}–{to} 章の続きを生成してください。', params),
@@ -1966,7 +1917,6 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
       throw authorError(context.interfaceLocale, { note: note('这一批没有写出新的情节大纲，上一批的内容已保留。', 'This batch added no plot-outline content; the previous batch was kept.', '今回は新しいアウトラインが生成されませんでした。前回の内容は残っています。') })
     }
 
-    // ===== 完成校验：正文必须完整覆盖本批；附带进度行时也必须与范围一致 =====
     let confirmedBody = ''
     try {
       assertPlotOutlineTitleCoverage(merged, validationSeedText, from, to, context.interfaceLocale)
@@ -1982,14 +1932,12 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
       await persistAndRaiseResume(stripPlotOutlineProgressLine(merged), error as Error)
     }
     if (!confirmedBody) {
-      // persistAndRaiseResume 已以中断错误终结；此处仅为类型安全的兜底。
       throw authorError(context.interfaceLocale, { note: note('情节大纲未完成且无法保存', 'The plot outline is incomplete and could not be saved.', 'プロットのアウトラインが未完成のまま、保存にも失敗しました。') })
     }
 
     this.assertNotCancelled(context)
     assertArchitectureProjectSessionCurrent(projectSession, context)
 
-    // ===== 落盘：先写检查点（权威进度 + DB 镜像指纹），再镜像到 DB 正文 =====
     const previousPartial = previousBatchPartial ?? { ...partial }
     partial.synopsis_result = confirmedBody
     partial.synopsis_incomplete = false
@@ -2033,8 +1981,6 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
     )
     this.assertNotCancelled(context)
 
-    // 全书完成的「全流程」运行（前提+角色+世界观+大纲一次做完）才清理检查点文件；
-    // 分块/续批运行保留检查点供后续批次与断点续写使用。
     if (to >= totalChapters
       && this.selectedSteps.includes('premise') && this.selectedSteps.includes('characters')
       && this.selectedSteps.includes('worldbuilding') && this.selectedSteps.includes('synopsis')) {
@@ -2137,7 +2083,6 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
       callbacks.setProgress(Math.min(99, Math.round(accepted * 100 / total)))
     }
     let outline = initial
-    // 来源无效时没有可写进检查点的前缀，先给与恢复入口相同的说明；其余停止原因照常先写检查点。
     if (outline.cursor.kind === 'stopped' && outline.cursor.reason === 'source-invalid') throw stopped(outline.cursor)
     await saveNavigation(outline)
     publishProgress(outline)
@@ -2177,7 +2122,6 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
       const committed = await ipc.invokeWithProjectSession(session, 'db:project-core-synopsis-commit', { synopsis, expected: sourceExpected, generationRunHandle: handle }, expectedProjectPath)
       requireIpcSuccess(committed, ['保存完整情节大纲', 'save the complete plot outline', 'プロットのアウトライン全体の保存'])
     } catch (error) {
-      // 最后一章生成完、正式保存前来源变了：主进程在保存这一步只报通用码，不分模型还是其他来源。
       const code = failureCode(errorCodeOf(error))
       if (!code || !PLOT_OUTLINE_SOURCE_CHANGED_CODES.has(code)) throw error
       const range = outline.range
@@ -2275,10 +2219,6 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
     })
   }
 
-  /**
-   * 中断时落盘：先写检查点（权威：正文 + 批次范围 + 源事实指纹 + 未完成标记），
-   * 再镜像 DB 正文并附加「未完成」说明。检查点写入失败时不提供续写入口。
-   */
   private async persistInterruptedSynopsis(
     projectSession: ProjectSessionContext,
     expectedProjectPath: string,
@@ -2316,7 +2256,6 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
       projectSession,
       note('保存中断时的情节大纲进度失败', 'Failed to save the interrupted plot-outline progress.', '中断時のプロットのアウトラインの生成進捗を保存できませんでした。'),
     )
-    // Main owns interrupted candidate text; formal synopsis remains unchanged.
     if (this.requireGenerationExecution().mainOwned) return
     if (context.cancelled) {
       await this.rollbackSynopsisCheckpoint(

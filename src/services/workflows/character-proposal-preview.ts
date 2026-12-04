@@ -2,7 +2,6 @@ import type { ApproveCharacterProposalRequest, CharacterProposalBatch } from '..
 import { getCharacterRoleLabels } from '../../shared/character-role'
 
 type Text = (zh: string, en: string) => string
-/** Suggestions become effects only after the explicit approval step and main validation. */
 export function defaultCharacterProposalSelections(batch: CharacterProposalBatch) {
   return batch.items.map(item => item.resolution.status === 'resolved'
     ? { selectionKey: item.selectionKey, action: 'map' as const, characterId: item.resolution.characterId }
@@ -21,7 +20,6 @@ function relationTarget(batch: CharacterProposalBatch, relation: CharacterPropos
   if (candidates.length + matches.length !== 1) return undefined
   return candidates.length ? { targetSelectionKey: candidates[0].selectionKey } : { targetCharacterId: matches[0].characterId }
 }
-/** 按落库后的两端去掉自指和重复：主进程遇到任一条都会拒绝整批。 */
 export function adoptableRelationships(selections: ApproveCharacterProposalRequest['selections'], relationships: readonly Relationship[]) {
   const endpoint = (key: string) => { const selection = selections.find(item => item.selectionKey === key); return selection?.action === 'map' ? selection.characterId : key }
   const seen = new Set<string>()

@@ -239,11 +239,6 @@ function characterKey(name: string): string {
   return name.trim().toLocaleLowerCase('en-US')
 }
 
-/**
- * The architecture is the identity source of truth. A model card may enrich
- * it, but must not replace an explicit architecture role or remove a source
- * character because the local model stopped early.
- */
 function mergeRawCharacterCards(source: RawCard, model: RawCard): RawCard {
   const merged = { ...canonicalizeRawCard(source) }
   const modelCard = canonicalizeRawCard(model)
@@ -381,12 +376,6 @@ function assertCompleteCharacterCards(
   }
 }
 
-/**
- * This is the persistence boundary for automatic extraction. If the source
- * architecture cannot tell us who must exist, a partial model response is not
- * safe to save because `character-save-all` may overwrite matching manual
- * cards.
- */
 export function extractCompleteCharacterCards(modelText: string, sourceText: string): CharacterData[] {
   const modelCards = parseModelCharacterCards(modelText)
   const sourceRoster = parseArchitectureCharacterRoster(sourceText)
@@ -411,7 +400,6 @@ export function parseCharacterCardsFromModelOrSource(modelText: string, sourceTe
   return normalizeCharacterCardsForPersistence(mergeModelAndSourceCards(modelCards, sourceCards))
 }
 
-/** Proposal parsing preserves separate source records. A display name is never an identity key. */
 export function parseCharacterProposalCards(modelText: string): RawCharacterCard[] {
   return parseModelCharacterCards(modelText).map(card => structuredClone(card))
 }

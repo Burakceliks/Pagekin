@@ -87,7 +87,6 @@ function postProcessStatus(characterOk = true, notesOk = true): PostProcessStatu
   }
 }
 
-/** 上次后处理留下一个失败的角色状态步骤：整卡重试会选中它。其他通道不该被调用。 */
 function failedCharacterRun(channel: string) {
   if (channel === 'db:post-process-get-latest-run') {
     return { id: 9, triggerSourceType: 'chapter_finalize', triggerSourceId: '3', sourceLabel: '第3章定稿', allCriticalPassed: true, createdAt: '', updatedAt: '' }

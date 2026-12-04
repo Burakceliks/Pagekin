@@ -79,7 +79,6 @@ export async function openArtifactInEditor(artifact: ToolArtifact): Promise<bool
     return false
   }
 
-  // 只信任工具执行时冻结在产物上的项目身份，绝不借用点击时的当前项目。
   let content: string
   try {
     const result = await ipc.invokeWithProjectSession(

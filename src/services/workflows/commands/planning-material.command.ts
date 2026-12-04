@@ -31,7 +31,6 @@ import { note } from '../../../shared/failure'
 const MATERIAL_EXTRACTION_BATCH_SIZE = 2
 const PLANNING_MATERIAL_CHARACTER_CANDIDATES = 'planningMaterialCharacterCandidates'
 
-/** Each extraction record keeps its source-local identity; equal names are not evidence of sameness. */
 export function planningMaterialCharacterRecords(results: readonly MaterialExtraction[]) {
   return results.flatMap(result => result.characterCards.map((card, index) => ({
     sourceId: result.sourceId,

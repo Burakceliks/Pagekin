@@ -26,10 +26,6 @@ import { CANONICAL_PROJECT_DIRECTORY } from '../../shared/project-format'
 import { architectureRecoveryHandle } from '../../shared/architecture-recovery-navigation'
 import { pluralEn } from '../../shared/plural-en'
 
-// ==========================================
-// 1. 类型定义
-// ==========================================
-
 export interface PartialArchData {
   premise_result?: string
   character_dynamics_result?: string
@@ -43,43 +39,30 @@ export interface PartialArchData {
   world_building_db_hash?: string
   world_building_step_guidance?: string
   synopsis_result?: string
-  /** 情节大纲在上一次生成中被输出长度中断；synopsis_result 为已完成部分。 */
   synopsis_incomplete?: boolean
 }
 
 export interface ArchitectureWorkflowParams {
   restartFrom?: MainGenerationRunHandle
   targetUnits?: number
-  /** 启动工作流时所属的项目路径；后续所有步骤均绑定此项目 */
   projectPath: string
-  /** UI 在异步确认前冻结的完整项目会话。 */
   projectSession: ProjectSessionContext
   selectedSteps?: Array<'premise' | 'characters' | 'worldbuilding' | 'synopsis'>
-  /** 每步的补充指导（如 { premise: "多强调金手指的限制" }） */
   stepGuidance?: Record<string, string>
-  /** 情节大纲本次生成范围 [from..to]（缺省 = 第 1 章到全书）。 */
   synopsisRange?: { from: number; to: number } | null
-  /** 从上次输出长度中断的检查点续写情节大纲（工作流只包含 synopsis 一步）。 */
   resumeSynopsis?: boolean
-  /** 从上次输出长度中断的候选续写世界观（工作流只包含 worldbuilding 一步）。 */
   resumeWorldBuilding?: boolean
-  /** The exact run whose confirmed candidate the author selected in the UI. */
   expectedRecoveryHandle?: MainGenerationRunHandle
 }
 
 export interface ConfigGenerationWorkflowParams {
   projectPath: string
-  /** UI 在异步确认前冻结的完整项目会话。 */
   projectSession: ProjectSessionContext
   idea: string
   totalChapters: number
   wordsPerChapter: number
   onGenerated: (config: Partial<NovelConfig>) => void
 }
-
-// ==========================================
-// 2. 工作流定义
-// ==========================================
 
 export function createArchitectureWorkflow(
   params: ArchitectureWorkflowParams,
@@ -108,7 +91,6 @@ export function createArchitectureWorkflow(
   ) {
     throw authorError(errorLocale, { note: note('当前项目已切换，无法启动架构生成', 'The project changed, so architecture generation cannot start.', 'プロジェクトが切り替わったため、物語の構成の生成を開始できませんでした。') })
   }
-  // 工厂在捕获配置快照的同一时刻绑定 lease，防止同路径重新打开后复用旧快照。
   const projectSession = Object.freeze({ ...params.projectSession })
   const synopsisRange = sel.includes('synopsis')
     ? Object.freeze({ ...(params.synopsisRange ?? { from: 1, to: Math.min(project.novelConfig.totalChapters, DEFAULT_PLANNING_ACTION_CHAPTERS) }) }) : null
@@ -128,7 +110,6 @@ export function createArchitectureWorkflow(
   const stepDesc = (key: string, zhCNDesc: string, enUSDesc: string) => sel.includes(key as never)
     ? text(zhCNDesc, enUSDesc)
     : text('（跳过，保留已有内容）', '(Skipped; existing content is retained)')
-  // 闭包捕获逐步指导，executor 中注入到 context.data
   const guidance = params.stepGuidance || {}
   const expectedRecoveryHandle = params.expectedRecoveryHandle ? Object.freeze({ ...params.expectedRecoveryHandle }) : undefined
   const recoveryHandle = async (context: WorkflowContext, kind: 'worldbuilding' | 'synopsis') => {
@@ -272,10 +253,6 @@ export function createConfigGenerationWorkflow(params: ConfigGenerationWorkflowP
   }
 }
 
-// ==========================================
-// 3. 工具与指导文本
-// ==========================================
-
 export function getPlotStructureGuide(
   structure: string,
   totalChapters: number,
@@ -355,11 +332,6 @@ export function getNarrativePOVLabel(pov: string, writingLanguage: WritingLangua
   return labels[language][pov] || pov
 }
 
-/**
- * 旧角色名单迁移的显式、安全入口。它会根据持久化状态执行“旧 Markdown
- * 迁移”为结构化名单，或“已有角色卡采用”为只读投影；正常角色架构不会
- * 启动 Markdown 提取。
- */
 export async function migrateLegacyCharacterRoster(projectPath: string, options: { recoveryHandle?: MainGenerationRunHandle; restart?: boolean } = {}): Promise<void> {
   const text = useLocaleStore.getState().text
   const project = useProjectStore.getState().currentProject

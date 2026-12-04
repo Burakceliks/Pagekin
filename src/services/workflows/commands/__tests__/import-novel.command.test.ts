@@ -331,7 +331,6 @@ describe('InferBlueprintsPerChapterCommand', () => {
     expect(log.mock.calls.flat().some(line => String(line).includes('ROOT_BUDGET_EXHAUSTED'))).toBe(true)
   })
 
-  // #587：编排器只把取消本身造成的中止记为取消，蓝图推演的失败包装不能把取消身份丢掉。
   it.each([
     ['主进程拒绝已取消的请求', () => new Error('GENERATION_ACTION_CANCELLED')],
     ['会话因取消中止', () => new GenerationHarnessError('CANCELLED', '生成请求已取消。')],
@@ -1131,7 +1130,6 @@ describe('M02 text-import proposal receipts', () => {
     expect(request.characterEntries).toHaveLength(3)
     expect(request.characterEntries.filter(entry => entry.name === ambiguous.characterCards[0].name)).toHaveLength(2)
     expect(request.characterEntries[0].notes).not.toBe(request.characterEntries[1].notes)
-    // This checks the renderer's synthetic IPC receipt, not SQLite persistence.
     expect(context.data.importGlobalFactsReceipt).toEqual(proposalReceipt(request))
     expect(context.data.importGlobalFactsReceipt).not.toHaveProperty('roster')
     expect(vi.mocked(callbacks.log)).toHaveBeenCalledWith(expect.stringContaining('3 条角色提议已原子保存'))

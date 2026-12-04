@@ -511,7 +511,6 @@ describe('review/revision consumers using the main contract (synthetic transport
       expect(f.fixture.materialDecisions[0]?.promptHash).toBe(hash(userPrompt))
       expect(f.fixture.materialDecisions[0]?.coverage.complete).toBe(true)
       if (operation === 'refine-from-review') {
-        // The material authority is the persisted human-confirmation row (10), not its original AI review (9).
         expect(f.fixture.materialDecisions[0]?.included.map(item => item.sourceId)).toEqual(['author:required', 'review:confirmed:10'])
         expect(f.fixture.materialDecisions[0]?.included.map(item => item.revision)).toEqual([1, 10])
       } else {
@@ -793,7 +792,6 @@ describe('review/revision consumers using the main contract (synthetic transport
 
   it.each(['refine-draft', 'refine-from-review'] as const)(
     'does not turn the first-run integrity rejection of a stop revision into a saved revision when %s resumes', async operation => {
-      // Long enough and different from the source, but the same long paragraph appears twice.
       const paragraph = '修订后的长段落逐字重复。'.repeat(12)
       const duplicated = `${paragraph}\n\n${paragraph}`
       const f = setup([{ content: duplicated, finishReason: 'stop' }])

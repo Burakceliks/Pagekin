@@ -1,4 +1,3 @@
-/** Persisted, resumable reference-import workflow. */
 import type { ProjectSessionContext } from '../../shared/ipc-channels'
 import {
   assertImportRunEffectReceiptMetadata,
@@ -36,9 +35,7 @@ export interface ImportWorkflowParams {
   projectPath: string
   projectSession: ProjectSessionContext
   run: ImportRunSnapshot
-  /** One frozen renderer execution identity for every step in this workflow. */
   executionOwner: string
-  /** Durable manifest chapter numbers; required for author-manuscript writes. */
   authorChapterNumbers?: readonly number[]
 }
 
@@ -125,7 +122,6 @@ function productionDependencies(
 ): ImportRunOrchestratorDependencies {
   const session = context.projectSession
   const projectPath = context.projectPath
-  // 兜底说明按导入运行的语言写，不跟随当前界面语言（interfaceLocale 随 run.locale）。
   const required = <T extends { success: boolean; failure?: Failure }>(result: T, fallback: AuthorNote): T => {
     if (!result.success) throw authorError(context.interfaceLocale, failureOr(fallback, resultFailure(result)))
     return result
@@ -182,9 +178,6 @@ function productionDependencies(
       catalogNote('error.importOutputCommitFailed'),
     ).result!,
     replayCommittedEffect: async (receipt, run) => {
-      // Re-read through the main-process repository so replay receives the
-      // same canonical rehash and schema checks as get/commit, then reject any
-      // renderer-side object that differs from that durable receipt.
       const durableReceipt = await ipc.invokeWithProjectSession(
         session,
         'db:import-run-effect-receipt-get',
@@ -247,7 +240,6 @@ function productionDependencies(
         run.id,
         executionAuthority,
       )
-      // 取消判定只凭这个码，必须带上。
       if (!result.success) {
         const chapterNote = catalogNote('error.importReferenceChapterNotWritten', { number: chapter.number })
         throw authorError(errorLocaleForRun(run.locale, context.interfaceLocale), failureOr(chapterNote, resultFailure(result)))

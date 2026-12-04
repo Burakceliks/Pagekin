@@ -18,14 +18,6 @@ import { displayedErrorMessage } from '../../../../i18n/app-errors'
 import { runFailure } from '../../../../components/run/run-failure'
 import { useWorkflowStore } from '../../../../stores/workflow-store'
 
-/**
- * 情节大纲批次状态机：
- * - 完成必须有本批完整正文覆盖；可选进度行不得与本批冲突；
- * - 断点续写 fail-closed（无有效检查点 / 指纹不符绝不退化为覆盖生成）；
- * - 分批连续续写（from = coveredTo+1），已确认前缀永不覆盖；
- * - 检查点绑定源事实指纹。
- */
-
 const projectAPath = 'C:\\novels\\plot-batch'
 const originalGenerateStream = useFakeModelStream.getState().generateStream
 const originalDefaultModelId = useLLMStore.getState().defaultModelId
@@ -388,7 +380,6 @@ describe('GeneratePlotArchitectureCommand 批次状态机', () => {
   })
 
   it('P0：全量输出被截断（stop 且无进度行）绝不当成功——保存部分并抛可续写错误', async () => {
-    // 模拟网关在输出上限把截断报成 stop：内容只写了两章，没有批次完成进度行。
     const truncated = `## 第一卷\n\n第一章：旧铁锤\n${'宗门封锁前夜，林舟发现了旧铁锤里的秘密，并沿着灵脉追查家人的下落。'.repeat(4)}\n\n第二章：宗门封锁\n林舟被迫改变追查路线。`
     useLLMStore.setState({ defaultModelId: 'model-1' })
     useFakeModelStream.setState({ generateStream: responseStream([truncated]) })
@@ -399,7 +390,6 @@ describe('GeneratePlotArchitectureCommand 批次状态机', () => {
     expect(failure).toBeInstanceOf(PlotOutlineResumeAvailableError)
     expect((failure as PlotOutlineResumeAvailableError).failure.recovery).toBe('resume-plot-outline')
 
-    // 部分内容已自动保存（检查点 incomplete=true + 范围 + 指纹；DB 带未完成标记）
     const checkpointWrite = harness.partialWrites[harness.partialWrites.length - 1]
     expect(checkpointWrite).toEqual(expect.objectContaining({
       synopsis_incomplete: true,
@@ -511,7 +501,7 @@ ${'宗门封锁前夜，林舟发现了旧铁锤里的秘密，并沿着灵脉�
   })
 
   it('fail-closed：没有中断检查点却请求续写 → 拒绝且不发起任何模型调用', async () => {
-    const harness = harnessWith({}) // 无检查点
+    const harness = harnessWith({})
     const generateStream = vi.fn()
     useLLMStore.setState({ defaultModelId: 'model-1' })
     useFakeModelStream.setState({ generateStream })
@@ -597,7 +587,6 @@ ${'宗门封锁前夜，林舟发现了旧铁锤里的秘密，并沿着灵脉�
 
     const result = await command.execute({ step: {}, context, callbacks })
 
-    // 前缀保留、新段追加、最终覆盖到全书
     expect(result).toContain('第21章：破门')
     expect(result.split('大纲批次进度').length - 1).toBe(0)
     const checkpointWrite = harness.partialWrites[harness.partialWrites.length - 1]
@@ -839,7 +828,6 @@ ${'宗门封锁前夜，林舟发现了旧铁锤里的秘密，并沿着灵脉�
   it('P1：续批时 DB 大纲已被手动修改 → 拒绝续批（不覆盖用户修改）', async () => {
     const prefixBody = '## 第一卷\n\n第一章至第二十章已确认大纲内容（长度足够的已确认前缀）。'.repeat(3)
     const dbOutline = `# 情节大纲\n\n${prefixBody}\n\n> 本大纲已覆盖至第 20 章（全书 100 章），其余章节将在后续批次继续生成。\n`
-    // 用户随后在编辑器里手动改写了第 5 章的内容并保存（DB 与镜像指纹不一致）
     const editedDbOutline = dbOutline.replace('第一章', '第一章（手动修订后的新表述）')
     useLLMStore.setState({ defaultModelId: 'model-1' })
     useFakeModelStream.setState({ generateStream: responseStream(['should never run']) })
@@ -860,7 +848,6 @@ ${'宗门封锁前夜，林舟发现了旧铁锤里的秘密，并沿着灵脉�
   })
 
   it('P1：完成进度行的 from 与本批不一致 → 视为未完成并保存为可续写检查点', async () => {
-    // 请求 1–100 章，模型正文只写了一小段却谎报 80–100：严格校验 from/to 后必须拒绝。
     const shortBody = `## 第一卷\n\n第一章：铁砧镇\n${'铁砧镇的学徒追查宗门封锁背后的灵脉异变。'.repeat(6)}\n\n第二章：宗门封锁\n林舟改变追查路线。`
     const wrongMarkBody = `${shortBody}\n\n${progressLine(80, 100, 100)}`
     useLLMStore.setState({ defaultModelId: 'model-1' })
@@ -1099,8 +1086,6 @@ ${'宗门封锁前夜，林舟发现了旧铁锤里的秘密，并沿着灵脉�
   })
 
   it('P1：续写请求本身失败时，首轮收到的超限正文仍被保存为检查点', async () => {
-    // 第一轮返回了超过阈值的有效正文且 finishReason=length；第二轮（自动续写）
-    // 请求抛网络错误。此前会丢掉首轮内容，现在应保存并可断点续写。
     const firstBody = `## 第一卷\n\n第一章：铁砧镇的学徒\n${'宗门封锁前夜，林舟发现了旧铁锤里的秘密。'.repeat(8)}\n\n第二章：被长度上限截断`
     const generateStream = lengthThenNetworkFailure(firstBody)
     useLLMStore.setState({ defaultModelId: 'model-1' })

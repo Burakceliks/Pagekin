@@ -612,7 +612,6 @@ describe('import workflow failure copy follows the import run locale (#484)', ()
 })
 
 describe('作者在一批参照章节导入途中取消（#587）', () => {
-  // 主进程收到取消请求后，这一批剩下的章节都被拒绝；reply 是这时 kb:import-reference-text 给的回答。
   async function cancelDuringFirstChapter(reply: { success: false; error: string; errorCode: string }) {
     const snapshot = run({ totalChapters: 3, manifestChapterCount: 3 })
     const execution = { owner: executionOwner, epoch: 1, expiresAt: Number.MAX_SAFE_INTEGER }

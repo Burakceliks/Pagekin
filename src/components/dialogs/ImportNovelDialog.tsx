@@ -49,7 +49,6 @@ const ESTIMATE_BOX_STYLE = {
   border: '1px solid color-mix(in srgb, var(--color-info) 15%, transparent)',
 }
 
-/** 小说拆解与仿写向导对话框 */
 export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogProps) {
   const createProject = useProjectStore((s) => s.createProject)
   const currentProject = useProjectStore((s) => s.currentProject)
@@ -58,7 +57,6 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
   const text = useLocaleStore(s => s.text)
   const locale = useLocaleStore(s => s.locale)
 
-  // 表单状态
   const [name, setName] = useState('')
   const [savePath, setSavePath] = useState<ProjectDirectoryGrant | null>(null)
   const [targetMode, setTargetMode] = useState<'new' | 'current'>('new')
@@ -73,7 +71,6 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
     }
   }
 
-  // 拆章结果
   const [inspection, setInspection] = useState<ImportInspectionSummary | null>(null)
   const [splitting, setSplitting] = useState(false)
   const [splitDone, setSplitDone] = useState(false)
@@ -83,7 +80,6 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
   const [selectionPreparation, setSelectionPreparation] = useState<ImportRunPreparationResult | null>(null)
   const [selectionProjectLeaseId, setSelectionProjectLeaseId] = useState('')
 
-  // 导入流程
   const [importing, setImporting] = useState(false)
   const [importNotice, setImportNotice] = useState('')
   const [resumableState, setResumableState] = useState<{
@@ -97,7 +93,6 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
   const resumableRun = resumableRuns.find(run => run.id === selectedResumableRunId)
     ?? resumableRuns[0]
     ?? null
-  // 取消的运行也会残留上次的原因，只在失败时显示。
   const resumableFailure = resumableRun?.status === 'failed' ? failureText(currentInterfaceLocale(), wireFailure(resumableRun.lastFailure)) : ''
   const resumableRunIsActive = resumableRun
     ? activeWorkflows.some(workflow => workflow.id === resumableRun.id)
@@ -188,7 +183,6 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
     if (nextPurpose === 'author-manuscript') setTargetMode('current')
   }, [])
 
-  /** 选择文件 */
   const handleSelectFiles = useCallback(async (
     explicitRun?: Pick<ImportRunSnapshot, 'id' | 'locale'>,
   ) => {
@@ -269,7 +263,6 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
     }
   }, [createProject, locale, name, purpose, savePath, targetMode])
 
-  /** 选择保存路径 */
   const handleSelectFolder = useCallback(async () => {
     const selected = await ipc.invoke('dialog:select-folder', 'project-create')
     if (selected) setSavePath(selected)
@@ -344,7 +337,6 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
     await launchRun(preparation.run)
   }, [launchRun, text])
 
-  /** 执行导入 */
   const handleImport = useCallback(async () => {
     if (
       !inspection
@@ -735,7 +727,6 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
             </div>
           )}
 
-          {/* ===== 文件选择 ===== */}
           <div>
             <Label>{purpose === 'reference'
               ? text('选择参考小说文件', 'Reference novel files')
@@ -767,7 +758,6 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
             </div>
           </div>
 
-          {/* ===== 拆章预览 ===== */}
           {splitting && (
             <div className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs"
               style={{ backgroundColor: 'var(--sunken)', color: 'var(--ink-2)' }}>
@@ -799,7 +789,6 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
           {splitDone && inspection && (
             <div className="rounded-lg overflow-hidden"
               style={{ border: '1px solid var(--rule-strong)' }}>
-              {/* 统计头 */}
               <div className="flex items-center gap-4 px-3 py-2"
                 style={{ backgroundColor: 'var(--sunken)' }}>
                 <span className="text-xs font-medium" style={{ color: 'var(--ink)' }}>
@@ -815,7 +804,6 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
                   )}
                 </span>
               </div>
-              {/* 章节列表（最多显示 8 行 + 省略） */}
               <div className="px-3 py-2 space-y-1" style={{ maxHeight: '160px', overflowY: 'auto' }}>
                 {(purpose === 'author-manuscript' && authorPreview
                   ? authorPreview.chapters
@@ -882,7 +870,6 @@ export default function ImportNovelDialog({ open, onClose }: ImportNovelDialogPr
             </div>
           )}
 
-          {/* ===== 项目信息 ===== */}
           {targetMode === 'new' && (
             <>
               <div>

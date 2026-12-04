@@ -23,7 +23,6 @@ async function importFailure(locale: Locale, result: Record<string, unknown>, in
   return (failure as Error).message
 }
 
-// 导入创作资料被主进程拒绝时，运行卡片按界面语言说明原因，不露错误码（#474 B3）。
 describe('planning material import failures', () => {
   beforeEach(() => {
     invokeWithProjectSession.mockReset()

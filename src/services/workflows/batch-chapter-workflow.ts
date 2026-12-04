@@ -24,43 +24,29 @@ import { note } from '../../shared/failure'
 import { errorLocaleForRun } from '../../i18n/core'
 import { currentInterfaceLocale } from '../../stores/locale-store'
 
-/** 单次批量创作的安全上限，避免无边界调用模型；主进程准入（assertGenerationBatchIntent）同样执行。 */
 export { MAX_BATCH_CHAPTERS, MIN_BATCH_CHAPTERS }
 
 export type BatchChapterCompletionMode = 'draft_review' | 'auto_finalize'
 
 export interface BatchChapterWorkflowParams {
   projectPath: string
-  /** 点击开始时冻结的完整项目 lease，禁止工厂借用当前项目。 */
   projectSession: ProjectSessionContext
-  /** 从哪一章开始，通常是当前第一章未定稿的蓝图 */
   startChapterNumber: number
-  /** 本次连续创作章节数（强制限制为 1–10） */
   chapterCount: number
-  /** 任务面板中的章节名称跟随应用界面语言 */
   locale?: Locale
-  /** 由批量创作入口选择并冻结；批量任务禁止回退到运行时默认模型。 */
   generationModelId: string
-  /** 点击开始时从全局默认值初始化并由用户确认，本批次每章一致。 */
   chapterWordsTarget?: number
-  /** 点击开始时冻结；草稿待审与自动定稿在同一批次内不得混用。 */
   completionMode: BatchChapterCompletionMode
-  /** Exact main-issued batch identity selected for recovery. */
   resumeBatchId?: string
 }
 
 export interface BatchChapterWorkflowDefinition extends WorkflowDefinition {
-  /** 批量任务必须携带启动时冻结的非空生成模型。 */
   generationModelId: string
-  /** 随定义冻结的每章目标可见单位。 */
   chapterWordsTarget: number
-  /** 随定义冻结的批量完成模式，供启动收据与 UI 验证。 */
   completionMode: BatchChapterCompletionMode
-  /** Exact main-issued batch identity selected for recovery. */
   resumeBatchId?: string
 }
 
-/** 将 UI 或外部输入收敛到安全的 1–10 章范围。 */
 export function normalizeBatchChapterCount(value: number | string | null | undefined): number {
   const parsed = Math.trunc(Number(value))
   if (!Number.isFinite(parsed)) return MIN_BATCH_CHAPTERS
@@ -104,12 +90,6 @@ function throwIfCancelled(context: WorkflowContext, uiLocale: Locale) {
   }
 }
 
-/**
- * Bind the draft tab opened by GenerateDraftCommand to the same immutable
- * snapshot consumed by automatic finalization. Existing reconciliation then
- * marks an unchanged tab read-only and preserves any concurrent author edit as
- * a conflict instead of silently closing or overwriting it.
- */
 async function captureBatchFinalizationSnapshot(
   draftPath: string,
   draftContent: string,
@@ -156,8 +136,6 @@ async function captureBatchFinalizationSnapshot(
       contentRevision: finalizationContentRevision(contentRevision),
     })
   } catch {
-    // Editor binding is a renderer projection. Finalization can still use its
-    // database-backed fallback when the tab was not opened or already closed.
     return undefined
   }
 }
@@ -211,8 +189,6 @@ async function runOneBatchChapter(
     selectedCandidates.push({ chapterNumber: predecessor.chapterNumber, draftId: predecessor.draftId,
       version: predecessor.version, content: stored.content, required: true })
   }
-  // 草稿待审模式不会把本批次前一章变成定稿事实；首章仍遵守外部连续性门禁，
-  // 后续章只重复校验蓝图/角色等全局前置条件。
   const guardedChapterNumber = completionMode === 'draft_review' && chapterNumber > batchStartChapterNumber
     ? undefined
     : chapterNumber
@@ -298,7 +274,6 @@ async function runOneBatchChapter(
     if (saved?.pendingFinalizationId) {
       const publication = await retryFinalizationPublication(existingFinalizationId, projectSession)
       if (!publication.success) {
-        // committed 为 false 时重试根本没执行（定稿记录已不在、会话不对），不能说定稿已提交。
         throw publication.committed
           ? workflowMainProcessError(context.interfaceLocale, finalizationFailure(publication), '定稿已提交、实体稿待发布', 'Finalization was committed, but manuscript publication is still pending.', '定稿は確定しましたが、原稿ファイルへの反映は保留中です。')
           : workflowMainProcessError(context.interfaceLocale, finalizationFailure(publication), '实体稿没有重新发布', 'The manuscript was not published again.', '原稿ファイルは再公開されませんでした。')
@@ -339,12 +314,6 @@ async function runOneBatchChapter(
   )
 }
 
-/**
- * 受控批量创作：每个步骤完整处理一章。
- *
- * 工作流层只会在章节边界推进；因此暂停/取消不会将一个正在进行的模型请求或后处理
- * 截断到不一致状态。后处理任一步骤最终失败会抛出错误，阻止后续章节启动。
- */
 export function createBatchChapterWorkflow(params: BatchChapterWorkflowParams): BatchChapterWorkflowDefinition {
   const uiLocale: Locale = params.locale === 'en-US' ? 'en-US' : 'zh-CN'
   if (!sameProjectPathKey(params.projectSession.projectPath, params.projectPath)) {

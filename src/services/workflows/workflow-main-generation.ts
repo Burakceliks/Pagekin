@@ -18,14 +18,10 @@ export interface WorkflowMainGenerationSelection extends Omit<BeginGenerationReq
   operation: GenerationOperation
   selectedDraftIds?: number[]
   selectedFinalizedDraftIds?: number[]
-  /** Exact persisted navigation identity. Never infer a recovery run from recency. */
   resumeHandle?: MainGenerationRunHandle
-  /** Explicit author continuation; main closes the original and admits only its missing range. */
   restartHandle?: MainGenerationRunHandle
   retryNonce?: string
-  /** Main-issued lineage of the original review; admission verifies its durable effect. */
   parentRootActionId?: string
-  /** Persist navigation metadata before the first physical request. */
   onRunOpened?: (handle: MainGenerationRunHandle) => Promise<void>
 }
 export interface WorkflowMainGenerationRequest {
@@ -43,7 +39,6 @@ export function pinWorkflowModel(context: WorkflowContext, modelId: string): voi
   useWorkflowStore.getState().recordRunGenerationModel(context.runId, context.generationModelId)
 }
 
-/** Each stage freezes its sources; all stages of the author action share main's root. */
 export async function createWorkflowMainGenerationRuntime(request: WorkflowMainGenerationRequest,
   transport = createMainGenerationTransport(() => request.context.projectSession)): Promise<WorkflowMainGenerationRuntime> {
   const { context, callbacks } = request
@@ -67,7 +62,6 @@ export async function createWorkflowMainGenerationRuntime(request: WorkflowMainG
     if (callbacks.replaceText) callbacks.replaceText(snapshot.text)
     else {
       const previous = displayed.get(snapshot.artifactId) ?? ''
-      // These are verified durable full snapshots; this difference is display-only.
       if (snapshot.text.startsWith(previous)) callbacks.appendText(snapshot.text.slice(previous.length))
     }
     displayed.set(snapshot.artifactId, snapshot.text)
@@ -106,7 +100,6 @@ export async function createWorkflowMainGenerationRuntime(request: WorkflowMainG
         if (!importStage) begunModelId = modelId = context.generationModelId?.trim()
           || (await ipc.invokeWithProjectSession(projectSession, 'generation:read-context', { handle: resumeHandle })).modelId
         view = stored.nonReplayable && !importStage ? await transport.resume(projectSession, resumeHandle).catch((error: unknown) => {
-          // 主进程按设计拒绝续写来源无效的大纲任务，只给错误码；换成与恢复稿入口相同的说明。
           if (stored.plotOutline?.protocol === PLOT_OUTLINE_PROTOCOL && String((error as Error)?.message ?? error).includes('GENERATION_PLOT_OUTLINE_PREFIX_INVALID'))
             throw authorError(context.interfaceLocale, { note: writtenNote(plotOutlineSourceInvalidText(stored.plotOutline.sourceExpected.synopsis, workflowUiLocale(context))) })
           throw error
@@ -198,7 +191,6 @@ export async function createWorkflowMainGenerationRuntime(request: WorkflowMainG
           throwIfTerminalProviderFailure(receipt.outcome.receipt)
           return receipt.outcome
         }
-        // Keep this nonce for the entire request; transport failures never mint a retry.
         const outcome = await inner!.execute(({ session: owned }) => owned.complete(task, { invocationNonce }))
         if (outcome.receipt.diagnostics) callbacks.setGenerationActivity?.({ operation, diagnostics: outcome.receipt.diagnostics })
         return outcome

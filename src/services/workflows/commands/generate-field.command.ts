@@ -25,10 +25,6 @@ import {
 } from '../novel-config-expansion'
 import { recordAiSources } from '../../../shared/novel-config-ai-sources'
 
-/**
- * 支持的单字段生成 Key
- * 每个 key 对应 NovelConfig 中的一个文本字段
- */
 export type GeneratableField =
   | 'coreOutline'
   | 'worldSetting'
@@ -57,10 +53,6 @@ const FIELD_LABELS: Record<GeneratableField, readonly [string, string]> = {
   writingStyle: ['文风配置', 'Writing-style guide'],
 }
 
-/**
- * 单字段 AI 生成命令
- * 根据已有的 NovelConfig 上下文，只生成指定字段的内容
- */
 export class GenerateFieldCommand extends BaseWorkflowCommand<string> {
   constructor(
     private fieldKey: GeneratableField,
@@ -104,9 +96,7 @@ export class GenerateFieldCommand extends BaseWorkflowCommand<string> {
 
     callbacks.log(workflowUiText(context, `正在为「${label}」生成内容...`, `Generating “${label}”...`))
 
-    // 构建上下文摘要（已填写的字段作为参考）
     const contextSummary = this.buildContext(expectedInput, writingLanguage)
-    // 构建针对性 prompt
     const template = await resolvePromptTemplate(
       'generate_novel_config_field',
       projectSession,
@@ -176,7 +166,6 @@ export class GenerateFieldCommand extends BaseWorkflowCommand<string> {
       }
     }
 
-    // LLM 返回后再次核对冻结项目，禁止把旧项目上下文写入后来切换的项目。
     let projectState = useProjectStore.getState()
     if (!sameProjectSessionContext(
       projectSession,
@@ -185,7 +174,6 @@ export class GenerateFieldCommand extends BaseWorkflowCommand<string> {
       throw authorError(context.interfaceLocale, { note: note('当前项目已切换，字段生成结果未保存', 'The current project changed, so the generated field was not saved.', 'プロジェクトが切り替わったため、生成した項目を保存しませんでした。') })
     }
 
-    // updateNovelConfig 是同步操作，此处检查与修改之间不会让出事件循环。
     this.assertNotCancelled(context)
     const { updateNovelConfig, setAiSources, saveProject } = projectState
     const expandedResult = preserveAuthorText(config[this.fieldKey], cleanResult)
@@ -225,7 +213,6 @@ export class GenerateFieldCommand extends BaseWorkflowCommand<string> {
     return expandedResult
   }
 
-  /** 构建已有配置的上下文摘要 */
   private buildContext({ name, novelConfig: config }: FieldGenerationInput, writingLanguage: WritingLanguage): string {
     const parts: string[] = []
     const line = (zhLabel: string, enLabel: string, value: string | number) => (

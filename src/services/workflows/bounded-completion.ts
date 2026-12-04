@@ -29,10 +29,8 @@ export interface BoundedCompletion {
   receipt?: Pick<GenerationAttemptReceipt, 'failureCode' | 'diagnostics'>
 }
 
-/** A non-stop terminal model state that made a bounded completion fail closed. */
 export type BoundedCompletionFailureCode = Exclude<LLMFinishReason, 'stop'>
 
-/** failureCode 是模型的结束原因，供分流；给作者看的说明与码在 failure 里。 */
 export class BoundedCompletionFailure extends AuthorError {
   readonly failureCode: BoundedCompletionFailureCode
 
@@ -64,21 +62,10 @@ export interface BoundedCompletionRequest {
   isCancelled?: () => boolean
   redactVisibleText?: (text: string) => string
   mergeVisibleText?: (existing: string, addition: string) => string
-  /**
-   * Called with the latest merged visible content just before a failure that
-   * still leaves recoverable text behind (automatic continuations exhausted,
-   * no-progress stop, or a mechanically-incomplete stop). Callers may persist
-   * the partial result so a later user-initiated continuation can resume from
-   * where the output actually stopped. Not called for cancellations,
-   * content-filter stops, or unknown terminal states where the visible text is
-   * not trustworthy.
-   */
   onInterrupted?: (content: string) => void
-  /** 调用方按收据给的更具体说明；返回 undefined 时用按结束原因给的说明。 */
   failureNote?: (receipt: BoundedCompletion['receipt']) => AuthorNote | undefined
 }
 
-/** Remove hidden reasoning and malformed thinking-tag remnants before any continuation context is composed. */
 export function redactVisibleCompletionText(text: string): string {
   return stripThinkingTags(text)
 }
@@ -87,11 +74,6 @@ function noVisibleContinuationProgressError(uiLocale: Locale): Error {
   return authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('AI 续写未增加新的可见正文，结果未被保存。请重试或缩短本次修改范围。', 'The AI continuation added no new visible prose, so the result was not saved. Try again or shorten the requested edit.', 'AI が続きを書いても本文が増えなかったため、結果を保存しませんでした。もう一度試すか、修正範囲を狭めてください。') })
 }
 
-/**
- * Join a visible text continuation without letting the repeated prompt tail
- * count as newly generated content. Callers may supply their own domain
- * sanitizer (draft generation removes UI residue and duplicate paragraphs).
- */
 export function appendVisibleTextContinuation(
   existing: string,
   addition: string,
@@ -139,8 +121,6 @@ export function createBoundedCompletionError(
   interfaceLocale: ErrorDisplayLocale,
   failure: { code?: FailureCode; note?: AuthorNote } = {},
 ): BoundedCompletionFailure {
-  // `stop` should not reach this path, but preserve fail-closed behavior if a
-  // legacy caller does invoke the public helper with it.
   const failureCode: BoundedCompletionFailureCode = finishReason === 'stop' ? 'unknown' : finishReason
   const shown = failure.note ?? incompleteCompletionNote(finishReason, receipt)
   return new BoundedCompletionFailure(failureCode, failureWithoutFallbackNote(finishReason, receipt, failure, shown), failureText(interfaceLocale, { note: shown }))
@@ -213,11 +193,6 @@ function buildTextContinuationPrompt(
   )
 }
 
-/**
- * Complete one LLM task through a bounded, fail-closed continuation loop.
- * A `stop` completion is the only successful terminal state. Structured
- * outputs replace a partial response, while visible prose is overlap-merged.
- */
 export async function completeBoundedCompletion(request: BoundedCompletionRequest): Promise<string> {
   const uiLocale = request.uiLocale ?? 'zh-CN'
   assertValidContinuationLimit(request.mode, request.maxContinuations, uiLocale)
@@ -236,9 +211,6 @@ export async function completeBoundedCompletion(request: BoundedCompletionReques
       throw continuationLimitExceededError(request.maxContinuations, uiLocale)
     }
 
-    // 构建续写提示或等待续写响应期间失败时，上一轮已收到的可见内容仍然
-    // 是可恢复的部分成果：先交给 onInterrupted 再抛出，避免调用方把
-    // 「首轮有效、续写请求失败」误判为零成果。
     let continuationPrompt: string
     let next: BoundedCompletion
     try {
@@ -282,9 +254,6 @@ export async function completeBoundedCompletion(request: BoundedCompletionReques
     try {
       assertMechanicallyCompleteVisibleText(content, uiLocale, request.sourceText)
     } catch (error) {
-      // The merged text may be a usable partial document even when it cannot
-      // be mechanically confirmed as complete (e.g. a leftover truncation
-      // marker). Hand it back before failing closed.
       request.onInterrupted?.(content)
       throw error
     }

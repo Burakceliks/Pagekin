@@ -9,10 +9,6 @@ import { randomUUID } from '../../utils/id'
 import { alertError } from '../ui/AlertDialog'
 import { confirm } from '../ui/Confirm'
 
-/**
- * 每次请求前主进程都拿当前模型设置比对运行开跑时冻结的那份，不一致就停下（GENERATION_SOURCE_CHANGED），
- * 所以有生成正在用这个模型时先问作者：等它结束再保存，或者仍然保存。没选模型的运行用的是默认模型。
- */
 async function confirmSaveWhileGenerating(modelId: string, defaultModelId: string | null): Promise<boolean> {
   const using = useWorkflowStore.getState().activeRuns
     .filter(run => run.status !== 'cancelling' && (run.generationModelId ?? defaultModelId) === modelId)
@@ -30,10 +26,6 @@ async function confirmSaveWhileGenerating(modelId: string, defaultModelId: strin
   })
 }
 
-/**
- * 一类模型（生成、向量或重排）的列表与编辑：按用途过滤、新增草稿、保存（该类第一个自动设为默认）、删除、设为默认。
- * 设置页的「AI 模型」「检索模型」及其「重排模型」分区用它。
- */
 export function useModelSection(purposes: ModelProfile['purposes']) {
   const models = useLLMStore(s => s.models)
   const defaultModelId = useLLMStore(s => s.defaultModelId)
@@ -63,7 +55,6 @@ export function useModelSection(purposes: ModelProfile['purposes']) {
     : isEmbeddingSection ? [defaultEmbeddingModelId, setDefaultEmbeddingModel] as const
       : [defaultModelId, setDefaultModel] as const
 
-  /** 向量和重排模型由工厂选择完整的 SiliconFlow 默认值。 */
   const startEditing = (model: ModelProfile) => {
     setEditingModel(model)
     setEditingOriginal(JSON.stringify(model))
@@ -96,7 +87,6 @@ export function useModelSection(purposes: ModelProfile['purposes']) {
     defaultId,
     isEmbeddingSection,
     editingModel,
-    /** 编辑表单里的内容与打开时不同。 */
     editingDirty: editingModel !== null && JSON.stringify(editingModel) !== editingOriginal,
     setEditingModel,
     saving,

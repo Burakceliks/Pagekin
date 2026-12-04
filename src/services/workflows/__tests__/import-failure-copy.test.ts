@@ -40,7 +40,6 @@ function setInterface(locale: InterfaceLocale) {
   useLocaleStore.setState({ locale: copyLocale(locale), interfaceLocale: locale })
 }
 
-/** 主进程在生成开始前就以码拒绝这一步；cancelFirst 时作者先点了取消。 */
 async function importStopsAtGenerationBegin(rejection: string, options: { runLocale: Locale; interfaceLocale: InterfaceLocale; cancelFirst?: boolean }) {
   const snapshot = snapshotFor(options.runLocale, 'global')
   const execution = { owner: 'test-import-executor', epoch: 1, expiresAt: Number.MAX_SAFE_INTEGER }
@@ -73,7 +72,6 @@ async function importStopsAtGenerationBegin(rejection: string, options: { runLoc
   return { ended, failed, channels: ipcMocks.invoke.mock.calls.map(call => call[1]) }
 }
 
-/** 运行卡片上作者看到的失败：步骤详情、失败提示，按运行语言与当前界面语言取显示语言。 */
 function shownOnRunCard(run: WorkflowRun, interfaceLocale: InterfaceLocale): string[] {
   const step = run.steps.find(candidate => candidate.status === 'failed')!
   const locale = errorLocaleForRun(run.uiLocale, shown(interfaceLocale))
@@ -99,7 +97,6 @@ function blueprintContext(runLocale: Locale, interfaceLocale: InterfaceLocale): 
   }
 }
 
-/** 结构化批次的会话在发请求时就抛出：蓝图推演按批次失败收尾。 */
 async function blueprintFailure(rejection: () => unknown, context: WorkflowContext, cancelFirst = false): Promise<unknown> {
   const sessionStub = { complete: vi.fn(async () => { if (cancelFirst) context.cancelled = true; throw rejection() }) }
   const runtime = { execute: (operation: (scope: { session: typeof sessionStub }) => Promise<unknown>) => operation({ session: sessionStub }) }

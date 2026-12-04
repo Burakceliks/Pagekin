@@ -26,10 +26,6 @@ const fallbackOpenReleaseError = failed('OPEN_RELEASE_FAILED', true)
 
 const MAX_TIMER_DELAY_MS = 2_147_000_000
 
-/**
- * setTimeout 在约 24.8 天后会溢出；30 天提醒必须拆成多段，并在每段
- * 到期后依据当前时钟重新计算。返回值用于版本切换和组件卸载时取消。
- */
 export function scheduleReminderRefresh(
   reminderUntil: string,
   refresh: () => void | Promise<void>,
@@ -61,7 +57,6 @@ export function scheduleReminderRefresh(
   }
 }
 
-/** 将 IPC 订阅和更新操作集中在一个可替换的状态边界内。 */
 export function useUpdateState() {
   const [state, setState] = useState<UpdateState>(disabledState)
   const [manualCheckRequested, setManualCheckRequested] = useState(false)
