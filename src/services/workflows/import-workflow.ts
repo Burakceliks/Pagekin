@@ -1,4 +1,3 @@
-/** Persisted, resumable reference-import workflow. */
 import type { ProjectSessionContext } from '../../shared/ipc-channels'
 import {
   assertImportRunEffectReceiptMetadata,
@@ -11,6 +10,7 @@ import type { ImportGlobalFactsReceipt } from '../../shared/import-global-facts'
 import type { BlueprintRangeCommitReceipt } from '../../../electron/repositories/blueprint-repository'
 import type { FinalizedDraftImportReceipt } from '../../shared/finalized-draft-import'
 import { sameProjectSessionContext, projectSessionContextFromProject } from '../../shared/project-session-context'
+import { failureOr } from '../failure-reason'
 import { ipc } from '../ipc-client'
 import { useProjectStore } from '../../stores/project-store'
 import { currentInterfaceLocale } from '../../stores/locale-store'
@@ -27,7 +27,7 @@ import { retryDirectoryCharacterSync } from './directory-character-sync-recovery
 import type { WritingLanguage } from '../../shared/writing-language'
 import { countDraftUnits } from '../../shared/draft-units'
 import { note, type AuthorNote, type Failure } from '../../shared/failure'
-import { authorError, catalogNote, isRegisteredErrorCode, resultFailure } from '../../i18n/app-errors'
+import { authorError, catalogNote, resultFailure } from '../../i18n/app-errors'
 import { errorLocaleForRun } from '../../i18n/core'
 import { FINALIZATION_SHARED_WRITE_RESOURCE_KINDS } from '../../shared/workflow-resource-claims'
 
@@ -35,9 +35,7 @@ export interface ImportWorkflowParams {
   projectPath: string
   projectSession: ProjectSessionContext
   run: ImportRunSnapshot
-  /** One frozen renderer execution identity for every step in this workflow. */
   executionOwner: string
-  /** Durable manifest chapter numbers; required for author-manuscript writes. */
   authorChapterNumbers?: readonly number[]
 }
 
@@ -49,6 +47,7 @@ function incompleteAuthorManifestError(run: ImportRunSnapshot): Error {
   return authorError(errorLocaleForRun(run.locale, currentInterfaceLocale()), { note: note(
     '作者原稿的持久化章节清单不完整，无法安全启动导入。',
     'The persisted author-manuscript chapter manifest is incomplete, so the import cannot start safely.',
+    '原稿の章一覧が完全に保存されていないため、インポートを開始できません。',
   ) })
 }
 
@@ -123,9 +122,8 @@ function productionDependencies(
 ): ImportRunOrchestratorDependencies {
   const session = context.projectSession
   const projectPath = context.projectPath
-  // 兜底说明按导入运行的语言写，不跟随当前界面语言（interfaceLocale 随 run.locale）。
   const required = <T extends { success: boolean; failure?: Failure }>(result: T, fallback: AuthorNote): T => {
-    if (!result.success) throw authorError(context.interfaceLocale, resultFailure(result) ?? { note: fallback })
+    if (!result.success) throw authorError(context.interfaceLocale, failureOr(fallback, resultFailure(result)))
     return result
   }
   return {
@@ -134,7 +132,7 @@ function productionDependencies(
     startOrResume: async (runId, owner) => {
       const start = required(
         await ipc.invokeWithProjectSession(session, 'db:import-run-start-resume', runId, owner, projectPath),
-        note('无法开始或继续这次导入。', 'Could not start or resume the import run.'),
+        note('无法开始或继续这次导入。', 'Could not start or resume the import run.', '今回のインポートを開始または再開できませんでした。'),
       ).start!
       context.data.importRunExecution = start.execution
       return start
@@ -144,7 +142,7 @@ function productionDependencies(
         await ipc.invokeWithProjectSession(
           session, 'db:import-run-renew-execution', runId, execution, projectPath,
         ),
-        note('无法延长这次导入的写入时限。', 'Could not renew the import execution lease.'),
+        note('无法延长这次导入的写入时限。', 'Could not renew the import execution lease.', '今回のインポートの書き込み期限を延長できませんでした。'),
       ).execution!
       context.data.importRunExecution = renewed
       return renewed
@@ -180,9 +178,6 @@ function productionDependencies(
       catalogNote('error.importOutputCommitFailed'),
     ).result!,
     replayCommittedEffect: async (receipt, run) => {
-      // Re-read through the main-process repository so replay receives the
-      // same canonical rehash and schema checks as get/commit, then reject any
-      // renderer-side object that differs from that durable receipt.
       const durableReceipt = await ipc.invokeWithProjectSession(
         session,
         'db:import-run-effect-receipt-get',
@@ -245,13 +240,9 @@ function productionDependencies(
         run.id,
         executionAuthority,
       )
-      // 取消判定只凭这个码，必须带上。
       if (!result.success) {
-        const failure = resultFailure(result)
         const chapterNote = catalogNote('error.importReferenceChapterNotWritten', { number: chapter.number })
-        const explained = failure && (failure.note || isRegisteredErrorCode(failure.code))
-        throw authorError(errorLocaleForRun(run.locale, context.interfaceLocale), explained ? failure
-          : failure?.code ? { code: failure.code, note: chapterNote } : { note: chapterNote })
+        throw authorError(errorLocaleForRun(run.locale, context.interfaceLocale), failureOr(chapterNote, resultFailure(result)))
       }
       callbacks.log(textForLocale(
         run.locale,
@@ -383,7 +374,7 @@ function productionDependencies(
         import('../../stores/character-store'),
         import('../../stores/draft-store'),
       ])
-      await useCharacterStore.getState().loadCharacters(projectPath, session)
+      await useCharacterStore.getState().load(projectPath, session)
       await useDraftStore.getState().loadAllDrafts(projectPath, session)
     },
     completeBatch: async (runId, stage, checkpoint, execution) => {
@@ -411,7 +402,7 @@ function productionDependencies(
       await ipc.invokeWithProjectSession(
         session, 'db:import-run-cancel-at-boundary', runId, execution, projectPath,
       ),
-      note('无法保存导入取消状态。', 'Could not save import cancellation.'),
+      note('无法保存导入取消状态。', 'Could not save import cancellation.', 'インポートのキャンセル状態を保存できませんでした。'),
     ).run!,
     complete: async (runId, execution) => required(
       await ipc.invokeWithProjectSession(session, 'db:import-run-complete', runId, execution, projectPath),
@@ -423,12 +414,11 @@ function productionDependencies(
 function importStep(
   run: ImportRunSnapshot,
   executionOwner: string,
-  stage: Exclude<ImportRunStage, 'completed'>,
-  name: [string, string],
+  stage: Exclude<ImportRunStage, 'parsing' | 'prepared' | 'completed'>,
   description: [string, string],
 ) {
   return {
-    name: textForLocale(run.locale, ...name),
+    name: { key: `import.${stage}` } as const,
     description: textForLocale(run.locale, ...description),
     executor: async (_step: WorkflowStep, context: WorkflowContext, callbacks: StepCallbacks) => {
       await new ImportRunOrchestrator(productionDependencies(context, callbacks))
@@ -443,6 +433,7 @@ export function createImportWorkflow(params: ImportWorkflowParams): WorkflowDefi
     throw authorError(errorLocaleForRun(params.run.locale, currentInterfaceLocale()), { note: note(
       '当前项目已切换，无法启动导入工作流',
       'The project changed, so the import workflow cannot start.',
+      'プロジェクトが切り替わったため、インポートのワークフローを開始できませんでした。',
     ) })
   }
   const session = Object.freeze({ ...params.projectSession })
@@ -464,18 +455,15 @@ export function createImportWorkflow(params: ImportWorkflowParams): WorkflowDefi
         execution,
         params.projectPath,
       )
-      if (!result.success) throw authorError(context.interfaceLocale, resultFailure(result) ?? { note: note('无法保存导入取消请求', 'Could not persist the import cancellation request.') })
+      if (!result.success) throw authorError(context.interfaceLocale, resultFailure(result) ?? { note: note('无法保存导入取消请求', 'Could not persist the import cancellation request.', 'インポートのキャンセル要求を保存できませんでした。') })
     },
   }
   const fillEmptyInferenceSteps = [
     importStep(params.run, params.executionOwner, 'global',
-      ['反推设定、架构与角色', 'Infer settings, architecture, and characters'],
       ['只补空白的设定与架构，已有内容不动；不同的反推结果留作建议，角色以提议保存', 'Fill only empty settings and architecture; differing results become suggestions and characters become proposals.']),
     importStep(params.run, params.executionOwner, 'style',
-      ['反推文风', 'Infer writing style'],
       ['文风为空才写入，已有文风留作建议', 'Write the style only when it is empty; otherwise keep it as a suggestion.']),
     importStep(params.run, params.executionOwner, 'blueprints',
-      ['为没有蓝图的章反推蓝图', 'Infer blueprints for chapters without one'],
       ['已有蓝图的章不调用模型、不改动', 'Chapters that already have a blueprint are left untouched.']),
   ]
   if (params.run.purpose === 'author-manuscript') {
@@ -505,17 +493,13 @@ export function createImportWorkflow(params: ImportWorkflowParams): WorkflowDefi
       ...durableCancelHooks,
       steps: [
         importStep(params.run, params.executionOwner, 'author-commit',
-          ['提交权威定稿快照', 'Commit authoritative finalized snapshots'],
           ['以单个 SQLite 事务提交不可变定稿与发布 outbox', 'Atomically commit immutable finalized snapshots and publication outbox records.']),
         importStep(params.run, params.executionOwner, 'author-publish',
-          ['发布实体正文', 'Publish manuscript files'],
           ['按持久检查点发布正文文件；失败后可安全重试', 'Publish manuscript files with durable checkpoints and safe retries.']),
         importStep(params.run, params.executionOwner, 'author-postprocess',
-          ['更新连续性事实', 'Update continuity facts'],
           ['从权威定稿更新章节事实与角色状态，不导入参照语料', 'Update chapter facts and character state from authoritative text without importing reference prose.']),
         ...inferenceSteps,
         importStep(params.run, params.executionOwner, 'refresh',
-          ['刷新项目状态', 'Refresh project state'],
           ['刷新正文树、角色卡与定稿状态', 'Refresh the manuscript tree, character cards, and finalized status.']),
       ],
       onComplete: {
@@ -548,11 +532,9 @@ export function createImportWorkflow(params: ImportWorkflowParams): WorkflowDefi
     ...durableCancelHooks,
     steps: [
       importStep(params.run, params.executionOwner, 'knowledge',
-        ['导入参照文本与构建知识库', 'Import reference text and build the knowledge base'],
         [`按有界批次导入 ${count} 章参照文本，不写入草稿或正文`, `Import ${chapterCountEn} of reference text in bounded batches without creating drafts or manuscript text`]),
       ...fillEmptyInferenceSteps,
       importStep(params.run, params.executionOwner, 'refresh',
-        ['刷新项目状态', 'Refresh project state'],
         ['刷新项目树、角色卡与蓝图', 'Refresh the project tree, character cards, and blueprints.']),
     ],
     onComplete: {

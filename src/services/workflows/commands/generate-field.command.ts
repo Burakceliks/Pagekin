@@ -25,10 +25,6 @@ import {
 } from '../novel-config-expansion'
 import { recordAiSources } from '../../../shared/novel-config-ai-sources'
 
-/**
- * 支持的单字段生成 Key
- * 每个 key 对应 NovelConfig 中的一个文本字段
- */
 export type GeneratableField =
   | 'coreOutline'
   | 'worldSetting'
@@ -57,10 +53,6 @@ const FIELD_LABELS: Record<GeneratableField, readonly [string, string]> = {
   writingStyle: ['文风配置', 'Writing-style guide'],
 }
 
-/**
- * 单字段 AI 生成命令
- * 根据已有的 NovelConfig 上下文，只生成指定字段的内容
- */
 export class GenerateFieldCommand extends BaseWorkflowCommand<string> {
   constructor(
     private fieldKey: GeneratableField,
@@ -71,7 +63,7 @@ export class GenerateFieldCommand extends BaseWorkflowCommand<string> {
 
   async execute(params: CommandExecuteParams): Promise<string> {
     const currentProject = useProjectStore.getState().currentProject
-    if (!currentProject) throw authorError(params.context.interfaceLocale, { note: note('当前项目已切换，字段生成已停止', 'The current project changed, so field generation stopped.') })
+    if (!currentProject) throw authorError(params.context.interfaceLocale, { note: note('当前项目已切换，字段生成已停止', 'The current project changed, so field generation stopped.', 'プロジェクトが切り替わったため、項目の生成を停止しました。') })
     const expectedInput: FieldGenerationInput = structuredClone({
       name: currentProject.name,
       novelConfig: currentProject.novelConfig,
@@ -93,7 +85,7 @@ export class GenerateFieldCommand extends BaseWorkflowCommand<string> {
         projectSessionContextFromProject(project),
       )
     ) {
-      throw authorError(context.interfaceLocale, { note: note('当前项目已切换，字段生成已停止', 'The current project changed, so field generation stopped.') })
+      throw authorError(context.interfaceLocale, { note: note('当前项目已切换，字段生成已停止', 'The current project changed, so field generation stopped.', 'プロジェクトが切り替わったため、項目の生成を停止しました。') })
     }
 
     const expectedConfig = expectedInput.novelConfig
@@ -104,15 +96,13 @@ export class GenerateFieldCommand extends BaseWorkflowCommand<string> {
 
     callbacks.log(workflowUiText(context, `正在为「${label}」生成内容...`, `Generating “${label}”...`))
 
-    // 构建上下文摘要（已填写的字段作为参考）
     const contextSummary = this.buildContext(expectedInput, writingLanguage)
-    // 构建针对性 prompt
     const template = await resolvePromptTemplate(
       'generate_novel_config_field',
       projectSession,
       writingLanguage,
     )
-    if (!template) throw authorError(context.interfaceLocale, { note: note('未找到字段生成提示词', 'Field-generation prompt is unavailable') })
+    if (!template) throw authorError(context.interfaceLocale, { note: note('未找到字段生成提示词', 'Field-generation prompt is unavailable', '項目を生成するためのプロンプトが見つかりません。') })
     const prompt = renderPrompt(template, {
       existing_config: contextSummary,
       field_label: promptLanguageText(writingLanguage, labelPair[0], labelPair[1]),
@@ -135,7 +125,7 @@ export class GenerateFieldCommand extends BaseWorkflowCommand<string> {
           || error instanceof TerminalProviderFailureError) {
           throw error
         }
-        const failed = authorError(context.interfaceLocale, { note: note('字段生成失败，请重试。', 'Field generation failed. Please try again.') })
+        const failed = authorError(context.interfaceLocale, { note: note('字段生成失败，请重试。', 'Field generation failed. Please try again.', '項目を生成できませんでした。もう一度お試しください。') })
         if (error instanceof GenerationAttemptError) {
           const code = error.code === 'CANCELLED'
             || error.code === 'DEADLINE_EXHAUSTED'
@@ -172,20 +162,18 @@ export class GenerateFieldCommand extends BaseWorkflowCommand<string> {
       this.assertNotCancelled(context)
       cleanResult = this.stripThinkingTags(result).trim()
       if (!isGeneratedGlobalGuidanceValid(cleanResult)) {
-        throw authorError(context.interfaceLocale, { note: note('全局写作要求仍不符合 {GENERATED_GLOBAL_GUIDANCE_MIN_RULES}–{GENERATED_GLOBAL_GUIDANCE_MAX_RULES} 条且不超过 {GENERATED_GLOBAL_GUIDANCE_MAX_CHARS} 字符的合同，结果未保存。', 'The global writing guidance still does not satisfy the {GENERATED_GLOBAL_GUIDANCE_MIN_RULES}–{GENERATED_GLOBAL_GUIDANCE_MAX_RULES}-rule, {GENERATED_GLOBAL_GUIDANCE_MAX_CHARS}-character contract, so it was not saved.', { GENERATED_GLOBAL_GUIDANCE_MIN_RULES, GENERATED_GLOBAL_GUIDANCE_MAX_RULES, GENERATED_GLOBAL_GUIDANCE_MAX_CHARS }) })
+        throw authorError(context.interfaceLocale, { note: note('全局写作要求仍不符合 {GENERATED_GLOBAL_GUIDANCE_MIN_RULES}–{GENERATED_GLOBAL_GUIDANCE_MAX_RULES} 条且不超过 {GENERATED_GLOBAL_GUIDANCE_MAX_CHARS} 字符的合同，结果未保存。', 'The global writing guidance still does not satisfy the {GENERATED_GLOBAL_GUIDANCE_MIN_RULES}–{GENERATED_GLOBAL_GUIDANCE_MAX_RULES}-rule, {GENERATED_GLOBAL_GUIDANCE_MAX_CHARS}-character contract, so it was not saved.', '全体の執筆指針が条件を満たさないため、保存しませんでした。指針は {GENERATED_GLOBAL_GUIDANCE_MIN_RULES}–{GENERATED_GLOBAL_GUIDANCE_MAX_RULES} 項目、全体で {GENERATED_GLOBAL_GUIDANCE_MAX_CHARS} 文字以内にしてください。', { GENERATED_GLOBAL_GUIDANCE_MIN_RULES, GENERATED_GLOBAL_GUIDANCE_MAX_RULES, GENERATED_GLOBAL_GUIDANCE_MAX_CHARS }) })
       }
     }
 
-    // LLM 返回后再次核对冻结项目，禁止把旧项目上下文写入后来切换的项目。
     let projectState = useProjectStore.getState()
     if (!sameProjectSessionContext(
       projectSession,
       projectSessionContextFromProject(projectState.currentProject),
     )) {
-      throw authorError(context.interfaceLocale, { note: note('当前项目已切换，字段生成结果未保存', 'The current project changed, so the generated field was not saved.') })
+      throw authorError(context.interfaceLocale, { note: note('当前项目已切换，字段生成结果未保存', 'The current project changed, so the generated field was not saved.', 'プロジェクトが切り替わったため、生成した項目を保存しませんでした。') })
     }
 
-    // updateNovelConfig 是同步操作，此处检查与修改之间不会让出事件循环。
     this.assertNotCancelled(context)
     const { updateNovelConfig, setAiSources, saveProject } = projectState
     const expandedResult = preserveAuthorText(config[this.fieldKey], cleanResult)
@@ -205,27 +193,26 @@ export class GenerateFieldCommand extends BaseWorkflowCommand<string> {
       projectSession,
       projectSessionContextFromProject(useProjectStore.getState().currentProject),
     )) {
-      throw authorError(context.interfaceLocale, { note: note('当前项目已切换，字段生成结果未保存', 'The current project changed, so the generated field was not saved.') })
+      throw authorError(context.interfaceLocale, { note: note('当前项目已切换，字段生成结果未保存', 'The current project changed, so the generated field was not saved.', 'プロジェクトが切り替わったため、生成した項目を保存しませんでした。') })
     }
     this.assertNotCancelled(context)
     const saved = mainOwned ? generatedSaved : await saveProject(projectSession)
     this.assertNotCancelled(context)
     projectState = useProjectStore.getState()
     if (!saved) {
-      throw authorError(context.interfaceLocale, { note: note('字段生成结果保存失败', 'The generated field could not be saved.') })
+      throw authorError(context.interfaceLocale, { note: note('字段生成结果保存失败', 'The generated field could not be saved.', '生成した項目を保存できませんでした。') })
     }
     if (!sameProjectSessionContext(
       projectSession,
       projectSessionContextFromProject(projectState.currentProject),
     )) {
-      throw authorError(context.interfaceLocale, { note: note('当前项目已切换，字段生成已停止', 'The current project changed, so field generation stopped.') })
+      throw authorError(context.interfaceLocale, { note: note('当前项目已切换，字段生成已停止', 'The current project changed, so field generation stopped.', 'プロジェクトが切り替わったため、項目の生成を停止しました。') })
     }
     callbacks.log(workflowUiText(context, `「${label}」已生成并保存`, `“${label}” was generated and saved.`))
 
     return expandedResult
   }
 
-  /** 构建已有配置的上下文摘要 */
   private buildContext({ name, novelConfig: config }: FieldGenerationInput, writingLanguage: WritingLanguage): string {
     const parts: string[] = []
     const line = (zhLabel: string, enLabel: string, value: string | number) => (

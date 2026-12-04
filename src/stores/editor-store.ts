@@ -4,7 +4,7 @@ import type { DraftStatus } from '../shared/draft-status'
 import { sameProjectPathKey } from '../shared/project-session-context'
 import { countUnsavedEditorItems, countUnsavedEditorItemsForProject } from './editor-unsaved'
 import { currentInterfaceLocale } from './locale-store'
-import { canonicalResourceUri } from '../shared/project-paths'
+import { isResourceUri } from '../shared/project-paths'
 import type { GenerationRecoveryContext } from '../shared/generation-owner-contract'
 import type { AllInvokeChannels } from '../shared/ipc-channels'
 import { authorError } from '../i18n/app-errors'
@@ -224,18 +224,16 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
   draftLedgers: {},
 
   openFile: (tab) => {
-    const canonical = (value: string | undefined): string | undefined => {
-      if (value === undefined) return value
-      const resource = canonicalResourceUri(value)
-      if (!resource && value.includes('://')) throw new Error('INVALID_RESOURCE_URI')
-      return resource ?? value
+    const validatePath = (value: string | undefined) => {
+      if (value?.includes('://') && !isResourceUri(value)) throw new Error('INVALID_RESOURCE_URI')
+      return value
     }
     const projectScopedTab = {
       ...tab,
-      filePath: canonical(tab.filePath),
-      revisionPath: canonical(tab.revisionPath),
-      chapterDir: canonical(tab.chapterDir),
-      reportPath: canonical(tab.reportPath),
+      filePath: validatePath(tab.filePath),
+      revisionPath: validatePath(tab.revisionPath),
+      chapterDir: validatePath(tab.chapterDir),
+      reportPath: validatePath(tab.reportPath),
       id: createProjectScopedEditorTabId(tab.id, tab.type, tab.projectKey),
     }
     const tabWithDraftState = !tab.planningRecovery && hasBackgroundProjectDraft(get().draftLedgers, projectScopedTab)
@@ -246,18 +244,11 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
       t.id === tabWithDraftState.id ||
       (!idOnly
         && tabWithDraftState.filePath !== undefined
-        && canonical(t.filePath) === tabWithDraftState.filePath
+        && t.filePath === tabWithDraftState.filePath
         && t.type === tabWithDraftState.type && !t.planningRecovery
         && t.projectKey === tabWithDraftState.projectKey)
     )
     if (existing) {
-      if (existing.dirty && existing.filePath !== canonical(existing.filePath)) {
-        set(s => ({ tabs: s.tabs.map(t => t.id === existing.id ? {
-          ...t, filePath: canonical(t.filePath), revisionPath: canonical(t.revisionPath),
-          chapterDir: canonical(t.chapterDir), reportPath: canonical(t.reportPath),
-        } : t), activeTabId: existing.id }))
-        return
-      }
       if (tabWithDraftState.type === 'diff' || tabWithDraftState.type === 'review-report') {
         set((s) => ({
           tabs: s.tabs.map((t) => t.id === existing.id ? { ...t, ...tabWithDraftState, id: tabWithDraftState.id } : t),
@@ -268,10 +259,6 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
           tabs: s.tabs.map((t) => t.id === existing.id
             ? {
                 ...t,
-                filePath: canonical(t.filePath),
-                revisionPath: canonical(t.revisionPath),
-                chapterDir: canonical(t.chapterDir),
-                reportPath: canonical(t.reportPath),
                 name: tabWithDraftState.name,
                 ...(tabWithDraftState.draftId === undefined
                   ? {}
@@ -490,11 +477,11 @@ export async function saveDirtyEditorChangesForExit(
     if (!tab.dirty) continue
     if (scope === 'project' && tab.projectKey !== currentProjectKey) continue
     if (!tab.projectKey || !currentProjectKey || !sameProjectPathKey(tab.projectKey, currentProjectKey)) {
-      throw authorError(currentInterfaceLocale(), { note: note('另一个项目仍有未保存内容，请切回该项目后再保存或取消退出', 'Another book has unsaved changes. Switch back to it to save them, or cancel exiting.') })
+      throw authorError(currentInterfaceLocale(), { note: note('另一个项目仍有未保存内容，请切回该项目后再保存或取消退出', 'Another book has unsaved changes. Switch back to it to save them, or cancel exiting.', '別のプロジェクトに未保存の変更があります。そのプロジェクトに戻って保存するか、終了をキャンセルしてください。') })
     }
     const handler = exitSaveHandlers.get(`tab:${tab.id}`)
       ?? exitSaveHandlers.get(exitSaveTypeKey(tab.type, tab.projectKey))
-    if (!handler) throw authorError(currentInterfaceLocale(), { note: note(`“{name}”当前无法安全保存，请取消退出并在编辑器中保存`, `“{name}” cannot be saved safely right now. Cancel exiting and save it in its editor.`, { name: authorOwned(tab.name) }) })
+    if (!handler) throw authorError(currentInterfaceLocale(), { note: note(`“{name}”当前无法安全保存，请取消退出并在编辑器中保存`, `“{name}” cannot be saved safely right now. Cancel exiting and save it in its editor.`, `「{name}」を安全に保存できません。終了をキャンセルし、エディターで保存してください。`, { name: authorOwned(tab.name) }) })
     handlers.add(handler)
   }
 
@@ -508,16 +495,16 @@ export async function saveDirtyEditorChangesForExit(
       if (!Array.isArray(parsed.projects)) throw new Error('invalid ledger')
       projects = parsed.projects
     } catch {
-      throw authorError(currentInterfaceLocale(), { note: note('存在无法识别的未保存编辑内容，请取消退出并恢复该编辑器', 'Some unsaved edits could not be recognized. Cancel exiting and restore that editor.') })
+      throw authorError(currentInterfaceLocale(), { note: note('存在无法识别的未保存编辑内容，请取消退出并恢复该编辑器', 'Some unsaved edits could not be recognized. Cancel exiting and restore that editor.', '未保存の編集内容を特定できません。終了をキャンセルし、該当するエディターを復元してください。') })
     }
     for (const project of projects) {
       if (typeof project.projectKey !== 'string') continue
       if (scope === 'project' && project.projectKey !== currentProjectKey) continue
       if (!currentProjectKey || !sameProjectPathKey(project.projectKey, currentProjectKey)) {
-        throw authorError(currentInterfaceLocale(), { note: note('另一个项目仍有未保存内容，请切回该项目后再保存或取消退出', 'Another book has unsaved changes. Switch back to it to save them, or cancel exiting.') })
+        throw authorError(currentInterfaceLocale(), { note: note('另一个项目仍有未保存内容，请切回该项目后再保存或取消退出', 'Another book has unsaved changes. Switch back to it to save them, or cancel exiting.', '別のプロジェクトに未保存の変更があります。そのプロジェクトに戻って保存するか、終了をキャンセルしてください。') })
       }
       const handler = exitSaveHandlers.get(exitSaveTypeKey(type, project.projectKey))
-      if (!handler) throw authorError(currentInterfaceLocale(), { note: note('当前编辑内容无法安全保存，请取消退出并在对应编辑器中保存', 'These edits cannot be saved safely right now. Cancel exiting and save them in their editor.') })
+      if (!handler) throw authorError(currentInterfaceLocale(), { note: note('当前编辑内容无法安全保存，请取消退出并在对应编辑器中保存', 'These edits cannot be saved safely right now. Cancel exiting and save them in their editor.', '現在の編集内容を安全に保存できません。終了をキャンセルし、該当するエディターで保存してください。') })
       handlers.add(handler)
     }
   }
@@ -526,6 +513,6 @@ export async function saveDirtyEditorChangesForExit(
 
   const settled = useEditorStore.getState()
   if (countUnsaved(settled) !== 0) {
-    throw authorError(currentInterfaceLocale(), { note: note('保存期间仍有未保存修改，已取消退出', 'New edits were made while saving, so exiting was cancelled.') })
+    throw authorError(currentInterfaceLocale(), { note: note('保存期间仍有未保存修改，已取消退出', 'New edits were made while saving, so exiting was cancelled.', '保存後も未保存の変更が残っているため、終了をキャンセルしました。') })
   }
 }

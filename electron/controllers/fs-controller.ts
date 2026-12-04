@@ -3,9 +3,12 @@ import { wireNote } from '../../src/i18n/app-errors'
 import { failureCode, type FailureCode, type WireFailure } from '../../src/shared/failure'
 import { FileNode, type FileWriteCommitState, type ProjectSessionContext } from '../../src/shared/ipc-channels'
 import { isProjectSessionContext } from '../../src/shared/project-session-context'
+import { CANONICAL_PROJECT_DIRECTORY } from '../../src/shared/project-format'
 import { getCurrentProjectPath } from '../database'
 import { handle } from '../ipc/handle'
 import { projectAccess } from '../services/project-access'
+import { retireProjectLegacyPrompt } from '../services/prompt-file-normalization'
+import { parsePromptKey } from '../../src/shared/prompt-key'
 import {
   assertProjectFilePath,
   assertRequiredExpectedProjectPath,
@@ -58,19 +61,19 @@ function isMissingFileError(error: unknown): boolean {
     || message === 'SECURE_FS_NOT_FOUND'
 }
 
-const ACCESS_NOTES: Readonly<Record<string, FailureKey>> = {
-  PROJECT_SESSION_STALE: 'error.projectLeaseExpired',
-  PROJECT_SESSION_ROOT_MISMATCH: 'error.projectLeaseExpired',
-  PROJECT_SESSION_DATABASE_MISMATCH: 'error.projectLeaseExpired',
-  PROJECT_SESSION_REQUIRED: 'error.projectSessionContextMissing',
-  PROJECT_CONTEXT_REQUIRED: 'error.projectSessionContextMissing',
-  PROJECT_FILE_OUTSIDE_PROJECT: 'error.projectTargetOutsideProject',
-  PROJECT_CONTEXT_CHANGED: 'error.projectCrossAccessRejected',
-}
+const ACCESS_CODES: ReadonlySet<FailureCode> = new Set([
+  'PROJECT_SESSION_STALE',
+  'PROJECT_SESSION_ROOT_MISMATCH',
+  'PROJECT_SESSION_DATABASE_MISMATCH',
+  'PROJECT_SESSION_REQUIRED',
+  'PROJECT_CONTEXT_REQUIRED',
+  'PROJECT_FILE_OUTSIDE_PROJECT',
+  'PROJECT_CONTEXT_CHANGED',
+])
 
 function accessFailure(error: unknown): WireFailure | undefined {
   const code = error instanceof Error ? failureCode(error.message) : undefined
-  return code && Object.hasOwn(ACCESS_NOTES, code) ? failed(code, ACCESS_NOTES[code]) : undefined
+  return code && ACCESS_CODES.has(code) ? { code } : undefined
 }
 
 /** Do not expose filesystem paths or raw Node errors across the IPC boundary. */
@@ -95,6 +98,7 @@ function projectFilesystemFailure(
   if (
     channel === 'fs:write-file'
     || channel === 'fs:mkdir'
+    || channel === 'fs:retire-legacy-prompt'
     || channel === 'fs:write-json'
   ) return {
     success: false,
@@ -285,6 +289,33 @@ export function registerFSController(
     } catch {
       return { success: false, failure: failed('PROJECT_DIRECTORY_CREATE_FAILED', 'error.projectDirectoryCreateFailed') }
     }
+  })
+
+  project.handle('fs:retire-legacy-prompt', async (
+    _event,
+    context: ProjectSessionContext,
+    key: unknown,
+    expectedProjectPath: string,
+  ) => {
+    const promptKey = parsePromptKey(key)
+    if (!promptKey) throw new Error('PROJECT_FILE_OUTSIDE_PROJECT')
+    const name = `${promptKey}.json`
+    const filePath = path.join(context.projectPath, CANONICAL_PROJECT_DIRECTORY, 'prompts', name)
+    assertProjectFileOperation(context, filePath, expectedProjectPath, 'writable')
+    return withFileMutex(filePath, async () => {
+      const target = assertProjectFileOperation(context, filePath, expectedProjectPath, 'writable')
+      const content = await fileSystem.readText(target).catch((error: unknown) => {
+        if (isMissingFileError(error)) return ''
+        throw error
+      })
+      if (content.trim()) {
+        await retireProjectLegacyPrompt(target.rootPath, name, fileSystem, () => {
+          assertProjectFileOperation(context, filePath, expectedProjectPath, 'writable')
+        })
+      }
+      assertProjectFileOperation(context, filePath, expectedProjectPath, 'writable')
+      return { success: true }
+    })
   })
 
   project.handle('fs:check-exists', async (

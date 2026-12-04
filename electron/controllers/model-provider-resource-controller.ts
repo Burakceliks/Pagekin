@@ -7,11 +7,9 @@ import {
 } from '../../src/shared/model-provider-resources'
 
 export interface ModelProviderResourceControllerOptions {
-  /** Injectable boundary for deterministic handling without exposing shell to the renderer. */
   openExternal?: (url: string) => Promise<void>
 }
 
-/** Opens only fixed, allowlisted model-provider destinations in the system browser. */
 export function registerModelProviderResourceController({
   openExternal = url => shell.openExternal(url),
 }: ModelProviderResourceControllerOptions = {}) {

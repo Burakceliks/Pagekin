@@ -1,14 +1,10 @@
-import { formatResourceUri } from '../shared/project-paths'
 import { parseResourceUri, resourceWriteAllowed } from '../shared/project-paths'
-import { readResourceContent } from '../services/resource-protocol'
 import { create } from 'zustand'
 import { ipc } from '../services/ipc-client'
 import { ignoreFailure } from '../shared/ignore-failure'
-import {
-  type DraftMeta,
-} from '../services/draft-index'
+import type { DraftMeta } from '../../electron/repositories/draft-repository'
 import type { DraftStatus } from '../shared/draft-status'
-import type { AllInvokeChannels, ProjectSessionContext } from '../shared/ipc-channels'
+import type { ProjectSessionContext } from '../shared/ipc-channels'
 import {
   projectSessionContextFromProject,
   sameProjectPathKey,
@@ -46,14 +42,8 @@ function isDraftProjectSessionCurrent(projectSession: ProjectSessionContext): bo
   )
 }
 
-function toDraftMetas(list: AllInvokeChannels['db:draft-list']['return']): DraftMeta[] {
-  return list.map((m) => ({
-    ...m,
-    status: m.status as DraftStatus,
-    source: m.source as DraftMeta['source'],
-    fileName: `draft_v${m.version}.md`,
-    filePath: formatResourceUri({ kind: 'draft', id: m.id })
-  })).sort((a, b) => b.version - a.version)
+function toDraftMetas(list: DraftMeta[]): DraftMeta[] {
+  return [...list].sort((a, b) => b.version - a.version)
 }
 
 export async function fetchChapterDrafts(chapterNumber: number, projectSession: ProjectSessionContext): Promise<DraftMeta[]> {
@@ -94,7 +84,6 @@ interface DraftState {
   ) => Promise<void>
   invalidateChapter: (chapterNumber: number) => void
   applyMergedRevision: (
-    chapterDir: string,
     chapterNumber: number | undefined,
     filePath: string,
     revPath: string,
@@ -194,13 +183,7 @@ export const useDraftStore = create<DraftState>()((set, get) => ({
 
       for (const draft of drafts) {
         const chapterDrafts = newDraftsByChapter[draft.chapterNumber] ?? []
-        chapterDrafts.push({
-          ...draft,
-          status: draft.status as DraftStatus,
-          source: draft.source as DraftMeta['source'],
-          fileName: `draft_v${draft.version}.md`,
-          filePath: formatResourceUri({ kind: 'draft', id: draft.id })
-        })
+        chapterDrafts.push(draft)
         newDraftsByChapter[draft.chapterNumber] = chapterDrafts
       }
 
@@ -251,7 +234,7 @@ export const useDraftStore = create<DraftState>()((set, get) => ({
         undefined,
         project.path,
       ),
-      '更新草稿状态',
+      ['更新草稿状态', 'update the draft status', '草稿の状態の更新'],
     )
     if (!isDraftProjectSessionCurrent(projectSession)) return
     await get().loadChapterDrafts(chapterNumber, project.path, projectSession)
@@ -266,7 +249,6 @@ export const useDraftStore = create<DraftState>()((set, get) => ({
   },
 
   applyMergedRevision: async (
-    chapterDir,
     chapterNumber,
     filePath,
     revPath,
@@ -275,7 +257,6 @@ export const useDraftStore = create<DraftState>()((set, get) => ({
     expectedProjectPath,
     expectedProjectSession,
   ) => {
-    void chapterDir
     let committedReceipt: Awaited<ReturnType<typeof ipc.invoke<'db:revision-merge'>>>['receipt'] | undefined
     try {
       const projectSession = currentDraftProjectSession(expectedProjectPath, expectedProjectSession)
@@ -296,7 +277,7 @@ export const useDraftStore = create<DraftState>()((set, get) => ({
       const draftResource = parseResourceUri(filePath)
       const revisionResource = parseResourceUri(revPath)
       if (!resourceWriteAllowed(filePath) || draftResource?.kind !== 'draft'
-        || revisionResource?.kind !== 'revision' || revisionResource.legacy) {
+        || revisionResource?.kind !== 'revision') {
         return { success: false, failure: { note: catalogNote('error.mergeTargetUnresolved') } }
       }
       const targetDraftId = draftResource.id
@@ -315,7 +296,7 @@ export const useDraftStore = create<DraftState>()((set, get) => ({
           },
           expectedProjectPath,
         ),
-        '提交合并后的修订稿',
+        ['提交合并后的修订稿', 'submit the merged revision', '統合した改稿の確定'],
       )
       committedReceipt = merged.receipt
       if (!isDraftProjectSessionCurrent(projectSession)) {
@@ -356,7 +337,7 @@ export const useDraftStore = create<DraftState>()((set, get) => ({
         definition.onStarted = started
         await Promise.race([admission, useWorkflowStore.getState().startWorkflow(definition, false).then(runId => {
           const run = useWorkflowStore.getState().history.find(item => item.id === runId)
-          if (run?.status === 'failed') throw authorError(currentInterfaceLocale(), run.failure ?? { note: note('合并后复验没有启动。', 'The post-merge recheck did not start.') })
+          if (run?.status === 'failed') throw authorError(currentInterfaceLocale(), run.failure ?? { note: note('合并后复验没有启动。', 'The post-merge recheck did not start.', 'マージ後の再検証を開始できませんでした。') })
         })])
       }
 
@@ -368,16 +349,4 @@ export const useDraftStore = create<DraftState>()((set, get) => ({
   },
 }))
 
-export async function readDraftBody(
-  filePath: string,
-  expectedProjectPath: string,
-  expectedProjectSession?: ProjectSessionContext,
-): Promise<string> {
-  const projectSession = currentDraftProjectSession(expectedProjectPath, expectedProjectSession)
-  if (!projectSession) throw authorError(currentInterfaceLocale(), { note: note('读取草稿时缺少匹配的冻结项目会话', 'The draft was not read because the book session changed.') })
-
-  const content = await readResourceContent(filePath, projectSession)
-  return isDraftProjectSessionCurrent(projectSession) ? content : ''
-}
-
-export type { DraftMeta, DraftStatus }
+export type { DraftStatus }

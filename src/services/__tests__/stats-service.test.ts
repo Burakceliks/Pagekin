@@ -37,7 +37,7 @@ function failedRun(id: string): WorkflowRun {
     status: 'failed',
     steps: [{
       id: `${id}-step`,
-      name: 'Generate draft',
+      name: { key: 'chapter.draft' },
       description: 'Generate',
       status: 'failed',
       failureCode: 'content_filter',
@@ -56,11 +56,11 @@ function failedRun(id: string): WorkflowRun {
 
 describe('safe diagnostic workflow association', () => {
   it('uses one project-local step whose interval contains the recorded model call', () => {
-    expect(diagnosticWorkflowForCall(call, [failedRun('run-1')], 'C:\\novels\\safe-project'))
+    expect(diagnosticWorkflowForCall(call, [failedRun('run-1')], 'C:\\novels\\safe-project', 'en-US'))
       .toEqual(expect.objectContaining({
         status: 'failed',
         failureCode: 'content_filter',
-        stepName: 'Generate draft',
+        stepName: 'Draft chapter',
         stepStatus: 'failed',
         stepFailureCode: 'content_filter',
         finishReason: 'content_filter',
@@ -73,6 +73,7 @@ describe('safe diagnostic workflow association', () => {
       call,
       [failedRun('run-1'), failedRun('run-2')],
       'C:\\novels\\safe-project',
+      'en-US',
     )).toEqual({ finishReason: 'content_filter' })
   })
 })

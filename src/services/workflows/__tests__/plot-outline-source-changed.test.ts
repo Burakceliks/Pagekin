@@ -18,7 +18,6 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-/** 与用户现场一致：第 6–10 章一批，第 6 章已接受，正要请求第 7 章时主进程拒绝。 */
 function arrangeOutlineRejectedAtChapter7(rejection: string, lastChapterDone = false, { locale = 'zh-CN', stoppedAt = 7 }: { locale?: 'zh-CN' | 'en-US'; stoppedAt?: number } = {}) {
   const projectSession = { projectId: 'project-A', leaseId: 'lease-A', projectPath: 'C:/projects/失乐园' }
   const novelConfig = { totalChapters: 20, wordsPerChapter: 3000, genre: '悬疑' } as NovelConfig
@@ -38,7 +37,6 @@ function arrangeOutlineRejectedAtChapter7(rejection: string, lastChapterDone = f
   const view = { handle, status: 'running', operation: 'generate-plot-outline', nonReplayable: false, artifacts: [], plotOutline,
     budget: { maxAttempts: 32, maxRequestedOutputTokens: 2097152, maxRequestedOutputTokensPerAttempt: 32768, deadlineAt: 9999999999999 } } as MainGenerationRunView
   const execute = vi.fn(async () => { throw new Error(`Error invoking remote method 'generation:execute': Error: ${rejection}`) })
-  // 写库通道把已登记的码收成失败值（db-controller 的 MUTATING_DATABASE_CHANNELS），不会让 invoke 拒绝。
   const commit = vi.fn(async () => ({ success: false, failure: { code: rejection } }))
   const invoke = vi.fn(async (channel: string): Promise<unknown> => {
     if (channel === 'generation:begin' || channel === 'generation:read') return structuredClone(view)
@@ -78,7 +76,6 @@ it('途中改了模型设置：说清楚停在第 7 章、第 6 章还在恢复�
   expect(error.message).toContain('模型设置')
   expect(error.message).toContain('第 7 章')
   expect(error.message).toContain('第 6 章')
-  // 运行侧页直接显示这段原因，口径与架构页的恢复稿提示一致：恢复稿不能覆盖正式内容。
   expect(error.message).toContain('不能覆盖正式内容')
   expect(error.message).toContain('正式大纲未被改动')
   expect(error.message).toContain('从第 6 章')
@@ -127,7 +124,7 @@ async function failedRunFrom(thrown: unknown) {
   const runId = await useWorkflowStore.getState().startWorkflow({
     type: 'architecture_generation', title: '生成故事架构', projectPath: 'C:/projects/失乐园',
     projectSession: { projectId: 'project-A', leaseId: 'lease-A', projectPath: 'C:/projects/失乐园' },
-    steps: [{ name: '情节大纲', description: '情节大纲', executor: async () => { throw thrown } }],
+    steps: [{ name: { key: 'architecture.synopsis' }, description: '情节大纲', executor: async () => { throw thrown } }],
   })
   return useWorkflowStore.getState().history.find(run => run.id === runId)!
 }

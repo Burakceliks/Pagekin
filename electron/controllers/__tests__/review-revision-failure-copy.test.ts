@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => {
     finalization: { linkKnowledgeDocument: vi.fn() },
     reviews: { create: vi.fn(), listByDraft: vi.fn(), getLatestByDraft: vi.fn(), getFull: vi.fn(), getNextIndex: vi.fn() },
     reviewCycles: { commitAuthorConfirmation: vi.fn(), getByReviewId: vi.fn() },
-    revisions: { create: vi.fn(), replacePending: vi.fn(), listByDraft: vi.fn(), getPending: vi.fn(), getFull: vi.fn(), getNextIndex: vi.fn(), mergeIntoDraft: vi.fn(), markMerged: vi.fn(), markDiscarded: vi.fn() },
+    revisions: { listByDraft: vi.fn(), getPending: vi.fn(), getFull: vi.fn(), mergeIntoDraft: vi.fn(), markDiscarded: vi.fn() },
     drafts: { getMeta: vi.fn(), getFull: vi.fn(), updateContent: vi.fn() },
   }
 })
@@ -56,7 +56,6 @@ const sqliteFailure = () => Object.assign(new Error('database disk image is malf
 const RAW = /SqliteError|malformed|SQLITE_/u
 const PATH = 'C:/projects/A'
 const SOURCE = { id: 7, chapterNumber: 3, version: 1, status: 'draft', content: '正文' }
-const REVISION = { baseDraftId: 7, revisionType: 'review-fix', content: '修稿', wordCount: 2, expectedSource: SOURCE }
 
 const POST_PROCESS_WRITES = [
   ['db:finalization-link-knowledge-document', [7, 'doc-1', PATH], mocks.finalization.linkKnowledgeDocument],
@@ -71,10 +70,7 @@ const REVIEW_WRITES = [
 ] as const
 
 const REVISION_WRITES = [
-  ['db:revision-create', [REVISION, PATH], mocks.revisions.create],
-  ['db:revision-replace-pending', [REVISION, PATH], mocks.revisions.replacePending],
   ['db:revision-merge', [{ revisionId: 1, targetDraftId: 7, expectedDraftContent: '正文', mergedContent: '修稿', wordCount: 2 }, PATH], mocks.revisions.mergeIntoDraft],
-  ['db:revision-mark-merged', [1, 8, PATH], mocks.revisions.markMerged],
   ['db:revision-mark-discarded', [1, PATH], mocks.revisions.markDiscarded],
 ] as const
 
@@ -93,7 +89,6 @@ const READS = [
   ['db:revision-list', [7, PATH], mocks.revisions.listByDraft],
   ['db:revision-get-pending', [7, PATH], mocks.revisions.getPending],
   ['db:revision-get-full', [1, PATH], mocks.revisions.getFull],
-  ['db:revision-next-index', [7, PATH], mocks.revisions.getNextIndex],
 ] as const
 
 type Received = Parameters<typeof resultFailure>[0] & { success: boolean }
@@ -191,7 +186,7 @@ describe('定稿后处理的重试规则不变', () => {
   const storedStepError = async (failure: () => never) => {
     mocks.finalization.linkKnowledgeDocument.mockImplementation(failure)
     try {
-      requireIpcSuccess(await received('db:finalization-link-knowledge-document', [7, 'doc-1', PATH]) as Received & { success: boolean }, '登记定稿知识文档身份')
+      requireIpcSuccess(await received('db:finalization-link-knowledge-document', [7, 'doc-1', PATH]) as Received & { success: boolean }, ['关联定稿知识库文档', 'link the finalized knowledge-base document', '確定稿のナレッジベース文書の関連付け'])
     } catch (error) {
       return error instanceof Error ? error.message : String(error)
     }

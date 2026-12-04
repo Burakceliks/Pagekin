@@ -80,7 +80,6 @@ function ClearProjectDataDialogContents({
   const [clearingSession, setClearingSession] = useState<ProjectSessionContext | null>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   const sentinelRef = useRef<HTMLSpanElement>(null)
-  // 挂在外壳的 .paper-ink 下，走标准危险确认
   const inkRoot = usePaperInkRoot(sentinelRef)
   const focusReturn = useDialogFocusReturn()
   const text = useLocaleStore(s => s.text)

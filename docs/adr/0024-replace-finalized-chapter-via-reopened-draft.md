@@ -61,3 +61,13 @@
 ### `src/shared/ipc-channels.ts`
 
 - `chapter:replacement-impact-preview`：定稿确认框的预览：这份打开着的重开稿按 content（作者将要定稿的正文，含未保存的修改）定稿后会造成的影响；不是打开着的重开稿时 impact 为 null。
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/controllers/chapter-lifecycle-controller.ts`
+
+- `failureFields`：被替换旧定稿的清理码（含 :[文件名]）原样记进定稿步骤，重试规则按它判，所以单独带回，不当作失败说明。
+
+### `electron/services/finalization-generation.ts`
+
+- `notesGeneratedAlongReopenChain`：重开会新建一稿，新稿还没有要点快照，只按本稿取会把作者改过的蓝图要点当成没改而覆盖。

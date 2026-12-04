@@ -6,7 +6,7 @@ import { seedStageSample } from './scenarios.mjs'
 import { STAGE_SAMPLE } from './stage-sample.mjs'
 
 export const M33GEN2A_SCENARIOS = {
-  'm33gen2a-chapter-generation-failed-en': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ app, page, invoke, reload, shoot }) => {
+  'm33gen2a-chapter-generation-failed-en': { model: true, setup: seedStageSample, run: async ({ app, page, invoke, reload, shoot }) => {
     assert.equal((await invoke(page, 'config:set', { locale: 'en-US' })).success, true)
     await reload()
     await stage.openFromLibraryEn(page, STAGE_SAMPLE.name)

@@ -4,6 +4,7 @@ import { failureText } from '../../../i18n/app-errors'
 import { formatPromptBudgetFailure, PROMPT_BUDGET_FAILURE_CODE } from '../../../services/generation/prompt-budget-failure'
 import { copyLocale, errorLocaleForRun } from '../../../i18n/core'
 import { pluralEn } from '../../../shared/plural-en'
+import { runStepName } from '../../../shared/run-step-names'
 import { useLLMStore } from '../../../stores/llm-store'
 import { activeInterfaceLocale, useLocaleStore } from '../../../stores/locale-store'
 import { useProjectStore } from '../../../stores/project-store'
@@ -45,11 +46,6 @@ function runMeta(run: WorkflowRun, model: string | undefined, text: Text, locale
   return [started, model, status].filter(Boolean).join(' · ')
 }
 
-/**
- * 运行侧页里的一次运行。进行中的运行默认展开当前步骤，实时输出持续追加；
- * 步骤日志不在这里重复，工作流把每条步骤日志同时写进了诊断分页的日志。
- * primary：侧页同一时刻只有一个主按钮，由侧页交给最需要作者处理的那张卡，其余卡的确认与续写是次按钮。
- */
 export function RunCard({ run, caption, focused, primary = false }: { run: WorkflowRun; caption?: string; focused?: boolean; primary?: boolean }) {
   const text = useLocaleStore(s => s.text)
   const locale = useLocaleStore(s => s.locale)
@@ -103,7 +99,6 @@ export function RunCard({ run, caption, focused, primary = false }: { run: Workf
   )
 }
 
-/** 一次运行的步骤与失败提示；历史里一次只展开一条，展开的这条就是主操作所在。 */
 export function RunDetails({ run, primary = true }: { run: WorkflowRun; primary?: boolean }) {
   const text = useLocaleStore(s => s.text)
   return (
@@ -117,6 +112,7 @@ export function RunDetails({ run, primary = true }: { run: WorkflowRun; primary?
 
 function RunConfirmation({ confirmation, primary, text }: { confirmation: WorkflowConfirmation; primary: boolean; text: Text }) {
   const { proposal, blocked, ready, nextStepName } = confirmation
+  const interfaceLocale = useLocaleStore(activeInterfaceLocale)
   return (
     <section className="run-confirm" aria-label={text('需要你确认', 'Needs your confirmation')}>
       {proposal && (
@@ -129,7 +125,7 @@ function RunConfirmation({ confirmation, primary, text }: { confirmation: Workfl
         </>
       )}
       {blocked && <p className="run-note" role="status">{blocked}</p>}
-      <p className="run-confirm-next">{text('下一步：', 'Next: ')}{nextStepName}</p>
+      <p className="run-confirm-next">{text('下一步：', 'Next: ')}{runStepName(interfaceLocale, nextStepName)}</p>
       <Button variant={primary ? 'primary' : 'secondary'} className="run-confirm-button" disabled={!ready} onClick={confirmation.confirm}>
         {confirmation.confirmLabel}
       </Button>
@@ -186,7 +182,6 @@ function RunStep({ step, runStatus, runLocale, live, reasoning, open, onToggle, 
   step: WorkflowStep
   runStatus: WorkflowRun['status']
   runLocale: WorkflowRun['uiLocale']
-  /** 这一步正在运行：输出持续追加，自动滚到最新。 */
   live: boolean
   reasoning: string
   open: boolean
@@ -194,7 +189,8 @@ function RunStep({ step, runStatus, runLocale, live, reasoning, open, onToggle, 
   text: Text
 }) {
   const output = useMemo(() => splitThinking(step.result), [step.result])
-  const locale = errorLocaleForRun(runLocale, useLocaleStore(activeInterfaceLocale))
+  const interfaceLocale = useLocaleStore(activeInterfaceLocale)
+  const locale = errorLocaleForRun(runLocale, interfaceLocale)
   const thinking = reasoning || output.thinking
   const failed = step.failureCode === PROMPT_BUDGET_FAILURE_CODE && step.promptBudgetReport
     ? formatPromptBudgetFailure(step.promptBudgetReport, copyLocale(locale))
@@ -205,7 +201,7 @@ function RunStep({ step, runStatus, runLocale, live, reasoning, open, onToggle, 
   const row = (
     <>
       <StepIcon step={step} />
-      <span className="run-step-name">{step.name}</span>
+      <span className="run-step-name">{runStepName(interfaceLocale, step.name)}</span>
       <span className="run-step-meta">{stepMeta(step, text)}</span>
       {hasDetail && <ChevronRight className="run-step-chevron" size={14} aria-hidden />}
     </>
@@ -255,7 +251,6 @@ function StepWait({ step, runStatus, text, more = [] }: { step: WorkflowStep; ru
   return <div className="run-step-wait">{lines.map(line => <p key={line.key} role={line.ticking ? undefined : 'status'}>{line.text}</p>)}</div>
 }
 
-/** 输出框贴着底部时随新内容滚动；作者往上翻看时不打断。 */
 function StepOutput({ content, live, text }: { content: string; live: boolean; text: Text }) {
   const ref = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
@@ -300,7 +295,7 @@ function RunFailureNotice({ run, primary }: { run: WorkflowRun; primary: boolean
         <div className="run-notice-actions">
           {canResumeOutline && (
             <Button variant={primary ? 'primary' : 'secondary'} size="sm" disabled={!current || outline.resuming} onClick={() => void outline.resume()}>
-              {outline.resuming ? text('正在从断点续写…', 'Resuming…') : text('继续生成情节大纲', 'Continue the plot outline')}
+              {outline.resuming ? text('正在从断点续写…', 'Resuming…') : text('继续生成情节大纲', 'Continue plot outline')}
             </Button>
           )}
           {canRestartOutline && (

@@ -22,3 +22,10 @@ it('只能在 Windows 上跑的场景，在 macOS 上列为缺前提、不启动
   }]))
   assert.deepEqual(prerequisites, Object.fromEntries(WINDOWS_ONLY.map(name => [name, { darwin: ['只在 win32 上跑，当前平台 darwin'], win32: [] }])))
 })
+
+it('bs702-seal 只给夹具、不给定稿章数时列为缺 PERF702_FINALIZED，不去审错章', () => {
+  const missing = missingPrerequisites(scenarios['bs702-seal'], { theme: 'light' }, { PERF702_FIXTURE: 'C:/fixture' }, 'win32')
+  assert.equal(missing.length, 1, JSON.stringify(missing))
+  assert.match(missing[0], /^缺环境变量 PERF702_FINALIZED，/)
+  assert.deepEqual(missingPrerequisites(scenarios['bs702-seal'], { theme: 'light' }, { PERF702_FIXTURE: 'C:/fixture', PERF702_FINALIZED: '10' }, 'win32'), [])
+})

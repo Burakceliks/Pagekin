@@ -26,10 +26,8 @@ const root = path.join(repository, '.runtime', '.cache', 'f05-u02-migration', ru
 assert(process.env.LOCALAPPDATA, 'F05 U02 needs LOCALAPPDATA for short isolated SQLite paths')
 const scratchRoot = path.join(process.env.LOCALAPPDATA, 'VibeCodingScratch', 'AI-Novel', `u02-${runId.slice(0, 8)}`)
 const appearanceKey = 'ai-novel-writer-appearance-v3'
-const previousKey = 'ai-novel-writer-appearance'
-const themeKey = 'ai-novel-writer-theme'
 const shellKey = 'ai-novel-writer-ui-version'
-const themeRaw = JSON.stringify({ state: { theme: 'dark', zoom: 1.2, writingFont: 'noto-serif-sc', uiFont: 'inter', fontDefaultsVersion: 0 }, version: 0 })
+const oldKeys = { 'ai-novel-writer-appearance': '{"schemaVersion":1,"colorTheme":"galaxy"}', 'ai-novel-writer-theme': '{"state":{"theme":"dark","zoom":1.2}}' }
 const sha256 = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 const git = (...args) => execFileSync('git', args, { cwd: repository, encoding: 'utf8' }).trim()
 const driverSha256 = sha256(fileURLToPath(import.meta.url))
@@ -67,9 +65,9 @@ async function launch(roots) {
 async function stored(page) {
   return page.evaluate(keys => ({
     appearance: JSON.parse(localStorage.getItem(keys.appearanceKey)),
-    previous: localStorage.getItem(keys.previousKey),
-    theme: localStorage.getItem(keys.themeKey), shell: localStorage.getItem(keys.shellKey),
-  }), { appearanceKey, previousKey, themeKey, shellKey })
+    shell: localStorage.getItem(keys.shellKey),
+    old: Object.fromEntries(Object.keys(keys.oldKeys).map(key => [key, localStorage.getItem(key)])),
+  }), { appearanceKey, shellKey, oldKeys })
 }
 
 async function assertOpenStage(page, theme) {
@@ -206,7 +204,7 @@ async function currentProjectState(name, roots, session, source) {
     assert.equal(modelCallCount(targetRoot), 0)
     assert.deepEqual(sourceFiles(source.sourceRoot), source.before)
     pass(`${name}-schema7-import`, 'U02.A07', `The library 导入旧项目副本 imported the schema0 project into schema${CURRENT_PROJECT_SCHEMA_VERSION} with exact title, draft body and new copy identity; old source bytes stayed unchanged`,
-      'legacy-appearance-with-project-state-to-stage')
+      'legacy-shell-with-project-state-to-stage')
     let body = await stage.openChapter(page, 1)
     assert.equal(await stage.proseBody(body), initialBody)
     await body.click()
@@ -221,7 +219,7 @@ async function currentProjectState(name, roots, session, source) {
     assert.equal(modelCallCount(targetRoot), 0)
     assert.deepEqual(sourceFiles(source.sourceRoot), source.before)
     pass(`${name}-schema7-save`, 'U02.A07', `Ctrl S in the stage chapter editor saved the exact edited body in the imported schema${CURRENT_PROJECT_SCHEMA_VERSION} copy without changing the old source`,
-      'legacy-appearance-with-project-state-to-stage')
+      'legacy-shell-with-project-state-to-stage')
     await session.app.close()
     session = await launch(roots)
     page = session.page
@@ -232,7 +230,7 @@ async function currentProjectState(name, roots, session, source) {
     assert.equal(modelCallCount(targetRoot), 0)
     assert.deepEqual(sourceFiles(source.sourceRoot), source.before)
     pass(`${name}-schema7-reopen`, 'U02.A07', 'A new process reopened the same copy identity from the library with the exact saved body; old source bytes stayed unchanged',
-      'legacy-appearance-with-project-state-to-stage')
+      'legacy-shell-with-project-state-to-stage')
   } finally { await session.app.close() }
 }
 
@@ -252,7 +250,7 @@ async function main() {
   fs.writeFileSync(path.join(scratchRoot, '.vibe-owner.json'), JSON.stringify({ owner: 'codex/f05-u02-a07',
     sourceProject: repository, createdAt: new Date().toISOString(), ttlHours: 72,
     cleanupCommand: `Remove-Item -LiteralPath '${scratchRoot}' -Recurse -Force`,
-    retainReason: `Synthetic appearance migration and schema0-to-schema${CURRENT_PROJECT_SCHEMA_VERSION} stage import evidence` }, null, 2))
+    retainReason: `Synthetic default appearance and schema0-to-schema${CURRENT_PROJECT_SCHEMA_VERSION} stage import evidence` }, null, 2))
   const receipt = { outcome: 'FAIL', qualification: 'F05_U02_DEFAULT_A02_A07_CURRENT', evidenceLevel: 'electron',
     shell: 'stage', testedSha, executionHead: git('rev-parse', 'HEAD'),
     driverSha256, artifactHashes: { executable: expectedExeSha, asar: expectedAsarSha }, packageRoot: packageDir,
@@ -268,9 +266,8 @@ async function main() {
       const state = await stored(fresh.page)
       assert.deepEqual(state.appearance, { schemaVersion: 3, revision: 1, colorTheme: 'light', zoom: 1, writingFont: 'lxgw-wenkai',
         uiFont: 'noto-sans-sc', origin: 'legacy-import', legacyImportCompleted: true })
-      assert.equal(state.previous, null)
-      assert.equal(state.theme, null)
       assert.equal(state.shell, null)
+      assert.deepEqual(state.old, Object.fromEntries(Object.keys(oldKeys).map(key => [key, null])))
       await assertOpenStage(fresh.page, 'light')
       await stage.root(fresh.page).getByText('书架还是空的', { exact: true }).waitFor({ state: 'visible' })
       await stage.modelMissingNotice(fresh.page).waitFor({ state: 'visible' })
@@ -279,47 +276,19 @@ async function main() {
       pass('fresh-default-stage', 'U02.A02', 'A fresh installed profile opens the empty light paper-ink library and writes only the v3 profile', 'fresh-to-stage')
     } finally { await fresh.app.close() }
 
-    for (const scenario of [
-      { name: 'galaxy', skin: 'anime', theme: 'dark', shot: 'rd10-migrate-galaxy.png', previous: { schemaVersion: 1, revision: 4,
-        shellPreference: 'writer', colorTheme: 'galaxy', zoom: 1.2, writingFont: 'noto-serif-sc', uiFont: 'inter', origin: 'author', legacyImportCompleted: true } },
-      { name: 'paper', skin: 'custom', theme: 'light', shot: 'rd10-migrate-paper.png', previous: { schemaVersion: 2, revision: 7,
-        shellPreference: 'classic', colorTheme: 'paper', zoom: 0.9, writingFont: 'lxgw-wenkai', uiFont: 'system', origin: 'author', legacyImportCompleted: true } },
-    ]) {
-      currentStep = `${scenario.name}-previous-appearance`
-      const roots = profile(scenario.name)
-      const manifest = seedLegacySkin(roots, scenario.skin)
-      const previousRaw = JSON.stringify(scenario.previous)
-      let session = await launch(roots)
+    for (const skin of ['anime', 'custom']) {
+      currentStep = `${skin}-skin`
+      const roots = profile(skin)
+      const manifest = seedLegacySkin(roots, skin)
+      const session = await launch(roots)
       try {
-        await session.page.evaluate(({ appearanceKey, previousKey, previousRaw }) => {
-          localStorage.removeItem(appearanceKey)
-          localStorage.setItem(previousKey, previousRaw)
-        }, { appearanceKey, previousKey, previousRaw })
-      } finally { await session.app.close() }
-      const { shellPreference: _dropped, colorTheme: _oldTheme, ...carried } = scenario.previous
-      const expected = { ...carried, schemaVersion: 3, colorTheme: scenario.theme }
-      session = await launch(roots)
-      try {
-        const state = await stored(session.page)
-        assert.deepEqual(state.appearance, expected)
-        assert.equal(state.previous, previousRaw, 'pre-RD-10 appearance bytes were changed')
-        await assertOpenStage(session.page, scenario.theme)
+        await assertOpenStage(session.page, 'light')
         assertSkinManifestRetained(roots, manifest)
         await stage.root(session.page).getByText('书架还是空的', { exact: true }).waitFor({ state: 'visible' })
         await stage.modelMissingNotice(session.page).waitFor({ state: 'visible' })
-        screenshots[scenario.name] = path.join(root, scenario.shot)
-        await windowShot(session.app, screenshots[scenario.name])
-        steps.push({ stepId: `${scenario.name}-previous-converted`, phase: 'migration-intermediate', outcome: 'PASS',
-          assertion: `Startup converted the v${scenario.previous.schemaVersion} ${scenario.previous.colorTheme} profile with the ${scenario.skin} skin into ${scenario.theme} without blocking; old key and skin manifest kept` })
-      } finally { await session.app.close() }
-      session = await launch(roots)
-      try {
-        const state = await stored(session.page)
-        assert.deepEqual(state.appearance, expected)
-        assert.equal(state.previous, previousRaw)
-        await assertOpenStage(session.page, scenario.theme)
-        pass(`${scenario.name}-stage-after-migration`, 'U02.A02', `The migrated ${scenario.previous.colorTheme} profile reopens in the ${scenario.theme} stage with its zoom and fonts; the old key stays for rollback`,
-          `previous-${scenario.previous.colorTheme}-${scenario.skin}-to-${scenario.theme}`)
+        screenshots[skin] = path.join(root, `rd10-skin-${skin}.png`)
+        await windowShot(session.app, screenshots[skin])
+        pass(`${skin}-skin-retained`, 'U02.A02', 'The light stage opens without a background image and retains the old skin manifest', `${skin}-skin`)
       } finally { await session.app.close() }
     }
 
@@ -331,35 +300,32 @@ async function main() {
       try {
         await session.page.evaluate(keys => {
           localStorage.removeItem(keys.appearanceKey)
-          localStorage.removeItem(keys.previousKey)
-          localStorage.setItem(keys.themeKey, keys.themeRaw)
+          for (const [key, value] of Object.entries(keys.oldKeys)) localStorage.setItem(key, value)
           localStorage.setItem(keys.shellKey, keys.legacyShell)
-        }, { appearanceKey, previousKey, themeKey, shellKey, themeRaw, legacyShell })
+        }, { appearanceKey, shellKey, legacyShell, oldKeys })
       } finally { await session.app.close() }
       const source = prepareLegacyProject(name)
-      const expected = { schemaVersion: 3, revision: 1, colorTheme: 'dark', zoom: 1.2, writingFont: 'noto-serif-sc', uiFont: 'inter',
-        origin: 'legacy-import', legacyImportCompleted: true, legacyFontDefaultsVersion: 0 }
+      const expected = { schemaVersion: 3, revision: 1, colorTheme: 'light', zoom: 1, writingFont: 'lxgw-wenkai', uiFont: 'noto-sans-sc',
+        origin: 'legacy-import', legacyImportCompleted: true }
       session = await launch(roots)
       try {
         const state = await stored(session.page)
         assert.deepEqual(state.appearance, expected)
-        assert.equal(state.theme, themeRaw, 'legacy theme bytes were changed')
         assert.equal(state.shell, legacyShell, 'legacy shell bytes were changed')
-        assert.equal(state.previous, null)
-        await assertOpenStage(session.page, 'dark')
+        assert.deepEqual(state.old, oldKeys, 'old appearance keys were read or changed')
+        await assertOpenStage(session.page, 'light')
         assertSkinManifestRetained(roots, manifest)
-        steps.push({ stepId: `${name}-legacy-converted`, phase: 'migration-intermediate', outcome: 'PASS',
-          assertion: `Startup converted the ${name} legacy theme and shell keys into the dark v3 profile without changing their bytes; the old anime skin is no longer applied` })
+        steps.push({ stepId: `${name}-default-appearance`, phase: 'migration-intermediate', outcome: 'PASS',
+          assertion: `Startup used the default light appearance and retained the ${name} shell key and anime skin manifest` })
       } finally { await session.app.close() }
       session = await launch(roots)
       try {
         const state = await stored(session.page)
         assert.deepEqual(state.appearance, expected)
-        assert.equal(state.theme, themeRaw)
         assert.equal(state.shell, legacyShell)
-        await assertOpenStage(session.page, 'dark')
-        pass(`${name}-stage-after-migration`, 'U02.A02', 'The same migrated profile reopens in the dark stage with its zoom and fonts; legacy bytes retained',
-          'legacy-theme-keys-to-stage')
+        await assertOpenStage(session.page, 'light')
+        pass(`${name}-stage-after-migration`, 'U02.A02', 'The default light appearance reopens with its fonts and zoom; the legacy shell key is retained',
+          'legacy-shell-to-stage')
       } catch (error) { await session.app.close(); throw error }
       currentStep = `${name}-schema7-import-save-reopen`
       await currentProjectState(name, roots, session, source)
@@ -367,7 +333,7 @@ async function main() {
     assert.equal(sha256(fileURLToPath(import.meta.url)), driverSha256, 'driver changed during run')
     const required = ['v1', 'v2'].flatMap(name => [`${name}-schema7-import`, `${name}-schema7-save`, `${name}-schema7-reopen`])
     assert(required.every(id => steps.some(step => step.stepId === id && step.outcome === 'PASS')))
-    assert(['fresh-default-stage', 'galaxy-stage-after-migration', 'paper-stage-after-migration', 'v1-stage-after-migration', 'v2-stage-after-migration']
+    assert(['fresh-default-stage', 'anime-skin-retained', 'custom-skin-retained', 'v1-stage-after-migration', 'v2-stage-after-migration']
       .every(id => steps.some(step => step.stepId === id && step.outcome === 'PASS')))
     receipt.persistedModelCalls = 0
     receipt.outcome = 'PARTIAL'
@@ -386,5 +352,5 @@ async function main() {
   }
 }
 
-if (process.argv.includes('--help')) process.stdout.write('Pass --package-dir, --package-source-sha, --exe-sha256 and --asar-sha256 for the fixed package: fresh, pre-RD-10 galaxy/paper and legacy v1/v2 appearance migrations, then schema0-to-current-schema import in the stage.\n')
+if (process.argv.includes('--help')) process.stdout.write('Pass --package-dir, --package-source-sha, --exe-sha256 and --asar-sha256 for the fixed package: default light appearance, retained skin manifests and legacy v1/v2 shell keys, then schema0-to-current-schema import in the stage.\n')
 else main().catch(error => { console.error(error); process.exitCode = 1 })

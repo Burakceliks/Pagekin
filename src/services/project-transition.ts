@@ -61,7 +61,7 @@ export async function saveProjectTransitionDrafts(projectKey: string): Promise<v
   }))
   for (const { draft } of pending) await draft.save()
   if (pending.some(({ draft, version }) => draft.version() !== version)) {
-    throw authorError(currentInterfaceLocale(), { note: note('保存期间助手输入发生变化，已取消项目切换', 'The assistant input changed while saving, so switching books was cancelled.') })
+    throw authorError(currentInterfaceLocale(), { note: note('保存期间助手输入发生变化，已取消项目切换', 'The assistant input changed while saving, so switching books was cancelled.', '保存中にアシスタントへの入力が変わったため、プロジェクトの切り替えをキャンセルしました。') })
   }
 }
 

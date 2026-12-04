@@ -23,7 +23,6 @@ function sourceDb<T>(f: ProjectArchiveRoundtripFixture, write: (db: InstanceType
   try { return write(db) } finally { db.close() }
 }
 
-/** 定稿时稿件名由 resolveManuscriptTarget 按标题生成，知识库文档名按定稿后处理的写法拼。 */
 async function finalizeChapter20As(f: ProjectArchiveRoundtripFixture, title: string): Promise<{ manuscript: string; knowledge: string }> {
   const manuscript = resolveManuscriptTarget({ projectRoot: f.sourceRoot, chapterNumber: 20, chapterTitle: title,
     finalizationId: f.chapter20FinalizationId, reserved: new Set() }).fileName

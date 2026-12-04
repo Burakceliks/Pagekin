@@ -20,7 +20,7 @@ export type RerankConfig =
 
 interface StoredProfile {
   id: string
-  purposes?: readonly string[]
+  purposes: readonly string[]
   modelName?: string
   baseUrl?: string
   apiKey?: string
@@ -64,7 +64,7 @@ export function resolveRerankConfig({ defaultRerankModelId, models, embedding, a
   if (typeof defaultRerankModelId === 'string' && defaultRerankModelId) {
     const profile = models.find(model => model.id === defaultRerankModelId)
     if (!profile) return { kind: 'none', reason: 'profile-missing' }
-    if (!profile.purposes?.includes('rerank')) return { kind: 'none', reason: 'profile-not-rerank' }
+    if (!profile.purposes.includes('rerank')) return { kind: 'none', reason: 'profile-not-rerank' }
     return {
       kind: 'explicit',
       profileId: profile.id,

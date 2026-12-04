@@ -47,7 +47,7 @@ describe('UI project session gates', () => {
     const draftEditor = source('src/components/editor/use-draft-actions.ts')
 
     expect(draftEditor).toContain('parseDraftMeta(filePath, projectKey, projectSession)')
-    expect(draftEditor).toContain('readDraftBody(filePath, projectKey, projectSession)')
+    expect(draftEditor).toContain('readResourceContent(filePath, projectSession)')
     expect(draftEditor).toContain('retryFinalizationPublication(finalizationId, projectSession)')
   })
 

@@ -28,13 +28,15 @@ import { inspectM03ReviewCycles } from '../../migrations/m03-review-cycle'
 import { verifyCanonicalProjectData } from '../project-data-locator'
 import type { ProjectSqliteWorkerOptions } from '../project-sqlite-host'
 import { projectSqliteWorkerForTest } from '../../../test/helpers/portable-export-worker'
+import { buildRecoveryEntries, EMPTY_RECOVERY_SOURCES, type ReviewEntry } from '../../../src/components/run/run-recovery'
 
-/** 置真后，新开的审修运行冻结成库版本 12 之前的 v1 全文证明，模拟升级前的书童写下的审修循环。 */
 let freezeAsV1 = false
 vi.mock('../review-revision-context', async importOriginal => {
   const actual = await importOriginal<typeof import('../review-revision-context')>()
-  return { ...actual, captureReviewRevisionContext: (...[db, request, projectId, recheckVersion, version]: Parameters<typeof actual.captureReviewRevisionContext>) =>
-    actual.captureReviewRevisionContext(db, request, projectId, recheckVersion, version ?? (freezeAsV1 ? 1 : 2)) }
+  return { ...actual, captureReviewRevisionContext: (...args: Parameters<typeof actual.captureReviewRevisionContext>) => {
+    const captured = actual.captureReviewRevisionContext(...args)
+    return freezeAsV1 ? { frozen: { version: 1 as const, ...captured.materials }, materials: captured.materials } : captured
+  } }
 })
 
 const opening = '林岚走进北塔，灯火照亮了石阶。'.repeat(20)
@@ -307,7 +309,6 @@ describe('打开老书整理源库后，升级前开始的审修循环在源库�
     .map(json => readReviewProof(JSON.parse(json).sourceManifest, textHash))
     .flatMap(proof => proof.kind === 'absent' ? [] : [proof.kind === 'recomputable' ? `v${proof.context.version}` : proof.kind])
 
-  /** 老书的设定写得长：v1 证明连同副本超过整理的 64 KB 预筛。 */
   function oldBook() {
     freezeAsV1 = true
     const original = ownerFor(projectRoot, 'epoch-1')
@@ -316,7 +317,6 @@ describe('打开老书整理源库后，升级前开始的审修循环在源库�
     return original
   }
 
-  /** 关闭后重新打开，校验与整理在 worker 里完成。 */
   async function reopen() {
     freezeAsV1 = false
     for (const owner of owners.splice(0)) owner.suspendForProjectClose()
@@ -362,6 +362,78 @@ describe('打开老书整理源库后，升级前开始的审修循环在源库�
     const restored = ownerFor(restoredRoot, 'epoch-restored')
     expect(inspectM03ReviewCycles(restored.db)).toEqual({ structureOk: true, unprovable: [] })
     await completeFreshCycle(restored.owner, restored.db, waxed, reinforced, '门闩上的裂纹已用铁箍加固')
+  })
+})
+
+describe('升级前写下的 v1 审修证明，升级后只读不写（#870）', () => {
+  const proofKinds = (db: Database.Database) => (db.prepare('SELECT binding_json FROM generation_runs ORDER BY rowid').pluck().all() as string[])
+    .map(json => readReviewProof(JSON.parse(json).sourceManifest, textHash))
+    .flatMap(proof => proof.kind === 'absent' ? [] : [proof.kind === 'recomputable' ? `v${proof.context.version}` : proof.kind])
+  const stored = (db: Database.Database) => ({
+    rows: db.prepare('SELECT (SELECT COUNT(*) FROM reviews),(SELECT COUNT(*) FROM revisions),(SELECT COUNT(*) FROM review_cycles)').raw().get(),
+    runs: db.prepare('SELECT run_id,binding_json FROM generation_runs ORDER BY run_id').all(),
+    attempts: db.prepare('SELECT attempt_id,usage_receipt_json FROM generation_attempts ORDER BY attempt_id').all(),
+    artifacts: db.prepare('SELECT artifact_id,status,artifact_json FROM generation_artifacts ORDER BY artifact_id').all(),
+  })
+
+  function upgrade() {
+    freezeAsV1 = false
+    for (const owner of owners.splice(0)) owner.suspendForProjectClose()
+    closeProjectDatabase()
+    initProjectDatabase(projectRoot)
+    return ownerFor(projectRoot, 'epoch-upgraded')
+  }
+
+  it('没保存的审稿和修稿：升级后仍列在可恢复区，不能续跑，生成的文字逐字可复制，读恢复不写库', async () => {
+    outputs = [report, revised, report]
+    freezeAsV1 = true
+    const original = ownerFor(projectRoot, 'epoch-1')
+    seedChapter(original.db)
+    const confirmed = await reviewAndConfirm(original.owner, original.db)
+    const revision = await startRevision(original.owner, confirmed)
+    const prepared = original.owner.prepareReviewRevision({ operation: 'review-chapter', draftId: 1,
+      expectedDraft: expectedDraft(unrevised), authorInputs: [], uiLocale: 'zh-CN' })
+    const review = original.owner.begin(selection(prepared, 'second-review'))
+    original.owner.bindMaterialDecision(review.handle, materialDecision('再审一次'))
+    await original.owner.execute({ handle: review.handle, invocationNonce: 'second-review-run',
+      task: { purpose: 'review-chapter', output: 'structured-data', messages: [{ role: 'user', content: '再审一次' }] } })
+    const upgraded = upgrade()
+    expect(proofKinds(upgraded.db)).toEqual(['v1', 'v1', 'v1'])
+    const before = stored(upgraded.db)
+
+    const list = upgraded.owner.listRecovery()
+    expect(list.partial).toBe(false)
+    const entries = buildRecoveryEntries({ ...EMPTY_RECOVERY_SOURCES, reviews: list.reviews }, 'zh-CN') as ReviewEntry[]
+    for (const [runId, text] of [[review.handle.runId, report], [revision.handle.runId, revised]] as const) {
+      const recovery = list.reviews.find(item => item.view.handle.runId === runId)?.recovery
+      expect(recovery, `${runId} 列在可恢复区`).toMatchObject({ canResume: false, sourceStatus: 'conflict', context: { version: 1 } })
+      expect(recovery!.contextId).toBeUndefined()
+      expect(entries.find(entry => entry.key === runId)).toMatchObject({ canAct: false, saved: false,
+        artifacts: [expect.objectContaining({ text })] })
+    }
+    for (const handle of [review.handle, revision.handle])
+      await expect(upgraded.owner.resume(handle)).rejects.toThrow('GENERATION_REVIEW_CONTEXT_CHANGED')
+    const fresh = upgraded.owner.prepareReviewRevision({ operation: 'refine-from-review', draftId: 1, expectedDraft: expectedDraft(unrevised),
+      reviewSourceId: confirmed.confirmationId, confirmedReviewContent: confirmed.content, authorInputs: [], uiLocale: 'zh-CN' })
+    expect(() => upgraded.owner.commitRevision({ ...revision, contextId: fresh.contextId })).toThrow('GENERATION_REVIEW_CONTEXT_REQUIRED')
+    expect(stored(upgraded.db)).toEqual(before)
+  })
+
+  it('已保存、没封存的 v1 审稿：升级后按它修稿、合并、复核能走完', async () => {
+    freezeAsV1 = true
+    const original = ownerFor(projectRoot, 'epoch-1')
+    seedChapter(original.db)
+    const confirmed = await reviewAndConfirm(original.owner, original.db)
+    const upgraded = upgrade()
+    expect(proofKinds(upgraded.db)).toEqual(['v1'])
+    expect(upgraded.owner.listRecovery()).toMatchObject({ reviews: [], partial: false })
+
+    const saved = await reviseFromConfirmation(upgraded.owner, confirmed)
+    merge(upgraded.db, saved.id, source, revised)
+    const done = await recheck(upgraded.owner, upgraded.db, revised, waxed.quote)
+    expect(done.receipt).toMatchObject({ kind: 'review', reviewCycle: { cycleId: done.cycleId, disposition: 'completed' } })
+    expect(proofKinds(upgraded.db)).toEqual(['v1', 'v2', 'v2'])
+    expect(inspectM03ReviewCycles(upgraded.db)).toEqual({ structureOk: true, unprovable: [] })
   })
 })
 
@@ -413,9 +485,11 @@ describe('审稿数据随审稿一并标出恢复前的审修循环（#702）', 
     const saved = await reviseFromConfirmation(original.owner, confirmed)
     const restoredRoot = await exportAndRestore()
 
-    ownerFor(restoredRoot, 'epoch-restored')
-    const direct = RevisionRepository.create({ baseDraftId: 1, revisionType: 'refine', content: revised, wordCount: countDraftUnits(revised),
-      expectedSource: { id: 1, chapterNumber: 1, version: 1, status: 'draft', content: source } })
+    const { db } = ownerFor(restoredRoot, 'epoch-restored')
+    const contentId = db.prepare('INSERT INTO contents (body) VALUES (?)').run(revised).lastInsertRowid
+    const direct = { id: Number(db.prepare(`INSERT INTO revisions (base_draft_id, revision_index, revision_type, source_draft_chapter_number,
+      source_draft_version, source_draft_status, source_content, content_id, word_count) SELECT 1, MAX(revision_index) + 1, 'refine', 1, 1, 'draft', ?, ?, ? FROM revisions WHERE base_draft_id = 1`)
+      .run(source, contentId, countDraftUnits(revised)).lastInsertRowid) }
     const pending = RevisionRepository.getPending(1, projectIdOf(restoredRoot))
     expect(pending.map(revision => revision.id)).toEqual([saved.id, direct.id])
     expect(pending.map(revision => revision.recheckOnMerge)).toEqual([undefined, undefined])

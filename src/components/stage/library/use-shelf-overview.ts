@@ -1,3 +1,4 @@
+import { ignoreFailureSync } from '../../../shared/ignore-failure'
 import { useEffect, useRef, useState } from 'react'
 
 import { ipc } from '../../../services/ipc-client'
@@ -41,14 +42,12 @@ export function useShelfOverview() {
   const previewReads = useRef(new LatestRequestGate())
 
   useEffect(() => {
-    try {
+    ignoreFailureSync('shelf overview cache cleanup failed', () => {
       for (let index = localStorage.length - 1; index >= 0; index -= 1) {
         const key = localStorage.key(index)
         if (key?.startsWith('vela:overview:')) localStorage.removeItem(key)
       }
-    } catch {
-      // Storage can be disabled. Overview remains IPC-only either way.
-    }
+    })
   }, [])
 
   useEffect(() => {

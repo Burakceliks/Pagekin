@@ -11,7 +11,6 @@ import { textHash } from '../repositories/generation-run-repository'
 
 const roots: string[] = []
 
-/** origin/master（M10 之前）rowToData 的键与顺序。 */
 const PRE_M10_CORE_KEYS = ['projectName', 'genre', 'subGenre', 'targetAudience', 'totalChapters', 'wordsPerChapter', 'writingLanguage',
   'creativeStrategy', 'narrativeThreadDormantChapterThreshold', 'plotStructure', 'narrativePov', 'writingStyle', 'referenceWorks',
   'globalGuidance', 'goldenFinger', 'coreOutline', 'worldSetting', 'protagonistProfile', 'premise', 'worldbuilding', 'charactersArch',

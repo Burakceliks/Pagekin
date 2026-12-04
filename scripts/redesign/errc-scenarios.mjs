@@ -8,7 +8,7 @@ import { seedStageSample } from './scenarios.mjs'
 const settle = page => page.waitForTimeout(400)
 
 export const ERRC_SCENARIOS = {
-  'errc-blueprint-generation-failure-en': { model: true, shell: 'stage', setup: context => seedStageSample(context, { totalChapters: 16 }), run: async ({ page, shoot }) => {
+  'errc-blueprint-generation-failure-en': { model: true, setup: context => seedStageSample(context, { totalChapters: 16 }), run: async ({ page, shoot }) => {
     await blueprint.open(page)
     await stage.openSettings(page)
     await stage.showSettingsPage(page, '外观')

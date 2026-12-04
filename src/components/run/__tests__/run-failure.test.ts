@@ -9,7 +9,7 @@ import { caughtFailure } from '../../../i18n/app-errors'
 const failedOutline = (errorCode: string, error: string) => ({
   id: '运行', title: '生成故事架构', type: 'generate_architecture', status: 'failed', uiLocale: 'zh-CN', writingLanguage: 'zh-CN',
   projectPath: 'C:/projects/失乐园', projectSession: null, currentStepIndex: 0, error, errorCode,
-  steps: [{ id: 'synopsis', name: '情节大纲', description: '', status: 'failed', logs: [], error, errorCode }],
+  steps: [{ id: 'synopsis', name: { key: 'architecture.synopsis' }, description: '', status: 'failed', logs: [], error, errorCode }],
 }) as unknown as WorkflowRun
 
 it('来源在途中变了的大纲失败：给出去架构页重新生成的入口，不提供必然被拒的断点续写', () => {
@@ -29,7 +29,7 @@ it('输出长度中断的大纲失败仍走断点续写', () => {
 
 const withFailure = (failure: Failure | undefined, extra: Partial<WorkflowRun> = {}) => ({
   ...failedOutline('', ''), error: '', errorCode: undefined, failure, ...extra,
-  steps: [{ id: 'synopsis', name: '情节大纲', description: '', status: 'failed', logs: [], error: '', failure, ...extra.steps?.[0] }],
+  steps: [{ id: 'synopsis', name: { key: 'architecture.synopsis' }, description: '', status: 'failed', logs: [], error: '', failure, ...extra.steps?.[0] }],
 }) as unknown as WorkflowRun
 
 it('failure 带的续写去向出对应的按钮', () => {

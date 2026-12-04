@@ -33,16 +33,12 @@ function manifestState(projectPath: string) {
   }
   return { root, manifestHash: createHash('sha256').update(bytes).digest('hex') }
 }
-/** New-project creation checks the canonical identity, but grants no DB access. */
 export function getNewProjectDatabasePath(projectPath: string): string {
   const state = manifestState(projectPath)
   const file = path.join(state.root, CANONICAL_PROJECT_DATABASE)
   if (fs.existsSync(file)) throw new Error('PROJECT_DATABASE_ALREADY_EXISTS')
   return file
 }
-/** Admission always performs the real read-only SQLite verifier; shape-only
- * objects or a forged manifest cannot grant a business storage locator.
- */
 export function activateCanonicalProjectData(projectPath: string): string {
   const before = manifestState(projectPath)
   verifyProjectSqlite({ databasePath: path.join(before.root, CANONICAL_PROJECT_DATABASE) })
@@ -63,14 +59,12 @@ export function deactivateProjectData(projectPath: string): void { admitted.dele
 
 export interface VerifiedProjectData { manifest: ReturnType<typeof manifestState>; identity: SqliteContentIdentity; ledgerNeedsAdmission: boolean }
 
-/** 升级与校验放进 worker：长篇升级时主进程不卡。 */
 export async function verifyCanonicalProjectData(projectPath: string, worker?: Partial<ProjectSqliteWorkerOptions>): Promise<VerifiedProjectData> {
   const manifest = manifestState(projectPath)
   const opened = await runProjectSqliteJobInWorker({ kind: 'open', databasePath: path.join(manifest.root, CANONICAL_PROJECT_DATABASE) }, worker)
   return { manifest, ...opened }
 }
 
-/** Project open upgrades when needed and admits on that same verified pass. */
 export function openCanonicalProjectData(projectPath: string, verified?: VerifiedProjectData): SqliteContentIdentity {
   const before = verified?.manifest ?? manifestState(projectPath)
   const identity = verified?.identity ?? openProjectSqlite({ databasePath: path.join(before.root, CANONICAL_PROJECT_DATABASE) })

@@ -8,15 +8,14 @@ import RendererStartup from '../RendererStartup'
 import { useLocaleStore } from '../../../stores/locale-store'
 const originalLocale = useLocaleStore.getState()
 import { useAppearanceStore, type AppearanceBootstrapDependencies } from '../../../stores/appearance-bootstrap'
-import { APPEARANCE_STORAGE_KEY, LEGACY_THEME_STORAGE_KEY, PREVIOUS_APPEARANCE_STORAGE_KEY, INITIAL_APPEARANCE, serializeAppearanceProfile } from '../../../shared/appearance-profile'
+import { APPEARANCE_STORAGE_KEY, INITIAL_APPEARANCE, serializeAppearanceProfile } from '../../../shared/appearance-profile'
 import { registerStartupController, type StartupEvent } from '../../../../electron/controllers/startup-controller'
 import { ipc } from '../../../services/ipc-client'
 
 let host: HTMLDivElement
 let root: Root
 const noticeStorageKey = 'ai-novel-writer-dismissed-migration-generation'
-const OLD_SHELL_STORAGE_KEY = 'ai-novel-writer-ui-version'
-const keys = [APPEARANCE_STORAGE_KEY, PREVIOUS_APPEARANCE_STORAGE_KEY, LEGACY_THEME_STORAGE_KEY, OLD_SHELL_STORAGE_KEY, noticeStorageKey, 'startup-unrelated-model']
+const keys = [APPEARANCE_STORAGE_KEY, noticeStorageKey, 'startup-unrelated-model']
 const dependencies = (overrides: Partial<AppearanceBootstrapDependencies> = {}): AppearanceBootstrapDependencies => ({
   waitForMainReady: async () => ({ state: 'ready', globalGeneration: '启动世代' }),
   acknowledgeReadback: async () => true,
@@ -51,19 +50,7 @@ it('主进程确认前不写偏好、不导入工作台；确认后才加载', a
   expect(load).toHaveBeenCalledTimes(1)
 })
 
-it('损坏偏好保留原字节和无关配置，工作台保持关闭', async () => {
-  localStorage.setItem(LEGACY_THEME_STORAGE_KEY, '{损坏的偏好')
-  localStorage.setItem('startup-unrelated-model', '合成模型选择')
-  const load = vi.fn(async () => ({ default: () => <p>工作台不应加载</p> }))
-  await act(async () => root.render(<RendererStartup dependencies={dependencies()} loadWorkspace={load} />))
-  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')).not.toBeNull())
-  expect(load).not.toHaveBeenCalled()
-  expect(localStorage.getItem(LEGACY_THEME_STORAGE_KEY)).toBe('{损坏的偏好')
-  expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBeNull()
-  expect(localStorage.getItem('startup-unrelated-model')).toBe('合成模型选择')
-})
-
-it('写入后 main 拒绝确认也不加载工作台或删除迁入值', async () => {
+it('写入后 main 拒绝确认也不加载工作台或删除写入值', async () => {
   const load = vi.fn(async () => ({ default: () => <p>工作台不应加载</p> }))
   await act(async () => root.render(<RendererStartup dependencies={dependencies({ acknowledgeReadback: async () => false })} loadWorkspace={load} />))
   await vi.waitFor(() => expect(useAppearanceStore.getState().phase).toBe('blocked'))
@@ -71,29 +58,26 @@ it('写入后 main 拒绝确认也不加载工作台或删除迁入值', async (
   expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).not.toBeNull()
 })
 
-it('无效旧字体由作者重置后仍等待原启动确认，并保留旧键及无关配置', async () => {
-  const legacy = JSON.stringify({ state: { writingFont: 'retired-font' }, version: 1 })
-  localStorage.setItem(LEGACY_THEME_STORAGE_KEY, legacy)
-  localStorage.setItem(OLD_SHELL_STORAGE_KEY, 'v1')
+it('损坏外观受阻后由作者重置，仍等待主进程确认才加载工作台，并保留无关配置', async () => {
+  localStorage.setItem(APPEARANCE_STORAGE_KEY, '{损坏的偏好')
   localStorage.setItem('startup-unrelated-model', '合成模型选择')
   let release!: (accepted: boolean) => void
   const confirmation = new Promise<boolean>(resolve => { release = resolve })
   const acknowledgeReadback = vi.fn(() => confirmation)
   const load = vi.fn(async () => ({ default: () => <p>恢复后的工作台</p> }))
-  const dep = dependencies({ acknowledgeReadback })
-  await act(async () => root.render(<RendererStartup dependencies={dep} loadWorkspace={load} />))
+  await act(async () => root.render(<RendererStartup dependencies={dependencies({ acknowledgeReadback })} loadWorkspace={load} />))
   await vi.waitFor(() => expect(useAppearanceStore.getState().phase).toBe('blocked'))
-  expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBeNull()
+  expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBe('{损坏的偏好')
   expect(acknowledgeReadback).not.toHaveBeenCalled()
+  expect(load).not.toHaveBeenCalled()
   await act(async () => page.getByRole('button', { name: '重置外观偏好为默认（不影响其它配置）', exact: true }).click())
   await vi.waitFor(() => expect(acknowledgeReadback).toHaveBeenCalledOnce())
   expect(useAppearanceStore.getState().phase).toBe('pending')
   expect(load).not.toHaveBeenCalled()
+  expect(host.textContent).not.toContain('恢复后的工作台')
   await act(async () => { release(true); await confirmation })
   await vi.waitFor(() => expect(host.textContent).toContain('恢复后的工作台'))
-  expect(useAppearanceStore.getState().profile).toMatchObject({ writingFont: 'lxgw-wenkai', uiFont: 'noto-sans-sc', origin: 'author' })
-  expect(localStorage.getItem(LEGACY_THEME_STORAGE_KEY)).toBe(legacy)
-  expect(localStorage.getItem(OLD_SHELL_STORAGE_KEY)).toBe('v1')
+  expect(useAppearanceStore.getState().profile).toMatchObject({ colorTheme: 'light', writingFont: 'lxgw-wenkai', uiFont: 'noto-sans-sc', origin: 'author' })
   expect(localStorage.getItem('startup-unrelated-model')).toBe('合成模型选择')
 })
 
@@ -134,10 +118,7 @@ it.each([
   ['损坏', '{corrupt'],
   ['带外壳偏好', JSON.stringify({ ...JSON.parse(serializeAppearanceProfile({ ...INITIAL_APPEARANCE, revision: 4 })), shellPreference: 'stage' })],
   ['未来版本', JSON.stringify({ ...JSON.parse(serializeAppearanceProfile({ ...INITIAL_APPEARANCE, revision: 4 })), schemaVersion: 4 })],
-])('冷启动时外观配置%s而受阻，点重置后进入工作台，存储写成初始的浅色 v3，RD-10 之前的配置不动', async (_, stored) => {
-  const previous = JSON.stringify({ schemaVersion: 1, revision: 2, shellPreference: 'writer', colorTheme: 'galaxy', zoom: 1,
-    writingFont: 'lxgw-wenkai', uiFont: 'noto-sans-sc', origin: 'author', legacyImportCompleted: true })
-  localStorage.setItem(PREVIOUS_APPEARANCE_STORAGE_KEY, previous)
+])('冷启动时外观配置%s而受阻，点重置后进入工作台，存储写成初始的浅色 v3', async (_, stored) => {
   localStorage.setItem(APPEARANCE_STORAGE_KEY, stored)
   const sender = { id: 1, mainFrame: { url: 'file:///startup/index.html' }, isDestroyed: () => false }
   const event = { sender, senderFrame: sender.mainFrame }
@@ -156,7 +137,6 @@ it.each([
   await act(async () => page.getByRole('button', { name: '重置外观偏好为默认（不影响其它配置）', exact: true }).click())
   await vi.waitFor(() => expect(host.textContent).toContain('重置后的工作台'))
   expect(JSON.parse(localStorage.getItem(APPEARANCE_STORAGE_KEY)!)).toMatchObject({ schemaVersion: 3, colorTheme: 'light', origin: 'author' })
-  expect(localStorage.getItem(PREVIOUS_APPEARANCE_STORAGE_KEY)).toBe(previous)
   expect(useAppearanceStore.getState()).toMatchObject({ phase: 'migrated' })
 })
 
@@ -381,7 +361,7 @@ it.each(['dark', 'light'] as const)('迁移提示条跟随外观主题用纸墨�
 })
 
 it('启动受阻页在深色系统主题下是深底浅字', async () => {
-  localStorage.setItem(LEGACY_THEME_STORAGE_KEY, '{损坏的偏好')
+  localStorage.setItem(APPEARANCE_STORAGE_KEY, '{损坏的偏好')
   await act(async () => root.render(<RendererStartup dependencies={dependencies({ systemTheme: () => 'dark' })} />))
   await vi.waitFor(() => expect(host.querySelector('[role="alert"]')).not.toBeNull())
   const main = host.querySelector<HTMLElement>('main')!

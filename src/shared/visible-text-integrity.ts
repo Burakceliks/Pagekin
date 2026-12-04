@@ -12,12 +12,12 @@ export function visibleProseUnitCount(text: string): number {
 }
 
 const INCOMPLETE = {
-  blank: note('AI 输出包含空白或无可见正文，可能仍不完整，结果未被保存。', 'AI output contains blank or no visible prose and may still be incomplete, so it was not saved.'),
-  fence: note('AI 输出包含代码围栏，可能仍不完整，结果未被保存。', 'AI output contains a code fence and may still be incomplete, so it was not saved.'),
-  think: note('AI 输出包含 think 标签残片，可能仍不完整，结果未被保存。', 'AI output contains a leftover think tag and may still be incomplete, so it was not saved.'),
-  truncation: note('AI 输出包含截断标记，可能仍不完整，结果未被保存。', 'AI output contains a truncation marker and may still be incomplete, so it was not saved.'),
-  duplicate: note('AI 输出包含明显重复段落，可能仍不完整，结果未被保存。', 'AI output contains an obviously duplicated paragraph and may still be incomplete, so it was not saved.'),
-  meta: note('AI 输出包含首段元话术，可能仍不完整，结果未被保存。', 'AI output contains opening meta commentary and may still be incomplete, so it was not saved.'),
+  blank: note('AI 输出包含空白或无可见正文，可能仍不完整，结果未被保存。', 'AI output contains blank or no visible prose and may still be incomplete, so it was not saved.', 'AI の出力に本文が見当たらないため、保存しませんでした。'),
+  fence: note('AI 输出包含代码围栏，可能仍不完整，结果未被保存。', 'AI output contains a code fence and may still be incomplete, so it was not saved.', 'AI の出力にコードフェンスが残っています。本文が未完成の可能性があるため、保存しませんでした。'),
+  think: note('AI 输出包含 think 标签残片，可能仍不完整，结果未被保存。', 'AI output contains a leftover think tag and may still be incomplete, so it was not saved.', 'AI の出力に think タグの一部が残っています。本文が未完成の可能性があるため、保存しませんでした。'),
+  truncation: note('AI 输出包含截断标记，可能仍不完整，结果未被保存。', 'AI output contains a truncation marker and may still be incomplete, so it was not saved.', 'AI の出力に途中で切れたことを示す印があります。本文が未完成の可能性があるため、保存しませんでした。'),
+  duplicate: note('AI 输出包含明显重复段落，可能仍不完整，结果未被保存。', 'AI output contains an obviously duplicated paragraph and may still be incomplete, so it was not saved.', 'AI の出力で同じ段落が繰り返されています。本文が未完成の可能性があるため、保存しませんでした。'),
+  meta: note('AI 输出包含首段元话术，可能仍不完整，结果未被保存。', 'AI output contains opening meta commentary and may still be incomplete, so it was not saved.', 'AI の出力が本文以外の前置きで始まっています。本文が未完成の可能性があるため、保存しませんでした。'),
 }
 
 function mechanicalCompletionError(uiLocale: Locale, kind: keyof typeof INCOMPLETE): AuthorError {

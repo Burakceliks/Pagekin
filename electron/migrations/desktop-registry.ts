@@ -31,11 +31,6 @@ function installKnownDonorAvatarColumn(db: import('better-sqlite3').Database): v
   db.exec('DROP TABLE characters_without_avatar')
 }
 
-/** Single installed desktop lane. Its source catalog is generated solely from
- * the checked-in baseline DDL in an empty in-memory DB, never from author files.
- * S04 recognizes the current baseline with/without the two legacy lazy tables.
- * Historical binaries and other schema variants require their own qualification.
- */
 export function getDesktopMigrationRegistry(): MigrationRegistry {
   if (installed) return installed
   const reference = new Database(':memory:'), donor = new Database(':memory:')

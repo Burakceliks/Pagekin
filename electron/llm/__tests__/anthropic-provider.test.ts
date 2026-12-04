@@ -30,7 +30,6 @@ function anthropicEvent(type: string, payload: Record<string, unknown> = {}): st
   return `event: ${type}\ndata: ${JSON.stringify({ type, ...payload })}\n\n`
 }
 
-/** 当前 TS lib 的 Uint8Array.indexOf 不接受字节数组参数，这里手写一个朴素字节查找。 */
 function indexOfBytes(haystack: Uint8Array, needle: Uint8Array, from = 0): number {
   outer: for (let i = Math.max(0, from); i + needle.length <= haystack.length; i++) {
     for (let j = 0; j < needle.length; j++) {
@@ -199,7 +198,6 @@ describe('AnthropicProvider', () => {
   })
 
   it('parses events split across reads, including inside data lines, between CR and LF, and inside UTF-8 characters', async () => {
-    // 第一个事件用 CRLF 行终止符，正文里带多字节 UTF-8 字符，专门打解析边界。
     const full = [
       'event: message_start\r\ndata: {"type":"message_start","message":{"usage":{"input_tokens":11,"output_tokens":1}}}\r\n\r\n',
       anthropicEvent('content_block_delta', { index: 1, delta: { type: 'text_delta', text: '正文' } }),
@@ -208,11 +206,8 @@ describe('AnthropicProvider', () => {
     ].join('')
     const encoder = new TextEncoder()
     const bytes = encoder.encode(full)
-    // 切点一：第一处 \r 与 \n 之间。
     const cutCr = indexOfBytes(bytes, encoder.encode('\r\n')) + 1
-    // 切点二：「正」的 UTF-8 字节中间（E6 AD A3 的第二个字节后）。
     const cutText = indexOfBytes(bytes, encoder.encode('"text":"正')) + '"text":"\u6b63'.length + 1
-    // 切点三：其后 message_delta 的 data 行 JSON 中间。
     const cutLine = indexOfBytes(bytes, encoder.encode('"stop_reason'), cutText) + 3
     const chunks = [bytes.slice(0, cutCr), bytes.slice(cutCr, cutText), bytes.slice(cutText, cutLine), bytes.slice(cutLine)]
     expect(Buffer.concat(chunks).equals(Buffer.from(bytes))).toBe(true)
@@ -233,7 +228,6 @@ describe('AnthropicProvider', () => {
   })
 
   it('terminates as an invalid stream when a single line grows beyond the retention bound', async () => {
-    // 一条不换行、超过上限的 data 行：解析器必须按无效流终止，而不是继续累积。
     const oversized = `data: ${'x'.repeat(MAX_STREAM_EVENT_CHARS + 1)}\n\n`
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce({
       ok: true,
@@ -251,7 +245,6 @@ describe('AnthropicProvider', () => {
   })
 
   it('counts the line breaks between data lines toward the event bound', async () => {
-    // 合并后的事件 = 各 data 行 + 行间换行；空 data 行不占字符，却同样让事件变大、数组变长。
     const lines = [`data: ${'x'.repeat(MAX_STREAM_EVENT_CHARS - 10)}`, ...Array.from({ length: 20 }, () => 'data:')]
     const stream = `${lines.join('\n')}\n\n${anthropicEvent('message_stop')}`
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce({ ok: true, body: { getReader: () => sseReader(stream) } }))

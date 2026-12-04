@@ -81,3 +81,18 @@
 - `reservedTokens`：字段语义：整个根账本的预留，含输入、输出、推理与安全余量（原文：Full root-ledger reservation, including input/output/reasoning/safety.）
 - `planTaskBudget`：现行规则：这是纯规划接缝，只提出一次物理预留，预留、派发与结算仍只归持久的主进程所有者（原文：Pure S07 planning seam. It proposes one physical reservation; the persistent main owner remains solely responsible for reserving, dispatching and settling.）
 - `fixedReasoningTokens`：上下文容量由服务商判定（ADR-0023）。
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/controllers/__tests__/generation-budget-split-ipc.test.ts`
+
+- `known`：三个模型都指向官方 OpenAI host。已知模型带 verified 预算，未知模型带同样的 用户上限但没有 provider 容量证据；未知容量不作为调用白名单。
+- `catalog`：目录里只带运维默认值的模型，用来守住「能选中就必须能生成」。
+
+### `electron/services/__tests__/main-generation-plan.test.ts`
+
+- 兼容请求可按运行估算发送，官方 host 不会补成已验证型号能力。
+
+### `electron/services/main-generation-plan.ts`
+
+- `canBound`：目录只提供容量边界，缺边界时保留未知并按操作估算，不能把目录当调用许可。（原文：The catalog supplies bounds, not permission to use a compatible model. Missing bounds produce an operational estimate and remain unknown.）

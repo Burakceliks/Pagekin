@@ -35,7 +35,6 @@ const listing = (directory: string) => fs.existsSync(directory) ? fs.readdirSync
 const probeLeftovers = (projectPath: string) => [getProjectDataRoot(projectPath), path.join(getProjectDataRoot(projectPath), 'temp')]
   .flatMap(directory => listing(directory).filter(name => name.startsWith('.link-probe-')))
 
-// exFAT、FAT32 卷上建不了硬链接（Windows 报 ERROR_INVALID_FUNCTION，#571）；LanceDB 本地提交靠硬链接，每次都会失败。
 function volumeWithoutHardLinks() {
   return vi.spyOn(fs, 'linkSync').mockImplementation(() => {
     throw Object.assign(new Error('EISDIR: illegal operation on a directory, link'), { code: 'EISDIR', errno: -4068 })
@@ -64,7 +63,6 @@ it('#571 能建硬链接的卷照常导入，探测不在作品数据目录留�
   expect(probeLeftovers(projectPath)).toEqual([])
 })
 
-// macOS 的 msdosfs 没有 link 操作，返回 ENOTSUP（XNU vfs_init.c 的 vn_default_error）。
 it('#571 卷报 ENOTSUP 同样判为不支持', async () => {
   const projectPath = workspace()
   vi.spyOn(fs, 'linkSync').mockImplementation(() => {
@@ -75,8 +73,6 @@ it('#571 卷报 ENOTSUP 同样判为不支持', async () => {
     .toEqual({ success: false, error: 'KNOWLEDGE_BASE_VOLUME_UNSUPPORTED' })
 })
 
-// 只有能证明卷不支持硬链接的码才引导作者搬书；权限、磁盘满、句柄用尽等照常报原因。
-// Windows 上 EPERM 来自 ERROR_ACCESS_DENIED（libuv win/error.c），是权限问题。
 it.each([
   ['EPERM', 'operation not permitted', 'KNOWLEDGE_BASE_UNWRITABLE'],
   ['EACCES', 'permission denied', 'KNOWLEDGE_BASE_UNWRITABLE'],

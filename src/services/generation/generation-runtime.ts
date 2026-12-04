@@ -9,7 +9,6 @@ import {
   type GenerationHarnessPolicy,
   type GenerationOutcome,
   type GenerationTask,
-  type GenerationSessionBudget,
   type GenerationSession,
 } from './generation-harness'
 
@@ -62,7 +61,6 @@ export interface MainGenerationRunView {
   unsavedTails?: readonly { attemptId: string; artifactId: string; durableRevision: number; text: string; failureCode: string }[]
   ledger?: { policy: RootBudget; tokenLiability: number; physicalRequests: number; activeElapsedMs: number; blockedCode: string | null }
   handle: MainGenerationRunHandle
-  budget: Readonly<GenerationSessionBudget>
   status: 'running' | 'paused' | 'completed' | 'failed' | 'cancelled'
   nonReplayable: boolean
   artifacts: readonly MainGenerationSnapshot[]
@@ -171,7 +169,6 @@ export async function createMainOwnedGenerationRuntime(options: MainOwnedGenerat
     return view
   }
   const session: GenerationSession = {
-    budget: Object.freeze({ ...initial.budget }),
     async complete(task, execution) {
       assertOpen()
       const invocationNonce = execution?.invocationNonce

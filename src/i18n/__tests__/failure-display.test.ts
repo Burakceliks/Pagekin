@@ -54,6 +54,55 @@ describe('旧显示入口收到 AuthorError 时显示它的说明', () => {
   })
 })
 
+describe('日文界面的说明（#722）', () => {
+  const ja = shown('ja-JP')
+
+  it('写了日文就显示日文，中英界面不受影响', () => {
+    const failure: Failure = { note: note('第 {n} 章没有保存。', 'Chapter {n} was not saved.', '第 {n} 章は保存されませんでした。', { n: 3 }) }
+    expect(failureText(ja, failure)).toBe('第 3 章は保存されませんでした。')
+    expect(failureText(zh, failure)).toBe('第 3 章没有保存。')
+    expect(failureText(en, failure)).toBe('Chapter 3 was not saved.')
+  })
+
+  it('日文句子之间不加空格，英文概述后照旧空一格', () => {
+    const cause = { code: 'PROJECT_NOT_OPEN' } as const
+    expect(failureText(ja, { note: note('未保存。', 'Not saved.', '保存されませんでした。'), because: cause }))
+      .toBe(`保存されませんでした。${translate(ja, 'error.projectNotOpen')}`)
+    expect(failureText(ja, { note: note('未保存。', 'Not saved.'), because: cause }))
+      .toBe(`Not saved. ${translate(ja, 'error.projectNotOpen')}`)
+  })
+
+  it('日文按冒号接原因时用全角冒号，去掉句号', () => {
+    const failure: Failure = { note: note('未保存。', 'Not saved.', '保存されませんでした。'), because: { code: 'PROJECT_NOT_OPEN' } }
+    expect(failureText(ja, failure, { join: 'colon' })).toBe(`保存されませんでした：${translate(ja, 'error.projectNotOpen')}`)
+  })
+
+  it('日文句末是全角问号或引号时同样直接相接', () => {
+    const cause = { code: 'PROJECT_NOT_OPEN' } as const
+    expect(failureText(ja, { note: note('能保存吗？', 'Saved?', '保存できましたか？'), because: cause }))
+      .toBe(`保存できましたか？${translate(ja, 'error.projectNotOpen')}`)
+    expect(failureText(ja, { note: note('「甲」', '"A"', '「甲」'), because: cause }, { join: 'colon' }))
+      .toBe(`「甲」：${translate(ja, 'error.projectNotOpen')}`)
+  })
+
+  it('按说明实际用的语言接句，不看句末标点', () => {
+    const cause = { code: 'PROJECT_NOT_OPEN' } as const
+    expect(failureText(ja, { note: note('无法导入 {file}', 'Could not import {file}', '{file} を取り込めません', { file: authorOwned('大纲.md') }), because: cause }))
+      .toBe(`大纲.md を取り込めません${translate(ja, 'error.projectNotOpen')}`)
+    expect(failureText(ja, { note: note('无法导入 {file}', 'Could not import {file}', { file: authorOwned('第一章。') }), because: cause }))
+      .toBe(`Could not import 第一章。 ${translate(ja, 'error.projectNotOpen')}`)
+  })
+
+  it('英文界面的句间空格不受句末标点影响', () => {
+    const failure: Failure = { note: note('{name} 未保存', '{name}', { name: authorOwned('第一章。') }), because: { code: 'PROJECT_NOT_OPEN' } }
+    expect(failureText(en, failure)).toBe(`第一章。 ${translate(en, 'error.projectNotOpen')}`)
+  })
+
+  it('没写日文的说明在日文界面仍显示英文', () => {
+    expect(failureText(ja, { note: note('第 {n} 章没有保存。', 'Chapter {n} was not saved.', { n: 3 }) })).toBe('Chapter 3 was not saved.')
+  })
+})
+
 describe('不是受控入口造的说明不显示', () => {
   it('硬转的说明对象：有码按码说明，没码用通用说明，原文都不出现', () => {
     const withCode = { code: 'NETWORK_ERROR', note: { key: undefined, copy: { zh: raw, en: raw }, params: undefined } } as unknown as Failure

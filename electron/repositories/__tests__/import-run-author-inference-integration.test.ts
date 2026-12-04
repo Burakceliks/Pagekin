@@ -178,7 +178,6 @@ function dependencies(trace: Trace): ImportRunOrchestratorDependencies {
 
 const callbacks = () => ({ log: vi.fn(), setProgress: vi.fn(), appendText: vi.fn() })
 
-/** 照导入对话框建的工作流，按运行冻结的阶段表从当前阶段一路跑到完成。 */
 async function runRemainingStages(trace: Trace, owner: string): Promise<void> {
   const orchestrator = new ImportRunOrchestrator(dependencies(trace))
   for (const stage of importStagesFor(ImportRunRepository.get(RUN_ID)!)) {

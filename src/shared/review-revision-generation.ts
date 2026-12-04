@@ -65,10 +65,6 @@ export type ReviewRevisionContextV2 = { version: 2 } & Pick<ReviewRevisionMateri
 export type ReviewRevisionContext = ReviewRevisionContextV1 | ReviewRevisionContextV2
 export const reviewWordsPerChapter = (context: ReviewRevisionContext): number =>
   context.version === 1 ? context.config.wordsPerChapter : context.wordsPerChapter
-export function freezeReviewRevisionContext(materials: ReviewRevisionMaterials, version: 1 | 2,
-  sha256: (text: string) => string): ReviewRevisionContext {
-  return version === 1 ? { version: 1, ...materials } : reviewRevisionContextV2(materials, sha256(JSON.stringify(materials)))
-}
 export function reviewRevisionContextV2(materials: ReviewRevisionMaterials, inputHash: string): ReviewRevisionContextV2 {
   const { operation, source, sourceHash, writingLanguage, uiLocale, authorInputs, frozenGoals, preflightFindings, confirmation, recheck } = materials
   return { version: 2, operation, source, sourceHash, writingLanguage, uiLocale, authorInputs, frozenGoals, preflightFindings,

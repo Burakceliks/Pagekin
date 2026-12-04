@@ -5,10 +5,8 @@ import {
   type ToolArtifact,
   createToolArtifact,
 } from './tool-registry'
-import { createAgentExecutionContext } from './tools/project-context'
 import { writingLanguageText, type WritingLanguage } from '../../shared/writing-language'
 import type { FileWriteCommitState } from '../../shared/ipc-channels'
-import { parseAgentResponseProtocol, cleanAgentProtocolVisibleText } from '../../shared/agent-response-protocol'
 import type { AgentGenerationRound, AgentToolAction } from '../../shared/agent-generation'
 import { providerContextFailureText } from '../generation/prompt-budget-failure'
 
@@ -54,251 +52,13 @@ export interface LLMMessage {
   content: string
 }
 
-export type LLMGenerateFn = (
-  messages: LLMMessage[],
-  modelId: string,
-) => Promise<string | AgentGenerationRound>
-
-export function cleanAgentVisibleText(text: string): string {
-  return cleanAgentProtocolVisibleText(text, toolRegistry.listAll().map(tool => tool.name))
-}
-
 export async function runAgentLoop(
-  systemPrompt: string,
-  historyMessages: LLMMessage[],
-  userMessage: string,
-  modelId: string | undefined,
-  generateFn: LLMGenerateFn,
+  generate: () => Promise<AgentGenerationRound>,
   callbacks: AgentEngineCallbacks,
-  abortSignal?: AbortSignal,
-  providedExecutionContext?: AgentExecutionContext,
+  context: AgentExecutionContext & Required<Pick<AgentExecutionContext, 'agentGeneration'>>,
+  signal?: AbortSignal,
 ): Promise<void> {
-  if (providedExecutionContext?.agentGeneration) {
-    return runHostedAgentLoop(generateFn, callbacks, providedExecutionContext, abortSignal)
-  }
-  const allToolCalls: ToolCallInfo[] = []
-  const allArtifacts: ToolArtifact[] = []
-  const executionContext = providedExecutionContext ?? createAgentExecutionContext(modelId)
-  const modelText = (zhCN: string, enUS: string) => (
-    writingLanguageText(executionContext.writingLanguage, zhCN, enUS)
-  )
-  const uiText = (zhCN: string, enUS: string) => (
-    executionContext.uiLocale === 'en-US' ? enUS : zhCN
-  )
-
-  const messages: LLMMessage[] = [
-    { role: 'system', content: systemPrompt },
-    ...historyMessages,
-    { role: 'user', content: userMessage },
-  ]
-
-  let rounds = 0
-  let fullAssistantText = ''
-
-  while (rounds < MAX_TOOL_ROUNDS) {
-    if (abortSignal?.aborted) {
-      callbacks.onDone(fullAssistantText + uiText('\n\n_（已停止生成）_', '\n\n_(Generation stopped)_'), allToolCalls, allArtifacts)
-      return
-    }
-
-    rounds++
-
-    let llmResponse: string
-    try {
-      const generated = await generateFn(messages, modelId ?? '')
-      if (typeof generated !== 'string') throw new Error('GENERATION_AGENT_HOST_REQUIRED')
-      llmResponse = generated
-    } catch {
-      if (abortSignal?.aborted) {
-        callbacks.onDone(fullAssistantText + uiText('\n\n_（已停止生成）_', '\n\n_(Generation stopped)_'), allToolCalls, allArtifacts)
-        return
-      }
-      callbacks.onError(uiText('AI 请求失败，请重试。', 'The AI request failed. Please try again.'))
-      return
-    }
-
-    if (abortSignal?.aborted) {
-      callbacks.onDone(fullAssistantText + uiText('\n\n_（已停止生成）_', '\n\n_(Generation stopped)_'), allToolCalls, allArtifacts)
-      return
-    }
-
-    const { textParts, toolCalls } = parseToolCalls(llmResponse)
-
-    const textContent = cleanAgentVisibleText(textParts.join(''))
-    if (textContent) {
-      callbacks.onTextChunk(textContent)
-      fullAssistantText += textContent
-    }
-
-    if (toolCalls.length === 0) {
-      callbacks.onDone(fullAssistantText, allToolCalls, allArtifacts)
-      return
-    }
-
-    messages.push({ role: 'assistant', content: llmResponse })
-
-    const observationParts: string[] = []
-    const roundToolCalls = [...toolCalls]
-    let resultUnknown = false
-
-    for (let toolIndex = 0; toolIndex < roundToolCalls.length; toolIndex++) {
-      if (abortSignal?.aborted) break
-      const tc = roundToolCalls[toolIndex]
-      const toolCallInfo: ToolCallInfo = {
-        id: crypto.randomUUID(),
-        toolName: tc.name,
-        arguments: tc.arguments,
-        status: 'pending',
-        projectSession: executionContext.projectSession,
-      }
-      allToolCalls.push(toolCallInfo)
-
-      const tool = toolRegistry.get(tc.name)
-      if (!tool) {
-        toolCallInfo.status = 'failed'
-        toolCallInfo.error = uiText(`未知工具：${tc.name}`, `Unknown tool: ${tc.name}`)
-        callbacks.onToolCallComplete(toolCallInfo)
-        observationParts.push(`<tool_result name="${tc.name}" error="true">\n${modelText(
-          `未知工具：${tc.name}。可用工具：${toolRegistry.listAll().map(t => t.name).join(', ')}`,
-          `Unknown tool: ${tc.name}. Available tools: ${toolRegistry.listAll().map(t => t.name).join(', ')}`,
-        )}\n</tool_result>`)
-        continue
-      }
-
-      toolCallInfo.source = tool.source
-
-      let confirmationDecision: ToolConfirmationDecision = { confirmed: true }
-      if (tool.requiresConfirmation) {
-        toolCallInfo.status = 'waiting_confirm'
-        callbacks.onToolCallStart(toolCallInfo)
-
-        const response = await callbacks.onToolCallConfirmRequired(toolCallInfo)
-        confirmationDecision = typeof response === 'boolean' ? { confirmed: response } : response
-        if (!confirmationDecision.confirmed) {
-          toolCallInfo.status = 'failed'
-          if (!tool.isReadOnly) toolCallInfo.commitState = 'not_committed'
-          toolCallInfo.error = uiText('用户拒绝执行', 'The user declined this action')
-          callbacks.onToolCallComplete(toolCallInfo)
-          observationParts.push(`<tool_result name="${tc.name}" error="true">\n${modelText('用户拒绝了此操作', 'The user declined this action')}\n</tool_result>`)
-          continue
-        }
-        toolCallInfo.status = 'running'
-      } else {
-        toolCallInfo.status = 'running'
-        callbacks.onToolCallStart(toolCallInfo)
-      }
-
-      let sideEffectStarted = false
-      try {
-        const result = await executeToolWithTimeout(
-          tool.execute,
-          tc.arguments,
-          Object.freeze({
-            ...executionContext,
-            markSideEffectStarted: () => { sideEffectStarted = true },
-          }),
-          TOOL_TIMEOUT_MS,
-          executionContext.writingLanguage,
-          tool.isReadOnly,
-          () => sideEffectStarted,
-          abortSignal,
-        )
-
-        const truncatedContent = truncateResult(
-          tc.name,
-          result,
-          TOOL_RESULT_MAX_CHARS,
-          executionContext.writingLanguage,
-          MAX_TOOL_ROUNDS - rounds,
-        )
-
-        toolCallInfo.commitState = result.commitState
-        if (!tool.isReadOnly && result.commitState === 'unknown') {
-          toolCallInfo.status = 'result_unknown'
-          toolCallInfo.error = uiText(
-            '操作可能已提交，但回执未返回；结果待确认，本轮不会自动重试。',
-            'The operation may have committed, but no receipt returned. Its result is unknown and this run will not retry it automatically.',
-          )
-          callbacks.onToolCallComplete(toolCallInfo)
-          resultUnknown = true
-          break
-        }
-
-        toolCallInfo.status = result.success ? 'completed' : 'failed'
-        if (result.success) {
-          toolCallInfo.result = truncatedContent
-        } else {
-          toolCallInfo.error = uiText('工具执行失败，请重试。', 'Tool execution failed. Please try again.')
-        }
-        if (result.artifacts) allArtifacts.push(...result.artifacts)
-
-        callbacks.onToolCallComplete(toolCallInfo)
-
-        if (result.success) {
-          observationParts.push(`<tool_result name="${tc.name}">\n${truncatedContent}\n</tool_result>`)
-          if (tc.name === 'propose_novel_config' && confirmationDecision.blueprintProposals?.length) {
-            roundToolCalls.splice(toolIndex + 1, 0, ...confirmationDecision.blueprintProposals)
-          }
-        } else {
-          observationParts.push(`<tool_result name="${tc.name}" error="true">\n${modelText('工具执行失败。', 'Tool execution failed.')}\n</tool_result>`)
-        }
-      } catch (error) {
-        const unknownWriteResult = !tool.isReadOnly && sideEffectStarted
-        if (!tool.isReadOnly) {
-          toolCallInfo.commitState = unknownWriteResult ? 'unknown' : 'not_committed'
-        }
-        toolCallInfo.status = unknownWriteResult ? 'result_unknown' : 'failed'
-        toolCallInfo.error = unknownWriteResult
-          ? uiText(
-              '操作可能已提交，但回执未返回；结果待确认，本轮不会自动重试。',
-              'The operation may have committed, but no receipt returned. Its result is unknown and this run will not retry it automatically.',
-            )
-          : error instanceof ToolExecutionTimeoutError
-          ? uiText('工具停止等待：执行超时，操作已取消。', 'Tool wait timed out; the operation was cancelled.')
-          : abortSignal?.aborted
-            ? uiText('工具已在提交前取消。', 'The tool was cancelled before commit.')
-            : uiText('工具执行失败，请重试。', 'Tool execution failed. Please try again.')
-        callbacks.onToolCallComplete(toolCallInfo)
-        if (unknownWriteResult) {
-          resultUnknown = true
-          break
-        } else {
-          observationParts.push(`<tool_result name="${tc.name}" error="true">\n${modelText('工具执行失败。', 'Tool execution failed.')}\n</tool_result>`)
-        }
-      }
-    }
-
-    if (resultUnknown) {
-      callbacks.onDone(fullAssistantText + uiText(
-        '\n\n_（写入结果待确认；为避免重复写入，本轮已停止。）_',
-        '\n\n_(The write result is unknown. This run stopped to avoid a duplicate write.)_',
-      ), allToolCalls, allArtifacts)
-      return
-    }
-
-    const observation = `${modelText(
-      '[以下是工具执行结果，请根据结果继续回答用户的问题]',
-      '[The following are tool results. Continue answering the user based on them.]',
-    )}\n\n${observationParts.join('\n\n')}\n\n${modelText(
-      '[请根据上面的工具结果，继续回答用户的原始问题。如果需要更多信息可以继续调用工具。]',
-      '[Continue answering the original request using the tool results above. Call another tool only if more information is needed.]',
-    )}`
-    messages.push({ role: 'user', content: observation })
-  }
-
-  if (rounds >= MAX_TOOL_ROUNDS) {
-    fullAssistantText += uiText(
-      '\n\n已达到最大工具调用次数限制，自动停止。',
-      '\n\nThe maximum number of tool calls was reached, so generation stopped.',
-    )
-  }
-
-  callbacks.onDone(fullAssistantText, allToolCalls, allArtifacts)
-}
-
-async function runHostedAgentLoop(generate: LLMGenerateFn, callbacks: AgentEngineCallbacks,
-  context: AgentExecutionContext, signal?: AbortSignal): Promise<void> {
-  const host = context.agentGeneration!
+  const host = context.agentGeneration
   const ui = (zh: string, en: string) => context.uiLocale === 'en-US' ? en : zh
   const model = (zh: string, en: string) => writingLanguageText(context.writingLanguage, zh, en)
   const calls: ToolCallInfo[] = [], artifacts: ToolArtifact[] = []
@@ -318,8 +78,8 @@ async function runHostedAgentLoop(generate: LLMGenerateFn, callbacks: AgentEngin
   try {
     for (let roundIndex = 0; roundIndex < MAX_TOOL_ROUNDS; roundIndex++) {
       if (signal?.aborted) { done(); return }
-      const round = await generate([], context.selectedModelId ?? '')
-      if (typeof round === 'string' || round.index !== roundIndex) throw new Error('GENERATION_AGENT_ROUND_MISMATCH')
+      const round = await generate()
+      if (round.index !== roundIndex) throw new Error('GENERATION_AGENT_ROUND_MISMATCH')
       if (signal?.aborted) { done(); return }
       if (round.visibleText) { visible += round.visibleText; callbacks.onTextChunk(round.visibleText) }
       if (round.status !== 'completed') throw new Error('GENERATION_AGENT_ROUND_INCOMPLETE')
@@ -420,11 +180,6 @@ async function runHostedAgentLoop(generate: LLMGenerateFn, callbacks: AgentEngin
       + (providerRejection ? `\n\n${providerRejection}` : ''), calls, artifacts)
     else callbacks.onError(providerRejection ?? ui('AI 请求失败，请重试。', 'The AI request failed. Please try again.'))
   }
-}
-
-export function parseToolCalls(text: string) {
-  const { textParts, toolCalls } = parseAgentResponseProtocol(text, toolRegistry.listAll().map(tool => tool.name))
-  return { textParts, toolCalls }
 }
 
 async function executeToolWithTimeout(

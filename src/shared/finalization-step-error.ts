@@ -1,3 +1,5 @@
+import type { StepCopy } from './run-step-names'
+
 type StepRetry = 'prompt' | 'described' | 'never' | { after: string; rerunIfSucceeded?: true }
 
 export const CHAPTER_RESTORED_REPROJECTION_PENDING = 'CHAPTER_RESTORED_REPROJECTION_PENDING'
@@ -123,9 +125,12 @@ const CURRENT_STEPS: ReadonlySet<string> = new Set(FINALIZE_POST_PROCESS_STEP_KE
 
 export type ReplacedFinalCleanupStepKey = Extract<FinalizePostProcessStepKey, `remove_replaced_${string}`>
 
-export const REPLACED_FINAL_CLEANUP_STEP_LABELS: Readonly<Record<ReplacedFinalCleanupStepKey, readonly [zhCNText: string, enUSText: string]>> = {
-  remove_replaced_knowledge: ['删除旧版本的知识库文档', 'Remove the replaced version from the knowledge base'],
-  remove_replaced_manuscripts: ['删除旧版本的正文文件', "Delete the replaced version's manuscript file"],
+export const FINALIZE_POST_PROCESS_STEP_NAMES: Readonly<Record<FinalizePostProcessStepKey, StepCopy>> = {
+  kb_import: ['导入知识库', 'Import into knowledge base', 'ナレッジベースに取り込む'],
+  chapter_notes: ['章节剧情要点', 'Chapter plot notes', '章のプロット要点'],
+  character_cards: ['角色状态更新', 'Update character state', 'キャラクターの状態を更新'],
+  remove_replaced_knowledge: ['删除旧版本的知识库文档', 'Remove the replaced version from the knowledge base', '置き換えられた版をナレッジベースから削除'],
+  remove_replaced_manuscripts: ['删除旧版本的正文文件', "Delete the replaced version's manuscript file", '置き換えられた版の原稿ファイルを削除'],
 }
 
 export function planFinalizationRetry(steps: Readonly<Record<string, { ok: boolean; error?: string }>>): { rows: ReadonlyMap<string, readonly string[]>; card: readonly string[]; retired: ReadonlySet<string> } {

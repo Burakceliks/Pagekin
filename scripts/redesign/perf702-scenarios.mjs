@@ -569,7 +569,7 @@ export async function buildByReviewCycle(context, finalized, { saveCheckpoints =
   return chapters
 }
 
-const written = finalized => ({ model: true, shell: 'stage', setup: async context => { context.batches = await buildByBatch(context, finalized) },
+const written = finalized => ({ model: true, setup: async context => { context.batches = await buildByBatch(context, finalized) },
   run: async context => ({ batches: context.batches, ...await timeLargeBook(context, finalized) }) })
 
 export async function reuseBuilt(context) {
@@ -903,11 +903,11 @@ async function exportHeldTarget(context) {
 
 export const NEEDS_FIXTURE = { env: { PERF702_FIXTURE: `指向 112 章夹具目录（里面有 projects/${BOOK}）。用 perf702-112 加 PERF702_SAVE 造一份，取 <SAVE>/112；定稿章数不是 112 时同时设 PERF702_FINALIZED` } }
 
-const REUSED = { model: true, shell: 'stage', requires: NEEDS_FIXTURE, setup: async context => { installReplies(context.fake); await reuseBuilt(context); await context.restart() } }
+const REUSED = { model: true, requires: NEEDS_FIXTURE, setup: async context => { installReplies(context.fake); await reuseBuilt(context); await context.restart() } }
 
 export const PERF702_SCENARIOS = {
   'perf702-export-phases': { ...REUSED, run: exportPhases },
-  'perf702-block-control': { model: true, shell: 'stage', run: blockControls },
+  'perf702-block-control': { model: true, run: blockControls },
   'perf702-export-close': { ...REUSED, run: exportThenClose },
   'perf702-export': { ...REUSED, run: context => timeExport(context, Number(process.env.PERF702_FINALIZED ?? 112)) },
   'perf702-export-writing': { ...REUSED, run: context => timeExport(context, Number(process.env.PERF702_FINALIZED ?? 112), { writes: true }) },
@@ -935,15 +935,15 @@ export const PERF702_SCENARIOS = {
       await stage.spine(context.page).or(stage.cover(context.page, BOOK)).first().waitFor({ state: 'visible', timeout: 60_000 })
       return { opened, results, closed, quiesced, switched }
     } },
-  'perf702-export-held': { model: true, shell: 'stage', requires: { platform: 'win32' }, setup: async context => { await seedLargeBook(context, 1, { blueprints: false }) },
+  'perf702-export-held': { model: true, requires: { platform: 'win32' }, setup: async context => { await seedLargeBook(context, 1, { blueprints: false }) },
     run: exportHeldTarget },
-  'perf702-blueprints': { model: true, shell: 'stage', setup: async context => { await seedLargeBook(context, 0); await context.restart() },
+  'perf702-blueprints': { model: true, setup: async context => { await seedLargeBook(context, 0); await context.restart() },
     run: context => timeBlueprintsOnly(context) },
-  'perf702-bpgen': { model: true, shell: 'stage', setup: async context => { context.generated = await generateBlueprints(context); context.bpLabel = 'bpgen' },
+  'perf702-bpgen': { model: true, setup: async context => { context.generated = await generateBlueprints(context); context.bpLabel = 'bpgen' },
     run: async context => ({ generated: context.generated, ...await timeBlueprintsOnly(context, undefined, String(BLUEPRINTS)) }) },
-  'perf702-hand-112': { model: true, shell: 'stage', setup: async context => { context.chapters = await buildByHand(context, 112) },
+  'perf702-hand-112': { model: true, setup: async context => { context.chapters = await buildByHand(context, 112) },
     run: async context => ({ chapters: context.chapters.length, ...await timeLargeBook(context, 112) }) },
-  'perf702-review-cycle': { model: true, shell: 'stage', setup: async context => {
+  'perf702-review-cycle': { model: true, setup: async context => {
     context.chapters = await buildByReviewCycle(context, Number(process.env.PERF702_FINALIZED ?? 112))
   }, run: async context => ({ chapters: context.chapters.length, ...await timeLargeBook(context, context.chapters.length) }) },
   'perf702-10': written(10),

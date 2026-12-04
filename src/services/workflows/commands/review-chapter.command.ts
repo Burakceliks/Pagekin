@@ -27,7 +27,6 @@ export interface ReviewChapterParams extends ReviewRevisionCommandSource {
 
 export { reviewHistoryMaterials } from './review-revision-materials'
 
-/** Uses the same contract for recovery UI and the zero-request save path. */
 export function canCommitRecoveredReview(recovery: ReviewRevisionRecovery | undefined): boolean {
   if (!recovery?.latestArtifact || recovery.latestArtifactFinishReason !== 'stop') return false
   if (recovery.context.recheck) return true
@@ -51,8 +50,7 @@ export class ReviewChapterCommand extends ReviewRevisionCommand {
     params.callbacks.log(text('准备启动一致性审查引擎...', 'Preparing the continuity review...'))
     const projectSession = requireWorkflowProjectSession(params.context)
     const template = await resolvePromptTemplate('consistency_check', projectSession, language)
-    if (!template) throw authorError(params.context.interfaceLocale, { note: note('未找到审稿模板', 'The review prompt template was not found.') })
-    // 与写稿路径同一套准入：材料成员由合同判定，绝不按「最近/相关」自行拼凑。
+    if (!template) throw authorError(params.context.interfaceLocale, { note: note('未找到审稿模板', 'The review prompt template was not found.', 'レビュー用のテンプレートが見つかりません。') })
     const render = (admitted: ReviewRevisionMaterialAdmission['admitted']) => {
       const builder = new ReviewPromptBuilder(template, language)
         .withChapterContent(frozen.source.content)
@@ -111,14 +109,13 @@ export class ReviewChapterCommand extends ReviewRevisionCommand {
       admission = await selectFrozenReviewRevisionMaterials(frozen, { projectId: projectSession.projectId, epoch: projectSession.leaseId },
         await this.materialAdmission(params), this.nonMaterialUnits(params, bare.reviewPrompt, bare.builder.getSystemRole()))
     } catch (error) {
-      // 必需材料装不下：显式失败，绝不静默省略必需事实。
       if (!(error instanceof ChapterMaterialCapacityError)) throw error
       const blocked = error.decision.decision === 'capacity-conflict'
         ? `${error.decision.blockingSourceId}:${error.decision.blockingReason}`
         : error.decision.remainingRequired.join('、')
       params.callbacks.log(text(`  必需材料超出上下文容量（${error.decision.decision}）：${blocked}`,
         `  Required material exceeds the context capacity (${error.decision.decision}): ${blocked}`))
-      throw authorError(params.context.interfaceLocale, { note: note('本章审稿的必需材料超出上下文容量，已停止审稿。请精简相关作者材料或前驱后重试。', 'The required material for this review exceeds the context capacity, so the review stopped. Trim the required author material or predecessor and try again.') })
+      throw authorError(params.context.interfaceLocale, { note: note('本章审稿的必需材料超出上下文容量，已停止审稿。请精简相关作者材料或前驱后重试。', 'The required material for this review exceeds the context capacity, so the review stopped. Trim the required author material or predecessor and try again.', 'この章のレビューに必要な資料がモデルの入力上限を超えたため、レビューを停止しました。作者の資料や参照する前の本文を短くしてから、もう一度お試しください。') })
     }
     const { builder, reviewPrompt } = render(admission.admitted)
     await this.bindMaterialDecision(params, admission.decision, reviewPrompt)
@@ -163,8 +160,8 @@ export class ReviewChapterCommand extends ReviewRevisionCommand {
         promptLanguageText(language, '【原始审稿任务】', '[Original review task]'), reviewPrompt, contract].join('\n\n'))
       try { parseReviewGenerationResult(raw) } catch (error) {
         throw authorError(params.context.interfaceLocale, { note: error instanceof SyntaxError
-          ? note('AI 返回的审稿结果两次均无效（替代输出仍不是完整 JSON），因此未保存报告。', 'The AI review response was invalid twice (the replacement output is still not complete JSON), so no report was saved.')
-          : note('AI 返回的审稿结果两次均无效（替代输出仍不符合审稿报告合同），因此未保存报告。', 'The AI review response was invalid twice (the replacement output still does not match the review-report contract), so no report was saved.') })
+          ? note('AI 返回的审稿结果两次均无效（替代输出仍不是完整 JSON），因此未保存报告。', 'The AI review response was invalid twice (the replacement output is still not complete JSON), so no report was saved.', 'AI のレビュー結果が 2 回とも無効で、再出力でも完全な JSON が得られなかったため、レポートを保存しませんでした。')
+          : note('AI 返回的审稿结果两次均无效（替代输出仍不符合审稿报告合同），因此未保存报告。', 'The AI review response was invalid twice (the replacement output still does not match the review-report contract), so no report was saved.', 'AI のレビュー結果が 2 回とも無効で、再出力でも所定のレポート形式を満たさなかったため、レポートを保存しませんでした。') })
       }
     }
     return this.commitReview(prepared, params)

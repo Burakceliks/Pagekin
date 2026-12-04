@@ -48,7 +48,7 @@ function recoveryCards(page) {
 }
 
 export const I608_SCENARIOS = {
-  'i608-recovery-pile': { model: true, shell: 'stage', setup: context => seedStageSample(context, { totalChapters: 16 }), run: async ({ app, page, fake, shoot }) => {
+  'i608-recovery-pile': { model: true, setup: context => seedStageSample(context, { totalChapters: 16 }), run: async ({ app, page, fake, shoot }) => {
     await blueprint.open(page)
     fake.replyDirectoryBlueprints()
     await generate(page, fake, 13, 14, '已完成')

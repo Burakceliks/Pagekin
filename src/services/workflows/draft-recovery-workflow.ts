@@ -10,7 +10,6 @@ import { GenerateDraftCommand } from './commands/generate-draft.command'
 import type { ChapterInfo } from './chapter-workflow'
 import { createBatchChapterWorkflow } from './batch-chapter-workflow'
 
-/** The author selects a durable identity; this never discovers a candidate by recency. */
 export async function createDraftRecoveryWorkflow(
   projectSession: ProjectSessionContext,
   selectedHandle: MainGenerationRunHandle,
@@ -64,7 +63,7 @@ export async function createDraftRecoveryWorkflow(
     projectSession: session, generationModelId: recovery.modelId, chapterWordsTarget: target,
     resourceKeys: [workflowResourceKey('chapter', info.chapterNumber)],
     backgroundNotice: { stage: 'draft', chapterNumber: Number(info.chapterNumber) },
-    steps: [{ name: '继续已选正文', description: '沿原候选和原预算继续，保存前重新检查来源。',
+    steps: [{ name: { key: 'chapter.continue-selected-draft' }, description: '沿原候选和原预算继续，保存前重新检查来源。',
       executor: (step, context, callbacks) => command.execute({ step, context, callbacks }) }],
   }
 }

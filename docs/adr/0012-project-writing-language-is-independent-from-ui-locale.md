@@ -105,3 +105,23 @@
 - `uiLocale`：现行规则：可见界面语言在工作流启动时冻结（原文：Visible interface locale frozen when the workflow starts.）
 - `interfaceLocale`：查报错目录用的界面语言，与 uiLocale 同时冻结；只在执行上下文里，不进运行记录。
 - `uiLocale`：现行规则：持久化的工作流可以独立于当前应用设置冻结界面语言（原文：Persisted workflows may freeze the UI locale independently of the current app setting.）
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/repositories/character-roster-repository.ts`
+
+- `renderedMarkdown`：写作语言变更后，已 ready 的名单仍按提交时语言的投影读取。
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/components/editor/use-draft-actions.ts`
+
+- `reviewDimensions`：审稿的检查维度。promptLabel 是交给工作流的固定中文名，不随界面语言变化。
+
+### `src/services/workflows/batch-chapter-workflow.ts`
+
+- `locale`：任务面板中的章节名称跟随应用界面语言
+
+### `src/services/workflows/chapter-workflow.ts`
+
+- `uiLocale`：uiLocale 取启动入口当时可见的界面语言。（原文：Visible interface locale captured by the launcher.）

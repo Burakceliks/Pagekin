@@ -17,6 +17,9 @@ jobs:
     name: macOS node tests
     runs-on: macos-15
     timeout-minutes: 45
+    continue-on-error: true
+    outputs:
+      passed: ${{ steps.passed.outputs.value }}
     env:
       CI: 'true'
     steps:
@@ -71,6 +74,10 @@ jobs:
       - name: Run node test suite
         run: pnpm test --reporter=default --reporter=github-actions --reporter=json --outputFile.json="$UNIT_REPORT"
 
+      - name: Mark tests passed
+        id: passed
+        run: echo "value=true" >> "$GITHUB_OUTPUT"
+
       - name: Upload vitest report
         if: ${{ failure() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -79,3 +86,27 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
           path: ${{ env.UNIT_REPORT }}
+
+  report:
+    needs: node-tests
+    if: always()
+    permissions:
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Report macOS test result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PASSED: ${{ needs.node-tests.outputs.passed }}
+        run: |
+          if [ "$PASSED" = "true" ]; then
+            exit 0
+          fi
+          runner_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+            --jq '.jobs[] | select(.name == "macOS node tests") | .runner_id')
+          if [ "$runner_id" = "0" ]; then
+            echo "::warning::未分到 macOS runner，本次未运行测试。"
+            exit 0
+          fi
+          exit 1

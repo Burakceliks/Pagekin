@@ -85,6 +85,19 @@ function readJsonWhenAvailable(path: string): Record<string, unknown> | undefine
   }
 }
 
+// 监视器用 Add-Content 追加证据，追加期间不共享读，这时读会报 EBUSY。
+function readMonitorAppendLog(path: string): string {
+  const deadline = Date.now() + 5_000
+  for (;;) {
+    try {
+      return readFileSync(path, 'utf8')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EBUSY' || Date.now() > deadline) throw error
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10)
+    }
+  }
+}
+
 async function waitForGateStatus(
   statusPath: string,
   expectedState: string,
@@ -396,7 +409,7 @@ exit ${rootExitCode}`,
       ...terminalStatus,
       rootProcessId: launcher.pid,
       processEvents: existsSync(eventPath)
-        ? readFileSync(eventPath, 'utf8').trim().split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line))
+        ? readMonitorAppendLog(eventPath).trim().split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line))
         : [],
     }
   } finally {
@@ -1186,7 +1199,7 @@ $event = [pscustomobject]@{ ProcessId = 42; ExitCodeCaptured = $true; ExitCode =
         'utf8',
       )
       const failed = await waitForGateStatus(statusPath, 'failed', 15_000)
-      const events = readFileSync(join(evidencePath, 'process-events.jsonl'), 'utf8')
+      const events = readMonitorAppendLog(join(evidencePath, 'process-events.jsonl'))
         .trim()
         .split(/\r?\n/)
         .filter(Boolean)
@@ -1199,7 +1212,7 @@ $event = [pscustomobject]@{ ProcessId = 42; ExitCodeCaptured = $true; ExitCode =
       })
 
       expect(failed.failure).toContain('nonzero exit code 37')
-      expect(readFileSync(join(evidencePath, 'process-events.jsonl'), 'utf8')).not.toContain('exit 37')
+      expect(readMonitorAppendLog(join(evidencePath, 'process-events.jsonl'))).not.toContain('exit 37')
       expect(powerShellFailure).toEqual(expect.objectContaining({
         step: 'preserve-launch-result-after-powershell-failure',
         processIdentity: expect.objectContaining({
@@ -1212,7 +1225,7 @@ $event = [pscustomobject]@{ ProcessId = 42; ExitCodeCaptured = $true; ExitCode =
     } catch (error) {
       const eventPath = join(evidencePath, 'process-events.jsonl')
       const diagnostics = existsSync(eventPath)
-        ? readFileSync(eventPath, 'utf8').trim().split(/\r?\n/).slice(-20).join('\n')
+        ? readMonitorAppendLog(eventPath).trim().split(/\r?\n/).slice(-20).join('\n')
         : 'process-events.jsonl was not created'
       throw new Error(`${String(error)}\nRecent redacted process events:\n${diagnostics}`)
     } finally {
@@ -1427,7 +1440,7 @@ internal static class ExactNsisProbeParent {
       )
       const observedStates: unknown[] = []
       const terminalStatus = await waitForGateTerminal(statusPath, observedStates)
-      const rawEvidence = readFileSync(join(evidencePath, 'process-events.jsonl'), 'utf8')
+      const rawEvidence = readMonitorAppendLog(join(evidencePath, 'process-events.jsonl'))
       const events = rawEvidence.trim().split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line) as Record<string, unknown>)
       const identity = (event: Record<string, unknown> | undefined) => event?.processIdentity as Record<string, unknown> | undefined
       const starts = events.filter(event => event.kind === 'process-start')
@@ -1523,7 +1536,7 @@ internal static class ExactNsisProbeParent {
     } catch (error) {
       const eventPath = join(evidencePath, 'process-events.jsonl')
       const diagnostics = existsSync(eventPath)
-        ? readFileSync(eventPath, 'utf8').trim().split(/\r?\n/).slice(-20).join('\n')
+        ? readMonitorAppendLog(eventPath).trim().split(/\r?\n/).slice(-20).join('\n')
         : 'process-events.jsonl was not created'
       throw new Error(`${String(error)}\nRecent redacted process events:\n${diagnostics}`)
     } finally {
@@ -1910,11 +1923,11 @@ internal static class ExactNsisUninstallerHelper {
         await new Promise(resolvePromise => setTimeout(resolvePromise, 20))
       }
       if (!terminalStatus) throw new Error('Timed out waiting for the native NSIS observer terminal')
-      const rawEvidence = readFileSync(join(evidencePath, 'process-events.jsonl'), 'utf8')
+      const rawEvidence = readMonitorAppendLog(join(evidencePath, 'process-events.jsonl'))
       const events = rawEvidence.trim().split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line) as Record<string, unknown>)
       const windowEventsPath = join(evidencePath, 'window-events.jsonl')
       const windowEvidence = existsSync(windowEventsPath)
-        ? readFileSync(windowEventsPath, 'utf8').trim().split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line) as Record<string, unknown>)
+        ? readMonitorAppendLog(windowEventsPath).trim().split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line) as Record<string, unknown>)
         : []
       const observation = assertSafeNativeObservation(terminalStatus, events, {
         rootProcessId: gate.child.pid, rootProcessStartTimeTicks, nodeExecutable: process.execPath,
@@ -1928,7 +1941,7 @@ internal static class ExactNsisUninstallerHelper {
     } catch (error) {
       const eventPath = join(evidencePath, 'process-events.jsonl')
       const diagnostics = existsSync(eventPath)
-        ? readFileSync(eventPath, 'utf8').trim().split(/\r?\n/).slice(-30).join('\n')
+        ? readMonitorAppendLog(eventPath).trim().split(/\r?\n/).slice(-30).join('\n')
         : 'process-events.jsonl was not created'
       throw new Error(`${String(error)}\nRecent redacted process events:\n${diagnostics}`)
     } finally {
@@ -2108,7 +2121,7 @@ internal static class ExactNsisUninstallerHelper {
       while (Date.now() < targetCaptureDeadline) {
         const eventPath = join(evidencePath, 'process-events.jsonl')
         if (existsSync(eventPath)) {
-          const capturedStart = readFileSync(eventPath, 'utf8')
+          const capturedStart = readMonitorAppendLog(eventPath)
             .trim()
             .split(/\r?\n/)
             .filter(Boolean)

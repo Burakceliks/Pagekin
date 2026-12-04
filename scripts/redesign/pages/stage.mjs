@@ -103,6 +103,7 @@ export const capsule = page => root(page).getByRole('button', { expanded: false 
 
 export const settingsNav = page => root(page).getByRole('navigation', { name: '设置分组' })
 export const settingsLink = (page, name) => settingsNav(page).getByRole('button', { name, exact: true })
+export const settingsPageSelect = page => settingsNav(page).getByRole('combobox', { name: '切换设置页' })
 
 export async function openSettings(page) {
   if (await spine(page).isVisible()) await spine(page).getByRole('button', { name: '设置', exact: true }).click()
@@ -223,7 +224,7 @@ export const setupFoot = page => root(page).locator('.stage-setup-foot')
 export const setupHint = page => setupFoot(page).getByRole('status')
 export const missingSetupLabels = page => root(page).locator('.stage-setup-label[data-missing]')
 export const settingsNavElement = page => root(page).locator('.stage-set-nav')
-export const legacySettings = page => root(page).locator('.stage-set-legacy')
+export const settingsBody = page => root(page).locator('.stage-set-inner')
 export const setupFill = page => root(page).getByRole('button', { name: /^(AI 补全其余设定|AI 正在补全…)$/ })
 export const setupDetailRow = (page, name) => root(page).locator('.stage-setup-row').filter({ has: page.getByText(name, { exact: true }) })
 export const setupDetail = (page, name) => root(page).getByRole('region', { name: '设定细则' }).getByRole('textbox', { name, exact: true })
