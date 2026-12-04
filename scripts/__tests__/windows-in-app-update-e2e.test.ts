@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -17,6 +17,7 @@ import {
   createOfficialUpdatePlan,
   normalizeFinalReleaseTag,
   parseWindowsInAppUpdateE2eCli,
+  waitForChild,
 } from '../windows-in-app-update-e2e.mjs'
 
 const temporaryRoots: string[] = []
@@ -279,6 +280,19 @@ describe('Windows official in-app update E2E contract', () => {
       { command: "'powershell.exe'", env: 'childProcessEnvironment' },
       { command: 'process.execPath', env: 'childProcessEnvironment' },
     ])
+  })
+
+  it('resolves waitForChild even when the launch gate process already exited', async () => {
+    const exited = spawn(process.execPath, ['-e', 'process.exitCode = 7'], { stdio: 'ignore' })
+    await new Promise<void>((resolvePromise, rejectPromise) => {
+      exited.once('exit', () => resolvePromise())
+      exited.once('error', rejectPromise)
+    })
+    expect(exited.exitCode).toBe(7)
+    await expect(waitForChild(exited)).resolves.toEqual({ code: 7, signal: null })
+
+    const live = spawn(process.execPath, ['-e', 'setTimeout(() => { process.exitCode = 3 }, 25)'], { stdio: 'ignore' })
+    await expect(waitForChild(live)).resolves.toEqual({ code: 3, signal: null })
   })
 
   it('rejects a non-latest expected tag and any mismatched GitHub asset digest', async () => {
