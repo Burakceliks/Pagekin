@@ -52,7 +52,6 @@ export interface GenerateDirectoryCommandDependencies {
   createRuntime?: CreateDirectoryGenerationRuntime
 }
 
-/** A failed run may still have one atomically adopted, fully validated prefix. */
 export class DirectoryPartialCommitError extends AuthorError {
   constructor(readonly commitReceipt: BlueprintRangeCommitReceipt, readonly remainingRange: { startChapter: number; endChapter: number }, readonly generationFailure: StructuredBatchFailure, failure: Failure, renderedMessage: string) {
     super(failure, renderedMessage)
@@ -135,8 +134,6 @@ function directoryGenerationFailureSummary(
   )).join('; ')
 }
 
-// Match the existing protected structured-planning input envelope. Main still
-// checks the actual model context before dispatch; no source facts are clipped.
 const COMPACT_RECENT_BLUEPRINTS = 3
 
 function blueprintCapacityGenerationContract(
@@ -417,7 +414,6 @@ export class GenerateDirectoryCommand extends BaseWorkflowCommand<ChapterBluepri
         })
       })()
       if (!batchResult.ok) {
-        // 只有取消造成的中止才按取消抛出；作者已取消后的真实失败照常报出原因和错误码，只是不再写入已校验的前缀。
         if (batchResult.failure.terminal instanceof WorkflowCancelledError) throw batchResult.failure.terminal
         const prefix = context.cancelled ? [] : [...batchResult.validatedItems]
         if (prefix.length) {

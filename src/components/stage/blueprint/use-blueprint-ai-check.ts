@@ -23,7 +23,6 @@ import { useProjectStore } from '../../../stores/project-store'
 import { toast } from '../../ui/Toast'
 import { captureProjectSession, isProjectSessionCurrent, isProjectSessionPath } from '../../project-session-gate'
 
-/** 作者这次点按钮后的结果；重开页面取回的旧结果只显示到章，不出总结。 */
 type CheckStatus =
   | { kind: 'idle' | 'running' | 'done' | 'changed' | 'unreadable' | 'no-timeline' }
   | { kind: 'failed'; message: string }
@@ -71,7 +70,6 @@ export function useBlueprintAiCheck(projectKey: string, blueprints: readonly Cha
     if (isProjectSessionCurrent(session)) { setHasTimeline(nodes.length > 0); setTimeline(nodes) }
   }, [])
 
-  /** 结论记的是读取当时的来源状态；蓝图保存后重读，章改回原样时才不会让整份结论一直判作过期。 */
   const recoverLatest = useCallback((session: ProjectSessionContext, applies: () => boolean, keepShown: boolean) => {
     const request = reportReads.current.begin()
     void ignoreFailure('latest continuity report unavailable', () =>
@@ -211,7 +209,6 @@ export function useBlueprintAiCheck(projectKey: string, blueprints: readonly Cha
   }
 
   const chapterFindings = (chapterNumber: number) => findings.filter(finding => finding.chapterNumber === chapterNumber)
-  /** 按章隐藏掉的结论不算「没发现」，只有模型确实没报（或都被豁免）才算安静。 */
   const quiet = status.kind === 'done' && report !== null && !stale && [...report.chapters.keys()].every(unchanged) && report.result.findings.every(finding =>
     exemptedFactKeys(exemptions, finding.chapterNumber).has(continuityFindingKey(finding.eventIds)))
 

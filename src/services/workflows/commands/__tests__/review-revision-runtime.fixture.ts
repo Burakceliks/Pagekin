@@ -21,8 +21,6 @@ type Backend = (channel: string, ...args: unknown[]) => Promise<unknown>
 const FIXTURE_MATERIAL_ADMISSION: MaterialAdmission = { kind: 'budget', budget: materialBudgetFrom({
   contextWindowTokens: DEFAULT_CONTEXT_WINDOW_TOKENS, contextWindowSource: 'default', reservedOutputTokens: 8_192, safetyMarginTokens: 512 }) }
 
-/** Consumer-only transport double. Legacy backend callbacks retain their existing domain assertions;
- * actual main authority/SQLite/ledger tests live in the Electron suites, not in this adapter. */
 export class ReviewRevisionRuntimeFixture {
   selected?: ReviewRevisionCommandSource
   writingLanguage: 'zh-CN' | 'en-US' = 'zh-CN'
@@ -34,7 +32,6 @@ export class ReviewRevisionRuntimeFixture {
   materialDecisions: MaterialDecisionReceipt[] = []
   calls: Array<{ channel: string; args: unknown[] }> = []
   artifacts = new Map<string, MainGenerationSnapshot>()
-  /** 合进下一次结果的收据。 */
   receiptFailure?: Pick<GenerationAttemptReceipt, 'failureCode' | 'diagnostics'>
   private sequence = 0
   private activeHandle?: ReviewRevisionRecovery['handle']

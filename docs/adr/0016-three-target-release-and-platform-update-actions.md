@@ -107,3 +107,9 @@ Windows 和 macOS 共享 GitHub 最新正式 Release 作为版本源，但执行
 
 - `startUpdateRuntime`：启动更新功能，但绝不让更新器成为应用启动的前置条件。 Electron 的窗口已先创建；这里任何依赖加载、配置读取或自动检查失败都会降级为 更新功能不可用，而不是中断作者继续使用本地工作区。
 - 保留 packaged 状态，以便手动检查能显示配置缺失的可行动错误；但绝不创建 electron-updater 或进行自动网络检查。
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/components/updates/use-update-state.ts`
+
+- `scheduleReminderRefresh`：setTimeout 在约 24.8 天后会溢出；30 天提醒必须拆成多段，并在每段 到期后依据当前时钟重新计算。返回值用于版本切换和组件卸载时取消。

@@ -11,7 +11,6 @@ import { workflowMainProcessError } from '../workflow-project-session'
 import { unwrapKnowledgeValue } from '../../knowledge-service'
 import { useLocaleStore } from '../../../stores/locale-store'
 
-/** 旧实现原样保留，作对照。原文不是码时旧实现在中文界面接上原文，现在只给概述。 */
 function masterWorkflowMainProcessError(interfaceLocale: ErrorDisplayLocale, error: unknown, zhCNSummary: string, enUSSummary: string): Error {
   const english = copyLocale(interfaceLocale) === 'en-US'
   const summary = english ? enUSSummary : zhCNSummary

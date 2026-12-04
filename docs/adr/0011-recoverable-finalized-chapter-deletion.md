@@ -63,3 +63,22 @@ SQLite 中的已定稿章节、不可变正文和定稿收据是事实源；删�
 
 - `reserved`：还没清理完的删除收据占着的文件名（小写）。文件可能还在也可能不在，都不能拿来发布，否则续跑清理会删掉它。
 - `removePublishedManuscript`：删除 outbox 中已冻结的实体稿目标。缺失文件表示投影已经清理，按幂等成功处理。
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/components/panels/sidebar/finalized-chapter-deletion.ts`
+
+- `retryWhere`：清理没做完时，在这一章的单章视图里提示重试。
+- `deleteFinalizedChapter`：删除已定稿的这一章：单章视图的章节操作直接调用，删除这一稿（draft-deletion）删到定稿时也走这里。
+
+### `src/components/panels/sidebar/use-incomplete-deletions.ts`
+
+- `useIncompleteDeletions`：没做完的正文删除（F-070）：正文文件或知识库清理失败、或待人工核对的操作，可以重试清理或确认人工核对后继续。 删除清理提示（DeletionCleanupNotices）用它，待写视图与这一章其余未定稿的稿都挂着那块提示。
+
+### `src/components/stage/chapter/DeletionCleanupNotices.tsx`
+
+- `DeletionCleanupNotices`：删除这一章的正文后没做完的清理：可以重试，旧定稿要先人工核对知识库。 待写视图与这一章其余未定稿的稿都挂着它，删除提示说的「这一章的页面」无论落在哪一种上都有入口。
+
+### `src/components/stage/trash/trash-actions.ts`
+
+- `retryTrashCleanup`：续跑这次删除没做完的实体稿与知识库清理。等待核对旧定稿知识库的删除还没进回收站 （chapter-deletion-repository 的 begin 与 confirmLegacyKnowledgeAbsent），这里不会遇到。

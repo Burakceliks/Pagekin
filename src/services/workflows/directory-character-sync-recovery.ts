@@ -25,10 +25,6 @@ export async function listPendingDirectoryCharacterSyncs(
   )
 }
 
-/**
- * Replays one durable post-commit operation. The frozen input always comes
- * from SQLite, so a renderer/app restart cannot lose or silently alter it.
- */
 export async function retryDirectoryCharacterSync(
   operationId: string,
   expectedProjectPath: string,
@@ -58,8 +54,6 @@ export async function retryDirectoryCharacterSync(
     projectSession,
     operation.operationId,
   )
-  // Completion means the proposal has been durably staged, not adopted into the roster.
-  // Main derives the receipt from the operation and proposal ledger.
   const completed = await ipc.invokeWithProjectSession(
     projectSession,
     'db:blueprint-character-sync-complete',

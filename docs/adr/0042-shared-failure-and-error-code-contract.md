@@ -355,3 +355,143 @@
 ### `electron/services/update-service.ts`
 
 - `classifyUpdateFailure`：更新器失败须映射为固定、可向渲染层公开的类别。（原文：Maps unsafe updater failures to a fixed, renderer-safe classification.）
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/components/characters/use-pending-character-proposals.ts`
+
+- `failureText`：主进程只回错误码（经 Electron 加上通道前缀）：按界面语言说明，不把原码给作者看。
+
+### `src/components/characters/use-pending-state-candidates.ts`
+
+- `failureText`：主进程只回错误码（经 Electron 加上通道前缀）：按界面语言说明，不把原码给作者看。
+
+### `src/components/run/use-run-recovery.ts`
+
+- `failCandidate`：结果晚到时界面语言可能已切换，按显示这一刻的语言写。
+
+### `src/components/stage/blueprint/use-blueprint-recovery.ts`
+
+- `failureText`：作者稿不合蓝图契约时说明哪个字段出了什么问题；主进程经 IPC 拒绝时按登记的码说明。
+
+### `src/components/stage/chapter/DeletionCleanupNotices.tsx`
+
+- 记录里是错误码或系统原始报错（可能带着中文路径）：登记过的码按界面语言说明，其余一律用通用说明。
+
+### `src/components/stage/chapter/__tests__/post-process-refresh.browser.tsx`
+
+- 落库原文不显示（#845 PR-H2），用两个已登记的码区分前后两次的原因。
+
+### `src/components/stage/knowledge/use-knowledge-base.ts`
+
+- `knowledgeFailureMessage`：旧 error 里的说明按系统语言写，不采用。
+
+### `src/components/stage/plot/plot-write-failure.ts`
+
+- `plotWriteFailureText`：「没写进作品」只是笼统的写失败，各入口自己的兜底句更具体，让给它；其余码按目录说明。
+
+### `src/components/stage/trash/trash-actions.ts`
+
+- `settled`：IPC 调用 reject（主进程没回话）时当作一次失败，原文可能带本机路径，不给作者看。
+
+### `src/services/workflows/__tests__/architecture-failure-copy.test.ts`
+
+- 除了快照里登记的整句展开（restructured）和改写（reworded），其余失败说明都和 master 一字不差。
+
+### `src/services/workflows/__tests__/cancel-window-wrappers.test.ts`
+
+- `returnedIncomplete`：主进程把失败写进收据后照常返回结果，不抛错；取消截断的请求同样返回，只是收据里没有失败码（主进程不把取消码交给渲染端）。
+
+### `src/services/workflows/__tests__/failure-producers.test.ts`
+
+- `masterWorkflowMainProcessError`：旧实现原样保留，作对照。原文不是码时旧实现在中文界面接上原文，现在只给概述。
+
+### `src/services/workflows/__tests__/import-failure-copy.test.ts`
+
+- `shownOnRunCard`：运行卡片上作者看到的失败：步骤详情、失败提示，按运行语言与当前界面语言取显示语言。
+
+### `src/services/workflows/__tests__/import-run-channel-failure.test.ts`
+
+- `masterFailure`：master 上写通道失败时回的形状：句子、码，登记过的码另带 failure。
+
+### `src/services/workflows/__tests__/planning-material-workflow.test.ts`
+
+- 导入创作资料被主进程拒绝时，运行卡片按界面语言说明原因，不露错误码（#474 B3）。
+
+### `src/services/workflows/bounded-completion.ts`
+
+- `BoundedCompletionFailure`：failureCode 是模型的结束原因，供分流；给作者看的说明与码在 failure 里。
+- `failureNote`：调用方按收据给的更具体说明；返回 undefined 时用按结束原因给的说明。
+
+### `src/services/workflows/chapter-write-launch.ts`
+
+- `ChapterWriteOutcome`：message 都是按文案语言写好、可以直接给作者看的句子。
+
+### `src/services/workflows/commands/__tests__/architecture.command.test.ts`
+
+- `invalidManifest`：身份清单没通过校验：作者看到的是概述，解析器的具体原因只留在 cause 上进日志。
+
+### `src/services/workflows/commands/__tests__/finalize-postprocess-character.integration.test.ts`
+
+- #552：作者重试另开运行，失败时记下的错误码与首跑相同。
+
+### `src/services/workflows/commands/__tests__/generate-draft.command.test.ts`
+
+- `failedWhileCancelling`：主进程把存储、预算这些失败写进收据后照常返回结果；取消截断的结果收据里没有失败码。
+
+### `src/services/workflows/commands/__tests__/review-failure-reason.test.ts`
+
+- `PROXY_UNREACHABLE`：与 electron/llm/__tests__/transport-proxy-failure.test.ts 里连不上代理时的诊断同形：errorCode 记代理，causeCode 记连接被拒。
+- `BY_DIAGNOSTICS`：审稿按传输诊断给原因，与收据失败码无关。
+- `NOT_FAILED`：诊断没记失败时：NETWORK_ERROR 给网络说明，其余码给通用说明。
+- 取消后的失败只带收据码（failureWithoutFallbackNote），运行卡片按码说明，与 toast 相同；master 的运行卡片读旧 error 字段，给的是通用说明。
+
+### `src/services/workflows/commands/architecture.command.ts`
+
+- `explained`：原因能显示出来才用末尾带「原因」标签的那句，免得标签后面空着。
+- detail 是只给诊断看的中文原文，和收据一起进运行日志。
+- `params`：已保存的部分不少于 MIN_SYNOPSIS_PARTIAL_PERSIST_CHARS 字，英文只用复数。
+
+### `src/services/workflows/commands/finalize-chapter.command.ts`
+
+- `finalizationGenerationError`：本流程认识的错误码去掉 IPC 包装后原样记入步骤，界面展示时再换成可读说明。
+
+### `src/services/workflows/commands/generate-draft.command.ts`
+
+- `shownReason`：拼进日志与失败说明的原因：只看 message，裸码（含 IPC 前缀）按界面语言说明。不看 error.code， 因为带码的错误（workflowMainProcessError）message 里已经写好了概述，按码替换会丢掉它。
+- `failureDetail`：failureReason 原样进恢复记录供定位；给作者看的说明按界面语言解释登记过的码。
+
+### `src/services/workflows/commands/import-novel.command.ts`
+
+- `assertImportCompletionNotStopped`：导入的单次调用（global、style）在请求进行中用完活动时长或写入失败时，回执带 ROOT_BUDGET_EXHAUSTED 或 GENERATION_STORAGE_FAILED： 换成对应说明，码只进诊断日志。
+
+### `src/services/workflows/commands/refinement-completeness.ts`
+
+- `MATERIALLY_SHORT`：主进程也会走这里，取不到界面语言：消息按运行语言写给日志，作者看到的说明由显示处按 failure 重新渲染。
+
+### `src/services/workflows/directory-workflow.ts`
+
+- `code`：原文可能带主进程以外的内容，不转出；稳定错误码照常带上，运行记录才说得清是哪种失败。
+
+### `src/services/workflows/import-run-orchestrator.ts`
+
+- `interfaceLocale`：查报错目录用的界面语言，取自工作流上下文；运行记录里的语言仍是 run.locale。
+
+### `src/services/workflows/structured-batch-executor.ts`
+
+- `failure`：给作者看的说明与主进程的稳定错误码（预算用完、生成被阻断等）。
+- `detail`：只有中文的诊断原文，不给作者看。
+- `receiptStop`：主进程阻断根时回执带的码（活动时长用完、写入失败），失败沿用这个码。
+- `code`：只保留稳定错误码，不转出主进程以外的原文（可能带凭据或提示词）；没登记说明的码配通用说明显示。
+
+### `src/services/workflows/workflow-cancellation.ts`
+
+- `WorkflowCancelledError`：执行器看到作者取消后停下时抛出。作者看到的说明按显示语言渲染，message 只写给日志，不带错误码。 带 notice 时，说明交代停在哪里、保住了什么，留在已取消的那一步上。
+
+### `src/services/workflows/workflow-project-session.ts`
+
+- `workflowMainProcessError`：主进程拒绝时的说明：概述在前，通道给的失败（resultFailure(result)）接在后面。
+
+### `src/services/workflows/workflow-utils.ts`
+
+- `finalizationStepErrorMessage`：步骤表里的码按步骤说明；其余（含落库的裸码或带 IPC 包装的原文）交给通用报错说明。

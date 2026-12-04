@@ -138,3 +138,81 @@
 ### `electron/main.ts`
 
 - `frame`：使用应用内自绘标题栏，避免 Windows 原生标题栏与棕色标题栏重复显示。
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/components/editor/ArchFileViewer.tsx`
+
+- 外部内容更新时的热重载（拦截 store.syncTabContent 带来的 props.content 更新）
+- 同步 editor-store 的 tab.dirty，供标题栏警示灯、Tab 圆点、关闭确认使用
+- `handleSave`：保存（统一走 ai-novel://core/ DB 路径）
+- 退出时保存失败必须拒绝请求，使调用方保留尚未保存的文档。（原文：Exit-save must reject so the caller cannot close an unsaved document.）
+- 非活动标签会卸载编辑器，保存处理器要保留到标签关闭，以便退出时还能保存脏文档。（原文：EditorArea unmounts the inactive tab. The store removes this handler only when the tab itself closes, so an inactive dirty document can still save during application exit.）
+- 数据库存储后，架构文件不应再有物理路径。
+
+### `src/components/editor/use-architecture-overview.ts`
+
+- `loadStatus`：加载各架构文件状态（通过 Service 层获取，不直接调 IPC）
+
+### `src/components/editor/use-chapter-blueprints.ts`
+
+- `addLog`：✅ action 用 getState() 获取，不订阅 workflow store 高频更新
+- `announceSaved`：保存后让流程脊的章节标题与 Ctrl P 的蓝图快照重读。本地已是保存后的内容，自己的监听认出这一条就不重读， 免得编辑器闪成加载态、丢焦点与滚动。
+
+### `src/components/editor/use-draft-actions.ts`
+
+- `save`：保存（ai-novel://draft/ 走 DB，其他走 FS）
+
+### `src/components/editor/use-novel-config-form.ts`
+
+- `useSavesInFlight`：正在写盘的设定保存，按作品会话记：设定页随切标签重挂，实例 state 会丢，在途的保存要跨重挂认得出，不能再发一次。
+- `useNovelConfigForm`：小说配置表单的数据逻辑：读写 project-store 里的配置、保存到磁盘、退出前保存、单字段与整体 AI 填充。 设定页用它；调用方按 novelConfigSessionKey 挂载。
+- `addLog`：addLog 用 getState() 命令式调用，不订阅 workflow store，避免流式生成时高频更新导致表单重渲染。
+- `save`：Store 已是最新数据，这里只持久化到磁盘。返回是否写进了这次打开的作品：没发出、作品已切换或写入失败都是 false。
+
+### `src/components/panels/sidebar/sidebar-file-openers.ts`
+
+- `openArchFile`：打开架构文件（带 AI 生成工具栏；若 tab 已存在则刷新内容）
+- 同项目的未保存草稿保持原样；干净 Tab 才接受远端刷新。
+
+### `src/components/stage/chapter/chapter-tab-routing.ts`
+
+- `swapChapterTab`：在 tabId 那个标签的位置换上另一稿或待写章：open 打开（或切到）新标签后，关掉旧标签并把新标签挪到旧位置。 open 返回 false（读取失败、会话已变）时什么也不动。旧标签有未保存修改时由调用方先保存或请作者确认（放弃时照常关掉）； 打开新标签期间作者又在旧标签里打了字，那些字没人确认过，旧标签就留着不关，并提示一句。
+
+### `src/components/stage/knowledge/use-knowledge-base.ts`
+
+- `KnowledgeDraftSlot`：所选资料与改动存放的位置：知识库标签上，换页再回来不丢。 第三项读此刻的值：读写返回时页面可能已换了实例，只认这一格里现在放着的。
+- `saveDocument`：保存项目副本。Ctrl S 与退出前保存在页面卸载后也会调到这里；正在保存时再调不重复发送。
+
+### `src/components/stage/use-stage-work.ts`
+
+- `useActiveLocation`：当前标签所在的位置。只订阅类型、章号与所属项目这几个原始值，正文每敲一个字外壳不跟着重渲染。
+
+### `src/components/updates/use-update-state.ts`
+
+- `useUpdateState`：将 IPC 订阅和更新操作集中在一个可替换的状态边界内。
+
+### `src/services/workflows/chapter-workflow.ts`
+
+- `getDraftDir`：========================================== 2. 草稿文件工具函数 (供前端 UI 侧调用) ==========================================
+
+### `src/services/workflows/commands/analyze-style.command.ts`
+
+- 先持久化，成功后再更新内存态，避免 DB 保存失败时 UI 残留未落库的文风。
+- 只补空白时作者还没保存的文风不动，只把库里的值记为已保存。
+
+### `src/services/workflows/commands/base-command.ts`
+
+- 解耦的事件驱动：通知 UI 层去更新资产树，而无需去 import Zustand Store
+
+### `src/services/workflows/commands/generate-field.command.ts`
+
+- updateNovelConfig 是同步操作，此处检查与修改之间不会让出事件循环。
+
+### `src/services/workflows/commands/import-novel.command.ts`
+
+- 反推等待期间作者在设定页改过、还没保存的字段保持作者的值。
+
+### `src/services/workflows/import-suggestions.ts`
+
+- `publishAdoptedArchitecture`：采用了架构建议：已打开的标签里没改过的显示库里的新内容并算已保存，有未保存改动的保持作者草稿； 再通知架构页与流程脊重读。

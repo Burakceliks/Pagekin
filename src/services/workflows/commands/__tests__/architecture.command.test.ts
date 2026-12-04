@@ -591,7 +591,6 @@ describe('GenerateConfigCommand error boundaries', () => {
   })
 })
 
-/** 身份清单没通过校验：作者看到的是概述，解析器的具体原因只留在 cause 上进日志。 */
 const invalidManifest = (detail: string | RegExp) => ({
   message: '角色身份清单无效，没有保存角色数据',
   cause: expect.objectContaining({ message: typeof detail === 'string' ? detail : expect.stringMatching(detail) }),
@@ -622,7 +621,6 @@ describe('GenerateCharactersCommand structured roster seam', () => {
       data: {},
     }
     const englishCallbacks = callbacks
-    // synopsis 批次契约：完成输出必须携带英文批次进度行（1–20/20）
     const enProgressMark = '[Outline batch progress: covered chapters 1-20 of 20]'
     const outlineOutput = `Chapters 1-20: Shared threshold\n${modelOutput}`
     let englishCallCount = 0
@@ -1306,7 +1304,6 @@ describe('GenerateCharactersCommand structured roster seam', () => {
     const details = detailResponses(entries).map(response => (JSON.parse(response) as { entries: unknown[] }).entries[0])
     const generateStream = createResponseStream([JSON.stringify(manifestFor(entries)), JSON.stringify({ entries: details.slice(0, 3) })])
     let requests = 0
-    // 主进程在根预算用完时让 generation:execute 抛出 ROOT_BUDGET_EXHAUSTED；第三次请求起照此模拟。
     const rootBudgetAfterTwo: WorkflowGenerationRuntimeDependencies = { createRuntime: async options => {
       const runtime = await proposalRuntimeFixture().createRuntime(options)
       return { ...runtime, execute: operation => runtime.execute(({ session }) => operation({ session: {

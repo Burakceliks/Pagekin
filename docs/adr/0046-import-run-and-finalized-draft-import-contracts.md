@@ -176,3 +176,80 @@
 ### `electron/vector-store.ts`
 
 - `getDocumentIntegrity`：稳定导入须同时复核文档提交行及每个规范分块。（原文：Validate both the document commit row and every canonical chunk for a stable import.）
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/components/dialogs/ImportNovelDialog.tsx`
+
+- `resumableFailure`：取消的运行也会残留上次的原因，只在失败时显示。
+
+### `src/components/stage/run/ImportSuggestions.tsx`
+
+- `ImportSuggestions`：作者原稿反推只补空白；与已有内容不同的反推结果在这里逐条采用。 列表每次从收据和当前设定算出来，采用过或作者改成一样的不再出现。
+- `session`：建议存在这次运行的收据里：同一作品重开后会话换了新的，用当前会话照样能读；换成别的作品就不显示。 只随会话本身变化，设定页改字段不触发重读。
+
+### `src/services/workflows/__tests__/import-failure-copy.test.ts`
+
+- `importStopsAtGenerationBegin`：主进程在生成开始前就以码拒绝这一步；cancelFirst 时作者先点了取消。
+- `blueprintFailure`：结构化批次的会话在发请求时就抛出：蓝图推演按批次失败收尾。
+
+### `src/services/workflows/__tests__/import-inference-syntax.fixture.ts`
+
+- `unclosedNovelConfig`：真实模型（DeepSeek V4.1 Flash）的导入推演原文：novelConfig 少了闭合的 `}`。
+
+### `src/services/workflows/__tests__/import-run-orchestrator.test.ts`
+
+- `storedText`：续导入面板按界面语言说明存下的失败。
+
+### `src/services/workflows/__tests__/import-workflow.test.ts`
+
+- `cancelDuringFirstChapter`：主进程收到取消请求后，这一批剩下的章节都被拒绝；reply 是这时 kb:import-reference-text 给的回答。
+
+### `src/services/workflows/commands/__tests__/import-novel.command.test.ts`
+
+- 此断言仅核验渲染端构造的 IPC 收据，不能作为 SQLite 已持久化的证据。（原文：This checks the renderer's synthetic IPC receipt, not SQLite persistence.）
+
+### `src/services/workflows/commands/analyze-style.command.ts`
+
+- `fillEmpty`：作者原稿导入只补空白：保存结果按库里的值发布，作者还没保存的文风保留。
+- 返回实际保存下来的文风（作者原稿补空时可能保留原值）；不返回就当作照写。
+
+### `src/services/workflows/commands/import-inference-contract.ts`
+
+- `ImportRecoveryTarget`：一位还没有角色卡的人。合同允许不同人物同名，所以按出现位置算，note 是原稿里的身份，用来区分同名的人。
+- `importEndpointRecoveryTargets`：名单里的人逐条算、按模型列的顺序（和卡上或彼此同名也是另一个人），再是关系指向、卡和名单里都没有的名字（按被指向的次数）。
+- `importRecoveryBatches`：按出现顺序连续切，每批最多三位；遇到和本批同名的人就另起一批，模型回的卡按名字就能对上是哪一位。中途停下时没卡的总是排在后面的人。
+- `accepted`：按顺序用上的补卡批数。遇到第一批不合格就停，后面的批不再算。
+
+### `src/services/workflows/commands/import-novel.command.ts`
+
+- `ImportedChapter`：拆分后的章节数据（从 context.data 中传递）
+- `importGenerationSelection`：导入生成身份必须来自持久编排器，不得借用界面工作流 ID。（原文：Import identity comes from the durable orchestrator, never the UI workflow ID.）
+- `importRunPurpose`：导入运行的用途：作者原稿反推停下时的说明与参考小说不同。
+- 作者原稿只从作者自己的正文取材，不混入项目里的参考小说。
+- 根的请求额度或这个导入 slot 的请求序号用完，某批到了模型却没拿回完整结果（失败、截断），或拿回的卡不合格时，不再发后面的批次，已补出的卡照常提交，其余的人列进缺卡提示。取消、租约过期这类错误照常抛出。
+- ===== 解析 JSON 结果 ===== Keep the exact visible candidate even when the legacy name-based contract rejects ambiguity. This is not a formal fact or an adoption authorization.
+
+### `src/services/workflows/import-run-orchestrator.ts`
+
+- `stopIfCancelled`：取消在安全边界生效：这句进运行卡片的步骤详情与日志，按导入运行的语言写。
+- `ImportRecordKey`：收据或检查点与持久化记录对不上的目录键：每句都接上继续或重新导入的办法。
+- `importRecordError`：收据或检查点与持久化记录对不上：作者无法自行修复，只能继续或重新导入。
+- 续租拿回的执行身份变了，与主进程判定的执行代号过期是同一件事，用同一句说明。
+- 只有取消本身造成的中止才在边界记为取消；取消请求之后的真实错误照常记失败。
+- `code`：生成开始或发送前就被预算、阻断拒绝时报错只有裸码，在这里换成导入的说明；码只进诊断日志。 只改写生成阶段（global、style、blueprints）：非生成阶段抛出的码保留原报错。
+- 续跑时先按原检查点重放已提交的批次，再对没被它们覆盖的章分批。 蓝图集合在两次运行之间可能变了，重新分批会和旧检查点重叠。
+
+### `src/services/workflows/import-suggestions.ts`
+
+- `SUGGESTION_STAGES`：补空导入在 global、style 两个阶段的收据里记下建议。
+- `loadPendingImportSuggestions`：还没采用的建议：当前设定已经等于反推值的（采用过，或作者自己改成了一样的）不再列出。
+- `adoptImportSuggestions`：把选中的建议一次写进项目设定。采用的几项按库里的值显示并算已保存； 点击之后作者又改过的项保留界面上的值并仍算未保存，设定页里其他还没保存的改动也保持原样。
+
+### `src/services/workflows/import-workflow.ts`
+
+- `executionOwner`：导入各步骤共用一个冻结的渲染端执行身份。（原文：One frozen renderer execution identity for every step in this workflow.）
+- `authorChapterNumbers`：作者原稿写入必须携带持久清单中的章号。（原文：Durable manifest chapter numbers; required for author-manuscript writes.）
+- `required`：兜底说明按导入运行的语言写，不跟随当前界面语言（interfaceLocale 随 run.locale）。
+- `durableReceipt`：重放须经主进程仓库重算哈希并校验结构，与持久收据不同的渲染端对象必须拒绝。（原文：Re-read through the main-process repository so replay receives the same canonical rehash and schema checks as get/commit, then reject any renderer-side object that differs from that durable receipt.）
+- 取消判定只凭这个码，必须带上。

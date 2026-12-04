@@ -1503,7 +1503,6 @@ describe('审稿/审稿修稿走同一条准入（S10B-2）', () => {
   }
 
   it('stops the review with a stable error when the required previous-chapter material exceeds the 8MiB safety bound', async () => {
-    // 前一章的定稿是审稿的连续性锚点：装不下就显式失败，绝不静默省略必需事实、也不截断。
     const completeWithLease = vi.fn<CompletionPort['complete']>()
     stubIpc(reviewHistoryIpc([{
       draftId: 7, chapterNumber: 1, chapterTitle: '离港', chapterNotes: 'A'.repeat(MATERIAL_DECISION_MAX_INPUT_UNITS + 1),
@@ -1533,7 +1532,6 @@ describe('审稿/审稿修稿走同一条准入（S10B-2）', () => {
 
     const request = completeWithLease.mock.calls[0]?.[0].messages
       .map(message => message.content).join('\n') ?? ''
-    // 必需锚点在，超预算的可选块整体省略（不是截断），块头措辞不变。
     expect(request).toContain('【第2章定稿历史】')
     expect(request).toContain('第二章定稿正文。')
     expect(request).not.toContain('第一章超长标记')
@@ -1598,7 +1596,6 @@ describe('修稿路径不再整段拼接（S10B-2）', () => {
 
     const prompt = completeWithLease.mock.calls[0]?.[0].messages.map(message => message.content).join('\n') ?? ''
     expect(prompt).toContain('第一章定稿原文。')
-    // 全文摘要与近章摘要仍逐字携带同一份拼接结果。
     expect(prompt.match(/第二章定稿原文。/gu)).toHaveLength(2)
   })
 

@@ -46,11 +46,6 @@ function runMeta(run: WorkflowRun, model: string | undefined, text: Text, locale
   return [started, model, status].filter(Boolean).join(' · ')
 }
 
-/**
- * 运行侧页里的一次运行。进行中的运行默认展开当前步骤，实时输出持续追加；
- * 步骤日志不在这里重复，工作流把每条步骤日志同时写进了诊断分页的日志。
- * primary：侧页同一时刻只有一个主按钮，由侧页交给最需要作者处理的那张卡，其余卡的确认与续写是次按钮。
- */
 export function RunCard({ run, caption, focused, primary = false }: { run: WorkflowRun; caption?: string; focused?: boolean; primary?: boolean }) {
   const text = useLocaleStore(s => s.text)
   const locale = useLocaleStore(s => s.locale)
@@ -104,7 +99,6 @@ export function RunCard({ run, caption, focused, primary = false }: { run: Workf
   )
 }
 
-/** 一次运行的步骤与失败提示；历史里一次只展开一条，展开的这条就是主操作所在。 */
 export function RunDetails({ run, primary = true }: { run: WorkflowRun; primary?: boolean }) {
   const text = useLocaleStore(s => s.text)
   return (
@@ -188,7 +182,6 @@ function RunStep({ step, runStatus, runLocale, live, reasoning, open, onToggle, 
   step: WorkflowStep
   runStatus: WorkflowRun['status']
   runLocale: WorkflowRun['uiLocale']
-  /** 这一步正在运行：输出持续追加，自动滚到最新。 */
   live: boolean
   reasoning: string
   open: boolean
@@ -258,7 +251,6 @@ function StepWait({ step, runStatus, text, more = [] }: { step: WorkflowStep; ru
   return <div className="run-step-wait">{lines.map(line => <p key={line.key} role={line.ticking ? undefined : 'status'}>{line.text}</p>)}</div>
 }
 
-/** 输出框贴着底部时随新内容滚动；作者往上翻看时不打断。 */
 function StepOutput({ content, live, text }: { content: string; live: boolean; text: Text }) {
   const ref = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)

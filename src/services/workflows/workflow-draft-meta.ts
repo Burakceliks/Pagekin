@@ -3,11 +3,6 @@ import type { DraftMeta } from '../../../electron/repositories/draft-repository'
 import type { ProjectSessionContext } from '../../shared/ipc-channels'
 import { ipc } from '../ipc-client'
 
-/**
- * Explicit-session variant of the legacy chapter-workflow draft resolver.
- * Commands use this instead of importing the path-only helper, so a workflow
- * cannot resolve a draft through a newly opened same-path project lease.
- */
 export async function readWorkflowDraftMeta(
   filePath: string,
   expectedProjectPath: string,

@@ -8,13 +8,6 @@ import type { NovelConfig } from '../../../shared/ipc-channels'
 import type { ImportGenerationContext, ImportGenerationSlot } from '../../../shared/import-generation'
 import type { BeginGenerationRequest } from '../../../shared/generation-owner-contract'
 import type { WorkflowContext } from '../../../stores/workflow-store'
-/**
- * 导入小说 — Command 集合
- *
- * 两个独立 Command 组成逆向推演生成阶段：
- * 1. InferGlobalSettingsCommand — 向量采样 + AI 推演全局配置/架构/角色
- * 2. InferBlueprintsPerChapterCommand — 按章逐一推演精准蓝图 + 蓝图入向量库 + 拼装轻量全局摘要
- */
 
 import {
   BaseWorkflowCommand,
@@ -70,7 +63,6 @@ import {
   preservesStructuredJsonEvidence,
 } from '../structured-syntax-repair'
 
-/** 拆分后的章节数据（从 context.data 中传递） */
 export interface ImportedChapter {
   number: number
   title: string
@@ -78,7 +70,6 @@ export interface ImportedChapter {
   wordCount: number
 }
 
-/** Import identity comes from the durable orchestrator, never the UI workflow ID. */
 export function importGenerationSelection(context: WorkflowContext, stage: ImportGenerationSlot['stage']) {
   const slot = context.data.importGenerationSlot as ImportGenerationSlot | undefined
   if (!slot) return undefined
@@ -86,7 +77,6 @@ export function importGenerationSelection(context: WorkflowContext, stage: Impor
   return { importSlot: slot, importExecution: context.data.importRunExecution as NonNullable<BeginGenerationRequest['importExecution']> }
 }
 
-/** 导入运行的用途：作者原稿反推停下时的说明与参考小说不同。 */
 function importRunPurpose(context: WorkflowContext): 'reference' | 'author-manuscript' {
   return context.data.importRunPurpose === 'author-manuscript' ? 'author-manuscript' : 'reference'
 }
@@ -175,10 +165,6 @@ export class ImportBlueprintPostCommitSyncError extends AuthorError {
   }
 }
 
-/**
- * 导入的单次调用（global、style）在请求进行中用完活动时长或写入失败时，回执带 ROOT_BUDGET_EXHAUSTED 或 GENERATION_STORAGE_FAILED：
- * 换成对应说明，码只进诊断日志。
- */
 export function assertImportCompletionNotStopped(
   completion: Pick<LLMCompletion, 'receipt'>,
   callbacks: Pick<CommandExecuteParams['callbacks'], 'log'>,
@@ -191,15 +177,10 @@ export function assertImportCompletionNotStopped(
   throw authorError(context.interfaceLocale, stopped)
 }
 
-// =================================================================
-// 1. 向量采样 + AI 推演全局配置/架构/角色
-// =================================================================
-
 export class InferGlobalSettingsCommand extends BaseWorkflowCommand<void> {
   constructor(
     generationDependencies?: WorkflowGenerationRuntimeDependencies,
     private readonly commitGlobalFacts?: (request: ImportGlobalFactsRequest) => Promise<ImportGlobalFactsReceipt>,
-    /** 作者原稿只从作者自己的正文取材，不混入项目里的参考小说。 */
     private readonly excludeReferenceCorpus = false,
   ) {
     super(generationDependencies)
@@ -209,7 +190,6 @@ export class InferGlobalSettingsCommand extends BaseWorkflowCommand<void> {
     return this.executeWithGenerationRuntime('structured', params, () => this.executeWithinGeneration(params), { operation: 'import-global-facts', promptKeys: ['infer_novel_config_with_vectors', 'infer_novel_config'], skillStages: ['planning'], output: 'structured-data', ...importGenerationSelection(params.context, 'global') })
   }
 
-  /** 根的请求额度或这个导入 slot 的请求序号用完，某批到了模型却没拿回完整结果（失败、截断），或拿回的卡不合格时，不再发后面的批次，已补出的卡照常提交，其余的人列进缺卡提示。取消、租约过期这类错误照常抛出。 */
   private async decodeImportInferenceWithEndpointRecovery(
     rawResult: string,
     budget: LLMCompletion['receipt']['budget'],
@@ -374,7 +354,6 @@ export class InferGlobalSettingsCommand extends BaseWorkflowCommand<void> {
     ))
     callbacks.setProgress(5)
 
-    // ===== 向量检索采样 =====
     const searchTopics = [
       { key: 'worldview', query: promptLanguageText(writingLanguage, '世界观 力量体系 修炼等级 境界', 'world rules power system ranks institutions'), label: text('世界观与力量体系', 'world and power system') },
       { key: 'protagonist', query: promptLanguageText(writingLanguage, '主角 金手指 核心能力 天赋 系统', 'protagonist central advantage core ability talent system'), label: text('主角设定与金手指', 'protagonist and central advantage') },
@@ -420,8 +399,6 @@ export class InferGlobalSettingsCommand extends BaseWorkflowCommand<void> {
     }
     callbacks.setProgress(20)
 
-    // ===== 构建 Prompt =====
-    // 优先使用向量增强版 Prompt
     const template = frozen ? (frozen.prompts.infer_novel_config_with_vectors || frozen.prompts.infer_novel_config)
       : await resolvePromptTemplate('infer_novel_config_with_vectors', projectSession, writingLanguage)
         || await resolvePromptTemplate('infer_novel_config', projectSession, writingLanguage)
@@ -441,7 +418,6 @@ export class InferGlobalSettingsCommand extends BaseWorkflowCommand<void> {
       .withFirstChapter(firstChapter)
       .withLatestChapter(latestChapter)
       .withTotalChapters(totalChapters)
-      // 兼容旧版 Prompt 的 sample_content 变量
       .withSampleContent(promptLanguageText(
         writingLanguage,
         `【第1章片段】\n${firstChapter}\n\n【最新章节片段】\n${latestChapter}`,
@@ -526,9 +502,6 @@ export class InferGlobalSettingsCommand extends BaseWorkflowCommand<void> {
       'Parsing the AI response and committing it to the project...',
     ))
 
-    // ===== 解析 JSON 结果 =====
-    // Keep the exact visible candidate even when the legacy name-based contract
-    // rejects ambiguity. This is not a formal fact or an adoption authorization.
     context.data.importGlobalInferenceCandidate = rawResult
     const inferResult = await this.decodeImportInferenceWithEndpointRecovery(rawResult, budget, requests, callbacks, context)
 
@@ -628,7 +601,6 @@ export class InferGlobalSettingsCommand extends BaseWorkflowCommand<void> {
       protagonistProfile: commitReceipt.core.protagonistProfile,
     }
     const authoritativeNovelConfig = { ...baseConfig, ...savedFields }
-    // 反推等待期间作者在设定页改过、还没保存的字段保持作者的值。
     useProjectStore.getState().publishSavedNovelConfig(savedFields, projectSession, 'unsaved-edits')
     const unknown = promptLanguageText(writingLanguage, '未知', 'Unknown')
     const none = promptLanguageText(writingLanguage, '（无）', '(none)')
@@ -670,10 +642,6 @@ export class InferGlobalSettingsCommand extends BaseWorkflowCommand<void> {
   }
 }
 
-
-// =================================================================
-// 2. 按章逐一推演精准蓝图（限流并发）
-// =================================================================
 
 export class InferBlueprintsPerChapterCommand extends BaseWorkflowCommand<void> {
   private static readonly MAX_CHAPTERS_PER_OPERATION = 50

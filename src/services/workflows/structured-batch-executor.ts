@@ -25,7 +25,6 @@ export interface StructuredBatchContract<TInput, TOutput> {
     items: readonly TInput[]
     validatedPrefix: readonly TOutput[]
   }): GenerationTask
-  /** Rebuilds one output-limited item from bounded domain facts; never receives partial output. */
   buildCompactSingleTask?(input: {
     item: TInput
     validatedPrefix: readonly TOutput[]
@@ -35,11 +34,6 @@ export interface StructuredBatchContract<TInput, TOutput> {
   outputKey(output: TOutput): StructuredItemKey
   decode(content: string): readonly TOutput[]
   validateItem(output: TOutput): string | undefined
-  /**
-   * Optional immutable, compact syntax-only repair evidence. It must carry
-   * every output field and exact coverage rule, but never the large source
-   * prose used to generate values.
-   */
   syntaxRepairContract?(input: { items: readonly TInput[] }): string
 }
 
@@ -53,9 +47,7 @@ export type StructuredGenerationFailureReason =
   | 'unknown'
 
 export interface StructuredBatchLimits {
-  /** Product/contract boundary for one semantic batch; never a model capability. */
   maxBatchItems: number
-  /** Total compact single-item attempts; each input key may consume at most one. */
   maxCompactSingleFallbacks?: number
 }
 
@@ -64,16 +56,13 @@ export interface StructuredBatchReceipt {
   splitCount: number
   requestedTokens: number
   attempts: readonly GenerationAttemptReceipt[]
-  /** Only fully validated responses; rejected, truncated and superseded attempts are excluded. */
   acceptedArtifacts: readonly { artifact: GenerationAttemptReceipt['visibleArtifact']; itemKeys: readonly StructuredItemKey[] }[]
   compactSingleFallbackCount?: number
 }
 
 export interface StructuredBatchFailure {
   code: 'generation_failed' | 'invalid_output' | 'limit_exceeded' | 'cancelled' | 'deadline'
-  /** 给作者看的说明与主进程的稳定错误码（预算用完、生成被阻断等）。 */
   failure: Failure
-  /** 只有中文的诊断原文，不给作者看。 */
   detail?: string
   reason?: StructuredGenerationFailureReason
     | 'missing_item'
@@ -93,7 +82,6 @@ export interface StructuredBatchFailure {
     actualCharacters?: number
     maxCharacters?: number
   }
-  /** 消费方原样抛出：服务商以上下文超长拒绝（保留登记的错误码），或取消造成的中止（保留取消身份）。 */
   terminal?: TerminalProviderFailureError | WorkflowCancelledError
 }
 
@@ -136,7 +124,6 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
       super(failure.code)
     }
   }
-  /** 主进程阻断根时回执带的码（活动时长用完、写入失败），失败沿用这个码。 */
   const receiptStop = (receipt: GenerationAttemptReceipt): ExecutionFailure | undefined => {
     const code = receipt.failureCode
     if (code === 'ROOT_BUDGET_EXHAUSTED') return new ExecutionFailure({ code: 'deadline', reason: 'deadline', failure: { code } })
@@ -243,8 +230,6 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
         try {
           outcome = await session.complete(task, { signal: input.signal })
         } catch (error) {
-          // Electron may prefix an IPC error message. Only the main planner's
-          // bounded integer decision authorizes this pre-dispatch range split.
           const match = error instanceof Error ? /TASK_BUDGET_SCOPE_SPLIT_REQUIRED:(\d+)(?:\b|$)/u.exec(error.message) : null
           const selected = match ? Number(match[1]) : 0
           if (Number.isSafeInteger(selected) && selected > 0 && selected < items.length) {
@@ -414,9 +399,6 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
             candidateContent = repaired.content
             candidateReceipt = repaired.receipt
           }
-          // 本次执行已使用过唯一一次语法修复：再次语法损坏时不再重复修复，
-          // 让坏文本直接进入下方解码；解码失败路径会在预算内拆半或回退
-          // 紧凑单项重建，而不是在解码前整体终止。
         }
         let decoded: readonly TOutput[]
         try {
@@ -424,9 +406,6 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
           if (!Array.isArray(decoded)) throw new TypeError('decoder did not return an array')
         } catch (error) {
           const diagnostic = structuredContractDiagnostic(error)
-          // JSON 无法解码通常意味着输出被模型输出上限截断（截断不总是携带
-          // 可提取的结构化诊断）。只要批次含多章就拆半重试：让每一半在更小
-          // 的输出预算内完整生成；拆到单章仍未通过时，再回退到紧凑单项重建。
           if (items.length > 1) {
             const midpoint = Math.floor(items.length / 2)
             receipt.splitCount += 1
@@ -521,10 +500,6 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
         const missingKeys = expectedKeys
           .filter(key => !outputKeys.has(key))
         if (missingKeys.length > 0) {
-          // 输出合法但缺少目标项。只有本批经历过语法修复（截断证据）时才值得
-          // 继续语义重试：语法修复只能闭合已写内容、不能补造尚未生成的章节，
-          // 因此在预算内把本批拆半或回退紧凑单项重建。普通漏写（模型 stop 且
-          // 无截断证据）保持 fail-closed，避免对偷懒输出无限重试。
           if (syntaxRepairApplied && items.length > 1) {
             const midpoint = Math.floor(items.length / 2)
             receipt.splitCount += 1
@@ -592,14 +567,12 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
             failure = { code: 'generation_failed', reason: 'unknown', failure: { note: GENERATION_FAILED }, detail: error.message }
           }
         } else {
-          // 只保留稳定错误码，不转出主进程以外的原文（可能带凭据或提示词）；没登记说明的码配通用说明显示。
           const code = failureCode(errorCodeOf(error))
           const named = code === 'GENERATION_PROMPT_INVALID' ? failureOf(error) : undefined
           failure = { code: 'generation_failed', reason: 'server_error',
             failure: named?.note ? named
               : code && isRegisteredErrorCode(code) ? { code } : code ? { code, note: GENERATION_FAILED } : { note: GENERATION_FAILED } }
         }
-        // 取消造成的中止经 terminal 原样交给消费方抛出，各命令的失败包装不能把取消身份丢掉。
         if (failure.code === 'cancelled' || isWorkflowCancellation(error)) {
           failure = { ...failure, code: 'cancelled', reason: 'cancelled',
             terminal: new WorkflowCancelledError(writingLanguage === 'zh-CN' ? '工作流已取消' : 'Workflow was cancelled.') }

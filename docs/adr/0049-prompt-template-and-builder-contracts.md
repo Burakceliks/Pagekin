@@ -72,3 +72,38 @@
 ### `electron/services/generation-source-binding.ts`
 
 - 删掉的提示词在渲染端写成空文件，与没有这个文件一样，回退到下一层。
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/services/workflows/__tests__/context-entry-parity.test.ts`
+
+- `candidateBlock`：块头只由各族原有的模板生成：渲染顺序就是合同顺序，没有第二条遍历。
+
+### `src/services/workflows/chapter-materials.ts`
+
+- `text`：该材料在本入口提示词里的文本（块头按各入口原有措辞由调用方给出）。
+
+### `src/services/workflows/commands/__tests__/generate-draft.command.test.ts`
+
+- `heading`：第 1 条法则引用的标题必须真实存在；运行时留空的上下文段连同标题一起裁掉。
+- 与自动续写相同的作者资料块，随后才是篇幅合同、执行卡与待压缩正文。 篇幅现状块：目标 2000、待压缩 2700 单位 → 约 1780、不超过 2100、删 920（34%）。
+- `zhPrecedence`：首章压缩复用合同，但不注入依赖前章的事实与时点规则。
+- `enPrecedence`：首章压缩复用合同，但不注入依赖前章的事实与时点规则。
+
+### `src/services/workflows/commands/__tests__/refine-draft.command.test.ts`
+
+- 全文摘要与近章摘要仍逐字携带同一份拼接结果。
+
+### `src/services/workflows/commands/base-command.ts`
+
+- 使用 Builder 的 systemRole + prompt 一键调用 LLM 角色定位由模板自带，command 不再需要硬编码 system message
+
+### `src/services/workflows/commands/generate-draft.command.ts`
+
+- `toWriterChapterInfo`：首次写稿和续写的提示词都不得混入工作流元数据。（原文：Keep workflow metadata out of both initial and continuation writer prompts.）
+- `chapterExecutionContractText`：固定解释规则与作者原文分开角色；规则只由写作语言、是否有前驱、有无线索任务决定，不随作者原文变化。 首稿、续写、压缩和历史恢复共用规则，但不扩大各次请求的操作范围。
+- `draftAuthorMaterialBlock`：自动续写与压缩修订共用的作者资料块：本章蓝图、全局写作要求、文风、小说配置事实与章节材料。
+- ---- 章节公共区（首章与后续章都必须完整注入）----
+- 旧摘要、角色状态和上一章结尾槽位留空，改由一个带来源标签的材料包提供相关内容。（原文：Old summaries, currentState and previous-ending slots stay empty. One source-labelled material package is appended below.）
+- `authorMaterial`：顺序：任务与硬性要求 → 作者资料块 → 篇幅合同 → 待压缩正文；固定执行规则在 system。
+- `aimUnits`：篇幅现状：告知模型待压缩正文当前长度与需删量（只说“须落入区间”时，模型常原样返回而压缩不足）。 压缩仅在 originalUnits > range.maximum 时触发，故 cutUnits > 0；ceilUnits 不超过 range.maximum 且必大于 aimUnits。

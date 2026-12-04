@@ -38,10 +38,8 @@ import { commandKeyLabel, isComposing } from '../stage/shortcut-keys'
 export type CodeMirrorEditorProps = {
   content: string
   filePath?: string
-  /** 章内正文才有；有它时选区生成带上本章材料。 */
   chapterNumber?: number
   recoveryHandle?: MainGenerationRunHandle
-  /** 同一运行再次请求恢复时换一个值，让读取失败后的再一次请求重新读取。 */
   recoveryNonce?: number
   onGenerationHandle?: (handle: MainGenerationRunHandle) => void
   onCommitAnnotations?: (before: string, after: string, annotations: EditorInlineAnnotation[]) => Promise<void>
@@ -54,19 +52,12 @@ export type CodeMirrorEditorProps = {
   hideStatusBar?: boolean
   mode?: 'document' | 'prose'
   paperHead?: PaperHead | null
-  /** 编辑器随内容长高、不自己滚动，由外层页面一起滚动（单章视图的纸面）。 */
   fitContent?: boolean
-  /** 外层滚动容器顶部被吸顶内容挡住的高度，滚动定位时让开。 */
   stickyTopInset?: (editor: HTMLElement) => number
-  /** 段落首行缩进两字（只是显示，见 paragraph-indent）。 */
   paragraphIndent?: boolean
-  /** 批注面板的停靠位置；不给时停在编辑器右侧，给 null 时不显示。 */
   annotationSlot?: HTMLElement | null
-  /** first：这是第一条，批注面板刚出现。 */
   onAnnotationAdded?: (first: boolean) => void
-  /** 批注从有到无。卸载不算。 */
   onAnnotationsCleared?: () => void
-  /** preview：生成中或停在预览；review：审阅盖住正文；null：没在进行。预览气泡看不见时才有 reveal，调用后滚回原处。 */
   onAnnotationRevisionChange?: (revision: AnnotationRevision | null) => void
   chapterAnnotations?: boolean
 }
@@ -85,7 +76,6 @@ function clampBubbleTop(bottom: number, height: number): number {
   return Math.max(bottom, height + 8)
 }
 
-// 圈选一大段并向下滚动、选区顶部滚出视区时，气泡悬浮在视区顶部边缘，直到选区底部也滚出视区。
 function selectionBubbleTop(top: number, bottom: number, viewRect: DOMRect): number {
   const anchor = top - 5
   return anchor < viewRect.top + 45 ? Math.min(viewRect.top + 45, bottom - 10) : anchor
@@ -152,7 +142,6 @@ export default function CodeMirrorEditor({
   const uiLocale = useLocaleStore(s => s.locale)
   const editorRef = useRef<ReactCodeMirrorRef>(null)
 
-  // 避免状态回路
   const lastEmittedContentRef = useRef(content)
   const [editorContent, setEditorContent] = useState(content)
   const [noteDraft, setNoteDraft] = useState<string | null>(null)
@@ -188,9 +177,7 @@ export default function CodeMirrorEditor({
     })
   }, [])
 
-  // 更新内容
   useEffect(() => {
-    // 首次挂载时主动汇报一次字数
     if (!hasEmittedInitialCount.current) {
       onCharCountChange?.(countDraftUnits(content))
       hasEmittedInitialCount.current = true
@@ -206,12 +193,10 @@ export default function CodeMirrorEditor({
       setAnnotations([])
       setNoteDraft(null)
       setEditorContent(content)
-      // 内容经由外部变动（例如打开新文件）
       onCharCountChange?.(countDraftUnits(content))
     }
   }, [content, onCharCountChange])
 
-  // ===== Bubble Menu 逻辑 =====
   const [bubbleOpen, setBubbleOpen] = useState(false)
   const [bubblePos, setBubblePos] = useState({ top: 0, left: 0, inView: false })
   const [aiResult, setAiResult] = useState<string | null>(null)
@@ -224,7 +209,6 @@ export default function CodeMirrorEditor({
     if (!node) return
     const measure = () => setBubbleSize(size => size.width === node.offsetWidth && size.height === node.offsetHeight ? size : { width: node.offsetWidth, height: node.offsetHeight })
     measure()
-    // 同步重排，内容长高的这一帧绘制前就夹紧到位，不先画在视口外。
     const observer = new ResizeObserver(() => flushSync(measure))
     observer.observe(node)
     return () => observer.disconnect()
@@ -297,7 +281,6 @@ export default function CodeMirrorEditor({
       view?.dispatch({ selection: { anchor: from, head: to }, effects: EditorView.scrollIntoView(from, { y: 'center' }) })
       view?.focus()
       const coords = view?.coordsAtPos(from)
-      // inView 由随后的 updatePosition 测出，测出前不发回执。
       setBubblePos({ top: coords?.top ?? 150, left: coords?.left ?? 200, inView: false })
       setBubbleOpen(true)
       if (resumable) void handleResumeAI()
@@ -315,13 +298,11 @@ export default function CodeMirrorEditor({
     restoreRecovery(handle)
   }, [recoveryKey])
 
-  // 看得见才回执；卸载不回执，运行留在侧页。
   const settingsOpen = useLayoutStore(s => s.settingsOpen)
   const previewShown = bubbleOpen && bubblePos.inView && !!aiResult && !settingsOpen
   useEffect(() => { if (previewShown) inlineRef.current?.delivered() }, [previewShown, aiResult])
   useEffect(() => { if (!settingsOpen) inlineReview?.client.delivered() }, [settingsOpen, inlineReview])
   const bubbleInSight = bubbleOpen && bubblePos.inView
-  // 空串加报错是生成失败、没有可处理的结果，不再算进行中。
   const batchPending = activeAIAction === 'batch-instruct' && aiResult !== null && !(aiResult === '' && aiError !== null)
   const annotationRevision: AnnotationRevisionPhase | null = inlineReview ? 'review' : batchPending ? 'preview' : null
   const revealPreview = useCallback(() => {
@@ -381,7 +362,6 @@ export default function CodeMirrorEditor({
         if (aiResult === null) { setBubbleOpen(false); setSelectionRange(null); setNoteDraft(null) }
       } else {
         setSelectionRange({ from: sel.from, to: sel.to })
-        // 交由下方的 useEffect 进行精准防越界座标计算与位置同步。
         if (!aiResult && (v.selectionSet || v.docChanged)) {
           setBubbleOpen(true)
         }
@@ -389,12 +369,10 @@ export default function CodeMirrorEditor({
     }
   }, [onChange, onCharCountChange, aiResult])
 
-  // 监听滚动与缩放，实时更新 Bubble Menu 坐标
   useEffect(() => {
     if (!bubbleOpen || !selectionRange || !editorRef.current?.view) return;
 
     const view = editorRef.current.view;
-    // 随内容长高时滚动的是外层页面，选区是否还在可见范围要按那个滚动容器算。
     const scrollDOM = fitContent ? scrollParentOf(view.dom) ?? view.scrollDOM : view.scrollDOM;
 
     let rafId: number;
@@ -408,7 +386,6 @@ export default function CodeMirrorEditor({
           return
         }
         const viewRect = scrollDOM.getBoundingClientRect()
-        // 选区末尾不在渲染范围内时一定在起点之下，按延伸到无穷远处理。
         const bottom = view.coordsAtPos(selectionRange.to, -1)?.bottom ?? Infinity
         const inView = bottom >= viewRect.top && start.top <= viewRect.bottom
         setBubblePos({ top: inView ? selectionBubbleTop(start.top, bottom, viewRect) : start.top, left: start.left, inView })
@@ -419,7 +396,6 @@ export default function CodeMirrorEditor({
       const rect = range.getBoundingClientRect()
       const viewRect = scrollDOM.getBoundingClientRect()
 
-      // 判断选区是否整体完全在视口之外
       if (rect.bottom < viewRect.top || rect.top > viewRect.bottom || rect.width === 0) {
         setBubbleOpen(false)
         return
@@ -436,7 +412,6 @@ export default function CodeMirrorEditor({
     scrollDOM.addEventListener('scroll', onScrollOrResize, { passive: true })
     window.addEventListener('resize', onScrollOrResize, { passive: true })
 
-    // 初始化计算需要等待 CM 渲染映射完成，确保获取到正确的 DOM Range
     rafId = requestAnimationFrame(updatePosition)
 
     return () => {
@@ -446,12 +421,9 @@ export default function CodeMirrorEditor({
     }
   }, [bubbleOpen, selectionRange, fitContent])
 
-  // 主题配置
   const cmTheme = useMemo(() => EditorView.theme({
     "&": {
       height: "100%",
-      // prose/document 都是写作场景，使用写作字体
-      // 其他模式（如代码等）继承父元素 UI 字体
       fontSize: mode === 'prose' ? "16px" : "14px",
       backgroundColor: "transparent",
       fontFamily: (mode === 'prose' || mode === 'document') ? "var(--font-writing)" : "inherit"
@@ -515,13 +487,11 @@ export default function CodeMirrorEditor({
     view.dispatch({ effects: setAnnotationDecorations.of(builder.finish()) })
   }, [annotations])
 
-  // 构建扩展
   const extensions = useMemo(() => {
     const exts: Extension[] = [
       search({ top: true }),
       EditorView.lineWrapping,
       ...(mode === 'prose' ? [proseTab] : []),
-      // 汉化 Search / UI 文本（涵盖官方大小写所有变种）
       EditorState.phrases.of(uiLocale === 'zh-CN' ? {
         "Find": "查找",
         "find": "查找",
@@ -568,7 +538,6 @@ export default function CodeMirrorEditor({
     return exts
   }, [mode, stablePaperHead, uiLocale, indentParagraphs, stickyTopInset])
 
-  // AI 菜单处理（流式调用，实时显示生成内容）
   const handleAIAction = async (request: EditorInlineRequest, targetRange = selectionRange) => {
     let requestSequence: number | null = null
     try {
@@ -590,7 +559,6 @@ export default function CodeMirrorEditor({
       const novelConfig: Partial<NovelConfig> = useProjectStore.getState().currentProject?.novelConfig ?? {}
       const prepared = chapterNumber === undefined ? undefined : await prepareEditorChapterContext({ session, novelConfig,
         language: resolveWritingLanguage(novelConfig.writingLanguage), chapterNumber, action: request.action, precedingChars: targetRange.from })
-      // 备料期间换了章、作品或又点了一次：这次的材料作废，什么都不发。
       if (requestSequence !== aiRequestSequenceRef.current) return
       if (filePathRef.current !== filePath || !sameProjectSessionContext(session, getActiveProjectSessionContext())) {
         setAiResult(null); setActiveAIAction(null); setBubbleOpen(false)
@@ -756,8 +724,6 @@ export default function CodeMirrorEditor({
     setBubbleOpen(false)
   }
 
-  // 固定 basicSetup 内存引用，防止 React 每次渲染生成新对象导致内部扩展被重载（搜索框消失的罪魁祸首）
-  // 正文不要补全：打字后补全请求还没结束时，它的键位表会先把 Esc 吞掉，「先 Esc 再 Tab」就移不出编辑区。
   const cmBasicSetup = useMemo(() => ({
     lineNumbers: false,
     foldGutter: false,
@@ -805,7 +771,6 @@ export default function CodeMirrorEditor({
       onCompositionStartCapture={handleCompositionStart}
       onCompositionEndCapture={handleCompositionEnd}
       onKeyDownCapture={(e) => {
-        // 全局捕获 Ctrl+F 实现搜索框 Toggle（解决搜索框内焦点时快捷键失效的问题）
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
           e.preventDefault()
           e.stopPropagation()
@@ -822,7 +787,6 @@ export default function CodeMirrorEditor({
         }
       }}
       onKeyDown={(e) => {
-        // 捕获 Cmd+S 保存
         if ((e.metaKey || e.ctrlKey) && e.key === 's') {
           e.preventDefault()
           const save = Promise.resolve(onSave?.(lastEmittedContentRef.current))
@@ -858,7 +822,6 @@ export default function CodeMirrorEditor({
           await onCommitAnnotations(inlineReview.before, after, inlineReview.annotations)
           setAnnotations([]); setInlineReview(null)
         }} />}
-      {/* 选区工具条：纸墨浮层，自带纸墨令牌与深浅色 */}
       {bubbleOpen && (editable || aiResult !== null) && bubblePos.top !== 0 && (
         <div
           ref={bubbleRef}
@@ -946,7 +909,6 @@ export default function CodeMirrorEditor({
                     size="sm"
                     aria-label={uiText('加粗', 'Bold')}
                     onClick={() => {
-                      // document模式下的格式转换
                       if (selectionRange && editorRef.current?.view) {
                         const view = editorRef.current.view
                         const text = view.state.sliceDoc(selectionRange.from, selectionRange.to)
@@ -980,7 +942,6 @@ export default function CodeMirrorEditor({
   )
 }
 
-/** 最近的会纵向滚动的祖先；随内容长高的编辑器靠它判断选区是否滚出了可见范围。 */
 function scrollParentOf(element: HTMLElement): HTMLElement | null {
   for (let node = element.parentElement; node; node = node.parentElement) {
     const overflow = getComputedStyle(node).overflowY

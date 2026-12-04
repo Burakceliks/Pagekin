@@ -42,11 +42,8 @@ export type CreativeIntent =
       targetUnits?: number
       selectedSteps?: ArchitectureWorkflowParams['selectedSteps']
       stepGuidance?: Record<string, string>
-      /** 情节大纲本次生成范围 [from..to]（缺省 = 第 1 章到全书）。 */
       synopsisRange?: ArchitectureWorkflowParams['synopsisRange']
-      /** 从输出长度中断的检查点续写情节大纲。 */
       resumeSynopsis?: ArchitectureWorkflowParams['resumeSynopsis']
-      /** 从输出长度中断的候选续写世界观。 */
       resumeWorldBuilding?: ArchitectureWorkflowParams['resumeWorldBuilding']
       expectedRecoveryHandle?: ArchitectureWorkflowParams['expectedRecoveryHandle']
     }
@@ -62,17 +59,10 @@ export interface CreativeWorkflowLaunchReceipt {
   readonly status: WorkflowStatus
 }
 
-/**
- * A renderer-owned model choice may accompany an Agent-originated draft run.
- * It is intentionally not part of CreativeIntent, which is built from LLM
- * tool arguments.
- */
 export interface CreativeWorkflowLaunchOptions {
   readonly agentToolAction?: AgentToolActionRef
   readonly generationModelId?: string
-  /** Last caller-owned cancellation gate before authoritative registration. */
   readonly assertActive?: () => void
-  /** Called only after the workflow run is visible in the authoritative store. */
   readonly onRegistered?: () => void
 }
 
@@ -172,7 +162,6 @@ async function definitionFor(
   throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note(`{workflow} 需要明确的草稿 ID 和不可变正文快照；请先打开目标草稿后从编辑器启动`, `{workflow} needs an explicit draft ID and a fixed snapshot of its text. Open the target draft and start it from the editor.`, `{workflow} には草稿 ID とその時点の本文が必要です。対象の草稿を開き、エディターから開始してください。`, { workflow: authorOwned(intent.workflow) }) })
 }
 
-/** The sole seam for turning a creative intent into an observable workflow run. */
 export async function launchCreativeWorkflow(
   intent: CreativeIntent,
   projectSession: ProjectSessionContext,
@@ -210,8 +199,6 @@ export async function launchCreativeWorkflow(
   )
   currentProjectFor(projectSession, uiLocale)
 
-  // Definition loading can yield. A concurrent replay may have registered the
-  // same main-issued workflow while this caller was awaiting its definition.
   if (registration) {
     const state = useWorkflowStore.getState()
     const existing = state.activeRuns.find(run => run.id === registration.registrationId) ?? state.history.find(run => run.id === registration.registrationId)

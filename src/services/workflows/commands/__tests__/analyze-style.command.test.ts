@@ -28,7 +28,6 @@ const context: WorkflowContext = {
   cancelled: false,
 }
 
-/** 替换这次命令的模型调用：回一段完整（stop）的文风分析。 */
 function modelReply(command: RuntimeAnalyzeWritingStyleCommand) {
   const spy = vi.spyOn(command as unknown as { callLLMResult: (prompt: string) => Promise<unknown> }, 'callLLMResult')
   return { mockResolvedValue: (content: string) => spy.mockResolvedValue({ content, finishReason: 'stop', receipt: {} }) }

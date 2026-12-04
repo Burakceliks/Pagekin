@@ -217,3 +217,24 @@ ADR-0011 的删除在一个事务里登记收据，再物理删掉本章定稿�
 
 - `ReviewSourceDeletedError`：审稿或修稿的来源稿已进回收站。恢复列表跳过它，不算读取失败。
 - 源稿进了回收站或被彻底删除（删除收据保留）：它的审稿、修稿不再读出，恢复稿里的原文也不再显示或续写； 放回原位后照常可读。没有删除收据就消失的是被删的工作稿，照旧按来源冲突恢复。
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/components/panels/sidebar/draft-deletion.ts`
+
+- `deleteDraftVersion`：删除未定稿的一稿（连同它的审稿、修稿产物）。调用方先请作者确认，删除成功后自己处理打开的标签。 这一稿其实已定稿时转交定稿删除流程（它有自己的确认与投影清理），此时返回 false。 单章视图的章节操作用它。
+
+### `src/components/panels/sidebar/finalized-chapter-deletion.ts`
+
+- `consequence`：删除进回收站（ADR-0025）：不推连续性水位，所以不说要点会待更新，只说后面的章节可能依赖这一章的情节。
+
+### `src/components/stage/trash/TrashDialog.tsx`
+
+- `PurgeAsk`：确认框描述的是弹出那一刻的作品和回收站，确认时只对这些生效。
+- `TrashDialog`：回收站：每次删除一项，可恢复、重试清理、彻底删除；读不全的项单独列出，不挡其余各项。
+
+### `src/components/stage/trash/trash-actions.ts`
+
+- `restoredMessage`：恢复成功后的说明。放回原位时，删除那会儿作者在软件外改过的 txt 是留着的（ADR-0025 第 8 条）， 重发的实体稿换了文件名；主进程不告诉界面这次有没有发生，所以按条件说。
+- `purgeTrash`：彻底删除指定的项，或清空回收站。确认由调用方先做；session 与 emptying 都取自弹出确认框那一刻： 之后换了作品就不删，之后才进回收站的项也不删。
+- `emptiedMessage`：只删了确认时的那几项，确认之后又进来的还在，所以重读一次，真空了才说已清空。

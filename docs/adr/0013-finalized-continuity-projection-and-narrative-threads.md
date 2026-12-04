@@ -101,3 +101,19 @@
 ### `electron/services/main-generation-owner.ts`
 
 - `listContinuitySuggestions`：读时把结果落进建议表，崩溃后重开也只会补齐同一份。
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/services/workflows/chapter-context-readers.ts`
+
+- `ACTIVE_THREAD_CONTEXT_MAX_CHARS`：写正文与编辑器共用的本章材料读取。每块都只取到 chapterNumber 为止。
+- `listRelevantNarrativeThreads`：读取失败返回 null，与没有相关线索区分开。
+- `activeNarrativeThreadBlock`：证据只取本章之前定稿的章。
+
+### `src/services/workflows/chapter-materials.ts`
+
+- `ending`：上一章结尾是本章续写的时点锚点，必进定稿块，不依赖模型上次定稿时给出的证据位置； 与 candidatePassages 的必需前驱同一写法。结尾不是证据，不计入 locatedEvidence。
+
+### `src/services/workflows/commands/finalize-chapter.command.ts`
+
+- 兼容已有蓝图项目；作者原稿无蓝图时，权威事实仍已由定稿投影保存。

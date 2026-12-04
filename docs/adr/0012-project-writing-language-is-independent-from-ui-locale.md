@@ -111,3 +111,17 @@
 ### `electron/repositories/character-roster-repository.ts`
 
 - `renderedMarkdown`：写作语言变更后，已 ready 的名单仍按提交时语言的投影读取。
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/components/editor/use-draft-actions.ts`
+
+- `reviewDimensions`：审稿的检查维度。promptLabel 是交给工作流的固定中文名，不随界面语言变化。
+
+### `src/services/workflows/batch-chapter-workflow.ts`
+
+- `locale`：任务面板中的章节名称跟随应用界面语言
+
+### `src/services/workflows/chapter-workflow.ts`
+
+- `uiLocale`：uiLocale 取启动入口当时可见的界面语言。（原文：Visible interface locale captured by the launcher.）

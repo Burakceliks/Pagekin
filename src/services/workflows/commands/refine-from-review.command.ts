@@ -38,10 +38,8 @@ Output the complete revised chapter as plain prose only, without a preface, expl
 export interface RefineFromReviewParams extends ReviewRevisionCommandSource {
   confirmedReviewContent?: string
   reviewSourceId?: number
-  /** @deprecated Only the persisted confirmation is a revision input. */
   reviewReport?: string
   reviewFileName?: string
-  /** @deprecated Author guidance is read from the persisted confirmation. */
   userRefinePrompt?: string
 }
 

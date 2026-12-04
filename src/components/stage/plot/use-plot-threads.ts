@@ -135,10 +135,6 @@ export interface BoundEventCandidate extends NarrativeThreadEventCandidate {
   chapterNumber: number
 }
 
-/**
- * 剧情树与伏笔线索的数据：线索计划的增删改、定稿事件确认、剧情树生成与清除、AI 候选与生成记录恢复。
- * 「剧情与伏笔」页用它；危险操作的确认由页面呈现。
- */
 export function usePlotThreads(projectKey: string, {
   initialView = 'plans',
   viewRequest,
@@ -487,7 +483,6 @@ export function usePlotThreads(projectKey: string, {
     if (plotBusy || aiBusy) return
     if (mode === 'event' && (eventPlanId === null || eventDraftId === 0)) return
     setAiMode(mode)
-    // 沿用作者已选、仍可用的模型；没有选过或已不可用时才回到默认。
     setAiModelId(current => generationModels.some(model => model.id === current) ? current : fallbackModelId)
     if (mode === 'plan') setAiBlueprintChapter(blueprints[0]?.chapterNumber ?? 0)
     setPlanCandidates([])
@@ -599,7 +594,6 @@ export function usePlotThreads(projectKey: string, {
     }
   }
 
-  /** 保存新建或编辑中的线索计划，成功时返回 true。 */
   const savePlan = async (): Promise<boolean> => {
     const session = captureProjectSession(useProjectStore.getState().currentProject)
     if (!session || !isProjectSessionPath(session, projectKey) || busy) return false
@@ -656,7 +650,6 @@ export function usePlotThreads(projectKey: string, {
       if (!result.success) {
         const failure = resultFailure(result)
         if (!isProjectSessionCurrent(session)) return
-        // 登记过的码在表单里说明原因，作者改完可直接重试。
         if (failure && failure.code !== 'PLOT_THREAD_WRITE_FAILED') setEventError(failureText(currentInterfaceLocale(), failure))
         else toast.error(text('保存定稿事件失败', 'Could not save finalized event'))
         return
@@ -677,7 +670,6 @@ export function usePlotThreads(projectKey: string, {
   }
 
 
-  /** 复制原运行的结果：有结构化结果时复制 JSON，否则复制原运行的候选或产物文字。 */
   const copyOriginalResult = async () => {
     if (!graphRecovery) return
     await navigator.clipboard.writeText(graphRecovery.result

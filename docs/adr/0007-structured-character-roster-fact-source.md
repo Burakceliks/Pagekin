@@ -220,3 +220,76 @@
 
 - `factsHash`：factsHash 按实际行计算，涵盖退休身份和作者状态，不采用元表的存储哈希。（原文：Actual rows, including retired identities and author state, not stored meta.fact_hash.）
 - `receipt`：首次确认和每次持久化重放须返回相同 JSON 表示。（原文：Return the same JSON representation on the first ACK and every persisted replay.）
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/components/characters/use-pending-character-proposals.ts`
+
+- `usePendingCharacterProposals`：定稿或导入产生的待处理角色决策：列出、检查、接受、拒绝。
+- 名单卡片上可能有未保存的改名和草稿，关系目标只按已保存的角色解析。
+
+### `src/components/dialogs/use-architecture-confirm-form.ts`
+
+- 前置校验 2：如果勾选了角色名单（意味着将重新生成角色卡），则必须确保蓝图为空
+
+### `src/components/editor/ArchFileViewer.tsx`
+
+- `castTextForView`：名单全文由主进程按名单生成，开头的「# 角色图谱」标题是持久投影的一部分（改它会让既有作品的投影校验全部失配）， 只在查看时去掉，标签与视图头已写明「角色名单全文」。
+- 旧项目只可显式安全修复；不再从 Markdown 标题/排版提取角色卡。
+
+### `src/components/editor/use-architecture-overview.ts`
+
+- 故事前提、世界观、情节大纲的正式内容；角色名单以角色卡为准，不在这里。
+
+### `src/services/workflows/architecture-workflow.ts`
+
+- `migrateLegacyCharacterRoster`：旧角色名单迁移的显式、安全入口。它会根据持久化状态执行“旧 Markdown 迁移”为结构化名单，或“已有角色卡采用”为只读投影；正常角色架构不会 启动 Markdown 提取。
+
+### `src/services/workflows/blueprint-character-sync.ts`
+
+- `syncBlueprintCharacterCandidates`：角色候选同步必须使用确切的持久蓝图操作，渲染端角色名不构成写名单授权。（原文：Stage the exact durable directory operation. Renderer names never authorize roster writes.）
+
+### `src/services/workflows/chapter-context-readers.ts`
+
+- `unavailable`：名册读不出或来源待修，text 只是一句说明。
+- `card`：旧名被另一角色复用时无法判断蓝图指谁，宁可不注入也不注入错的档案或中断写稿。
+
+### `src/services/workflows/character-card-fields.ts`
+
+- `CHARACTER_ARRAY_KEYS`：名单发现与落库规整必须共用同一套角色字段别名。（原文：Canonical aliases shared by roster discovery and persistence normalization.）
+
+### `src/services/workflows/character-card-normalizer.ts`
+
+- `mergeRawCharacterCards`：角色身份以架构为准，模型可补充卡片，不能覆盖显式角色定位或因提前停笔漏掉来源角色。（原文：The architecture is the identity source of truth. A model card may enrich it, but must not replace an explicit architecture role or remove a source character because the local model stopped early.）
+- `extractCompleteCharacterCards`：自动提取前须从架构确定应存在的角色，否则部分模型结果可能覆写同名手工卡，不得保存。（原文：This is the persistence boundary for automatic extraction. If the source architecture cannot tell us who must exist, a partial model response is not safe to save because `character-save-all` may overwrite matching manual cards.）
+- `parseCharacterProposalCards`：提案解析保留独立来源记录，显示名不构成身份键。（原文：Proposal parsing preserves separate source records. A display name is never an identity key.）
+
+### `src/services/workflows/character-proposal-preview.ts`
+
+- `defaultCharacterProposalSelections`：角色建议只有经过作者显式批准和主进程校验后才能产生写入效果。（原文：Suggestions become effects only after the explicit approval step and main validation.）
+- `adoptableRelationships`：按落库后的两端去掉自指和重复：主进程遇到任一条都会拒绝整批。
+
+### `src/services/workflows/character-roster-parser.ts`
+
+- `collectNumberedCharacterBlocks`：`character_dynamics` explicitly permits numbered/list paragraphs such as `1. 姓名/代号：...` under a role section. Treat only those explicit name-field boundaries as cards; free-form prose stays outside the roster.
+
+### `src/services/workflows/commands/architecture.command.ts`
+
+- `MIN_CHARACTER_SLOTS`：不可由设置页模板覆盖的结构契约。用户仍可调整角色创作指导，但角色身份 不再依赖 Markdown 标题或后续第二次模型提取。
+
+### `src/services/workflows/commands/import-inference-contract.ts`
+
+- `people`：导入中每次人物出现都作为独立候选，同一显示名可能指另一人，须完整传到批准边界。（原文：An occurrence is a candidate, not a name-keyed identity. A shared label may refer to another occurrence and must reach the approval boundary intact.）
+- `nameOccurrences`：首轮卡片加 otherCharacters 里每个名字出现的次数。同名的人可能还没有卡，自指要按这个数判断。
+
+### `src/services/workflows/commands/planning-material.command.ts`
+
+- `planningMaterialCharacterRecords`：创作资料的每一条提取记录都保留其来源内身份，同名不足以证明是同一人。（原文：Each extraction record keeps its source-local identity; equal names are not evidence of sameness.）
+
+### `src/services/workflows/directory-character-sync-recovery.ts`
+
+- `completed`：同步完成只表示提案已持久暂存，尚未采用进名单；收据由主进程根据操作与提案账本生成。（原文：Completion means the proposal has been durably staged, not adopted into the roster. Main derives the receipt from the operation and proposal ledger.）
+
+### `src/services/workflows/source-selection.ts`
+
+- `characterId`：角色来源身份；未知来源不得被洗成 author。

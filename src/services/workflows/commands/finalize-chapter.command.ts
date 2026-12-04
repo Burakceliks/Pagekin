@@ -70,11 +70,8 @@ export interface FinalizeChapterParams {
   draftContent: string
   chapterNumber: number
   chapterInfo: ChapterInfo
-  /** 批量任务中任一后处理失败即停止，不再继续后续章节 */
   stopOnPostProcessFailure?: boolean
-  /** 标记定稿来源，避免批量任务触发单章的自动打开下一章对话框 */
   eventSource?: 'manual' | 'batch'
-  /** 手动定稿由 DraftEditor 在确认时冻结；batch 则在 workflow session 内构造同等快照。 */
   snapshot?: FinalizationSnapshot
 }
 
@@ -94,20 +91,6 @@ export interface FinalizePostProcessGeneration {
   ): Promise<FinalizedCharacterGenerationReceipt>
 }
 
-// ===== 后处理步骤构建器 =====
-
-/**
- * 构建章节定稿后处理步骤列表
- *
- * 每个步骤都是独立的 PostProcessStep，由 runPostProcessPipeline
- * 统一调度执行、持久化状态、支持单步重试。
- * 导出供 createRepairFinalizeWorkflow 复用。
- *
- * @param project       当前项目信息
- * @param chapterNumber 章节号
- * @param chapterTitle  章节标题
- * @param draftContent  定稿正文内容
- */
 export function buildFinalizePostProcessSteps(
   _project: { path: string },
   chapterNumber: number,
@@ -127,7 +110,6 @@ export function buildFinalizePostProcessSteps(
   const stepLabel = (key: FinalizePostProcessStepKey) => localize(uiLocale, ...FINALIZE_POST_PROCESS_STEP_NAMES[key])
   let generatedChapterNotes: string | undefined
 
-  // ─── 步骤 1: 导入知识库 ───────────────────────────────────────────
   steps.push({
     key: 'kb_import',
     label: stepLabel('kb_import'),
@@ -173,7 +155,6 @@ export function buildFinalizePostProcessSteps(
     },
   })
 
-  // ─── 步骤 2: 本章剧情要点提取 ─────────────────────────────────────
   steps.push({
       key: 'chapter_notes',
       label: stepLabel('chapter_notes'),
@@ -240,7 +221,6 @@ export function buildFinalizePostProcessSteps(
           ))
         }
 
-        // 兼容已有蓝图项目；作者原稿无蓝图时，权威事实仍已由定稿投影保存。
         if (context?.cancelled) throw new WorkflowCancelledError(workflowUiText(context, '工作流已取消', 'Workflow was cancelled.'))
         const result = await ipc.invokeWithProjectSession(
           projectSession,
@@ -266,7 +246,6 @@ export function buildFinalizePostProcessSteps(
       },
     })
 
-  // Model IDs refer only to the identity snapshot frozen by the original finalization.
   steps.push({
     key: 'character_cards',
     label: stepLabel('character_cards'),
@@ -339,7 +318,6 @@ export function buildFinalizePostProcessSteps(
 
 type FinalizationStepKey = 'chapter_notes' | 'character_cards'
 
-/** 本流程认识的错误码去掉 IPC 包装后原样记入步骤，界面展示时再换成可读说明。 */
 function finalizationGenerationError(error: unknown): unknown {
   const code = error instanceof Error ? finalizationStepErrorCode(error.message) : undefined
   return code ? new Error(code, { cause: error }) : error
@@ -357,12 +335,10 @@ export interface RunFinalizePostProcessParams {
   onStepStart?: (label: string) => void
   onlyFailed?: boolean
   retryInvalidResult?: boolean
-  /** 只跑这些步骤；不给时跑全部。 */
   stepKeys?: readonly string[]
   chapterEntities?: readonly string[]
 }
 
-/** One post-process run freezes one model and one budget across notes/cards. */
 export class RunFinalizePostProcessCommand extends BaseWorkflowCommand<PostProcessStatus> {
   constructor(
     private readonly params: RunFinalizePostProcessParams,
@@ -393,7 +369,6 @@ export class RunFinalizePostProcessCommand extends BaseWorkflowCommand<PostProce
     ) {
       throw authorError(context.interfaceLocale, { note: note('定稿正文来源收据已失效，后处理未启动', 'The finalized manuscript source receipt is stale, so post-processing was not started.', '参照していた定稿の本文が最新ではないため、後処理を開始しませんでした。') })
     }
-    // Capture once before the pipeline's withRetry; a transport retry must keep the same failed result.
     const explicit: Partial<Record<FinalizationStepKey, { retryRunId: string; retryOf?: FinalizedCharacterArtifact }>> = {}
     if (this.params.retryInvalidResult) {
       for (const stepKey of ['chapter_notes', 'character_cards'] as const) {
@@ -401,12 +376,10 @@ export class RunFinalizePostProcessCommand extends BaseWorkflowCommand<PostProce
         const recovery = await ipc.invokeWithProjectSession(projectSession, 'finalization-generation:read', {
           slot: { source: this.params.finalizedSource, stepKey },
         })
-        // 章节要点与角色状态共用一个 root，只能看本运行自己的最近一次尝试。
         const latest = recovery?.latestAttempt
         if (!recovery || recovery.effect || !latest || latest.inFlight) continue
         const candidate = (recovery.view.candidates ?? recovery.view.artifacts).at(-1)
         const usable = !latest.failureCode && latest.finishReason === 'stop' && candidate?.status === 'completed' && candidate.compositionEligible
-        // 没有可提交结果时，主进程按 retryRunId 另开运行，用作者现在的分工模型重新生成；能提交的角色状态结果只做校验与写入。
         explicit[stepKey] = { retryRunId: recovery.view.handle.runId,
           ...(usable && stepKey === 'character_cards' ? { retryOf: { artifactId: candidate.artifactId, revision: candidate.revision, textHash: candidate.textHash } } : {}) }
       }
@@ -422,7 +395,6 @@ export class RunFinalizePostProcessCommand extends BaseWorkflowCommand<PostProce
         cancelled: () => generationContext.cancelled,
         onHandle: (handle, modelId) => {
           generationContext.mainGenerationRunHandle = Object.freeze({ ...handle })
-          // 冻结在 data 而不是 generationModelId：同一运行后面的规划阶段（作者原稿反推）要按规划环节选模型。
           generationContext.data.finalizationModelId ??= modelId
           useWorkflowStore.getState().recordRunGenerationModel(generationContext.runId, modelId)
         },
@@ -449,7 +421,6 @@ export class RunFinalizePostProcessCommand extends BaseWorkflowCommand<PostProce
       undefined,
       chapterDrafts.some(draft => draft.status === 'superseded'),
     )
-    // 旧版本的跑批里可能留着现在已没有的步骤（如 style_analysis），跳过它们，只有一步都跑不了时才报错。
     const { stepKeys, onStepStart } = this.params
     const selected = stepKeys ? allSteps.filter(step => stepKeys.includes(step.key)) : allSteps
     const steps = onStepStart ? selected.map(step => ({
@@ -483,8 +454,6 @@ export class RunFinalizePostProcessCommand extends BaseWorkflowCommand<PostProce
   }
 }
 
-// ===== 定稿命令 =====
-
 export class FinalizeChapterCommand extends BaseWorkflowCommand<PostProcessStatus> {
   constructor(private params: FinalizeChapterParams) {
     super()
@@ -514,16 +483,12 @@ export class FinalizeChapterCommand extends BaseWorkflowCommand<PostProcessStatu
     const refinedDraftText = snapshot.content
     if (!refinedDraftText) throw authorError(context.interfaceLocale, { note: note('没有定稿内容', 'There is no content to finalize.', '定稿する本文がありません。') })
 
-    // SQLite 正文、状态和 publication outbox 由主进程在一个事务内提交。这里绝不
-    // 再读取旧数据库正文，也不以 renderer 路径写实体稿。
     this.assertNotCancelled(context)
     const commit = await commitFinalizationSnapshot(snapshot)
     if (!commit.committed || !commit.finalizationId || !commit.contentHash || commit.draftId === undefined) {
       throw workflowMainProcessError(context.interfaceLocale, finalizationFailure(commit), '定稿事务未提交', 'The finalization transaction was not committed.', '定稿を確定できませんでした。')
     }
 
-    // 事实已提交就立即通知 reconciliation；即使实体稿或后处理随后失败，也绝不
-    // 将数据库定稿回滚为 draft，更不能让旧完成结果覆盖后续编辑。
     const { globalEventBus } = await import('../../../shared/event-bus')
     globalEventBus.emit('FINALIZE_COMPLETE', {
       tabId: snapshot.tabId,
@@ -555,7 +520,6 @@ export class FinalizeChapterCommand extends BaseWorkflowCommand<PostProcessStatu
       `Finalized content committed to SQLite and published as a manuscript (Chapter ${snapshot.chapterNumber})`,
     ))
 
-    // 3. 通过 PostProcessPipeline 执行后处理（状态持久化 + 支持重试）
     callbacks.log(uiText(
       '正在启动后台大模型推演系统更新全书状态...',
       'Starting background AI post-processing to update the novel state...',

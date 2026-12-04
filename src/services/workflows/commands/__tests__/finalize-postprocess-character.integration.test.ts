@@ -52,7 +52,6 @@ const commitRequests: unknown[] = []
 let commitFailures = 0
 let characterExecuteFailures = 0
 let changeFieldBeforeCommit = false
-/** 每次提交前按步骤与第几次提交调用，用来制造提交失败或生成期间的数据变化。 */
 let onCommit: ((stepKey: string | undefined, nth: number) => void) | undefined
 const commitsByStep = new Map<string | undefined, number>()
 let actualOwner: ReturnType<typeof createMainGenerationOwner> | undefined
@@ -78,8 +77,6 @@ function owner() {
   })
   return actualOwner
 }
-// The deterministic model double explicitly emits the seeded ID and UTF-16 evidence.
-// The production parser is never allowed to infer this mapping from a name.
 function modelFixtureResponse(content: string) {
   let parsed: { updates?: Array<Record<string, unknown>> }
   try { parsed = JSON.parse(content) } catch { return content }
@@ -963,7 +960,6 @@ describe('#552 换了「定稿后处理」的分工模型后重试角色状态�
   let notesCalls = 0
   let kbImports = 0
   let correct = false
-  /** 修复工作流每次新开一个运行，上下文里没有前一次冻结的模型。 */
   const repairContext = (): WorkflowContext => ({ ...workflowContext, runId: `repair-${Math.random()}`, data: {} })
   const assignFinalization = (modelId: string) => useLLMStore.setState({ stageModelIds: { finalization: modelId } })
 
@@ -1052,7 +1048,6 @@ it('#420 角色状态断流后，用户重试每次只发一次新请求，失�
  expect(initial.steps.character_cards.error).toBe('FINALIZATION_GENERATION_ARTIFACT_REQUIRED')
  const failedAgain = await run(true)
  expect(failedAgain.steps.character_cards.ok).toBe(false)
- // #552：作者重试另开运行，失败时记下的错误码与首跑相同。
  expect(failedAgain.steps.character_cards.error).toBe('FINALIZATION_GENERATION_ARTIFACT_REQUIRED')
  expect(characterCalls).toBe(2)
  const repaired = await run(true)
@@ -1320,7 +1315,6 @@ describe('cast refresh after the character-state step', () => {
 
 describe('#512 自动重试的最后一次提交时项目状态已变：作者再点重试会怎样', () => {
   const content = 'Lin Lan arrives at the harbor.'
-  /** 前两次提交断线，第三次（自动重试的最后一次）提交前发生 change。 */
   const lastAutomaticCommit = (stepKey: string, change: () => void) => {
     onCommit = (stage, nth) => {
       if (stage !== stepKey) return
@@ -1329,7 +1323,6 @@ describe('#512 自动重试的最后一次提交时项目状态已变：作者�
     }
   }
   const finalize = () => command(content).execute({ step: {}, context: workflowContext, callbacks: callbacks() })
-  /** 与卡片上的重试同一套参数。 */
   const retry = (stepKeys: readonly string[]) => command(content, { onlyFailed: true, retryInvalidResult: true, stepKeys })
     .execute({ step: {}, context: workflowContext, callbacks: callbacks() })
 
@@ -1348,7 +1341,6 @@ describe('#512 自动重试的最后一次提交时项目状态已变：作者�
     expect(getProjectDb()!.prepare('SELECT notes FROM blueprints WHERE chapter_number=2').pluck().get()).toBe('Lin Lan hands the brass key to Zhou Yan.')
   })
 
-  // FINALIZED_CHARACTER_CONTEXT_CHANGED 比对的字段，提交前的来源校验已经整组比过，同一条件在这里先以 IDENTITY_CHANGED 拒写。
   it.each(['chapter_notes', 'character_cards'])('%s 生成期间别的章节重新定稿或被删除：重试过不去，角色卡保持原样', async stepKey => {
     lastAutomaticCommit(stepKey, () => invalidateContinuityProjectionFrom(getProjectDb()!, 1))
     const initial = await finalize()

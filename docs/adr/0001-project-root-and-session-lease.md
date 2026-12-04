@@ -290,3 +290,103 @@
 - `assertRequiredExpectedProjectPath`：对可能修改或读取项目数据的通道，调用方必须显式携带冻结的项目身份。
 - `assertProjectFilePath`：使用 realpath 后的项目根与目标比较，拒绝 junction/symlink 指向项目外部。 existing 适用于读取/枚举；writable 适用于允许目标尚未存在的写入/建目录。
 - 先做词法边界检查，避免对明显越界且不存在的路径暴露 ENOENT， 再通过 realpath 检查项目目录内的 junction/symlink 是否实际指向外部。
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/components/characters/use-pending-character-proposals.ts`
+
+- 换开或重开作品后，旧会话的读请求必然被主进程拒绝；新会话会以新的 session 重新读取。
+
+### `src/components/characters/use-pending-state-candidates.ts`
+
+- 换开或重开作品后，旧会话的读请求必然被主进程拒绝；新会话会以新的 session 重新读取。
+
+### `src/components/editor/ArchFileViewer.tsx`
+
+- 同一路径重新打开会产生新 lease；重挂载可隔离旧会话的编辑器临时状态。
+
+### `src/components/editor/use-chapter-blueprints.ts`
+
+- 项目可能在远端读取期间切换；旧项目结果不会进入 commit。
+
+### `src/components/editor/use-character-profile.ts`
+
+- `useCharacterProfile`：角色档案的数据与操作：当前选中的角色、保存（含退出时保存）、删除一位、删除全部、改字段与改名。 确认由调用方负责（角色档案页用危险确认对话框）。调用方在弹出确认前用 beginDelete 冻结项目会话， 确认期间换了项目时删除不会落到新项目上。
+- `beginDelete`：删除前冻结项目会话；没有可删的角色或项目不匹配时为 null。
+
+### `src/components/editor/use-draft-actions.ts`
+
+- `useDraftActions`：一稿草稿的数据与动作：元数据、待合并修稿、审稿记录，以及保存、AI 修稿、AI 审稿、定稿、实体稿重试、修复定稿与修稿合并。 单章视图用它。 所有动作都以标签里的正文为准（含未保存的修改），并在每次异步之后核对项目会话。
+
+### `src/components/editor/use-novel-config-form.ts`
+
+- `novelConfigSessionKey`：同路径项目重新打开时用新的 key 重挂载表单，避免旧会话的保存、生成状态泄漏到新 lease。
+- `applyGeneratedTo`：AI 填充的结果只提交给启动时冻结的会话；作品已切换或重新打开时丢弃。
+
+### `src/components/panels/sidebar/sidebar-file-openers.ts`
+
+- `confirmCurrentProjectSession`：破坏性操作弹出确认前冻结完整项目身份，即使同目录重开也不能沿用旧确认。（原文：Freeze the complete project identity before awaiting a destructive confirmation. A confirmation for the same folder is not transferable to a reopened lease.）
+- 读取期间可能切换项目；旧项目结果不能进入新项目的 Tab。
+
+### `src/components/run/run-failure.ts`
+
+- `isCurrentSessionRun`：运行属于当前打开的这次项目会话；失败提示里的动作只对它生效。
+
+### `src/components/run/use-run-recovery.ts`
+
+- `Loaded`：读到的数据连同读取时的会话一起保存；换了会话，旧数据就不再显示也不能被操作。
+- `useRunRecovery`：运行侧页的恢复区：数据与动作。每个动作开始前确认仍是读取时的那次项目会话， 换了作品或重开过就什么也不做，不把旧会话的恢复写进新会话。
+
+### `src/components/stage/history/StageHistory.tsx`
+
+- `sessionLease`：选的稿与对比只属于这次打开：重新打开作品后各稿重读、最新稿可能已换，留着旧对比会与新页头对不上。 还在读的旧对比不用作废：会话已切换时 readComparison 返回 null，回到「选一稿」。
+
+### `src/components/stage/knowledge/use-knowledge-base.ts`
+
+- 只在换了作品或重新打开时清空；同一次打开里作品数据换成新对象（后台写回设定）不清，未保存的改动留着。
+- `clearAll`：清空当前作品的知识库。session 是作者确认前取下的会话；确认期间换了作品就不清。
+
+### `src/components/stage/run/ImportSuggestions.tsx`
+
+- 读到的建议与错误记着属于哪个会话：会话换了，新会话读完之前不显示旧会话的内容。
+
+### `src/components/stage/write/WriteChapterPopover.tsx`
+
+- `start`：expected 是发起时的那次打开：保存安排后接着开写时，作品已换就不写，蓝图与章号属于原来那部。
+
+### `src/services/workflows/architecture-workflow.ts`
+
+- `projectPath`：启动工作流时所属的项目路径；后续所有步骤均绑定此项目
+- `projectSession`：UI 在异步确认前冻结的完整项目会话。
+- `projectSession`：UI 在异步确认前冻结的完整项目会话。
+- `projectSession`：工厂在捕获配置快照的同一时刻绑定 lease，防止同路径重新打开后复用旧快照。
+
+### `src/services/workflows/batch-chapter-workflow.ts`
+
+- `projectSession`：点击开始时冻结的完整项目 lease，禁止工厂借用当前项目。
+
+### `src/services/workflows/chapter-materials.ts`
+
+- `ChapterMaterialIdentity`：稳定准入需要的项目身份。epoch 与主进程 generation binding 一致，取会话 lease。
+
+### `src/services/workflows/chapter-write-launch.ts`
+
+- `kind: 'stale'`：项目已切换，什么也不做。
+
+### `src/services/workflows/commands/generate-field.command.ts`
+
+- `projectState`：LLM 返回后再次核对冻结项目，禁止把旧项目上下文写入后来切换的项目。
+
+### `src/services/workflows/workflow-draft-meta.ts`
+
+- `readWorkflowDraftMeta`：工作流解析草稿必须显式传启动会话，按路径借用当前租约可能读到同目录重开的作品。（原文：Explicit-session variant of the legacy chapter-workflow draft resolver. Commands use this instead of importing the path-only helper, so a workflow cannot resolve a draft through a newly opened same-path project lease.）
+
+### `src/services/workflows/workflow-project-session.ts`
+
+- `requireWorkflowProjectSession`：取出工作流启动时冻结的项目会话。 工作流中的项目 IPC 不能重新向 renderer 的 currentProject 借用租约； 即使路径文字相同，重新打开同一项目也会得到不同的 leaseId。
+
+### `src/services/workflows/workflow-utils.ts`
+
+- `invokeForProjectSession`：Project-level post-processing is fail-closed: never borrow the active lease. 这里没有界面语言：抛已登记的码，由显示处按界面语言解释（读状态的调用方吞掉失败，流水线入口已先按语言拦过）。
+- `markUnstartedStepsInterrupted`：项目已关时写不进去，由 fenceProjectSession 在下次打开项目时补记。
+- `projectSession`：工作流启动时冻结的会话；工作流调用必须显式提供。

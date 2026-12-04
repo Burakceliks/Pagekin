@@ -18,9 +18,6 @@ import { currentInterfaceLocale, useLocaleStore } from '../../stores/locale-stor
 import { FINALIZE_POST_PROCESS_KEY } from './stage-notice'
 import { postProcessStepName } from '../../shared/run-step-names'
 
-// ==========================================
-// 1. 结构与类型导出 (保留对外的向后兼容)
-// ==========================================
 export type { DraftStatus }
 
 export interface ChapterInfo {
@@ -33,18 +30,13 @@ export interface ChapterInfo {
   keyEvents: string
   suspenseHook?: string
   userGuidance?: string
-  /** 本次单章创作的用户目标字数；未提供时沿用项目默认值。 */
   wordsTarget?: number
-  /** 用户自定义知识库检索关键词（追加到向量搜索 query） */
   knowledgeQueryHint?: string
-  /** 开写时冻结的本章线索硬任务；从恢复记录读回时沿用记录里的值。旧记录没有这一项。 */
   threadTasks?: readonly ChapterThreadTask[]
 }
 
 export interface ChapterWorkflowOptions {
-  /** A frozen Agent-originated model choice for this draft run only. */
   generationModelId?: string
-  /** Visible interface locale captured by the launcher. */
   uiLocale?: Locale
 }
 
@@ -53,7 +45,6 @@ export interface FrozenDraftSourceIdentity {
   readonly chapterNumber: number
   readonly version: number
   readonly status: DraftStatus
-  /** Renderer edit generation captured with the body shown to the author. */
   readonly contentRevision: number
 }
 
@@ -73,16 +64,11 @@ export interface RefineFromReviewParams {
   chapterTitle: string
   draftPath: string
   draftContent: string
-  /** Persisted JSON from the human-confirmation review row. */
   confirmedReviewContent?: string
-  /** ID of the confirmation review row, recorded on the resulting revision. */
   reviewSourceId?: number
-  /** @deprecated Raw AI review text must not become a model instruction. */
   reviewReport?: string
   reviewFileName?: string
-  /** Renderer-owned selection, frozen onto this workflow rather than LLM input. */
   generationModelId?: string
-  /** @deprecated Author guidance is part of the confirmation snapshot. */
   userRefinePrompt?: string
 }
 
@@ -93,7 +79,6 @@ export interface ReviewOnlyParams {
   draftPath: string
   draftContent: string
   sourceDraft: FrozenDraftSourceIdentity
-  /** 审稿维度侧重点（可选） */
   reviewFocus?: string
   reviewCycleId?: string
   expectedMergedHash?: string
@@ -107,10 +92,6 @@ export interface FinalizeOnlyParams {
   draftContent: string
   snapshot?: import('../finalization-snapshot').FinalizationSnapshot
 }
-
-// ==========================================
-// 2. 草稿文件工具函数 (供前端 UI 侧调用)
-// ==========================================
 
 export function getDraftDir(_projectPath: string, chapterNumber: number): string {
   return `ai-novel://draft/ch${chapterNumber}`
@@ -130,7 +111,6 @@ const FINALIZE_SHARED_WRITE_RESOURCE_KEYS = Object.freeze([
   ...FINALIZATION_SHARED_WRITE_RESOURCE_KINDS.map(kind => workflowResourceKey(kind)),
 ])
 
-/** 定稿与修复后处理声明的资源：本章，加上定稿要更新的全书共用资料。定稿入口先按它查占用。 */
 export function finalizeResourceClaims(chapterNumber: number): WorkflowResourceClaims {
   return {
     resourceKeys: Object.freeze([workflowResourceKey('chapter', chapterNumber), ...FINALIZE_SHARED_WRITE_RESOURCE_KEYS]),
@@ -138,7 +118,6 @@ export function finalizeResourceClaims(chapterNumber: number): WorkflowResourceC
   }
 }
 
-/** 审稿与修稿声明的资源：只写本章，读全书设定。审稿、修稿入口保存修改之前先按它查占用。 */
 export function draftAIResourceClaims(chapterNumber: number): WorkflowResourceClaims {
   return {
     resourceKeys: Object.freeze([workflowResourceKey('chapter', chapterNumber)]),
@@ -172,7 +151,6 @@ export async function parseDraftMeta(
     throw authorError(errorLocaleForRun(chapterWorkflowLocale(), currentInterfaceLocale()), { note: note('读取草稿元数据时项目会话与目标路径不匹配', 'The project session does not match the target path, so the draft metadata was not read.', 'プロジェクトのセッションと対象のパスが一致せず、草稿のメタデータを読み込めませんでした。') })
   }
 
-  // 优先处理 ai-novel://draft/{id} 纯数字 ID 格式（DB 化后的标准路径）
   const idMatch = filePath.match(/^ai-novel:\/\/(?:draft|manuscript)\/(\d+)$/)
   if (idMatch) {
     const draftId = parseInt(idMatch[1])
@@ -184,12 +162,10 @@ export async function parseDraftMeta(
     )
   }
 
-  // 兼容旧格式 draft_v(\d+).md 和 ai-novel://draft/ch{N}/v{V}
   const versionMatch = filePath.match(/v(\d+)(?:\.md)?$/)
   if (!versionMatch) return null
   const version = parseInt(versionMatch[1])
 
-  // 提取章节号
   const chMatch = filePath.match(/ch(\d+)/)
   if (!chMatch) return null
   const chapterNumber = parseInt(chMatch[1])
@@ -202,11 +178,6 @@ export async function parseDraftMeta(
   )
   return drafts.find(d => d.version === version) ?? null
 }
-
-// ==========================================
-// 3. 工作流定义映射工厂 (Command 调度层)
-// 将原有的 1500 多行核心面条代码剥离为微内核执行器。
-// ==========================================
 
 export function createChapterWorkflow(
   chapterInfo: ChapterInfo,
@@ -439,8 +410,6 @@ export function createFinalizeWorkflow(
         },
       },
     ],
-    // 定稿界面结算只由携带 immutable snapshot 的 FINALIZE_COMPLETE 完成；不要在
-    // workflow onComplete 中重新读 DB 并打开/覆盖旧 tab。
     onComplete: {
       mode: 'silent',
       message: localize(
@@ -452,10 +421,6 @@ export function createFinalizeWorkflow(
   }
 }
 
-/**
- * 修复定稿后处理工作流 — 当定稿后的三路推演失败时可重跑
- * 从 manuscript/ 读取已定稿内容，重新执行 FinalizeChapterCommand 的后处理部分
- */
 export function createRepairFinalizeWorkflow(
   chapterNumber: number,
   projectPath: string,
@@ -493,7 +458,6 @@ export function createRepairFinalizeWorkflow(
             throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('当前项目已切换，修复已停止', 'The project changed, so repair was stopped.', 'プロジェクトが切り替わったため、修復を停止しました。') })
           }
 
-          // 使用数据库定稿源
           const draftMeta = await ipc.invokeWithProjectSession(
             projectSession,
             'db:draft-get-finalized',
@@ -523,7 +487,6 @@ export function createRepairFinalizeWorkflow(
           if (bp?.title) chapterTitle = bp.title
           if (Array.isArray(bp?.characters)) chapterEntities = bp.characters
 
-          // 按行与整卡重试都按当前状态重算卡上的安排：界面可能还拿着旧状态，重试结果也一样的失败不重跑。
           const { getChapterFinalizeScope, readPostProcessStatus } = await import('./workflow-utils')
           const { planFinalizationRetry } = await import('../../shared/finalization-step-error')
           const current = await readPostProcessStatus(projectPath, getChapterFinalizeScope(chapterNumber), projectSession)
@@ -534,7 +497,6 @@ export function createRepairFinalizeWorkflow(
           let stepKeys = current ? arrange(current.steps) : undefined
           if (stepKeys?.length === 0) throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('没有可以重试的失败步骤，请按各步骤的说明处理。', 'No failed step can be retried. Follow the note on each step.', '再試行できる失敗ステップはありません。各ステップの説明に従ってください。') })
 
-          // 修复运行也冻结一次模型租约，全部 LLM 后处理共享一个预算。
           const { RunFinalizePostProcessCommand } = await import('./commands/finalize-chapter.command')
           const run = (keys: readonly string[] | undefined) => new RunFinalizePostProcessCommand({
             project,
@@ -560,7 +522,6 @@ export function createRepairFinalizeWorkflow(
             stepKeys = [...new Set([...stepKeys, ...afterThisRun])]
           }
 
-          // 后处理修复不会产生新定稿快照，只请求项目资源刷新。
           const { globalEventBus } = await import('../../shared/event-bus')
           globalEventBus.emit('REFRESH_RESOURCE', {
             resources: ['fileTree', 'drafts'],

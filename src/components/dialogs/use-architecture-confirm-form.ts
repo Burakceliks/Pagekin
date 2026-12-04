@@ -8,10 +8,6 @@ import { ipc } from '../../services/ipc-client'
 import { assertPlanningActionRange, DEFAULT_PLANNING_ACTION_CHAPTERS, DEFAULT_PLANNING_TARGET_UNITS, parsePlanningTargetUnits, PLANNING_ACTION_CHAPTER_LIMIT, PLANNING_TARGET_UNITS_LIMIT, plotOutlineLastChapter, plotOutlineNextChapter, plotOutlineRangeEffect, type PlotOutlineRangeEffect, type PlotOutlineRangeSource } from '../../shared/plot-outline-contract'
 import { displayedErrorMessage } from '../../i18n/app-errors'
 
-/**
- * 每节在本次生成里的结果：已有内容且勾选为覆盖，未勾选为保留，还没有内容为新生成。
- * 情节大纲按主进程的判定（plotOutlineRangeEffect）：替换已有的章为覆盖，紧接已有章节往后写为续写，后台会拒绝的范围为无效。
- */
 export type ArchStepMark = 'overwrite' | 'keep' | 'new' | 'continue' | 'invalid'
 
 const MARK_TEXT: Record<ArchStepMark, readonly [string, string]> = {
@@ -25,13 +21,10 @@ const MARK_TEXT: Record<ArchStepMark, readonly [string, string]> = {
 export interface ArchitectureConfirmFormOptions {
   isOpen: boolean
   onClose: () => void
-  /** 每节是否已有内容：决定覆盖还是新生成、角色名单是否要重新生成角色卡。 */
   archStatus: Record<string, boolean>
-  /** 每节是否已确认（与架构页徽标同一判定）：决定状态文字与默认勾选；不传时按 archStatus。 */
   confirmed?: Record<string, boolean>
   initialSelectedSteps?: ArchStepKey[]
   initialSynopsisRange?: { from: number; to: number } | null
-  /** 数据库里的正式大纲，主进程开跑时拿它判定范围；未保存的编辑不算。 */
   synopsisSource: PlotOutlineRangeSource
   onConfirm: (
     selectedSteps: ArchStepKey[],
@@ -41,7 +34,6 @@ export interface ArchitectureConfirmFormOptions {
   ) => Promise<void>
 }
 
-/** 架构确认对话框的表单：步骤勾选、大纲范围、每章目标字数、作者指导与提交前校验。架构阶段与架构文档页的生成对话框共用。 */
 export function useArchitectureConfirmForm({
   isOpen, onClose, archStatus, confirmed = archStatus, initialSelectedSteps, initialSynopsisRange = null, synopsisSource, onConfirm,
 }: ArchitectureConfirmFormOptions) {
@@ -49,7 +41,6 @@ export function useArchitectureConfirmForm({
   const text = useLocaleStore(s => s.text)
   const t = useLocaleStore(s => s.t)
 
-  // 默认：未确认的全部勾选；或使用 initialSelectedSteps 覆盖
   const [checked, setChecked] = useState<Record<ArchStepKey, boolean>>(() => {
     return createDefaultArchitectureSelection(confirmed, initialSelectedSteps)
   })
@@ -75,8 +66,6 @@ export function useArchitectureConfirmForm({
     return () => { disposed = true; setPreferenceLoading(true) }
   }, [isOpen])
 
-  // 每次弹窗打开时重置选中状态；续批入口只勾情节大纲并预填起止章：同批再生成别的节会改变大纲的源事实，续批会被后台拒绝。
-  // 其余入口的大纲范围默认接着已有大纲往后写，接不上时从第 1 章起
   const resetChecked = useCallback(() => {
     const defaults = initialSynopsisRange
       ? { premise: false, characters: false, worldbuilding: false, synopsis: true }
@@ -113,19 +102,16 @@ export function useArchitectureConfirmForm({
 
   const rangeFilled = Boolean(checked.synopsis && synopsisFrom.trim() && synopsisTo.trim()
     && Number.isSafeInteger(from) && Number.isSafeInteger(to) && from >= 1 && to >= from)
-  // 超过单批上限或全书章数的范围，主进程开跑前就会拒绝，对话框里直接判无效。
   const outOfBounds = rangeFilled && (to - from + 1 > PLANNING_ACTION_CHAPTER_LIMIT || (totalChapters > 0 && to > totalChapters))
   const boundsIssue = t('error.plotOutlineRangeOutOfBounds', {
     totalChapters,
     limit: totalChapters > 0 ? Math.min(PLANNING_ACTION_CHAPTER_LIMIT, totalChapters) : PLANNING_ACTION_CHAPTER_LIMIT,
   })
 
-  /** 这一批交给主进程会怎样；范围本身不完整或越界时为 null，由提交时的范围校验报错。 */
   const synopsisEffect: PlotOutlineRangeEffect | null = rangeFilled && !outOfBounds
     ? plotOutlineRangeEffect(synopsisSource, { from, to })
     : null
 
-  /** 选定范围为什么会被主进程拒绝；能开跑时为 null。 */
   const synopsisRangeIssueText = (): string | null => {
     if (outOfBounds) return boundsIssue
     if (synopsisEffect?.kind !== 'invalid') return null
@@ -140,7 +126,6 @@ export function useArchitectureConfirmForm({
   }
   const synopsisRangeIssue = synopsisRangeIssueText()
 
-  /** 选定范围的说明：覆盖哪几章、哪几章原样保留；续写接在哪一章之后。 */
   const synopsisEffectNote = (): string | null => {
     if (!synopsisEffect) return null
     if (synopsisEffect.kind === 'continue' && synopsisEffect.after === 0) return text(`接在序章之后写第 ${from}–${to} 章，序章不动。`, `Chapters ${from}–${to} follow the prologue; the prologue stays as it is.`)
@@ -170,7 +155,6 @@ export function useArchitectureConfirmForm({
     return synopsisEffect.kind
   }
 
-  /** 标记文字；情节大纲覆盖的是部分章节时写明是哪几章。 */
   const markLabel = (key: ArchStepKey): string => {
     const mark = stepMark(key)
     if (key === 'synopsis' && mark === 'overwrite' && synopsisEffect?.kind === 'overwrite' && !synopsisEffect.whole) {
@@ -179,7 +163,6 @@ export function useArchitectureConfirmForm({
     return text(...MARK_TEXT[mark])
   }
 
-  /** 状态文字：已确认；有内容但未确认（大纲没写完或被打断、名单待修复）为不完整，与架构页徽标同一叫法；没有内容或大纲只有序章为待生成。 */
   const statusLabel = (key: ArchStepKey): string => {
     if (confirmed[key]) return text('已确认', 'Confirmed')
     const prologueOnly = key === 'synopsis' && plotOutlineLastChapter(synopsisSource.synopsis) === 0
@@ -198,7 +181,6 @@ export function useArchitectureConfirmForm({
     if (noneSelected) return
     setIsConfirming(true)
     try {
-      // 前置校验 1：小说配置是否填写
       const configGuard = guardArchitectureGeneration()
       if (!configGuard.ok) {
         // i18n-exempt: 前置校验的 message 是 workflow-guards 按界面语言写好的句子，不是报错原文
@@ -206,7 +188,6 @@ export function useArchitectureConfirmForm({
         return
       }
 
-      // 范围合法性（超出总章数或起大于止）
       const resolution = resolveSynopsisRange()
       if (!resolution.ok) {
         // i18n-exempt: resolveSynopsisRange 的 message 是本文件按界面语言写好的范围说明
@@ -214,7 +195,6 @@ export function useArchitectureConfirmForm({
         return
       }
 
-      // 前置校验 2：如果勾选了角色名单（意味着将重新生成角色卡），则必须确保蓝图为空
       if (selectedSteps.includes('characters') && archStatus.characters) {
         const charGuard = await guardCharacterRegeneration()
         if (!charGuard.ok) {

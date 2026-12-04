@@ -7,7 +7,6 @@ import type { GlobalConfig } from '../../shared/ipc-channels'
 
 type SwitchKey = 'autoOpenNextChapterAfterFinalize' | 'backgroundStageNotifications'
 
-/** 键缺省时取 fallback。 */
 export function useConfigSwitch(key: SwitchKey, fallback: boolean, failure: (reason: string) => string) {
   const [enabled, setEnabled] = useState(fallback)
   const [saving, setSaving] = useState(false)

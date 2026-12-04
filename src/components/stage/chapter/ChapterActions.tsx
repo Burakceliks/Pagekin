@@ -58,11 +58,6 @@ interface LatestReview {
 
 type Ask = 'refine' | 'finalize' | 'delete' | 'discard' | 'reopen' | null
 
-/**
- * 章节动作条与它带出的侧页、对话框。主按钮随这一章所处的一步变化：AI 审稿（拆分按钮含检查维度）、按 N 项意见修稿、
- * 完成合并、定稿；直接修稿、删除这一稿、复制本章正文在「更多」里。审稿清单的状态也在这里，
- * 侧页的勾选数与主按钮的「按 N 项意见修稿」是同一份。挂载方以审稿报告的会话键作 key，报告变了清单随之重置。
- */
 export default function ChapterActions({ sheetSlot, tab, stage, chapterNumber, title, draft, facts, review, focus, annotation, switching, whileSwitching }: {
   sheetSlot: HTMLDivElement | null
   tab: EditorTab
@@ -70,11 +65,9 @@ export default function ChapterActions({ sheetSlot, tab, stage, chapterNumber, t
   chapterNumber: number
   title: string
   draft: DraftActions
-  /** 与流程脊同一份的审稿与修稿记录：哪几份待合并修稿还能合并。 */
   facts: ChapterFacts | undefined
   review: LatestReview | null
   focus: boolean
-  /** 批注统一修改进行中：此时打开修稿合并会卸载正文，批注修改会丢。 */
   annotation: AnnotationRevision | null
   switching: boolean
   whileSwitching: (run: () => Promise<void>) => Promise<void>
@@ -108,14 +101,12 @@ export default function ChapterActions({ sheetSlot, tab, stage, chapterNumber, t
   const reviewOptions = useAnchoredLayer('start')
   const reviseOptions = useAnchoredLayer('start')
 
-  // 审稿侧页与运行侧页共用 stage-store 的 sheet，同一时间只开一个：哪个后打开就显示哪个，正文不会被两页挤窄或盖住。
   const reviewSheet = useStageStore(s => s.sheet?.kind === 'review' && s.sheet.filePath === filePath)
   const sheetOpen = Boolean(review) && !focus && reviewSheet
   const setSheet = (open: boolean) => {
     if (open) useStageStore.setState({ sheet: { kind: 'review', filePath } })
     else if (useStageStore.getState().sheet?.kind === 'review') useStageStore.setState({ sheet: null })
   }
-  // 已审稿的稿打开时默认展开审稿侧页，但不抢作者开着的运行侧页；审稿刚完成时单章视图会先收起运行侧页。
   const defaulted = useRef(false)
   useEffect(() => {
     if (defaulted.current || !review || stage !== 'reviewed') return
@@ -136,7 +127,6 @@ export default function ChapterActions({ sheetSlot, tab, stage, chapterNumber, t
   ) : switching ? text('正在切换稿件…', 'Switching drafts…') : null
   const generationModels = models.filter(isGenerationModel)
   const selectedReviseModel = reviseModelId ?? preferredGenerationModelId(models, refinementModelId)
-  // 有几份能合并时取最新的一份；过期的修稿不占主流程，只能查看或丢弃。
   const pending = draft.pendingRevisions.find(revision => revision.id === facts?.mergeable.at(-1))
   const stale = draft.pendingRevisions.filter(revision => facts?.stale.some(entry => entry.id === revision.id))
   const staleReasons = new Set(facts?.stale.map(entry => entry.reason))
@@ -150,15 +140,12 @@ export default function ChapterActions({ sheetSlot, tab, stage, chapterNumber, t
   const finalizeLocked = !draft.canFinalize || olderDraft || switching
   const finalizeHint = olderDraft ? text('先以这一稿重新打开本章', 'Reopen the chapter with this draft first') : null
 
-  // 有待合并的修稿时直接摆出合并视图；作者选了稍后再合并就留在正文，直到再点「打开修稿合并」。
-  // 每份修稿只自动打开一次：正文有未保存修改时打开会被拒绝并提示，不能每次渲染都再提示。
   const { mergeData, openPendingRevision } = draft
   const openRevision = useCallback((revision: RevisionMeta) => {
     setOpened(revision)
     void openPendingRevision(revision)
   }, [openPendingRevision])
   const autoOpened = useRef<number | null>(null)
-  // 批注修改中到的修稿记作已打开过：打开会卸载正文，结束后也不再自动打开，由作者自己点。
   useEffect(() => {
     if (annotating && pending) autoOpened.current = pending.id
   }, [annotating, pending])
@@ -170,10 +157,6 @@ export default function ChapterActions({ sheetSlot, tab, stage, chapterNumber, t
 
   const startReview = () => void draft.review(dims.filter(dim => checkedDims[dim.key]).map(dim => dim.promptLabel).join('、') || undefined)
 
-  /**
-   * 按勾选的意见修稿：清单改过或还没确认就先确认成新快照，再按它启动修稿；失败原因写在侧页里。
-   * 每次等待回来先核对发起时那次打开：换了作品或重新打开后，侧页属于新的那次打开，旧稿的结果不碰它。
-   */
   const revise = async () => {
     if (!selectedReviseModel) {
       checklist.setChecklistError(text('没有可用于文本生成的模型。请在设置中添加或启用一项生成模型。', 'No model can generate text. Add or enable a generation model in Settings.'))
@@ -197,11 +180,8 @@ export default function ChapterActions({ sheetSlot, tab, stage, chapterNumber, t
     }
   }
 
-  // 每条意见都选了不修改时没有可修的，主按钮改为把这些弃修决定确认进审稿记录（旧审稿报告的「确认审稿清单」）。
   const waived = checklist.items.some(item => item.decision === 'waive')
   const confirmWaived = included === 0 && waived && (checklist.editingChecklist || !checklist.confirmed)
-  // 审稿只给了通过或待作者判断的条目时没有可修的，主路径直接到定稿；作者要改什么仍可在侧页添加自己的意见。
-  // 报告读不出结论时不算没有可修的，仍走添加意见。
   const nothingToRevise = checklist.reportRead && included === 0 && !waived && !checklist.items.some(item => item.severity === 'error' || item.severity === 'warning')
   const toVerify = checklist.items.filter(item => item.severity === 'unknown').length
   const nothingToReviseHint = toVerify > 0

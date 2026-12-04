@@ -1527,7 +1527,6 @@ describe('GenerateDirectoryCommand', () => {
   })
 })
 
-// #587 第八轮：作者点了取消之后，蓝图批次以真实的存储或预算失败结束，运行要记失败并带原码；只有取消造成的中止才记已取消。
 describe('GenerateDirectoryCommand：作者点了取消，批次随后失败（真实 workflow-store）', () => {
   const RUN_ID = 'directory-cancel-window-run'
   const storageFailure = () => Object.assign(new Error('生成记录写入失败：磁盘空间不足'), { code: 'GENERATION_STORAGE_FAILED' })

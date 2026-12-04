@@ -80,3 +80,9 @@
 - `readInstalledWritingSkillBundle`：读取已安装 Skill 的附带文件：只读清单列出的文件，逐个比对哈希。 read 返回 null 表示文件不存在，抛错表示不安全或读不到。设置页的列表与生成来源绑定共用这一条判定。
 - `readInstalledSkillFile`：按已安装 Skill 目录读取一个文件，规则与生成来源绑定的读取相同： 路径上任何一段是链接、中间段不是目录、末段不是只有一个硬链接的普通文件，都抛错；不存在返回 null。
 - 不依赖调用方先校验：`.`/`..` 片段一律拒绝，读取不会越出 Skill 目录。
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/services/workflows/commands/base-command.ts`
+
+- `writingSkillStage`：写作 Skill 由显式写作阶段选择，不能从推理策略推断。（原文：Explicit workflow-writing stage. Reasoning strategy never selects a writing skill.）

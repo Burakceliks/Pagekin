@@ -149,3 +149,20 @@ AI 写作助手的普通文件写入只产生助手文件产物，不得以同�
 ### `electron/services/generation-source-binding.ts`
 
 - `agentInput`：Agent 输入只供内部准入，不接受通用 generation:begin 提交。（原文：Internal Agent admission input; never accepted through generic generation:begin.）
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/components/panels/agent/artifact-open.ts`
+
+- `content`：只信任工具执行时冻结在产物上的项目身份，绝不借用点击时的当前项目。
+
+### `src/services/workflows/chapter-workflow.ts`
+
+- `generationModelId`：助手选定的模型仅冻结在本次草稿运行上。（原文：A frozen Agent-originated model choice for this draft run only.）
+
+### `src/services/workflows/creative-workflow-launcher.ts`
+
+- `CreativeWorkflowLaunchOptions`：助手发起写稿时可附渲染端选定的模型，但模型选择不得来自语言模型构造的 CreativeIntent。（原文：A renderer-owned model choice may accompany an Agent-originated draft run. It is intentionally not part of CreativeIntent, which is built from LLM tool arguments.）
+- `assertActive`：assertActive 是登记权威运行前由调用方掌控的最后一个取消检查点。（原文：Last caller-owned cancellation gate before authoritative registration.）
+- `onRegistered`：只有运行已经在权威 store 可见后才能触发 onRegistered。（原文：Called only after the workflow run is visible in the authoritative store.）
+- `launchCreativeWorkflow`：创作意图变成可观察工作流运行须统一经过启动入口。（原文：The sole seam for turning a creative intent into an observable workflow run.）

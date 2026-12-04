@@ -34,7 +34,6 @@ function reject(task: GenerationTask): never {
   throw new TerminalProviderFailureError('GENERATION_CONTEXT_LENGTH_EXCEEDED', rejectedReceipt(task))
 }
 
-/** 服务商以上下文超长拒绝 rejects 命中的请求；其余请求交给 base。 */
 export function contextLengthRejectingDependencies(
   base: WorkflowGenerationRuntimeDependencies,
   rejects: (task: GenerationTask) => boolean = () => true,

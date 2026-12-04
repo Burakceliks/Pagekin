@@ -26,7 +26,6 @@ const READ_FAILED = note(
   '確定済みの章を読み込めなかったため、執筆を開始していません。もう一度お試しください。',
 )
 
-/** 写作一章的表单值：写作弹层只改指导与检索关键词，其余取自蓝图。 */
 export interface ChapterWriteForm {
   chapterNumber: number | ''
   title: string
@@ -62,7 +61,6 @@ export function chapterDefaultWordsTarget(wordsPerChapter: number | undefined): 
   return normalizeChapterWordsTarget(wordsPerChapter, DEFAULT_CHAPTER_WORDS_TARGET)
 }
 
-/** 蓝图里交给写作的字段；出场人物以顿号连接，启动时再按顿号或逗号拆开。 */
 export function blueprintWritePrefill(blueprint: ChapterBlueprint): ChapterWritePrefill {
   return {
     title: blueprint.title,
@@ -74,7 +72,6 @@ export function blueprintWritePrefill(blueprint: ChapterBlueprint): ChapterWrite
   }
 }
 
-/** 从章节蓝图「写作此章」带来的预填参数换成表单值；目标字数取设定里的每章字数，检索关键词留空。 */
 export function chapterWriteFormFromPrefill(prefill: Record<string, unknown>, defaultWordsTarget: number): ChapterWriteForm {
   return {
     chapterNumber: Number(prefill.chapterNumber) || 1,
@@ -107,32 +104,20 @@ export function generationModelError(models: ModelProfile[], selectedModelId: st
 export interface ChapterWriteLaunch {
   session: ProjectSessionContext
   form: ChapterWriteForm
-  /** 作者选的本次模型；为空时取默认生成模型。 */
   generationModelId: string | null
-  /** 设定里的每章字数，表单字数无效时回退到它。 */
   wordsPerChapter: number | undefined
-  /** 一致性预检提醒「仅本次忽略」后重新开始。 */
   ignoreFindingsOnce: boolean
   locale: Locale
 }
 
-/** message 都是按文案语言写好、可以直接给作者看的句子。 */
 export type ChapterWriteOutcome =
-  /** 项目已切换，什么也不做。 */
   | { kind: 'stale' }
-  /** 读不出权威定稿序列，不能确定下一章。 */
   | { kind: 'authority-error'; message: string }
-  /** 模型、章号、前置条件或资源冲突不满足，写明原因。 */
   | { kind: 'blocked'; message: string }
-  /** 上一章还在整理，稍后就能写，不是出错。 */
   | { kind: 'pending'; message: string }
-  /** 一致性预检发现线索，等作者处理；exemptions 一并返回供撤销。 */
   | { kind: 'preflight'; preflight: ConsistencyPreflightResult }
   | { kind: 'started' }
 
-/**
- * 启动单章写作工作流，写作弹层走这里。
- */
 export async function launchChapterWrite({
   session, form, generationModelId, wordsPerChapter, ignoreFindingsOnce, locale,
 }: ChapterWriteLaunch): Promise<ChapterWriteOutcome> {
@@ -165,7 +150,6 @@ export async function launchChapterWrite({
     ) }
   }
 
-  // 前置校验：章节蓝图是否已生成，以及（若篇章>1）前一章是否已定稿
   const guard = await guardChapterWriting(targetChapter, projectPath, session)
   if (!isProjectSessionCurrent(session)) return { kind: 'stale' }
   if (!availableGenerationModelId(useLLMStore.getState().models, generationModelId)) {

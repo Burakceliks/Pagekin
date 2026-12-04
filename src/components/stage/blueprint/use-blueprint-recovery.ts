@@ -14,10 +14,6 @@ import { currentInterfaceLocale, useLocaleStore } from '../../../stores/locale-s
 import { useProjectStore } from '../../../stores/project-store'
 import { currentProjectSessionForPath, isCurrentProjectSession } from '../../editor/use-chapter-blueprints'
 
-/**
- * 蓝图恢复稿标签的数据与两项操作：保存恢复蓝图（只写本地，按冻结的提交快照重试）与继续生成缺少的章节。
- * 会话在标签挂载时冻结：作品换了或重新打开后，保存与继续都拒绝，提示作者重新打开恢复稿。
- */
 export function useBlueprintRecovery(tab: EditorTab, projectKey: string) {
   const text = useLocaleStore(state => state.text)
   const [session] = useState(() => currentProjectSessionForPath(projectKey))
@@ -30,7 +26,6 @@ export function useBlueprintRecovery(tab: EditorTab, projectKey: string) {
   const busyRef = useRef(false)
   const [error, setError] = useState('')
   const currentTab = useEditorStore(state => state.tabs.find(item => item.id === tab.id)) ?? tab
-  /** 作者稿不合蓝图契约时说明哪个字段出了什么问题；主进程经 IPC 拒绝时按登记的码说明。 */
   const failureText = useCallback((reason: unknown) => {
     const shown = currentInterfaceLocale()
     const diagnostic = structuredContractDiagnostic(reason)
@@ -113,7 +108,6 @@ export function useBlueprintRecovery(tab: EditorTab, projectKey: string) {
     finally { busyRef.current = false; setBusy(false) }
   }
 
-  /** 保存终点随标签保留：页面卸载再挂载（切标签）后仍是作者上次选的那一章。 */
   const setEnd = (value: string) => {
     endRef.current = value
     setEndState(value)

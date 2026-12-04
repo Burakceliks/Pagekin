@@ -29,7 +29,6 @@ function snapshotFor(locale: Locale, stage: ImportRunSnapshot['stage']): ImportR
   }
 }
 
-/** master 上写通道失败时回的形状：句子、码，登记过的码另带 failure。 */
 const masterFailure = (code: string, sentence: string) => ({ success: false, error: sentence, errorCode: code, failure: { code } })
 
 async function runImport(snapshot: ImportRunSnapshot, interfaceLocale: InterfaceLocale, replies: Record<string, (...args: unknown[]) => unknown>) {

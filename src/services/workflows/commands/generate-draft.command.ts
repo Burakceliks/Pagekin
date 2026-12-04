@@ -92,7 +92,6 @@ type ChapterHeading = Readonly<{
 function parseChapterHeading(line: string, lineIndex: number): ChapterHeading | null {
   const match = /^\s*(?:(#{1,6})[\t ]+)?(?:第\s*([1-9]\d*)(?:\s*[–—-]\s*([1-9]\d*))?\s*章|Chapters?[\t ]+([1-9]\d*)(?:[\t ]*[–—-][\t ]*([1-9]\d*))?)(?=[\t ]*(?:[:：.．—-]|$))/iu.exec(line)
   if (!match) return null
-  // Bare headings must use the production outline's explicit title separator.
   if (!match[1] && !/^[\t ]*[:：]\s*\S/u.test(line.slice(match[0].length))) return null
   const from = Number(match[2] ?? match[4])
   const to = Number(match[3] ?? match[5] ?? from)
@@ -104,13 +103,7 @@ function parseChapterHeading(line: string, lineIndex: number): ChapterHeading | 
   }
 }
 
-/**
- * Project an explicitly chapter-structured synopsis onto one chapter without
- * cutting any selected section. Ambiguous or unlocatable structures stay
- * verbatim so author facts are never discarded on a guess.
- */
 export function synopsisForDraftChapter(synopsis: string, chapterNumber: number): string {
-  // Quoted examples can contain chapter-like headings; do not interpret them.
   if (/^\s*(?:`{3,}|~{3,})/mu.test(synopsis)) return synopsis.trim()
   const lines = synopsis.trim().split(/\r?\n/u)
   const headings = lines
@@ -168,11 +161,6 @@ function withoutExactParagraphDuplicates(content: string, duplicates: ReadonlySe
 
 const THINKING_TAGS = ['<think>', '</think>'] as const
 
-/**
- * Convert the cumulative raw stream into safe provisional prose. A suffix that
- * could still become a thinking tag is withheld so split tags never flash in
- * the writing panel before the next chunk arrives.
- */
 export function visibleDraftStreamText(rawText: string): string {
   const lower = rawText.toLowerCase()
   let safeEnd = rawText.length
@@ -242,7 +230,6 @@ export interface GenerateDraftCommandDependencies {
 }
 
 export interface GenerateDraftCommandOptions {
-  /** Exact saved draft versions selected by this batch; never inferred as finalized history. */
   readonly selectedCandidateDrafts?: readonly SelectedCandidateDraft[]
   readonly resumeHandle?: MainGenerationRunHandle
   readonly batchId?: string
@@ -268,7 +255,6 @@ type WriterChapterInfo = Pick<ChapterInfo,
   | 'threadTasks'
 >
 
-/** Keep workflow metadata out of both initial and continuation writer prompts. */
 function toWriterChapterInfo(chapterInfo: ChapterInfo, threadTasks: readonly ChapterThreadTask[]): WriterChapterInfo {
   return {
     chapterNumber: chapterInfo.chapterNumber,
@@ -283,7 +269,6 @@ function toWriterChapterInfo(chapterInfo: ChapterInfo, threadTasks: readonly Cha
   }
 }
 
-/** 恢复只认开跑时记下的任务；记录里没有这一项的旧运行不补任务。 */
 function recordedThreadTasks(authorInputs: readonly { id: string; text: string }[]): ChapterThreadTask[] | null {
   const text = authorInputs.find(input => input.id === 'draft:chapter-info')?.text
   if (text === undefined) return null
@@ -293,7 +278,6 @@ function recordedThreadTasks(authorInputs: readonly { id: string; text: string }
 
 const CHARACTER_TIMELINE_INPUT_ID = 'draft:character-timeline'
 
-/** 恢复只认开跑时记下的时间线；旧运行没有这一项，所有角色沿用档案原来的行，提示词才对得上当初的哈希。 */
 function recordedCharacterTimeline(authorInputs: readonly { id: string; text: string }[]): CharacterTimelinePromptLines {
   const text = authorInputs.find(input => input.id === CHARACTER_TIMELINE_INPUT_ID)?.text
   return text === undefined ? {} : JSON.parse(text) as CharacterTimelinePromptLines
@@ -422,10 +406,6 @@ function chapterLengthContractText(writingLanguage: WritingLanguage, targetUnits
   )
 }
 
-/**
- * 固定解释规则与作者原文分开角色；规则只由写作语言、是否有前驱、有无线索任务决定，不随作者原文变化。
- * 首稿、续写、压缩和历史恢复共用规则，但不扩大各次请求的操作范围。
- */
 function chapterExecutionContractText(writingLanguage: WritingLanguage, chapterInfo: WriterChapterInfo): {
   rules: string
   authorItems: string
@@ -466,14 +446,12 @@ ${chapterTimeContinuity('en-US')}` : ''}
   return { rules, authorItems: promptLanguageText(writingLanguage, zhItems, enItems) }
 }
 
-/** 自动续写与压缩修订共用的作者资料块：本章蓝图、全局写作要求、文风、小说配置事实与章节材料。 */
 function draftAuthorMaterialBlock(writingLanguage: WritingLanguage, material: {
   chapterInfo: WriterChapterInfo
   globalGuidance: string
   writingStyle: string
   novelConfigFacts: string
   chapterMaterials: string
-  /** 生成前定稿对账注入块；无对账时为空。 */
   reconciliation?: string
 }): string {
   const reconciliation = material.reconciliation ? `${material.reconciliation}\n\n` : ''
@@ -538,16 +516,11 @@ async function sha256Hex(value: string): Promise<string> {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
-/** Join a visible continuation without allowing a repeated prompt tail to count as new prose. */
 export function appendVisibleDraftContinuation(draft: string, continuation: string,
   version: DraftVisibleTextVersion = DRAFT_VISIBLE_TEXT_VERSION): string {
   return composeDraftVisibleContinuation(draft, continuation, version)
 }
 
-/**
- * 拼进日志与失败说明的原因：只看 message，裸码（含 IPC 前缀）按界面语言说明。不看 error.code，
- * 因为带码的错误（workflowMainProcessError）message 里已经写好了概述，按码替换会丢掉它。
- */
 function shownReason(context: Pick<CommandExecuteParams['context'], 'interfaceLocale'>, error: unknown): string {
   return displayedErrorMessage(context.interfaceLocale, error)
 }
@@ -679,7 +652,6 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
       '  Character timeline could not be read: this chapter uses the latest profile states and is written as usual.',
     ))
     const knowledgeSnapshot = prepared?.knowledgeSnapshot ?? earlyRecovery?.knowledgeSnapshot
-    // Recovery uses the original main snapshot, including retrieval hints outside the writer prompt.
     if (defaultMain && (!knowledgeSnapshot || prepared && knowledgeSnapshot.query !== searchQuery))
       throw new Error('GENERATION_DRAFT_KNOWLEDGE_SNAPSHOT_REQUIRED')
     const sourceDraft = await ipc.invokeWithProjectSession(
@@ -736,10 +708,6 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
     const template = await resolvePromptTemplate(templateKey, projectSession, writingLanguage)
     if (!template) throw authorError(context.interfaceLocale, { note: note('未找到模板: {templateKey}', 'Template not found: {templateKey}', 'テンプレート「{templateKey}」が見つかりません。', { templateKey: authorOwned(templateKey) }) })
 
-    // ==========================================
-    // Prompt 构建——按「稳定前缀 → 可变后缀」排列
-    // 以最大化 LLM 上下文缓存命中率
-    // ==========================================
     const writingStyle = novelConfig.writingStyle?.trim() || ''
     const promptOnlyConfigKeys = new Set([
       'globalGuidance',
@@ -793,13 +761,11 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
     }
     const chapterLengthContract = chapterLengthContractText(writingLanguage, targetChars)
     const promptBuilder = new ChapterPromptBuilder(template, writingLanguage)
-      // ---- 缓存命中区（跨章稳定，前缀对齐）----
       .withArchitecture(architecture)
       .withGlobalGuidance(mergedGuidance)
       .withWritingStyle(writingStyle)
       .withNovelConfig(novelConfigFactsJson)
       .withWordNumber(targetChars)
-      // ---- 章节公共区（首章与后续章都必须完整注入）----
       .withChapterInfo(writerChapterInfo)
       .withCharacterStates('')
       .withFutureBlueprints('')
@@ -824,8 +790,6 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
         `  Located finalized continuity excerpts (${finalized.locatedFactCandidates} ${pluralEn(finalized.locatedFactCandidates, 'candidate')})`,
       ))
       promptBuilder
-        // Old summaries, currentState and previous-ending slots stay empty. One
-        // source-labelled material package is appended below.
         .withGlobalSummary('')
         .withPreviousEnding('')
         .withShortSummary('')
@@ -870,7 +834,6 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
         identity: { projectId: projectSession.projectId, epoch: projectSession.leaseId },
         writingLanguage,
         admission: prepared ? { kind: 'budget', budget: prepared.materialBudget } : earlyRecovery?.materialAdmission ?? DEFAULT_MATERIAL_ADMISSION,
-        // 短细纲是首稿提示词里后追加的生成内容，按它的目标字数预留。时间线有自己的条数上限，不占可选材料的额度。
         nonMaterialUnits: utf8Units(withSkill(composeInitialPrompt('', ''))) + utf8Units(systemRole)
           + utf8Units(draftShortOutlineBlock(writingLanguage, '字'.repeat(DRAFT_SHORT_OUTLINE_UNITS)))
           - characterMaterial.timelineUnits,
@@ -936,7 +899,6 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
         `  Optional material coverage gaps: ${chapterMaterials.omissions.length}`,
       ))
     }
-    // 仅历史恢复沿用已记录的对账块；新 run 直接使用作者材料与定稿事实。
     const prompt = composeInitialPrompt(chapterMaterials.text, '')
     const outlinePrompt = draftShortOutlinePrompt(writingLanguage, prompt)
     const materialDecision = { ...chapterMaterials.decision, promptHash: await hashAuthorText(withSkill(prompt)),
@@ -967,7 +929,6 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
       let acknowledgedPreview = ''
       let replacingPreview = false
       let compositionVersion: DraftVisibleTextVersion = DRAFT_VISIBLE_TEXT_VERSION
-      // 对账输出不是正文：对账请求进行期间不把它的快照显示到写作面板。
       const mainCallbacks = { ...callbacks,
         appendText: (text: string) => { if (!planning) callbacks.appendText(text) },
         ...(callbacks.replaceText ? { replaceText: (text: string) => {
@@ -995,7 +956,6 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
           selectedDraftIds: [...new Set(selectedCandidateDrafts.map(item => item.draftId))],
           selectedFinalizedDraftIds: [...new Set(chapterMaterials.consumedFinalizedSources.map(item => item.draftId))],
           selectedBlueprintChapterNumbers: Array.from({ length: 6 }, (_, index) => this.chapterInfo.chapterNumber + index),
-          // S10B 步骤 3：本次准入的脱敏收据随冻结上下文一起进主进程，并被恢复指纹绑定。
           materialDecision,
           authorInputs,
           ...(this.resumeHandle ? { resumeHandle: this.resumeHandle } : {}),
@@ -1012,7 +972,6 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
           const retryOutline = recovery?.draftShortOutline?.retry?.kind === 'available'
           const outlinedOnly = !!recovery?.draftShortOutline?.completedOutput && !recovery.composition
             && recovery.attemptedPurposes.every(purpose => purpose === DRAFT_SHORT_OUTLINE_PURPOSE)
-          // 对账已完成而首稿尚未发出（如进程在两者之间中断）：沿用记录的对账结果直接生成首稿。
           const reconciledOnly = !!recovery && !recovery.composition && recovery.draftSave.kind === 'absent' && recovery.attemptedPurposes.length > 0
             && recovery.attemptedPurposes.every(purpose => purpose === DRAFT_RECONCILE_PURPOSE)
           const failedBatchView = recovery && this.batchId && recovery.batchId === this.batchId
@@ -1101,8 +1060,6 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
             }
           }
           if (outlined && (outlined.status !== 'completed' || outlined.finishReason !== 'stop' || !outlined.content.trim())) {
-            // 作者取消时请求会被截断着返回，主进程不把取消码交给渲染端；带失败码的是真实失败，照常报短细纲失败。
-            // 重试结果直接来自 IPC，不经过 keepReceiptFailuresOnCancel，所以这里自己分辨。
             if (!outlined.receipt.failureCode) this.assertNotCancelled(context)
             const network = networkFailureNote(outlined.receipt)
             if (network) throw authorError(context.interfaceLocale, { note: network })
@@ -1259,7 +1216,6 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
         throw authorError(context.interfaceLocale, { note: note('新章节开头与上一章结尾存在大段重演，结果未保存。请重新生成，并让本章从上一章已完成事件之后继续。', 'The new chapter substantially replays the previous ending, so it was not saved. Regenerate it and continue after the events already completed in the previous chapter.', 'この章の冒頭で前章の結末を長く繰り返しているため、保存しませんでした。前章で終わった出来事の続きから書くように指示して、生成し直してください。') })
       }
 
-      // 落于数据库
       if (!sameProjectSessionContext(
         projectSession,
         projectSessionContextFromProject(useProjectStore.getState().currentProject),
@@ -1363,7 +1319,6 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
             'Generation could not complete safely. The visible prose was saved as a project recovery candidate and was not added to the draft library.',
           ))
         } catch (persistenceError) {
-          // failureReason 原样进恢复记录供定位；给作者看的说明按界面语言解释登记过的码。
           const failureDetail = shownReason(context, error)
           const persistenceDetail = shownReason(context, persistenceError)
           callbacks.log(uiText(
@@ -1515,7 +1470,6 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
         `  Auto-continuation ${rounds}: currently about ${currentChars}/${params.targetChars} units`,
       ))
 
-      // 续写额度：未到目标时补足剩余篇幅；已到目标（长度截断）时只允许补完断句并收束。两者都不得越过门禁上限。
       const range = draftTargetUnitRange(params.targetChars)
       const remaining = Math.max(0, params.targetChars - currentChars)
       const ceiling = Math.max(0, range.maximum - currentChars)
@@ -1718,11 +1672,8 @@ ${visibleDraft}`,
       `  正文约 ${originalUnits} 字，超出参考上限 ${range.maximum} 字，执行唯一一次压缩修订`,
       `  Draft is about ${originalUnits} units, above the reference maximum of ${range.maximum}; running the single condense revision`,
     ))
-    // 顺序：任务与硬性要求 → 作者资料块 → 篇幅合同 → 待压缩正文；固定执行规则在 system。
     const authorMaterial = draftAuthorMaterialBlock(params.writingLanguage, params)
     const lengthContract = chapterLengthContractText(params.writingLanguage, params.targetChars)
-    // 篇幅现状：告知模型待压缩正文当前长度与需删量（只说“须落入区间”时，模型常原样返回而压缩不足）。
-    // 压缩仅在 originalUnits > range.maximum 时触发，故 cutUnits > 0；ceilUnits 不超过 range.maximum 且必大于 aimUnits。
     const aimUnits = Math.round(params.targetChars * 0.89)
     const ceilUnits = Math.min(range.maximum, Math.max(Math.round(params.targetChars * 1.05), aimUnits + 1))
     const cutUnits = originalUnits - aimUnits
@@ -1801,7 +1752,6 @@ ${params.candidate.text}`,
     return condensed
   }
 
-  // --- 抽取自原文件的辅助方法 ---
   private async readArchitecture(
     projectPath: string,
     projectSession: ProjectSessionContext,
