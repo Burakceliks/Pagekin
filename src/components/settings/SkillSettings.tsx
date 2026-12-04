@@ -197,8 +197,11 @@ export default function SkillSettings() {
   useUnsavedSettings(sourceUrl.trim() !== '' || candidate !== null)
 
   const reload = async (session: ProjectSessionContext | null = projectSession) => {
-    await skillRegistry.loadAll()
-    setSkills(skillRegistry.listAll())
+    try {
+      await skillRegistry.loadAll()
+    } finally {
+      setSkills(skillRegistry.listAll())
+    }
     if (session) {
       const loaded = await loadWritingSkillBindings(session)
       setBindings(loaded.bindings)
@@ -219,7 +222,10 @@ export default function SkillSettings() {
           if (!disposed) setBindings(loaded.bindings)
         } else setBindings({})
       } catch (cause) {
-        if (!disposed) setError(displayedErrorMessage(currentInterfaceLocale(), cause))
+        if (!disposed) {
+          setSkills(skillRegistry.listAll())
+          setError(displayedErrorMessage(currentInterfaceLocale(), cause))
+        }
       }
     })()
     return () => { disposed = true }
@@ -311,8 +317,9 @@ export default function SkillSettings() {
     setError(null)
     try {
       if (projectSession) {
+        const { bindings: current } = await loadWritingSkillBindings(projectSession)
         for (const stage of WRITING_SKILL_STAGES) {
-          if (bindings[stage] === skill.skillId) await saveWritingSkillBinding(projectSession, stage, null)
+          if (current[stage] === skill.skillId) await saveWritingSkillBinding(projectSession, stage, null)
         }
       }
       const result = await ipc.invoke('skills:uninstall-user', skill.metadata.name)
