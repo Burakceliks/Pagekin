@@ -459,4 +459,10 @@ describe('空蓝图恢复稿不宣称保留了候选（#959）', () => {
     const [zhOk] = buildRecoveryEntries({ ...EMPTY_RECOVERY_SOURCES, planning: [mkBlueprint('有内容', '第 1 章 概要')] }, 'zh-CN')
     expect(zhOk.kind === 'planning' && zhOk.note).toContain('已保留候选')
   })
+
+  it('作者已保存过恢复稿时，即使候选为空也不说没保留内容', () => {
+    const saved = { ...mkBlueprint('已保存', '') as { blueprintRecovery: object }, blueprintRecovery: { draft: '', saved: { remainingRange: null } } } as never
+    const [entry] = buildRecoveryEntries({ ...EMPTY_RECOVERY_SOURCES, planning: [saved] }, 'zh-CN')
+    expect(entry.kind === 'planning' && entry.note).toContain('已保留候选')
+  })
 })

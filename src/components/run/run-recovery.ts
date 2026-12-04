@@ -273,7 +273,7 @@ export function outlineSourceChangedNote(recovery: Pick<GenerationRecoveryContex
 export function isBlueprintRecoveryEmpty(
   recovery: Pick<GenerationRecoveryContext, 'blueprintRecovery' | 'plotOutlineRecovery'>,
 ): boolean {
-  return !recovery.plotOutlineRecovery && recovery.blueprintRecovery?.draft.trim() === ''
+  return !recovery.plotOutlineRecovery && !recovery.blueprintRecovery?.saved && recovery.blueprintRecovery?.draft.trim() === ''
 }
 
 function planningEntry(recovery: GenerationRecoveryContext, locale: Locale, earlier: PlanningEntry[] = []): PlanningEntry {
