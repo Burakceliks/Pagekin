@@ -1378,6 +1378,19 @@ describe('蓝图页的恢复稿横幅跟着主进程的判定走（#608）', () 
     invoke.mockImplementation(async (channel: string, ...args: unknown[]) => channel === 'generation:find-blueprint-recovery' ? current : fallback(channel, ...args))
   })
   const banner = () => [...document.querySelectorAll('.pi-notice-title')].find(title => title.textContent === '有一份蓝图恢复稿')
+  const bannerText = () => banner()?.closest('.pi-notice')?.querySelector('.pi-notice-text')?.textContent ?? ''
+
+  it('恢复稿有内容：横幅说恢复出了一部分', async () => {
+    await renderPage()
+    await vi.waitFor(() => expect(bannerText()).toContain('恢复出了一部分'))
+  })
+
+  it('恢复稿为空：横幅不说恢复出了一部分（#959）', async () => {
+    current = { ...current as object, blueprintRecovery: { writeState: 'ready', draft: '', editRange: { from: 15, to: 16 } } }
+    await renderPage()
+    await vi.waitFor(() => expect(bannerText()).toContain('蓝图'))
+    expect(bannerText()).not.toContain('恢复出了一部分')
+  })
 
   it('点「编辑恢复稿」时已经没有可给的恢复稿：不打开，横幅随之消失', async () => {
     await renderPage()
