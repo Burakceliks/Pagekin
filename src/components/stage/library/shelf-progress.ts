@@ -4,7 +4,7 @@ import type { NavigationIntent, WorkStage } from '../../../stores/navigation/nav
 import { focusChapter, landingStage, type ChapterRow, type StageStatus } from '../../../stores/navigation/stage-progress'
 import { CHAPTER_PHASE_TEXT, STAGE_NAMES } from '../stage-text'
 
-type Text = (zh: string, en: string) => string
+import type { LocalizedText as Text } from '../../../i18n/core'
 
 export interface StageBar {
   stage: WorkStage
