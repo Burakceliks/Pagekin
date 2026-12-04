@@ -209,7 +209,7 @@ export default function PromptSettings() {
           value={editingLanguage}
           onChange={(event) => {
             const writingLanguage = event.target.value as WritingLanguage
-            leaveSettings(() => setLanguageSelection({ projectId: projectId ?? null, writingLanguage }))
+            leaveSettings(() => setLanguageSelection({ projectId: projectId ?? null, writingLanguage }), undefined, 'switch-language')
           }}
           className={cn("rounded-md px-2.5 py-1.5 text-xs bg-[var(--paper)] text-[var(--ink)] border border-[var(--rule)]", SETTINGS_FIELD)}
           aria-label={text('编辑的写作语言', 'Writing language to edit')}
