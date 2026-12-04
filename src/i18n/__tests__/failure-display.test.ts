@@ -38,7 +38,7 @@ describe('旧显示入口收到 AuthorError 时显示它的说明', () => {
   })
 
   it('概述接原因：中文用冒号，英文用空格，相同的句子只留一句', () => {
-    const failure: Failure = { note: note('无法导入 {file}', 'Could not import {file}', { file: authorOwned('大纲.md') }), because: { code: 'PROJECT_NOT_OPEN' } }
+    const failure: Failure = { note: note('无法导入 {file}', 'Could not import {file}', '{file} を取り込めません', { file: authorOwned('大纲.md') }), because: { code: 'PROJECT_NOT_OPEN' } }
     expect(failureText(zh, failure)).toBe(`无法导入 大纲.md：${translate(zh, 'error.projectNotOpen')}`)
     expect(failureText(en, failure)).toBe(`Could not import 大纲.md ${translate(en, 'error.projectNotOpen')}`)
     expect(failureText(en, failure, { join: 'colon' })).toBe(`Could not import 大纲.md: ${translate(en, 'error.projectNotOpen')}`)
@@ -47,7 +47,7 @@ describe('旧显示入口收到 AuthorError 时显示它的说明', () => {
   })
 
   it('原因认不出时只显示概述，已登记码按码说明', () => {
-    const summary = note('知识库没有更新。', 'The knowledge base was not updated.')
+    const summary = note('知识库没有更新。', 'The knowledge base was not updated.', 'ナレッジベースは更新されませんでした。')
     expect(failureText(zh, { note: summary, because: reasonOf(new Error('数据库被占用')) })).toBe('知识库没有更新。')
     expect(failureText(en, { note: summary, because: reasonOf(new Error('database is locked')) })).toBe('The knowledge base was not updated.')
     expect(failureText(en, { note: summary, because: reasonOf(new Error('PROJECT_NOT_OPEN')) })).toBe(`The knowledge base was not updated. ${translate(en, 'error.projectNotOpen')}`)
@@ -64,12 +64,10 @@ describe('日文界面的说明（#722）', () => {
     expect(failureText(en, failure)).toBe('Chapter 3 was not saved.')
   })
 
-  it('日文句子之间不加空格，英文概述后照旧空一格', () => {
+  it('日文句子之间不加空格', () => {
     const cause = { code: 'PROJECT_NOT_OPEN' } as const
     expect(failureText(ja, { note: note('未保存。', 'Not saved.', '保存されませんでした。'), because: cause }))
       .toBe(`保存されませんでした。${translate(ja, 'error.projectNotOpen')}`)
-    expect(failureText(ja, { note: note('未保存。', 'Not saved.'), because: cause }))
-      .toBe(`Not saved. ${translate(ja, 'error.projectNotOpen')}`)
   })
 
   it('日文按冒号接原因时用全角冒号，去掉句号', () => {
@@ -85,21 +83,19 @@ describe('日文界面的说明（#722）', () => {
       .toBe(`「甲」：${translate(ja, 'error.projectNotOpen')}`)
   })
 
-  it('按说明实际用的语言接句，不看句末标点', () => {
-    const cause = { code: 'PROJECT_NOT_OPEN' } as const
-    expect(failureText(ja, { note: note('无法导入 {file}', 'Could not import {file}', '{file} を取り込めません', { file: authorOwned('大纲.md') }), because: cause }))
-      .toBe(`大纲.md を取り込めません${translate(ja, 'error.projectNotOpen')}`)
-    expect(failureText(ja, { note: note('无法导入 {file}', 'Could not import {file}', { file: authorOwned('第一章。') }), because: cause }))
-      .toBe(`Could not import 第一章。 ${translate(ja, 'error.projectNotOpen')}`)
+  it('日文说明代入参数后直接接原因', () => {
+    const failure: Failure = {
+      note: note('无法导入 {file}', 'Could not import {file}', '{file} を取り込めません', { file: authorOwned('大纲.md') }),
+      because: { code: 'PROJECT_NOT_OPEN' },
+    }
+    const text = failureText(ja, failure)
+    expect(text).toBe(`大纲.md を取り込めません${translate(ja, 'error.projectNotOpen')}`)
+    expect(text).not.toContain('Could not import')
   })
 
   it('英文界面的句间空格不受句末标点影响', () => {
-    const failure: Failure = { note: note('{name} 未保存', '{name}', { name: authorOwned('第一章。') }), because: { code: 'PROJECT_NOT_OPEN' } }
+    const failure: Failure = { note: note('{name} 未保存', '{name}', '{name} は保存されませんでした。', { name: authorOwned('第一章。') }), because: { code: 'PROJECT_NOT_OPEN' } }
     expect(failureText(en, failure)).toBe(`第一章。 ${translate(en, 'error.projectNotOpen')}`)
-  })
-
-  it('没写日文的说明在日文界面仍显示英文', () => {
-    expect(failureText(ja, { note: note('第 {n} 章没有保存。', 'Chapter {n} was not saved.', { n: 3 }) })).toBe('Chapter 3 was not saved.')
   })
 })
 
@@ -113,7 +109,7 @@ describe('不是受控入口造的说明不显示', () => {
   })
 
   it('空说明当作没写', () => {
-    expect(failureText(zh, { code: 'NETWORK_ERROR', note: note('', '') })).toBe(networkGeneric)
+    expect(failureText(zh, { code: 'NETWORK_ERROR', note: note('', '', '') })).toBe(networkGeneric)
   })
 })
 
