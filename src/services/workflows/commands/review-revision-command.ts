@@ -13,7 +13,7 @@ import { ipc } from '../../ipc-client'
 import { readWorkflowDraftMeta } from '../workflow-draft-meta'
 import { requireWorkflowProjectSession, workflowUiLocale, workflowUiText } from '../workflow-project-session'
 import { assertMateriallyCompleteRevision } from './refinement-completeness'
-import { countDraftUnits, draftTargetUnitRange } from '../../../shared/draft-units'
+import { countDraftUnits, DRAFT_UNIT_NAMES, draftTargetUnitRange } from '../../../shared/draft-units'
 import { throwIfSourceDraftChanged } from '../source-draft-changed'
 import { pluralEn } from '../../../shared/plural-en'
 import { authorError } from '../../../i18n/app-errors'
@@ -228,17 +228,17 @@ export abstract class ReviewRevisionCommand extends BaseWorkflowCommand<string> 
       })
       context.data.refined = receipt.content
       context.data.refinedPath = sourcePath
-      const units = countDraftUnits(receipt.content), target = reviewWordsPerChapter(frozen)
+      const units = countDraftUnits(receipt.content), target = reviewWordsPerChapter(frozen), unit = DRAFT_UNIT_NAMES[frozen.writingLanguage]
       callbacks.log(this.operation === 'refine-from-review'
-        ? text(`审稿修复完成（${units} 字），修订稿版本 r${receipt.index}`,
-          `Review-based revision complete (${units} ${pluralEn(units, 'word')}); revision r${receipt.index} is ready.`)
-        : text(`修稿完成（${units} 字），修订稿版本 r${receipt.index}`,
-          `Revision complete (${units} ${pluralEn(units, 'word')}); revision r${receipt.index} is ready.`))
+        ? text(`审稿修复完成（${units} ${unit.zh}），修订稿版本 r${receipt.index}`,
+          `Review-based revision complete (${units} ${pluralEn(units, unit.en)}); revision r${receipt.index} is ready.`)
+        : text(`修稿完成（${units} ${unit.zh}），修订稿版本 r${receipt.index}`,
+          `Revision complete (${units} ${pluralEn(units, unit.en)}); revision r${receipt.index} is ready.`))
       const sourceUnits = countDraftUnits(frozen.source.content)
       const targetMaximum = draftTargetUnitRange(target).maximum
       const sourceMaximum = draftTargetUnitRange(sourceUnits).maximum
       if (units > targetMaximum || units > sourceMaximum) callbacks.log(text(
-        `第${chapter}章字数超过约定`,
+        `第${chapter}章${unit.zh}数超过约定`,
         `Chapter ${chapter} exceeds the agreed length.`,
       ))
     }
