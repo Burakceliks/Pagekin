@@ -253,4 +253,19 @@ describe('writing skill settings', () => {
     expect(library?.textContent).toContain('长篇连续性与场景推进')
     expect(builtinOptions()).toContain('自然语言润色')
   })
+
+  it('keeps builtin skills listed and shows the error when the project skill folder cannot be checked (#964)', async () => {
+    await act(async () => root?.unmount())
+    invoke.mockImplementation(async (channel: string) => {
+      if (channel === 'fs:check-exists') throw new Error('PROJECT_FILE_READ_FAILED')
+      return ipcResult(channel)
+    })
+    root = createRoot(container!)
+    await act(async () => root?.render(<SkillSettings />))
+
+    await vi.waitFor(() => expect(container?.querySelector('p[role="alert"]')?.textContent).toBeTruthy())
+    const library = container?.querySelector('section[aria-labelledby="writing-skill-library-title"]')
+    expect(library?.textContent).not.toContain('No skills available')
+    expect(container?.querySelector('option[value^="builtin:"]')).not.toBeNull()
+  })
 })
