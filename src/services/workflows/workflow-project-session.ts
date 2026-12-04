@@ -30,13 +30,6 @@ export function workflowUiText(
   return workflowUiLocale(context) === 'en-US' ? enUSText : zhCNText
 }
 
-export function workflowMainProcessError<const Z extends string, const E extends string>(
-  interfaceLocale: ErrorDisplayLocale,
-  error: Failure | undefined,
-  zhCNSummary: Literal<Z>,
-  enUSSummary: Literal<E>,
-  params?: NoteParams,
-): AuthorError
 export function workflowMainProcessError<const Z extends string, const E extends string, const J extends string>(
   interfaceLocale: ErrorDisplayLocale,
   error: Failure | undefined,
@@ -44,17 +37,7 @@ export function workflowMainProcessError<const Z extends string, const E extends
   enUSSummary: Literal<E>,
   jaJPSummary: Literal<J>,
   params?: NoteParams,
-): AuthorError
-export function workflowMainProcessError<const Z extends string, const E extends string, const J extends string>(
-  interfaceLocale: ErrorDisplayLocale,
-  error: Failure | undefined,
-  zhCNSummary: Literal<Z>,
-  enUSSummary: Literal<E>,
-  jaJPSummaryOrParams?: Literal<J> | NoteParams,
-  params?: NoteParams,
 ): AuthorError {
-  const summary = typeof jaJPSummaryOrParams === 'string'
-    ? AuthorNote.copyOf(zhCNSummary, enUSSummary, jaJPSummaryOrParams, params)
-    : AuthorNote.copyOf(zhCNSummary, enUSSummary, jaJPSummaryOrParams)
+  const summary = AuthorNote.copyOf(zhCNSummary, enUSSummary, jaJPSummary, params)
   return authorError(interfaceLocale, error ? { note: summary, because: error } : { note: summary })
 }

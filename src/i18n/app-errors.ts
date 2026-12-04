@@ -780,7 +780,7 @@ function noteText(locale: ErrorDisplayLocale, value: AuthorNote): string | undef
     return translate(locale, value.key as MessageKey, value.params).trim() || undefined
   }
   if (!value.copy) return undefined
-  const template = locale === 'zh-CN' ? value.copy.zh : locale === 'ja-JP' && value.copy.ja ? value.copy.ja : value.copy.en
+  const template = locale === 'zh-CN' ? value.copy.zh : locale === 'ja-JP' ? value.copy.ja : value.copy.en
   return template.replace(/\{(\w+)\}/gu, (whole, name: string) => String(value.params?.[name] ?? whole)).trim() || undefined
 }
 
@@ -790,25 +790,19 @@ function codeText(locale: ErrorDisplayLocale, code: string): string | undefined 
   return known
 }
 
-/** 日文界面下，没写日文的说明退回英文（english）；目录键与码在日文目录里都有。 */
-type Sentence = { readonly text: string; readonly english: boolean }
-
-function sentences(locale: ErrorDisplayLocale, failure: Failure): Sentence[] {
+function sentences(locale: ErrorDisplayLocale, failure: Failure): string[] {
   const note = failure.note && noteText(locale, failure.note)
-  const code = !note && failure.code ? codeText(locale, failure.code) : undefined
-  const own: Sentence | undefined = note
-    ? { text: note, english: locale === 'ja-JP' && failure.note?.copy !== undefined && !failure.note.copy.ja }
-    : code === undefined ? undefined : { text: code, english: false }
+  const own = note ?? (failure.code ? codeText(locale, failure.code) : undefined)
   const rest = failure.because ? sentences(locale, failure.because) : []
-  return own === undefined || rest[0]?.text === own.text ? rest : [own, ...rest]
+  return own === undefined || rest[0] === own ? rest : [own, ...rest]
 }
 
 /** 接法只管本层说明与原因之间那一处，原因内部照常按句子接。 */
 export type FailureJoin = 'sentence' | 'colon' | 'paragraph'
-function joinerAfter(locale: ErrorDisplayLocale, previous: Sentence, join: FailureJoin): string {
+function joinerAfter(locale: ErrorDisplayLocale, join: FailureJoin): string {
   if (join === 'paragraph') return '\n\n'
   if (locale === 'zh-CN') return '：'
-  if (locale === 'ja-JP' && !previous.english) return join === 'colon' ? '：' : ''
+  if (locale === 'ja-JP') return join === 'colon' ? '：' : ''
   return join === 'colon' ? ': ' : ' '
 }
 
@@ -816,7 +810,7 @@ function authoredText(locale: ErrorDisplayLocale, failure: Failure, join: Failur
   const parts = sentences(locale, failure)
   if (parts.length === 0) return undefined
   const dropPeriodBeforeColon = (text: string, joiner: string) => (joiner === '：' ? text.replace(/。$/u, '') : text) + joiner
-  return parts.slice(1).reduce((text, next, i) => dropPeriodBeforeColon(text, joinerAfter(locale, parts[i], i === 0 ? join : 'sentence')) + next.text, parts[0].text)
+  return parts.slice(1).reduce((text, next, i) => dropPeriodBeforeColon(text, joinerAfter(locale, i === 0 ? join : 'sentence')) + next, parts[0])
 }
 
 function unexplained(locale: ErrorDisplayLocale, failure: Failure | undefined, fallback?: string): string {

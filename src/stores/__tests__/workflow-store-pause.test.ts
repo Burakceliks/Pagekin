@@ -1077,7 +1077,7 @@ describe('写作 Skill 快照还在读取时作者点了取消', () => {
   })
 
   it('快照读取本身失败了：即使作者点了取消，也记失败并写明原因', async () => {
-    const finished = await startAndCancelDuringSnapshot(holdSkillSnapshot(authorError(shown('zh-CN'), { note: note('写作 Skill 绑定文件已损坏', 'The writing Skill binding file is damaged.') })))
+    const finished = await startAndCancelDuringSnapshot(holdSkillSnapshot(authorError(shown('zh-CN'), { note: note('写作 Skill 绑定文件已损坏', 'The writing Skill binding file is damaged.', '執筆スキルの関連付けファイルが破損しています。') })))
 
     expect(finished).toMatchObject({ id: 'snapshot-cancel', status: 'failed' })
     expect(failureText(shown('zh-CN'), finished.failure)).toContain('写作 Skill 绑定文件已损坏')
@@ -1135,7 +1135,7 @@ describe('写作 Skill 快照还在读取时作者点了取消', () => {
     await afterSeveralPolls()
     expect(switching.returned()).toBe(false)
 
-    request.fail(authorError(shown('zh-CN'), { note: note('磁盘写入失败', 'The disk write failed.') }))
+    request.fail(authorError(shown('zh-CN'), { note: note('磁盘写入失败', 'The disk write failed.', 'ディスクに書き込めませんでした。') }))
     await switching.done
     await completion
     expect(useWorkflowStore.getState().history[0]).toMatchObject({ id: 'snapshot-import-cancel', status: 'cancelled' })

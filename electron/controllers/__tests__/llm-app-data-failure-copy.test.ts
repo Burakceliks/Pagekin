@@ -41,7 +41,7 @@ vi.mock('../../utils/remembered-dialog', () => ({ showOpenDialogInLastDirectory:
 import { RerankError } from '../../rerank'
 import { displayedErrorMessage, failureText, receivedIpcResult, resultFailure } from '../../../src/i18n/app-errors'
 import { selectCopy, translate } from '../../../src/i18n/core'
-import { note, type Failure } from '../../../src/shared/failure'
+import { note, type Failure, type Literal } from '../../../src/shared/failure'
 import { shown } from '../../../src/i18n/__tests__/shown-locale'
 
 let fixtureRoot = ''
@@ -86,12 +86,12 @@ const locale = () => shown(mocks.locale as InterfaceLocale)
 
 type Received = { success: boolean; failure?: Failure; error?: string }
 
-async function reasonShown(raw: unknown, fallback: readonly [string, string]): Promise<string> {
+async function reasonShown<const Z extends string, const E extends string, const J extends string>(raw: unknown, fallback: readonly [Literal<Z>, Literal<E>, Literal<J>]): Promise<string> {
   const result = receivedIpcResult(await raw) as Received
   expect(result.success).toBe(false)
   if ('failure' in result) {
     const failure = resultFailure(result)
-    return failureText(locale(), failure?.code === 'IPC_HANDLER_FAILED' ? undefined : failure, { fallback: note(...fallback as [never, never]) })
+    return failureText(locale(), failure?.code === 'IPC_HANDLER_FAILED' ? undefined : failure, { fallback: note(...fallback) })
   }
   return displayedErrorMessage(locale(), new Error(result.error || selectCopy(locale(), ...fallback)))
 }
@@ -115,8 +115,8 @@ const providerFails = (response: object) => mocks.generate.mockResolvedValue({ s
 const skillMarkdown = (name = 'safe-prose', body = 'Revise with concrete action.') => `---\nname: ${name}\ndescription: Improve prose.\nversion: 1.0.0\nlanguage: en-US\nstage: refinement\n---\n${body}`
 const SKILL_URL = 'https://github.com/acme/skill/blob/main/SKILL.md'
 const inspectGithub = (url = SKILL_URL) => invoke('skills:inspect-github', url)
-const INSPECT_FALLBACK = ['Skill 检查失败', 'Skill inspection failed'] as const
-const INSTALL_FALLBACK = ['Skill 安装失败', 'Skill installation failed'] as const
+const INSPECT_FALLBACK = ['Skill 检查失败', 'Skill inspection failed', 'スキルを確認できませんでした。'] as const
+const INSTALL_FALLBACK = ['Skill 安装失败', 'Skill installation failed', 'スキルをインストールできませんでした。'] as const
 
 function pickLocal(files: Record<string, string>) {
   const root = fs.mkdtempSync(path.join(fixtureRoot, 'pick-'))
@@ -162,7 +162,7 @@ describe('模型与应用数据控制器失败时作者看不到主进程原文'
       if (String(target).includes('safe-prose')) throw Object.assign(new Error(`EPERM: operation not permitted, rmdir '${String(target)}'`), { code: 'EPERM' })
       return rmSync(target, options)
     })
-    const text = await reasonShown(invoke('skills:uninstall-user', 'safe-prose'), ['Skill 卸载失败', 'Skill uninstall failed'])
+    const text = await reasonShown(invoke('skills:uninstall-user', 'safe-prose'), ['Skill 卸载失败', 'Skill uninstall failed', 'スキルをアンインストールできませんでした。'])
     expect(text).not.toMatch(RAW)
     expect(text).not.toContain(velaHome)
   })
@@ -221,7 +221,7 @@ describe('模型设置失败的说明与 master 逐字相同', () => {
     fs.writeFileSync(modelsPath, '{broken')
     for (const each of ['zh-CN', 'en-US'] as const) {
       mocks.locale = each
-      expect(await reasonShown(invoke('llm:delete-model', 'chat'), ['删除模型失败', 'Could not delete the model.'])).toBe(translate(each, 'error.modelSettingsFileDamaged'))
+      expect(await reasonShown(invoke('llm:delete-model', 'chat'), ['删除模型失败', 'Could not delete the model.', 'モデルを削除できませんでした。'])).toBe(translate(each, 'error.modelSettingsFileDamaged'))
     }
   })
 
@@ -232,7 +232,7 @@ describe('模型设置失败的说明与 master 逐字相同', () => {
     }
     for (const each of ['zh-CN', 'en-US'] as const) {
       mocks.locale = each
-      expect(await reasonShown(invoke('llm:set-stage-model', { stage: 'review', modelId: 'gone' }), ['分工设置没有保存', 'The stage setting was not saved'])).toBe(expected[each])
+      expect(await reasonShown(invoke('llm:set-stage-model', { stage: 'review', modelId: 'gone' }), ['分工设置没有保存', 'The stage setting was not saved', '担当設定を保存できませんでした。'])).toBe(expected[each])
     }
   })
 
@@ -241,8 +241,8 @@ describe('模型设置失败的说明与 master 逐字相同', () => {
     const result = receivedIpcResult(await invoke('llm:delete-model', 'chat')) as Received
     expect(result.success).toBe(false)
     const text = 'failure' in result
-      ? failureText(locale(), resultFailure(result)?.code === 'IPC_HANDLER_FAILED' ? undefined : resultFailure(result), { fallback: note('删除模型失败', 'Could not delete the model.') })
-      : failureText(locale(), resultFailure(result), { fallback: note('删除模型失败', 'Could not delete the model.') })
+      ? failureText(locale(), resultFailure(result)?.code === 'IPC_HANDLER_FAILED' ? undefined : resultFailure(result), { fallback: note('删除模型失败', 'Could not delete the model.', 'モデルを削除できませんでした。') })
+      : failureText(locale(), resultFailure(result), { fallback: note('删除模型失败', 'Could not delete the model.', 'モデルを削除できませんでした。') })
     expect(text).toBe('删除模型失败')
   })
 

@@ -152,7 +152,7 @@ async function shownAtEntry(code: string, locale: 'zh-CN' | 'en-US' | 'ja-JP'): 
   const original = useLocaleStore.getState()
   useLocaleStore.setState({ interfaceLocale: locale, locale: locale === 'zh-CN' ? 'zh-CN' : 'en-US' })
   try {
-    return plotWriteFailureText(result, note(ENTRY_FALLBACK, 'Could not save narrative thread'))
+    return plotWriteFailureText(result, note(ENTRY_FALLBACK, 'Could not save narrative thread', '物語の伏線を保存できませんでした。'))
   } finally {
     useLocaleStore.setState(original, true)
   }
