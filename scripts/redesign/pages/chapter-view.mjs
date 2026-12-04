@@ -57,3 +57,5 @@ export async function finalize(page, chapterNumber, { untilReadOnly = true, befo
 export async function postProcessSteps(page) {
   return postProcess(page).locator('li').evaluateAll(rows => rows.map(row => ({ label: row.querySelector('b')?.textContent, state: row.dataset.state })))
 }
+
+export const lineIndents = editorContent => editorContent.locator('.cm-line').evaluateAll(lines => lines.map(line => [line.textContent, getComputedStyle(line).textIndent]))

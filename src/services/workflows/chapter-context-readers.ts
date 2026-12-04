@@ -7,8 +7,6 @@ import { CHARACTER_STATE_TEXT_FIELDS, type CharacterRosterEntry } from '../../sh
 import { characterTimelinePromptLines, type CharacterTimelinePromptLines } from '../../shared/character-timeline-prompt'
 import { isChapterThreadTaskSchedule, narrativeThreadSchedule, type ChapterThreadTask, type NarrativeThreadView } from '../../shared/narrative-thread'
 
-/** 写正文与编辑器共用的本章材料读取。每块都只取到 chapterNumber 为止。 */
-
 const ACTIVE_THREAD_CONTEXT_MAX_CHARS = 1200
 const ACTIVE_THREAD_CONTEXT_MAX_ITEMS = 6
 
@@ -18,7 +16,6 @@ export interface CharacterProfilesRead {
   timelineUnits: number
   timelineUnavailable: boolean
   rosterRevision?: number
-  /** 名册读不出或来源待修，text 只是一句说明。 */
   unavailable?: true
 }
 
@@ -69,7 +66,6 @@ export async function readCharacterProfiles(
       const named = roster.entries.filter(card => card.name === name)
       const renamed = roster.entries.filter(card => card.name !== name && card.characterId
         && roster.aliases?.some(alias => alias.name === name && alias.characterId === card.characterId))
-      // 旧名被另一角色复用时无法判断蓝图指谁，宁可不注入也不注入错的档案或中断写稿。
       if (renamed.length === 0) for (const card of named) selected.add(card)
       else if (named.length === 0 && renamed.length === 1) selected.add(renamed[0])
     }
@@ -124,7 +120,6 @@ export async function readCharacterProfiles(
   }
 }
 
-/** 读取失败返回 null，与没有相关线索区分开。 */
 export async function listRelevantNarrativeThreads(
   projectPath: string,
   projectSession: ProjectSessionContext,
@@ -151,7 +146,6 @@ export function threadScheduleNote(schedule: ChapterThreadTask['schedule']): { z
     : { zhCN: '本章到期', enUS: 'due this chapter' }
 }
 
-/** 证据只取本章之前定稿的章。 */
 export function activeNarrativeThreadBlock(
   threads: readonly NarrativeThreadView[],
   chapterNumber: number,

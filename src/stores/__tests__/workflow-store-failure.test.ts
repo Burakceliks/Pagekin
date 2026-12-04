@@ -24,7 +24,7 @@ beforeEach(() => {
   useProjectStore.setState({
     currentProject: { id: projectSession.projectId, sessionLease: projectSession.leaseId, name: 'Lighthouse', path: projectSession.projectPath, novelConfig: {} } as never,
   })
-  useWorkflowStore.setState({ activeRuns: [], history: [], globalLogs: [], waitingRuns: {}, currentRun: null, waitingForConfirm: false, waitingAfterStepIndex: -1 })
+  useWorkflowStore.setState({ activeRuns: [], history: [], globalLogs: [], waitingRuns: {} })
 })
 
 async function failedRun(thrown: unknown): Promise<WorkflowRun> {

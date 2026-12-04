@@ -28,9 +28,6 @@ function nativeStage(stage: NativeStage): void {
   } catch { /* Diagnostic sink failures must not change the test. */ }
 }
 
-// Vitest can time out a case without cancelling its native operations. Keep the
-// full case alive until teardown so its handles never race directory removal or
-// the next case's root. The original test timeout still fails the test.
 function nativeCase<T>(operation: (value: T) => Promise<void>): (value: T) => Promise<void> {
   return value => {
     nativeStage('case-enter')
@@ -189,7 +186,6 @@ it.each([false, true])('保全已删除源PDF的全文和全部向量代际：ve
   expect(await search(project, '铜钥匙')).toEqual([expect.objectContaining({ text: '雨夜来信：铜钥匙藏在旧钟后面。', fileName: '已删除原稿.pdf' })])
   nativeStage('search-done')
   expect(fingerprint(source)).toBe(before)
-  // Exact roots can be renamed after all migration-owned table/connection handles close.
   nativeStage('rename-enter')
   fs.renameSync(copy, copy + '-closed')
   nativeStage('rename-done')

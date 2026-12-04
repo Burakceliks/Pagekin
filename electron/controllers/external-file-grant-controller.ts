@@ -89,10 +89,6 @@ function resolveGrantPath(
   })
 }
 
-/**
- * 授权型外部文件入口。这里永远不接受渲染层提供的绝对路径；路径只来自
- * 主进程文件选择器，并被转换为绑定 webContents 的短期授权标识。
- */
 export function registerExternalFileGrantController(
   grants: ExternalFileGrantService = externalFileGrants,
   fileSystem: WindowsSafeFileSystem = windowsSafeFileSystem,

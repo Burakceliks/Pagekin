@@ -37,10 +37,6 @@ export interface BatchChapterProps {
   onClose: () => void
 }
 
-/**
- * 批量创作对话框的表单：起始章、章数、每章目标、完成模式（自动定稿要再确认一次）、本次模型与一致性预检。
- * 批量写稿对话框用它；每次打开都应是新的实例，见对话框的会话包装。
- */
 export function useBatchChapterForm({ isOpen, startChapterNumber, onClose }: BatchChapterProps) {
   const text = useLocaleStore(s => s.text)
   const locale = useLocaleStore(s => s.locale)
@@ -49,7 +45,6 @@ export function useBatchChapterForm({ isOpen, startChapterNumber, onClose }: Bat
   const draftingModelId = useLLMStore(s => routeStageModel('drafting', s).modelId)
   const startWorkflow = useWorkflowStore.getState().startWorkflow
   const addLog = useWorkflowStore.getState().addLog
-  // 允许暂时为空：清空后重新输入时不被立刻填回 1；失焦时与开始写时再规整。
   const [chapterCount, setChapterCount] = useState<number | ''>(1)
   const [chapterWordsTarget, setChapterWordsTarget] = useState<number | ''>(() => (
     normalizeChapterWordsTarget(currentProject?.novelConfig.wordsPerChapter)
@@ -254,7 +249,6 @@ export function useBatchChapterForm({ isOpen, startChapterNumber, onClose }: Bat
     }
   }
 
-  /** 保存或撤销一致性安排：进行中按钮不可再点，失败时在对话框里写明原因。返回是否成功。 */
   const changeArrangement = async (action: ActionName, call: (session: ProjectSessionContext) => Promise<{ success: boolean; error?: string }>) => {
     const session = captureProjectSession(useProjectStore.getState().currentProject)
     if (!session || starting) return false
@@ -272,13 +266,13 @@ export function useBatchChapterForm({ isOpen, startChapterNumber, onClose }: Bat
   }
 
   const saveArrangement = async (finding: PreflightFinding, scope: ExemptionScope) => {
-    const saved = await changeArrangement(['保存一致性安排', 'save the consistency arrangement', '整合性の調整の保存'],
+    const saved = await changeArrangement(['保存一致性安排', 'save the consistency arrangement', '一貫性の調整の保存'],
       session => saveFindingExemption(session, finding, scope, text))
     if (saved) await handleStart(false)
   }
 
   const revokeArrangement = async (exemption: ConsistencyExemption) => {
-    const revoked = await changeArrangement(['撤销一致性安排', 'revoke the consistency arrangement', '整合性の調整の取り消し'],
+    const revoked = await changeArrangement(['撤销一致性安排', 'revoke the consistency arrangement', '一貫性の調整の取り消し'],
       session => ipc.invokeWithProjectSession(session, 'db:consistency-exemption-revoke', exemption.stableFactKey, exemption.chapterNumber, session.projectPath))
     if (!revoked) return
     setConsistencyPreflight(current => current ? {

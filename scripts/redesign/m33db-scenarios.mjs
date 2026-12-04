@@ -18,7 +18,7 @@ function withBook(projectRoot, action) {
 }
 
 export const M33DB_SCENARIOS = {
-  'm33db-discard-write-failed': { model: false, shell: 'stage', setup: async context => {
+  'm33db-discard-write-failed': { model: false, setup: async context => {
     await seedWithCandidate(context)
     withBook(context.samplePath, database => database.exec(`CREATE TRIGGER m33db_fail BEFORE UPDATE ON recovery_candidates
       BEGIN SELECT RAISE(ABORT, 'database disk image is malformed'); END;`))

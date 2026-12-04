@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import * as chapterView from './pages/chapter-view.mjs'
 import * as runSheet from './pages/run-sheet.mjs'
 import * as stage from './pages/stage.mjs'
+import { writeDb } from './f537-scenarios.mjs'
 import { seedStageSample } from './scenarios.mjs'
 import { countUnits, STAGE_SAMPLE, stageChapterTitle } from './stage-sample.mjs'
 
@@ -28,11 +29,19 @@ const seedPendingRevision = context => seedStageSample(context, {
     const review = await invoke(page, 'db:review-create', { baseDraftId: created.id, content: STAGE_SAMPLE.drafts[3].review, expectedSource }, path, session)
     assert.equal(review.success, true, review.failure?.code)
     const revised = content.replace('钟声比往常早了一刻', '钟声比往常早了整整一刻')
-    const revision = await invoke(page, 'db:revision-create', { baseDraftId: created.id, revisionType: 'review-fix', reviewSourceId: review.id,
-      content: revised, wordCount: countUnits(revised), expectedSource }, path, session)
-    assert.equal(revision.success, true, revision.failure?.code)
+    insertPendingRevision(path, { reviewSourceId: review.id, content: revised, expectedSource })
   },
 })
+
+export function insertPendingRevision(projectPath, { reviewSourceId, content, expectedSource }) {
+  writeDb({ samplePath: projectPath }, db => db.transaction(() => {
+    const contentId = db.prepare('INSERT INTO contents (body) VALUES (?)').run(content).lastInsertRowid
+    db.prepare(`INSERT INTO revisions (base_draft_id, revision_index, revision_type, review_source_id, source_draft_chapter_number,
+      source_draft_version, source_draft_status, source_content, content_id, word_count) VALUES (?, 1, 'review-fix', ?, ?, ?, ?, ?, ?, ?)`)
+      .run(expectedSource.id, reviewSourceId, expectedSource.chapterNumber, expectedSource.version, expectedSource.status,
+        expectedSource.content, contentId, countUnits(content))
+  })())
+}
 
 const seedOlderDraft = context => seedStageSample(context, {
   landOnChapter3: false,
@@ -58,7 +67,7 @@ async function annotate(page) {
 }
 
 export const ADOCK_SCENARIOS = {
-  'adock-dock-vs-review': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page, shoot }) => {
+  'adock-dock-vs-review': { model: false, setup: seedStageSample, run: async ({ page, shoot }) => {
     const measured = {}
     await page.setViewportSize({ width: 1028, height: 900 })
     await chapterView.open(page, 3)
@@ -93,7 +102,7 @@ export const ADOCK_SCENARIOS = {
     return measured
   } },
 
-  'adock-copy': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, fake, shoot }) => {
+  'adock-copy': { model: true, setup: seedStageSample, run: async ({ page, fake, shoot }) => {
     const measured = {}
     await chapterView.open(page, 3)
     await page.evaluate(() => {
@@ -122,7 +131,7 @@ export const ADOCK_SCENARIOS = {
     return measured
   } },
 
-  'adock-readonly': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, fake, shoot }) => {
+  'adock-readonly': { model: true, setup: seedStageSample, run: async ({ page, fake, shoot }) => {
     const measured = {}
     fake.replyReview(prompt => prompt.includes(NOTE) ? REVISED : null)
     await chapterView.open(page, 3)
@@ -151,7 +160,7 @@ export const ADOCK_SCENARIOS = {
     return measured
   } },
 
-  'adock-restore-review': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, fake, shoot }) => {
+  'adock-restore-review': { model: true, setup: seedStageSample, run: async ({ page, fake, shoot }) => {
     const measured = {}
     fake.replyReview(prompt => prompt.includes(NOTE) ? REVISED : null)
     await chapterView.open(page, 3)
@@ -179,7 +188,7 @@ export const ADOCK_SCENARIOS = {
     return measured
   } },
 
-  'adock-restore-run': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page, shoot }) => {
+  'adock-restore-run': { model: false, setup: seedStageSample, run: async ({ page, shoot }) => {
     const measured = {}
     await chapterView.open(page, 3)
     await chapterView.reviewSheet(page).waitFor({ state: 'visible' })
@@ -206,7 +215,7 @@ export const ADOCK_SCENARIOS = {
     return measured
   } },
 
-  'adock-restore-empty': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page, shoot }) => {
+  'adock-restore-empty': { model: false, setup: seedStageSample, run: async ({ page, shoot }) => {
     const measured = {}
     await chapterView.open(page, 3)
     await chapterView.reviewSheet(page).waitFor({ state: 'visible' })
@@ -229,7 +238,7 @@ export const ADOCK_SCENARIOS = {
     return measured
   } },
 
-  'adock-restore-empty-commit': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, fake, shoot }) => {
+  'adock-restore-empty-commit': { model: true, setup: seedStageSample, run: async ({ page, fake, shoot }) => {
     const measured = {}
     fake.replyReview(prompt => prompt.includes(NOTE) ? REVISED : null)
     await chapterView.open(page, 3)
@@ -254,7 +263,7 @@ export const ADOCK_SCENARIOS = {
     return measured
   } },
 
-  'adock-lock-revise': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, fake, shoot }) => {
+  'adock-lock-revise': { model: true, setup: seedStageSample, run: async ({ page, fake, shoot }) => {
     const measured = {}
     fake.replyReview(prompt => prompt.includes(NOTE) ? REVISED : null)
     await chapterView.open(page, 3)
@@ -287,7 +296,7 @@ export const ADOCK_SCENARIOS = {
     return measured
   } },
 
-  'adock-lock-merge': { model: true, shell: 'stage', setup: seedPendingRevision, run: async ({ page, fake, shoot }) => {
+  'adock-lock-merge': { model: true, setup: seedPendingRevision, run: async ({ page, fake, shoot }) => {
     const measured = {}
     fake.replyReview(prompt => prompt.includes(NOTE) ? REVISED : null)
     await chapterView.open(page, 3)
@@ -318,7 +327,7 @@ export const ADOCK_SCENARIOS = {
     return measured
   } },
 
-  'adock-lock-reopen': { model: true, shell: 'stage', setup: seedOlderDraft, run: async ({ page, fake, shoot }) => {
+  'adock-lock-reopen': { model: true, setup: seedOlderDraft, run: async ({ page, fake, shoot }) => {
     const measured = {}
     fake.replyReview(prompt => prompt.includes(NOTE) ? REVISED : null)
     await stage.openChapterVersion(page, 3, 1)
@@ -349,7 +358,7 @@ export const ADOCK_SCENARIOS = {
     return measured
   } },
 
-  'adock-reveal': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, fake, shoot }) => {
+  'adock-reveal': { model: true, setup: seedStageSample, run: async ({ page, fake, shoot }) => {
     const measured = {}
     fake.replyReview(prompt => prompt.includes(NOTE) ? REVISED : null)
     await chapterView.open(page, 3)

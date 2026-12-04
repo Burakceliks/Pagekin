@@ -110,7 +110,6 @@ describe('interactive Electron startup', () => {
     mocks.registerIPCHandlers.mockClear()
     mocks.registerMCPHandlers.mockClear()
     mocks.ipcHandle.mockClear()
-    // 每次重新导入 main 都会再套一层注册守卫；还原成未套的 handle，旧模块的守卫才不会拦新模块经 handle() 的注册。
     mocks.ipcMain.handle = mocks.ipcHandle
     mocks.ipcMain.handleOnce = vi.fn()
     mocks.startUpdateRuntime.mockReset()

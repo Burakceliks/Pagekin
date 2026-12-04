@@ -209,7 +209,7 @@ async function prepareProjectTransition(project: ProjectData): Promise<PreparedP
   for (const content of Object.values(editor.draftLedgers)) {
     if (!content) continue
     try { JSON.parse(content) } catch {
-      throw authorError(currentInterfaceLocale(), { note: note('存在无法识别的未保存编辑内容，请先恢复该编辑器', 'An unsaved editor draft could not be read. Restore that editor before continuing.') })
+      throw authorError(currentInterfaceLocale(), { note: note('存在无法识别的未保存编辑内容，请先恢复该编辑器', 'An unsaved editor draft could not be read. Restore that editor before continuing.', '未保存の編集内容を特定できません。先に該当するエディターを復元してください。') })
     }
   }
   const hasEditorDrafts = countUnsavedEditorItemsForProject(
@@ -533,7 +533,7 @@ export const useProjectStore = create<ProjectState>()((set, get) => ({
         return false
       }
       const projectDir = result.projectPath
-      if (!projectDir) throw authorError(currentInterfaceLocale(), { note: note('创建结果缺少项目路径', 'The created project did not report its folder.') })
+      if (!projectDir) throw authorError(currentInterfaceLocale(), { note: note('创建结果缺少项目路径', 'The created project did not report its folder.', '作成したプロジェクトのフォルダーを取得できませんでした。') })
       if (rendererProject && preparedTransition) {
         if (!isPreparedProjectTransitionCurrent(rendererProject, preparedTransition)) return false
         createOpenTransitionAuthorization = {
@@ -685,7 +685,7 @@ export const useProjectStore = create<ProjectState>()((set, get) => ({
         mainOpenWasAccepted = true
         const openedProjectSession = projectSessionContextFromProject(result.project)
         if (!openedProjectSession) {
-          throw authorError(currentInterfaceLocale(), { note: note('主进程未返回有效项目会话，已拒绝绑定项目数据。', 'The main process did not return a valid project session, so project data was not bound.') })
+          throw authorError(currentInterfaceLocale(), { note: note('主进程未返回有效项目会话，已拒绝绑定项目数据。', 'The main process did not return a valid project session, so project data was not bound.', '有効なプロジェクトセッションを取得できず、プロジェクトのデータを関連付けられませんでした。') })
         }
         const draftLedger = readConfigDraftLedger()
         const restored = rebaseProjectEditorDraft(
@@ -1189,7 +1189,7 @@ export const useProjectStore = create<ProjectState>()((set, get) => ({
         if (!preparedTransition || !isPreparedProjectTransitionCurrent(project, preparedTransition)) return false
         if (!await confirmAndCancelProjectWorkflows(projectPath, 'close')) return false
         if (!isPreparedProjectTransitionCurrent(project, preparedTransition)) {
-          throw authorError(currentInterfaceLocale(), { note: note('项目上下文已变化，关闭操作已取消。', 'The project context changed, so the close operation was cancelled.') })
+          throw authorError(currentInterfaceLocale(), { note: note('项目上下文已变化，关闭操作已取消。', 'The project context changed, so the close operation was cancelled.', 'プロジェクトの状態が変わったため、閉じる操作をキャンセルしました。') })
         }
         const result = await ipc.invokeWithProjectSession(projectSession, 'db:close', projectPath)
         requireIpcSuccess(result, ['关闭项目', 'close the project', 'プロジェクトのクローズ'])

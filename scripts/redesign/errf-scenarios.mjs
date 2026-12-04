@@ -73,7 +73,7 @@ async function stopOnActiveTime(context, lang, chapters = 15) {
 }
 
 export const ERRF_SCENARIOS = {
-  'errf-stop-zh': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
+  'errf-stop-zh': { model: true, setup: seedStageSample, run: async context => {
     const stepError = await stopOnActiveTime(context, 'zh')
     await context.page.waitForTimeout(400)
     await context.shoot('errf-stop-zh-card')
@@ -81,7 +81,7 @@ export const ERRF_SCENARIOS = {
     assert.match(stepError, /在导入对话框里点「继续导入」，已提交的批次不会重做/u, stepError)
     return { stepError }
   } },
-  'errf-stop-en': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
+  'errf-stop-en': { model: true, setup: seedStageSample, run: async context => {
     const { page, shoot } = context
     const stepError = await stopOnActiveTime(context, 'en')
     await page.waitForTimeout(400)

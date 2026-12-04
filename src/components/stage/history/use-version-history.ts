@@ -159,7 +159,7 @@ export function useVersionHistory(projectKey: string) {
       content,
       wordCount: countDraftUnits(content),
     }, projectSession.projectPath)
-    if (!created.success) throw authorErrorOr(currentInterfaceLocale(), draftWriteFailure(created), note('没有新建回滚草稿', 'the rollback draft was not created'))
+    if (!created.success) throw authorErrorOr(currentInterfaceLocale(), draftWriteFailure(created), note('没有新建回滚草稿', 'the rollback draft was not created', '巻き戻し用の草稿は作成されませんでした。'))
     if (!isProjectSessionCurrent(projectSession)) return null
     const refreshed = await loadVersions(selectedChapter)
     return { version: refreshed.find(version => version.id === created.id)?.version ?? null, created: true }

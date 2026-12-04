@@ -31,9 +31,9 @@ const openVersionMenu = async (page, { hoverSecond }) => {
 }
 
 export const I676_SCENARIOS = {
-  'i676-version-menu': { model: false, shell: 'stage', setup: seedTwoDrafts, run: ({ page }) => openVersionMenu(page, { hoverSecond: true }) },
-  'i676-version-menu-idle': { model: false, shell: 'stage', setup: seedTwoDrafts, run: ({ page }) => openVersionMenu(page, { hoverSecond: false }) },
-  'i676-tab-menu': { model: false, shell: 'stage', setup: seedTwoDrafts, run: async ({ page }) => {
+  'i676-version-menu': { model: false, setup: seedTwoDrafts, run: ({ page }) => openVersionMenu(page, { hoverSecond: true }) },
+  'i676-version-menu-idle': { model: false, setup: seedTwoDrafts, run: ({ page }) => openVersionMenu(page, { hoverSecond: false }) },
+  'i676-tab-menu': { model: false, setup: seedTwoDrafts, run: async ({ page }) => {
     await chapterView.open(page, 4)
     await page.getByRole('button', { name: '标签操作' }).click()
     const items = page.getByRole('menu', { name: '标签操作' }).getByRole('menuitem')

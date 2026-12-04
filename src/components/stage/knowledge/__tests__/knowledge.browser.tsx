@@ -264,7 +264,7 @@ describe('知识库', () => {
     })
   }
 
-  it('ja-JP 下检查并重建被拒时，英文概述后接日文目录里的原因', async () => {
+  it('ja-JP 下检查并重建被拒时，日文概述后接日文目录里的原因', async () => {
     useLocaleStore.setState({ interfaceLocale: 'ja-JP', locale: 'en-US' })
     const plain = invoke.getMockImplementation()!
     invoke.mockImplementation(async (channel: string, ...args: unknown[]) => channel === 'kb:backfill-vectors'
@@ -274,7 +274,7 @@ describe('知识库', () => {
     await vi.waitFor(() => expect(document.querySelector('section button')).toBeTruthy())
     await act(async () => document.querySelector<HTMLButtonElement>('section button')!.click())
     await vi.waitFor(() => expect(words.toasts).toHaveLength(1))
-    expect(words.toasts[0]).toBe(`Could not rebuild search. ${translate('ja-JP', 'error.knowledgeIndexDamaged')}`)
+    expect(words.toasts[0]).toBe(`検索を再構築できませんでした。${translate('ja-JP', 'error.knowledgeIndexDamaged')}`)
   })
 
   it('查找结果里标出查找词，定稿章节分开列出', async () => {

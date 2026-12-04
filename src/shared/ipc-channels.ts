@@ -502,6 +502,10 @@ export interface FileChannels {
     args: [dirPath: string, expectedProjectPath: string]
     return: { success: boolean; failure?: Failure }
   }
+  'fs:retire-legacy-prompt': {
+    args: [key: string, expectedProjectPath: string]
+    return: { success: boolean; failure?: Failure }
+  }
   'fs:check-exists': {
     args: [filePath: string, expectedProjectPath: string]
     return: boolean
@@ -678,7 +682,7 @@ export type ExternalDirectoryGrant = ExternalFileGrant
 
 export interface AppPromptTemplate {
   key: string
-  writingLanguage?: WritingLanguage
+  writingLanguage: WritingLanguage
   [key: string]: unknown
 }
 
@@ -1090,8 +1094,6 @@ export interface DatabaseChannels {
     return: { success: boolean; finalization?: { knowledgeDocumentId: string }; failure?: Failure }
   }
 
-  'db:revision-create': { args: [params: { baseDraftId: number; revisionType: 'refine' | 'review-fix'; userPrompt?: string; reviewSourceId?: number; content: string; wordCount: number; expectedSource?: ExpectedDraftSource }, expectedProjectPath: string]; return: { success: boolean; id?: number; revisionIndex?: number; failure?: Failure } }
-  'db:revision-replace-pending': { args: [params: { baseDraftId: number; revisionType: 'refine' | 'review-fix'; userPrompt?: string; reviewSourceId?: number; content: string; wordCount: number; expectedSource?: ExpectedDraftSource }, expectedProjectPath: string]; return: { success: boolean; id?: number; revisionIndex?: number; failure?: Failure } }
   'db:revision-list': { args: [baseDraftId: number, expectedProjectPath: string]; return: RevisionMeta[] }
   'db:revision-get-pending': { args: [baseDraftId: number, expectedProjectPath: string]; return: RevisionMeta[] }
   'db:revision-get-full': { args: [id: number, expectedProjectPath: string]; return: RevisionFull | null }
@@ -1138,7 +1140,6 @@ export interface DatabaseChannels {
   'db:post-process-mark-step-failed': { args: [runId: string, stepKey: string, errorMsg: string, expectedProjectPath: string]; return: { success: boolean; failure?: Failure } }
   'db:post-process-is-all-passed': { args: [sourceType: string, sourceId: string, expectedProjectPath: string]; return: boolean }
 
-  'db:log-llm-call': { args: [call: Record<string, unknown>, expectedProjectPath: string]; return: { success: boolean; failure?: Failure } }
   'db:get-llm-stats': {
     args: [expectedProjectPath: string]
     return: {

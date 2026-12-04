@@ -725,7 +725,8 @@ function compareMainErrorBaseline(sites, baseline, violations) {
 
 const JA_REPORT_ROOTS = ['src', 'electron']
 const RUN_CODE_ROOTS = ['src/services/workflows/', 'src/services/agent/']
-const jaCopyCallees = new Map([['text', 0], ['localize', 1], ['mainText', 1]])
+const jaCopyCallees = new Map([['text', 0], ['localize', 1], ['mainText', 1], ['note', 0], ['workflowMainProcessError', 2]])
+const noteCallees = new Set(['note', 'workflowMainProcessError'])
 const frozenCopyLocale = /^(?:copyLocale\(|useLocaleStore\.getState\(\)\.locale$)/u
 
 function isStringCopy(node) {
@@ -734,6 +735,7 @@ function isStringCopy(node) {
 
 function copyArguments(node, englishIndex) {
   const third = node.arguments[englishIndex + 1]
+  if (third && ts.isIdentifier(third) && third.text === 'undefined') return { params: node.arguments[englishIndex + 2] }
   if (node.arguments.length > englishIndex + 2 || (third && isStringCopy(third))) return { ja: third, params: node.arguments[englishIndex + 2] }
   if (!third || ts.isObjectLiteralExpression(third)) return { params: third }
   return { unknown: third }
@@ -778,15 +780,16 @@ function classifyJaCopyCall(node, sourceFile) {
   if (!callee) return undefined
   if (ts.isIdentifier(node.expression) && copyFunctionBinding(node, callee) === 'local') return { callee, status: 'local' }
   const englishIndex = jaCopyCallees.get(callee) + 1
-  const locale = callee === 'text' ? undefined : node.arguments[0]?.getText(sourceFile)
+  const locale = englishIndex === 1 ? undefined : node.arguments[0]?.getText(sourceFile)
   if (node.arguments.slice(0, englishIndex + 2).some(ts.isSpreadElement)) return { callee, locale, status: 'undetermined' }
   const { ja, unknown } = copyArguments(node, englishIndex)
   if (ja) return { callee, locale, status: isStringCopy(ja) && !ts.isTemplateExpression(ja) && ja.text.trim() === '' ? 'empty' : 'translated' }
   if (unknown) return { callee, locale, status: 'undetermined' }
-  return { callee, locale, status: locale && frozenCopyLocale.test(locale) ? 'copy-locale' : 'missing' }
+  return { callee, locale, status: !noteCallees.has(callee) && locale && frozenCopyLocale.test(locale) ? 'copy-locale' : 'missing' }
 }
 
-const isRunCode = file => RUN_CODE_ROOTS.some(root => file.startsWith(root))
+const isNoteCall = call => noteCallees.has(call.callee)
+const isRunCode = call => !isNoteCall(call) && RUN_CODE_ROOTS.some(root => call.file.startsWith(root))
 
 function collectJaCopyCalls(root) {
   const calls = []
@@ -813,7 +816,7 @@ function collectJaCopyCalls(root) {
 function jaViolations(calls) {
   return calls.flatMap((call) => {
     const at = `${call.file}:${call.line}`
-    if (isRunCode(call.file) && (call.status === 'translated' || call.status === 'empty')) {
+    if (isRunCode(call) && (call.status === 'translated' || call.status === 'empty')) {
       return [`${at} [run-code-ja] ${call.callee}() 在运行代码里写了日文：这里的文案跟运行语言走、会写进运行记录，ja-JP 不落库（#725），删掉日文参数 (copy here follows the run language and is stored in run records; do not add Japanese)`]
     }
     return call.status === 'empty' ? [`${at} [empty-ja] ${call.callee}() 的日文是空字符串：写上日文，或删掉这个参数`] : []
@@ -836,14 +839,16 @@ export function reportJapaneseCoverage(root = process.cwd(), area = '') {
   const prefix = area.replaceAll('\\', '/').replace(/\/$/u, '')
   const calls = collectJaCopyCalls(root).filter(call => !prefix || call.file === prefix || call.file.startsWith(`${prefix}/`))
   const shared = calls.filter(call => call.status !== 'local')
-  const runCode = shared.filter(call => isRunCode(call.file))
-  const counted = shared.filter(call => !isRunCode(call.file) && call.status !== 'copy-locale')
-  const total = status => counted.filter(call => call.status === status).length
+  const notes = shared.filter(isNoteCall)
+  const copy = shared.filter(call => !isNoteCall(call))
+  const runCode = copy.filter(isRunCode)
+  const counted = copy.filter(call => !isRunCode(call) && call.status !== 'copy-locale')
+  const total = (status, among = counted) => among.filter(call => call.status === status).length
   const describe = call => `${call.file}:${call.line}\t${call.callee}${call.locale ? `(${call.locale})` : ''}`
   const lines = [
     `Japanese copy coverage${prefix ? ` under ${prefix}` : ''}: ${counted.length} calls, ${total('translated')} with Japanese, ${total('missing')} missing, ${total('undetermined')} undetermined; ${calls.length - shared.length} calls to local wrappers skipped`,
     `Run code (no Japanese; copy follows the run language and is stored): ${runCode.length} calls under ${RUN_CODE_ROOTS.join(', ')}`,
-    `Frozen copy locale (never shows Japanese): ${shared.filter(call => !isRunCode(call.file) && call.status === 'copy-locale').length} calls whose first argument is copyLocale(...) or useLocaleStore.getState().locale`,
+    `Frozen copy locale (never shows Japanese): ${copy.filter(call => !isRunCode(call) && call.status === 'copy-locale').length} calls whose first argument is copyLocale(...) or useLocaleStore.getState().locale`,
     'Other localize/mainText calls count as missing even when their first argument is a frozen copy locale held in a variable; without type information the checker cannot tell it from an interface locale.',
     '',
     'By top-level directory (missing / calls):',
@@ -857,6 +862,13 @@ export function reportJapaneseCoverage(root = process.cwd(), area = '') {
     '',
     'Undetermined (spread arguments, or a lone variable after the English copy):',
     ...counted.filter(call => call.status === 'undetermined').map(describe),
+    '',
+    `Author notes (note, workflowMainProcessError; rendered in the interface language, so run code may carry Japanese): ${notes.length} calls, ${total('translated', notes)} with Japanese, ${total('missing', notes)} missing, ${total('undetermined', notes)} undetermined`,
+    'Author notes by directory (missing / calls):',
+    ...countBy(notes, call => path.posix.dirname(call.file)).map(([group, entry]) => `  ${group}	${entry.missing} / ${entry.calls}`),
+    '',
+    'Author notes without Japanese (missing or undetermined):',
+    ...notes.filter(call => call.status !== 'translated').map(describe),
   ]
   console.log(lines.join('\n'))
   const violations = jaViolations(calls)

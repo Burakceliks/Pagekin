@@ -3,9 +3,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { closeProjectDatabase, getProjectDb } from '../../database'
+import { verifyM04ImportEffectLedger } from '../../migrations/m04-import-effect-ledger'
 import { openCanonicalProjectFixture as initProjectDatabase } from '../../../test/helpers/canonical-project-fixture'
 import { ProjectCoreRepository } from '../project-core-repository'
 import { ImportRunRepository } from '../import-run-repository'
@@ -467,6 +468,102 @@ describe('import-run durable effect receipt', () => {
     expect(() => new CharacterProposalService(db, project.projectId, (source, forWrite) => proveCharacterProposal(db,
       new GenerationRunRepository(() => db), project.projectId, source, forWrite, () => {}))
       .stage({ kind: 'directory', operationId: 'blueprint-sync-import-blueprints-receipt-run-1-1' })).not.toThrow()
+  })
+
+  it('refuses to clear all blueprints while the import that committed them is still running', () => {
+    prepareCommittedBlueprintReceipt()
+
+    expect(() => BlueprintRepository.clearAll()).toThrow('BLUEPRINT_CLEAR_IMPORT_RUNNING')
+    expect(BlueprintRepository.getAll()).toEqual([blueprint])
+    expect(BlueprintRepository.getCommittedRangeOperation('import-blueprints-receipt-run-1-1')).not.toBeNull()
+    expect(verifyM04ImportEffectLedger(getProjectDb()!)).toBe(true)
+  })
+
+  it('refuses to clear all blueprints while that import is still refreshing', () => {
+    prepareCommittedBlueprintReceipt()
+    getProjectDb()!.prepare("UPDATE import_runs SET stage = 'refresh' WHERE id = 'receipt-run'").run()
+
+    expect(() => BlueprintRepository.clearAll()).toThrow('BLUEPRINT_CLEAR_IMPORT_RUNNING')
+    expect(BlueprintRepository.getAll()).toEqual([blueprint])
+    expect(BlueprintRepository.getCommittedRangeOperation('import-blueprints-receipt-run-1-1')).not.toBeNull()
+    expect(ImportRunRepository.get('receipt-run')).toMatchObject({ stage: 'refresh', status: 'running' })
+    expect(verifyM04ImportEffectLedger(getProjectDb()!)).toBe(true)
+  })
+
+  it('neither blocks on nor rewinds a refreshing import whose plan has no blueprint stage', () => {
+    prepareCommittedBlueprintReceipt()
+    getProjectDb()!.prepare("UPDATE import_runs SET stage = 'refresh', purpose = 'author-manuscript' WHERE id = 'receipt-run'").run()
+
+    expect(() => BlueprintRepository.clearAll()).not.toThrow()
+    expect(getProjectDb()!.prepare("SELECT stage FROM import_runs WHERE id = 'receipt-run'").pluck().get()).toBe('refresh')
+    expect(verifyM04ImportEffectLedger(getProjectDb()!)).toBe(true)
+  })
+
+  it('keeps a committed batch and its ledger through clear-all, so replaying it fills the blueprints back without a new commit', () => {
+    prepareCommittedBlueprintReceipt()
+    getProjectDb()!.prepare("UPDATE import_runs SET lease_expires_at = 0 WHERE id = 'receipt-run'").run()
+    BlueprintRepository.clearAll()
+    const { execution } = ImportRunRepository.startOrResume('receipt-run', 'renderer-b')
+
+    expect(BlueprintRepository.getAll()).toEqual([])
+    expect(ImportRunRepository.getEffectReceipt('receipt-run', 'blueprints', '1-1-52367a66')).toMatchObject({ state: 'committed' })
+    expect(verifyM04ImportEffectLedger(getProjectDb()!)).toBe(true)
+    const sourcesChecked = vi.fn()
+    const replayed = ImportRunRepository.commitEffectReceipt('receipt-run', 'blueprints', '1-1-52367a66', execution, Date.now(), sourcesChecked)
+
+    expect(replayed.receipt).toMatchObject({ state: 'committed', effectReceipt: { operationId: 'import-blueprints-receipt-run-1-1' } })
+    expect(sourcesChecked).not.toHaveBeenCalled()
+    expect(BlueprintRepository.getAll()).toEqual([blueprint])
+  })
+
+  it('clears the ledger of an import that can no longer be continued', () => {
+    prepareCommittedBlueprintReceipt()
+    getProjectDb()!.prepare("UPDATE import_runs SET resumable = 0 WHERE id = 'receipt-run'").run()
+    BlueprintRepository.clearAll()
+
+    expect(BlueprintRepository.getCommittedRangeOperation('import-blueprints-receipt-run-1-1')).toBeNull()
+    expect(verifyM04ImportEffectLedger(getProjectDb()!)).toBe(true)
+  })
+
+  it('still clears the ledger of an import that already finished', () => {
+    prepareCommittedBlueprintReceipt()
+    getProjectDb()!.prepare("UPDATE import_runs SET stage = 'completed', status = 'completed' WHERE id = 'receipt-run'").run()
+    BlueprintRepository.clearAll()
+
+    expect(BlueprintRepository.getCommittedRangeOperation('import-blueprints-receipt-run-1-1')).toBeNull()
+    expect(BlueprintRepository.listPendingCharacterSyncOperations()).toEqual([])
+    expect(verifyM04ImportEffectLedger(getProjectDb()!)).toBe(true)
+  })
+
+  it('keeps the batch committed when clearing all blueprints fails', () => {
+    prepareCommittedBlueprintReceipt()
+    getProjectDb()!.prepare("UPDATE import_runs SET lease_expires_at = 0 WHERE id = 'receipt-run'").run()
+    getProjectDb()!.exec("CREATE TRIGGER reject_clear BEFORE DELETE ON blueprints BEGIN SELECT RAISE(ABORT,'CLEAR_DISK_FAILURE'); END")
+
+    expect(() => BlueprintRepository.clearAll()).toThrow('CLEAR_DISK_FAILURE')
+    expect(ImportRunRepository.getEffectReceipt('receipt-run', 'blueprints', '1-1-52367a66')).toMatchObject({ state: 'committed' })
+    expect(ImportRunRepository.get('receipt-run')!.completedBatches.blueprints).toEqual(['1-1-52367a66'])
+    expect(verifyM04ImportEffectLedger(getProjectDb()!)).toBe(true)
+  })
+
+  it('drops a batch prepared but not committed when clearing all blueprints, so resuming infers that batch again', () => {
+    const request = (title: string) => ({ runId: 'receipt-run', stage: 'blueprints' as const, batchId: '1-1-52367a66', effectKey: 'blueprints:1-1-52367a66',
+      kind: 'chapter-blueprint-range' as const,
+      payload: { mode: 'replace-range', operationId: 'import-blueprints-receipt-run-1-1', startChapter: 1, endChapter: 1, blueprints: [{ ...blueprint, title }] } })
+    const started = ImportRunRepository.startOrResume('receipt-run', 'renderer-a')
+    getProjectDb()!.prepare(`UPDATE import_runs SET stage = 'blueprints',
+      completed_batches_json = '{"knowledge":["1-1"],"global":["done"],"style":["done"]}' WHERE id = 'receipt-run'`).run()
+    ImportRunRepository.prepareEffectReceipt(request('Before clear'), started.execution)
+    getProjectDb()!.prepare("UPDATE import_runs SET lease_expires_at = 0 WHERE id = 'receipt-run'").run()
+    BlueprintRepository.clearAll()
+
+    expect(ImportRunRepository.getEffectReceipt('receipt-run', 'blueprints', '1-1-52367a66')).toBeNull()
+    expect(verifyM04ImportEffectLedger(getProjectDb()!)).toBe(true)
+    const { execution } = ImportRunRepository.startOrResume('receipt-run', 'renderer-b')
+    ImportRunRepository.prepareEffectReceipt(request('After clear'), execution)
+    ImportRunRepository.commitEffectReceipt('receipt-run', 'blueprints', '1-1-52367a66', execution)
+
+    expect(BlueprintRepository.getAll()).toEqual([{ ...blueprint, title: 'After clear' }])
   })
 
   it('does not fill a deleted chapter back for a stale execution', () => {

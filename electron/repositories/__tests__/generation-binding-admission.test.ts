@@ -34,7 +34,6 @@ const openRequest = (uiActionNonce: string): OpenGenerationRunRequest => ({
   budget: { maxPhysicalRequests: 4, maxTokenLiability: 1000, maxOutputPerRequest: 100, maxActiveElapsedMs: 100000 },
 })
 
-/** 一次生成跑完一轮后作品关闭：根暂停、尝试落到终态，这棵树静止。 */
 function settledRun(repository: GenerationRunRepository, nonce: string) {
   const run = repository.open(openRequest(nonce))
   const reserved = repository.reserve(run.runId, nonce, textHash(nonce), 200, 100)

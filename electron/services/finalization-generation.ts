@@ -15,7 +15,6 @@ import { buildFinalizedContinuityFacts } from '../../src/shared/finalized-contin
 import { proveFinalizedCharacterGeneration } from './finalized-character-generation-proof'
 import type { CharacterProposalService } from './character-proposal-service'
 
-/** 重开会新建一稿，新稿还没有要点快照，只按本稿取会把作者改过的蓝图要点当成没改而覆盖。 */
 function notesGeneratedAlongReopenChain(db: Database.Database, draftId: number, chapterNumber: number): string | undefined {
   const notesOf = db.prepare("SELECT chapter_notes FROM summary_snapshots WHERE draft_id=? AND trim(chapter_notes)<>''").pluck()
   const dependenciesOf = db.prepare('SELECT source_dependencies FROM drafts WHERE id=?').pluck()
@@ -37,7 +36,6 @@ export class FinalizationGeneration {
     if (this.runs.sealedClaims(click => click.projectId === this.projectId && (click.uiActionNonce === nonce || click.uiActionNonce.startsWith(`${nonce}:retry:`)))) throw new Error('GENERATION_LEDGER_UNREADABLE')
     const slotClick = finalizationSlotClick(slot)
     const { hits, unidentified } = runIndexOf(this.db).lookup(click => click.projectId === this.projectId && slotClick(click))
-    // 点击号读不出的运行认不出是不是前驱，按主键读它的绑定，是这个槽位的就报冲突。
     if (unidentified.some(entry => this.runs.get(entry.runId).binding.sourceManifest?.finalizationGenerationSlotKey === key))
       throw new Error('GENERATION_FINALIZATION_SLOT_CONFLICT')
     let previous: DurableGenerationRun | undefined
@@ -133,7 +131,6 @@ export class FinalizationGeneration {
         receipt = { success: true, stepKey: 'chapter_notes', chapterNotes, factCount: facts.length, blueprintUpdated }
       } else {
         const characterProof = proveFinalizedCharacterGeneration(this.db, this.runs, this.projectId, handle, reference)
-        // transferOrigin 同步读取已验证的转移凭据，与本事务同属一次同步执行；凭据被篡改只会读出 null/抛错，趋向冲突而非放行。
         const applied = SummaryRepository.commitFinalizedCharacterStates(characterProof.context, characterProof.response, this.db, this.transferOrigin())
         const batch = characterProof.response.unresolved.some(item => item.displayName.trim())
           ? characters.stage({ kind: 'finalized-generation', handle: characterProof.currentHandle, artifact: reference }) : undefined

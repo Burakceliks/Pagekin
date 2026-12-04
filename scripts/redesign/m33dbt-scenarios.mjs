@@ -35,7 +35,7 @@ const threadState = projectRoot => withBook(projectRoot, database => ({
 }))
 
 export const M33DBT_SCENARIOS = {
-  'm33dbt-defer-write-failed': { model: false, shell: 'stage', setup: async context => {
+  'm33dbt-defer-write-failed': { model: false, setup: async context => {
     await seed(context)
     withBook(context.samplePath, database => database.exec(`CREATE TRIGGER m33dbt_fail BEFORE INSERT ON narrative_thread_assignments
       BEGIN SELECT RAISE(ABORT, 'database disk image is malformed'); END;`))

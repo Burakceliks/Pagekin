@@ -57,8 +57,6 @@ import { pluralEn } from '../../../shared/plural-en'
 import { recordAiSources, type AiSources } from '../../../shared/novel-config-ai-sources'
 import { WorkflowCancelledError } from '../workflow-cancellation'
 
-// --- 基础工具库 ---
-
 function stepAuthorInputs(context: WorkflowContext, key: 'premise' | 'characters' | 'worldbuilding' | 'synopsis',
   snapshot: ArchitectureProjectSnapshot, synopsisRange?: PlotOutlineChapterRange | null, resuming = false): { id: string; text: string }[] {
   const value = (context.data.stepGuidance as Record<string, unknown> | undefined)?.[key]
@@ -77,18 +75,12 @@ interface PartialArchData extends SynopsisCheckpoint {
   character_dynamics_result?: string
   character_state_result?: string
   world_building_result?: string
-  /** 世界观输出达到长度上限时保存的未完成候选；不写入正式 worldbuilding。 */
   world_building_partial_result?: string
   world_building_incomplete?: boolean
-  /** 候选赖以生成的输入指纹；项目事实变化后禁止自动续写。 */
   world_building_facts_fingerprint?: string
-  /** 候选创建时正式世界观的指纹；避免恢复时覆盖后来编辑的完整成果。 */
   world_building_db_hash?: string
-  /** 候选实际使用的作者步骤指导；恢复时沿用，不读取新输入。 */
   world_building_step_guidance?: string
-  /** 大纲赖以生成的源事实指纹；源事实变化后禁止续写旧检查点。 */
   synopsis_facts_fingerprint?: string
-  /** 本批实际使用的作者步骤指导；恢复必须沿用，不读取新输入。 */
   synopsis_step_guidance?: string
 }
 
@@ -124,16 +116,11 @@ function restoreSynopsisCheckpoint(
   return restored
 }
 
-/** 大纲章节范围。 */
 export interface PlotOutlineChapterRange {
   from: number
   to: number
 }
 
-/**
- * 情节大纲生成被输出长度等原因中断、且已完成部分已自动保存时抛出的错误。
- * 运行侧页凭 recovery 给出「继续生成情节大纲」；码是中断的原因。
- */
 export class PlotOutlineResumeAvailableError extends AuthorError {
   constructor(locale: ErrorDisplayLocale, interrupted: Failure) {
     const failure: Failure = { ...interrupted, recovery: 'resume-plot-outline' }
@@ -144,10 +131,6 @@ export class PlotOutlineResumeAvailableError extends AuthorError {
 
 const PLOT_OUTLINE_SOURCE_CHANGED_CODES: ReadonlySet<string> = new Set(['GENERATION_SOURCE_CHANGED', 'GENERATION_SOURCE_CHANGED_MODEL'])
 
-/**
- * 情节大纲生成途中，冻结的来源（模型设置、作品设定、提示词模板、写作 Skill）被改动，主进程拒绝了下一章或正式保存。
- * 同一运行无法恢复，运行侧页凭 recovery 给出「去架构页重新生成」入口；码仍是主进程给的原因。
- */
 export class PlotOutlineSourceChangedError extends AuthorError {
   constructor(locale: ErrorDisplayLocale, code: FailureCode, summary: AuthorNote, options: { cause: unknown }) {
     const failure: Failure = { code, note: summary, recovery: 'restart-plot-outline' }
@@ -156,7 +139,6 @@ export class PlotOutlineSourceChangedError extends AuthorError {
   }
 }
 
-/** 原因能显示出来才用末尾带「原因」标签的那句，免得标签后面空着。 */
 function explained(locale: ErrorDisplayLocale, labelled: AuthorNote, plain: AuthorNote, because: Failure | undefined): Failure {
   if (!because) return { note: plain }
   const shown = failureText(locale, { note: labelled, because }) !== failureText(locale, { note: labelled })
@@ -170,7 +152,6 @@ export class WorldBuildingResumeAvailableError extends AuthorError {
   }
 }
 
-/** 返回可供查看、复制或续写的世界观候选；候选不是正式世界观。 */
 export function recoverableWorldBuildingCandidate(value: unknown): string {
   if (!value || typeof value !== 'object') return ''
   const partial = value as PartialArchData
@@ -181,10 +162,6 @@ export function recoverableWorldBuildingCandidate(value: unknown): string {
 }
 
 
-/**
- * 批次进度行的双语模板，仅辅助定位本批范围。完整覆盖本批后可附上该行；
- * 缺少进度行不代表截断，附带时范围必须准确，完成判断仍以正文覆盖为准。
- */
 function plotOutlineProgressLine(
   writingLanguage: WritingLanguage,
   from: number,
@@ -227,7 +204,6 @@ function findPlotOutlineProgressMark(text: string): PlotOutlineProgressMark | nu
   return null
 }
 
-/** 从已确认正文中移除批次进度行（成功批次落盘前剔除）。 */
 function stripPlotOutlineProgressLine(text: string): string {
   return text
     .replace(ZH_PROGRESS_MARK_RE, '')
@@ -243,28 +219,33 @@ interface PlotOutlineTitleRange {
   headingLineEnd: number
 }
 
-/** 口径与架构页的恢复稿提示（run-recovery.ts outlineSourceChangedNote）一致。 */
 function sourceChangedMidBatch(model: boolean, stoppedAt: number, from: number): AuthorNote {
   const chapters = { stoppedAt, from, lastKept: stoppedAt - 1 }
   if (stoppedAt - 1 < from) {
     return model
       ? note('生成途中模型设置被修改，这批大纲已在第 {stoppedAt} 章停止，没有再发送请求。正式大纲未被改动。请到「架构」页重新生成情节大纲，从第 {from} 章开始。',
-        'The model settings were changed during generation, so this outline batch stopped at chapter {stoppedAt} without sending another request. The saved outline was not changed. Open Architecture and generate the plot outline again from chapter {from}.', chapters)
+        'The model settings were changed during generation, so this outline batch stopped at chapter {stoppedAt} without sending another request. The saved outline was not changed. Open Architecture and generate the plot outline again from chapter {from}.',
+        'モデル設定が変わり、第 {stoppedAt} 章で生成を停止しましたが、保存済みのアウトラインは元のままです。「Architecture」で第 {from} 章から生成し直してください。', chapters)
       : note('生成途中作品设定、提示词模板或写作 Skill 被修改，这批大纲已在第 {stoppedAt} 章停止，没有再发送请求。正式大纲未被改动。请到「架构」页重新生成情节大纲，从第 {from} 章开始。',
-        'The book settings, a prompt template or a writing skill changed during generation, so this outline batch stopped at chapter {stoppedAt} without sending another request. The saved outline was not changed. Open Architecture and generate the plot outline again from chapter {from}.', chapters)
+        'The book settings, a prompt template or a writing skill changed during generation, so this outline batch stopped at chapter {stoppedAt} without sending another request. The saved outline was not changed. Open Architecture and generate the plot outline again from chapter {from}.',
+        '作品設定、プロンプトテンプレート、執筆スキルのいずれかが変わり、第 {stoppedAt} 章で生成を停止しましたが、保存済みのアウトラインは元のままです。「Architecture」で第 {from} 章から生成し直してください。', chapters)
   }
   if (stoppedAt - 1 === from) {
     return model
       ? note('生成途中模型设置被修改，这批大纲已在第 {stoppedAt} 章停止，没有再发送请求。本批已生成的第 {from} 章保留在「大纲恢复稿」中，只能查看或复制，不能覆盖正式内容。正式大纲未被改动。请到「架构」页重新生成情节大纲，从第 {from} 章开始。',
-        'The model settings were changed during generation, so this outline batch stopped at chapter {stoppedAt} without sending another request. Chapter {from}, already generated in this batch, is kept in the outline recovery draft, which can be viewed or copied but cannot replace saved content. The saved outline was not changed. Open Architecture and generate the plot outline again from chapter {from}.', chapters)
+        'The model settings were changed during generation, so this outline batch stopped at chapter {stoppedAt} without sending another request. Chapter {from}, already generated in this batch, is kept in the outline recovery draft, which can be viewed or copied but cannot replace saved content. The saved outline was not changed. Open Architecture and generate the plot outline again from chapter {from}.',
+        'モデル設定が変わり、第 {stoppedAt} 章で生成を停止しましたが、保存済みのアウトラインは元のままです。第 {from} 章はアウトラインの復元稿で閲覧・コピーのみできるため、「Architecture」で第 {from} 章から生成し直してください。', chapters)
       : note('生成途中作品设定、提示词模板或写作 Skill 被修改，这批大纲已在第 {stoppedAt} 章停止，没有再发送请求。本批已生成的第 {from} 章保留在「大纲恢复稿」中，只能查看或复制，不能覆盖正式内容。正式大纲未被改动。请到「架构」页重新生成情节大纲，从第 {from} 章开始。',
-        'The book settings, a prompt template or a writing skill changed during generation, so this outline batch stopped at chapter {stoppedAt} without sending another request. Chapter {from}, already generated in this batch, is kept in the outline recovery draft, which can be viewed or copied but cannot replace saved content. The saved outline was not changed. Open Architecture and generate the plot outline again from chapter {from}.', chapters)
+        'The book settings, a prompt template or a writing skill changed during generation, so this outline batch stopped at chapter {stoppedAt} without sending another request. Chapter {from}, already generated in this batch, is kept in the outline recovery draft, which can be viewed or copied but cannot replace saved content. The saved outline was not changed. Open Architecture and generate the plot outline again from chapter {from}.',
+        '作品設定、プロンプトテンプレート、執筆スキルのいずれかが変わり、第 {stoppedAt} 章で生成を停止しましたが、保存済みのアウトラインは元のままです。第 {from} 章はアウトラインの復元稿で閲覧・コピーのみできるため、「Architecture」で第 {from} 章から生成し直してください。', chapters)
   }
   return model
     ? note('生成途中模型设置被修改，这批大纲已在第 {stoppedAt} 章停止，没有再发送请求。本批已生成的第 {from}–{lastKept} 章保留在「大纲恢复稿」中，只能查看或复制，不能覆盖正式内容。正式大纲未被改动。请到「架构」页重新生成情节大纲，从第 {from} 章开始。',
-      'The model settings were changed during generation, so this outline batch stopped at chapter {stoppedAt} without sending another request. Chapters {from}–{lastKept}, already generated in this batch, are kept in the outline recovery draft, which can be viewed or copied but cannot replace saved content. The saved outline was not changed. Open Architecture and generate the plot outline again from chapter {from}.', chapters)
+      'The model settings were changed during generation, so this outline batch stopped at chapter {stoppedAt} without sending another request. Chapters {from}–{lastKept}, already generated in this batch, are kept in the outline recovery draft, which can be viewed or copied but cannot replace saved content. The saved outline was not changed. Open Architecture and generate the plot outline again from chapter {from}.',
+      'モデル設定が変わり、第 {stoppedAt} 章で生成を停止しましたが、保存済みのアウトラインは元のままです。第 {from}–{lastKept} 章はアウトラインの復元稿で閲覧・コピーのみできるため、「Architecture」で第 {from} 章から生成し直してください。', chapters)
     : note('生成途中作品设定、提示词模板或写作 Skill 被修改，这批大纲已在第 {stoppedAt} 章停止，没有再发送请求。本批已生成的第 {from}–{lastKept} 章保留在「大纲恢复稿」中，只能查看或复制，不能覆盖正式内容。正式大纲未被改动。请到「架构」页重新生成情节大纲，从第 {from} 章开始。',
-      'The book settings, a prompt template or a writing skill changed during generation, so this outline batch stopped at chapter {stoppedAt} without sending another request. Chapters {from}–{lastKept}, already generated in this batch, are kept in the outline recovery draft, which can be viewed or copied but cannot replace saved content. The saved outline was not changed. Open Architecture and generate the plot outline again from chapter {from}.', chapters)
+      'The book settings, a prompt template or a writing skill changed during generation, so this outline batch stopped at chapter {stoppedAt} without sending another request. Chapters {from}–{lastKept}, already generated in this batch, are kept in the outline recovery draft, which can be viewed or copied but cannot replace saved content. The saved outline was not changed. Open Architecture and generate the plot outline again from chapter {from}.',
+      '作品設定、プロンプトテンプレート、執筆スキルのいずれかが変わり、第 {stoppedAt} 章で生成を停止しましたが、保存済みのアウトラインは元のままです。第 {from}–{lastKept} 章はアウトラインの復元稿で閲覧・コピーのみできるため、「Architecture」で第 {from} 章から生成し直してください。', chapters)
 }
 
 class NonRecoverablePlotOutlineError extends AuthorError {
@@ -381,12 +362,14 @@ function assertPlotOutlineTitleCoverage(
       throw new NonRecoverablePlotOutlineError(locale, note(
         '大纲正文未按顺序提供本批第 {from}–{to} 章的非空条目（缺失 {missingCount} 章，空白、重复、乱序或越界 {invalidCount} 处），结果未按完成保存。 完整模型输出仍保留在 AI 输出中，但这种结构错误不能自动续写；请修正范围后重新生成。',
         'The outline body does not provide non-empty entries in order for batch chapters {from}-{to} ({missingCount} missing; {invalidCount} empty, duplicate, out of order, or out of range), so the result was not saved as complete. The complete model output remains visible in AI output, but this structural error cannot be continued automatically; correct the range and regenerate.',
+        '第 {from}–{to} 章のアウトラインに抜けが {missingCount} 章、空欄・重複・順序違い・範囲外の項目が {invalidCount} 件あり、完成版として保存しませんでした。自動では続行できませんが、全文は AI 出力で確認できますので、範囲を修正して生成し直してください。',
         counts,
       ))
     }
     throw authorError(locale, { note: note(
       '大纲正文未按顺序提供本批第 {from}–{to} 章的非空条目（缺失 {missingCount} 章，空白、重复、乱序或越界 {invalidCount} 处），结果未按完成保存。',
       'The outline body does not provide non-empty entries in order for batch chapters {from}-{to} ({missingCount} missing; {invalidCount} empty, duplicate, out of order, or out of range), so the result was not saved as complete.',
+      '第 {from}–{to} 章のアウトラインに抜けが {missingCount} 章、空欄・重複・順序違い・範囲外の項目が {invalidCount} 件あり、完成版として保存しませんでした。',
       counts,
     ) })
   }
@@ -420,11 +403,6 @@ function synopsisInputsFingerprint(
   ])
 }
 
-/**
- * 「本批生成范围」指令：批次可任意处于第 from–to 章。当 from > 1 时模型
- * 必须从已有前缀（seed）末尾自然衔接继续写；to < total 时剩余章节只允许
- * 一行占位概览，等待后续批次补齐。
- */
 function synopsisBatchInstruction(
   writingLanguage: WritingLanguage,
   from: number,
@@ -462,7 +440,6 @@ function synopsisBatchInstruction(
   return contract
 }
 
-/** 正常结束后以正文覆盖为准；可选自报进度不能与本批冲突。 */
 function assertPlotOutlineBatchComplete(
   merged: string,
   from: number,
@@ -480,6 +457,7 @@ function assertPlotOutlineBatchComplete(
     throw authorError(locale, { note: note(
       '大纲输出包含无效的批次完成标记（需要与本批范围完全一致：第 {from}–{to} 章、全书 {totalChapters} 章），批次范围可能错位，结果未按完成保存。',
       'The outline output contains an invalid batch-completion marker (expected chapters {from}-{to} of {totalChapters}); its range may be incorrect, so it was not saved as complete.',
+      'アウトラインの完了マークが対象範囲（全 {totalChapters} 章のうち第 {from}–{to} 章）と一致しないため、完成版として保存しませんでした。',
       { from, to, totalChapters },
     ) })
   }
@@ -550,22 +528,22 @@ function decodeCompleteNovelConfig(
     const fenced = /^```json[ \t]*\r?\n([\s\S]*?)\r?\n```$/iu.exec(trimmed)
     value = JSON.parse(fenced?.[1].trim() ?? trimmed)
   } catch {
-    throw invalid(note('AI 返回的小说配置不是完整 JSON 对象', 'The AI novel configuration is not a complete JSON object.'))
+    throw invalid(note('AI 返回的小说配置不是完整 JSON 对象', 'The AI novel configuration is not a complete JSON object.', 'AI が返した小説設定は完全な JSON オブジェクトではありません。'))
   }
-  if (!isRecord(value)) throw invalid(note('AI 返回的小说配置必须是 JSON 对象', 'The AI novel configuration must be a JSON object.'))
+  if (!isRecord(value)) throw invalid(note('AI 返回的小说配置必须是 JSON 对象', 'The AI novel configuration must be a JSON object.', 'AI が返す小説設定は JSON オブジェクトである必要があります。'))
 
   const textFields: Record<(typeof REQUIRED_CONFIG_TEXT_FIELDS)[number], string> = {} as never
   for (const field of REQUIRED_CONFIG_TEXT_FIELDS) {
     if (typeof value[field] !== 'string' || !value[field].trim()) {
-      throw invalid(note('AI 返回的小说配置缺少非空字段：{field}', 'The AI novel configuration is missing the non-empty field {field}.', { field: authorOwned(field) }))
+      throw invalid(note('AI 返回的小说配置缺少非空字段：{field}', 'The AI novel configuration is missing the non-empty field {field}.', 'AI が返した小説設定に {field} がないか、値が空です。', { field: authorOwned(field) }))
     }
     textFields[field] = value[field].trim()
   }
   if (typeof value.plotStructure !== 'string' || !PLOT_STRUCTURES.has(value.plotStructure as NovelConfig['plotStructure'])) {
-    throw invalid(note('AI 返回的小说配置包含非法 plotStructure', 'The AI novel configuration has an invalid plotStructure.'))
+    throw invalid(note('AI 返回的小说配置包含非法 plotStructure', 'The AI novel configuration has an invalid plotStructure.', 'AI が返した小説設定の plotStructure が無効です。'))
   }
   if (typeof value.narrativePOV !== 'string' || !NARRATIVE_POVS.has(value.narrativePOV as NovelConfig['narrativePOV'])) {
-    throw invalid(note('AI 返回的小说配置包含非法 narrativePOV', 'The AI novel configuration has an invalid narrativePOV.'))
+    throw invalid(note('AI 返回的小说配置包含非法 narrativePOV', 'The AI novel configuration has an invalid narrativePOV.', 'AI が返した小説設定の narrativePOV が無効です。'))
   }
   for (const [field, expected] of [
     ['totalChapters', expectedTotalChapters],
@@ -581,12 +559,13 @@ function decodeCompleteNovelConfig(
       throw invalid(note(
         'AI 返回的小说配置包含无效 {field}，不得回退或覆盖作者设置',
         'The AI novel configuration has an invalid {field}; it may not replace or override the author\'s setting.',
+        'AI が返した小説設定の {field} が無効です。作者の設定は元のままです。',
         { field: authorOwned(field) },
       ))
     }
   }
   if (value.referenceWorks !== undefined && typeof value.referenceWorks !== 'string') {
-    throw invalid(note('AI 返回的小说配置包含无效 referenceWorks', 'The AI novel configuration has an invalid referenceWorks.'))
+    throw invalid(note('AI 返回的小说配置包含无效 referenceWorks', 'The AI novel configuration has an invalid referenceWorks.', 'AI が返した小説設定の referenceWorks が無効です。'))
   }
 
   return {
@@ -607,13 +586,14 @@ function decodeCompleteNovelConfig(
   }
 }
 
-/**
- * 不可由设置页模板覆盖的结构契约。用户仍可调整角色创作指导，但角色身份
- * 不再依赖 Markdown 标题或后续第二次模型提取。
- */
 const MIN_CHARACTER_SLOTS = 3
 const MANIFEST_LENGTH_REPLACEMENTS = 2
 const CHARACTER_DETAIL_BATCH_SIZE = 3
+const CHARACTER_DETAILS_FAILED = note(
+  '已有角色没有变动，角色详情没有生成出来。',
+  'Your existing characters are unchanged; the character details were not generated.',
+  '既存の登場人物は元のままです。人物の詳細を生成できませんでした。',
+)
 const MAX_CHARACTER_STRUCTURED_CONTEXT_UTF8_BYTES = 32_768
 function promptUtf8Bytes(value: string): number { return new TextEncoder().encode(value).byteLength }
 
@@ -632,7 +612,7 @@ function assertArchitectureProjectSessionCurrent(
     projectSession,
     projectSessionContextFromProject(useProjectStore.getState().currentProject),
   )) {
-    throw authorError(context.interfaceLocale, { note: note('当前项目已切换，架构生成已停止以避免写入错误项目', 'The current project changed, so architecture generation stopped to avoid writing to the wrong project.') })
+    throw authorError(context.interfaceLocale, { note: note('当前项目已切换，架构生成已停止以避免写入错误项目', 'The current project changed, so architecture generation stopped to avoid writing to the wrong project.', 'プロジェクトが切り替わったため、物語の構成の生成を停止しました。') })
   }
 }
 
@@ -680,10 +660,9 @@ async function writeArchToDb(
     ? await ipc.invokeWithProjectSession(projectSession, 'db:project-core-commit-generated', { data: { [key]: cleanContent }, generationRunHandle }, expectedProjectPath)
     : await ipc.invokeWithProjectSession(projectSession, 'db:project-core-update', { [key]: cleanContent }, expectedProjectPath)
   if (!result.success) {
-    throw workflowMainProcessError(context.interfaceLocale, specificWriteFailure(result), '故事架构写入数据库失败', 'Failed to write story architecture to the database.')
+    throw workflowMainProcessError(context.interfaceLocale, specificWriteFailure(result), '故事架构写入数据库失败', 'Failed to write story architecture to the database.', '物語の構成をデータベースに保存できませんでした。')
   }
 
-  // 通知 UI 层实时刷新架构完成状态
   const { globalEventBus } = await import('../../../shared/event-bus')
   globalEventBus.emit('ARCH_FILE_UPDATED', {
     fileName: `${key}.md`,
@@ -692,8 +671,6 @@ async function writeArchToDb(
     runId,
   })
 }
-
-// --- 独立命令类 ---
 
 export class GenerateConfigCommand extends BaseWorkflowCommand<string> {
   constructor(
@@ -729,7 +706,7 @@ export class GenerateConfigCommand extends BaseWorkflowCommand<string> {
     ))
 
     const template = await resolvePromptTemplate('generate_global_config', projectSession, writingLanguage)
-    if (!template) throw authorError(context.interfaceLocale, { note: note('未找到 generate_global_config 模板', 'The generate_global_config template was not found.') })
+    if (!template) throw authorError(context.interfaceLocale, { note: note('未找到 generate_global_config 模板', 'The generate_global_config template was not found.', 'generate_global_config テンプレートが見つかりません。') })
 
     const promptBuilder = new ArchitecturePromptBuilder(template, writingLanguage)
       .withUserIdea(this.idea)
@@ -809,8 +786,8 @@ export class GenerateConfigCommand extends BaseWorkflowCommand<string> {
       parsed = decodeCompleteNovelConfig(resultRaw, this.totalChapters, this.wordsPerChapter, context.interfaceLocale)
     } catch (e) {
       throw authorError(context.interfaceLocale, explained(context.interfaceLocale,
-        note('AI 返回的小说配置不完整或无效，结果未应用。详细信息', 'The AI novel configuration was incomplete or invalid, so the result was not applied. Details:'),
-        note('AI 返回的小说配置不完整或无效，结果未应用。', 'The AI novel configuration was incomplete or invalid, so the result was not applied.'),
+        note('AI 返回的小说配置不完整或无效，结果未应用。详细信息', 'The AI novel configuration was incomplete or invalid, so the result was not applied. Details:', 'AI が返した小説設定に不足または誤りがあるため、適用しませんでした。'),
+        note('AI 返回的小说配置不完整或无效，结果未应用。', 'The AI novel configuration was incomplete or invalid, so the result was not applied.', 'AI が返した小説設定に不足または誤りがあるため、適用しませんでした。'),
         reasonOf(e)), { cause: e })
     }
     if (!isGeneratedGlobalGuidanceValid(parsed.globalGuidance)) {
@@ -835,7 +812,7 @@ export class GenerateConfigCommand extends BaseWorkflowCommand<string> {
       )
       const replacementGuidance = this.stripThinkingTags(replacement).trim()
       if (!isGeneratedGlobalGuidanceValid(replacementGuidance)) {
-        throw authorError(context.interfaceLocale, { note: note('全局写作要求仍不符合 {GENERATED_GLOBAL_GUIDANCE_MIN_RULES}–{GENERATED_GLOBAL_GUIDANCE_MAX_RULES} 条且不超过 {GENERATED_GLOBAL_GUIDANCE_MAX_CHARS} 字符的合同，配置未应用。', 'The global guidance still does not satisfy the {GENERATED_GLOBAL_GUIDANCE_MIN_RULES}–{GENERATED_GLOBAL_GUIDANCE_MAX_RULES}-rule, {GENERATED_GLOBAL_GUIDANCE_MAX_CHARS}-character contract, so the configuration was not applied.', { GENERATED_GLOBAL_GUIDANCE_MIN_RULES, GENERATED_GLOBAL_GUIDANCE_MAX_RULES, GENERATED_GLOBAL_GUIDANCE_MAX_CHARS }) })
+        throw authorError(context.interfaceLocale, { note: note('全局写作要求仍不符合 {GENERATED_GLOBAL_GUIDANCE_MIN_RULES}–{GENERATED_GLOBAL_GUIDANCE_MAX_RULES} 条且不超过 {GENERATED_GLOBAL_GUIDANCE_MAX_CHARS} 字符的合同，配置未应用。', 'The global guidance still does not satisfy the {GENERATED_GLOBAL_GUIDANCE_MIN_RULES}–{GENERATED_GLOBAL_GUIDANCE_MAX_RULES}-rule, {GENERATED_GLOBAL_GUIDANCE_MAX_CHARS}-character contract, so the configuration was not applied.', '全体の執筆指針が条件を満たさないため、設定を適用しませんでした。指針は {GENERATED_GLOBAL_GUIDANCE_MIN_RULES}–{GENERATED_GLOBAL_GUIDANCE_MAX_RULES} 項目、全体で {GENERATED_GLOBAL_GUIDANCE_MAX_CHARS} 文字以内にしてください。', { GENERATED_GLOBAL_GUIDANCE_MIN_RULES, GENERATED_GLOBAL_GUIDANCE_MAX_RULES, GENERATED_GLOBAL_GUIDANCE_MAX_CHARS }) })
       }
       parsed = { ...parsed, globalGuidance: replacementGuidance }
     }
@@ -845,7 +822,7 @@ export class GenerateConfigCommand extends BaseWorkflowCommand<string> {
       projectSession,
       projectSessionContextFromProject(useProjectStore.getState().currentProject),
     )) {
-      throw authorError(context.interfaceLocale, { note: note('当前项目已切换，智能配置结果未应用', 'The current project changed, so the generated configuration was not applied.') })
+      throw authorError(context.interfaceLocale, { note: note('当前项目已切换，智能配置结果未应用', 'The current project changed, so the generated configuration was not applied.', 'プロジェクトが切り替わったため、AI が生成した設定を適用しませんでした。') })
     }
     const generatedConfig = mergeExpandedNovelConfig(existingConfig, parsed)
     const aiSources = recordAiSources(existingConfig, expectedSources, generatedConfig)
@@ -862,7 +839,7 @@ export class GenerateConfigCommand extends BaseWorkflowCommand<string> {
       projectSession,
       projectSessionContextFromProject(useProjectStore.getState().currentProject),
     )) {
-      throw authorError(context.interfaceLocale, { note: note('当前项目已切换，智能配置结果未保存', 'The current project changed, so the generated configuration was not saved.') })
+      throw authorError(context.interfaceLocale, { note: note('当前项目已切换，智能配置结果未保存', 'The current project changed, so the generated configuration was not saved.', 'プロジェクトが切り替わったため、AI が生成した設定を保存しませんでした。') })
     }
     if (!mainOwned) useProjectStore.getState().setAiSources(aiSources, projectSession)
     const saved = mainOwned || await useProjectStore.getState().saveProject(projectSession)
@@ -911,7 +888,7 @@ export class GenerateCoreSeedCommand extends BaseWorkflowCommand<string> {
     callbacks.log(text('生成故事前提...', 'Generating story premise...'))
 
     const template = await resolvePromptTemplate('premise', projectSession, writingLanguage)
-    if (!template) throw authorError(context.interfaceLocale, { note: note('未找到 premise 模板', 'The story-premise template was not found.') })
+    if (!template) throw authorError(context.interfaceLocale, { note: note('未找到 premise 模板', 'The story-premise template was not found.', 'premise テンプレートが見つかりません。') })
 
     const missingValue = promptLanguageText(writingLanguage, '（未填写）', '(not provided)')
     const promptBuilder = new ArchitecturePromptBuilder(template, writingLanguage)
@@ -934,7 +911,7 @@ export class GenerateCoreSeedCommand extends BaseWorkflowCommand<string> {
       { purpose: 'generate-core-seed', reasoningStage: 'planning', writingSkillStage: 'planning' },
       context,
     )
-    if (!result.trim()) throw authorError(context.interfaceLocale, { note: note('故事前提生成失败，AI 返回空内容', 'Story premise generation failed because the AI returned empty content.') })
+    if (!result.trim()) throw authorError(context.interfaceLocale, { note: note('故事前提生成失败，AI 返回空内容', 'Story premise generation failed because the AI returned empty content.', 'AI の応答が空だったため、物語の前提を生成できませんでした。') })
     if (context.cancelled) throw new WorkflowCancelledError(text('工作流已取消', 'Workflow was cancelled.'))
 
     const heading = promptLanguageText(writingLanguage, '故事前提', 'Story Premise')
@@ -958,7 +935,7 @@ export class GenerateCoreSeedCommand extends BaseWorkflowCommand<string> {
       expectedProjectPath,
       partial,
       projectSession,
-      note('保存架构生成进度失败', 'Failed to save the architecture-generation progress.'),
+      note('保存架构生成进度失败', 'Failed to save the architecture-generation progress.', '物語の構成の生成進捗を保存できませんでした。'),
     )
     context.data.partial = partial
 
@@ -971,11 +948,11 @@ export class GenerateCoreSeedCommand extends BaseWorkflowCommand<string> {
 }
 
 export class GenerateCharactersCommand extends BaseWorkflowCommand<string> {
-  private readonly artifactReferences: Array<NonNullable<GenerationAttemptReceipt['visibleArtifact']> & { purpose?: string; finishReason: string }> = []
+  private readonly artifactReferences: Array<GenerationAttemptReceipt['visibleArtifact'] & { purpose?: string; finishReason: string }> = []
 
   protected override reportGenerationPromptBudget(callbacks: StepCallbacks, receipt: GenerationAttemptReceipt): void {
     super.reportGenerationPromptBudget(callbacks, receipt)
-    if (receipt.visibleArtifact) this.artifactReferences.push({ ...receipt.visibleArtifact,
+    this.artifactReferences.push({ ...receipt.visibleArtifact,
       purpose: receipt.purpose, finishReason: receipt.finishReason })
   }
 
@@ -1001,7 +978,7 @@ export class GenerateCharactersCommand extends BaseWorkflowCommand<string> {
     const writingLanguage = workflowWritingLanguage(context)
     const promptCopy = characterArchitecturePrompts(writingLanguage)
     const creativeTemplate = await resolvePromptTemplate('character_dynamics', projectSession, writingLanguage)
-    if (!creativeTemplate) throw authorError(context.interfaceLocale, { note: note('角色规划模板丢失', 'The character-planning template is missing.') })
+    if (!creativeTemplate) throw authorError(context.interfaceLocale, { note: note('角色规划模板丢失', 'The character-planning template is missing.', '登場人物の設計テンプレートが見つかりません。') })
     const { expectedProjectPath } = this.snapshot
     const { novelConfig: config } = this.snapshot
     const modelFacts = localizeNovelConfigFacts(config, writingLanguage)
@@ -1010,7 +987,7 @@ export class GenerateCharactersCommand extends BaseWorkflowCommand<string> {
     const premise_result = core?.premise || ''
 
     if (!premise_result || premise_result.includes('待生成') || premise_result.length < 50) {
-      throw authorError(context.interfaceLocale, { note: note('故事前提尚未生成或内容不完整，请返回勾选生成', 'The story premise is missing or incomplete. Go back and include it for generation.') })
+      throw authorError(context.interfaceLocale, { note: note('故事前提尚未生成或内容不完整，请返回勾选生成', 'The story premise is missing or incomplete. Go back and include it for generation.', '物語の前提が未生成か、不完全です。前の画面に戻り、物語の前提を選んで生成してください。') })
     }
 
     callbacks.log(text('生成角色名单...', 'Generating the cast...'))
@@ -1085,7 +1062,7 @@ export class GenerateCharactersCommand extends BaseWorkflowCommand<string> {
     ).catch((error: unknown) => {
       const attempts = this.artifactReferences.filter(reference => reference.purpose === 'character-architecture-manifest')
       if (attempts.length > MANIFEST_LENGTH_REPLACEMENTS && attempts.every(reference => reference.finishReason === 'length')) {
-        throw authorError(context.interfaceLocale, { note: note('已有角色没有变动。人物太多，模型一次写不下：到「设置」里模型的「高级设置」调大「最大输出 Tokens」再生成，或在角色名单用「粘贴 / 导入角色卡」补上。', 'Your existing characters are unchanged. The cast is too long for one model reply: raise Max output tokens in the model’s Advanced settings and generate again, or add people with Paste or import cards on the Cast page.') })
+        throw authorError(context.interfaceLocale, { note: note('已有角色没有变动。人物太多，模型一次写不下：到「设置」里模型的「高级设置」调大「最大输出 Tokens」再生成，或在角色名单用「粘贴 / 导入角色卡」补上。', 'Your existing characters are unchanged. The cast is too long for one model reply: raise Max output tokens in the model’s Advanced settings and generate again, or add people with Paste or import cards on the Cast page.', '登場人物が多く、一度に生成できなかったため、既存の登場人物は元のままです。設定でモデルの「Advanced settings」を開き、「Max output tokens」を増やして生成し直すか、登場人物一覧の「貼り付け／インポート」で追加してください。') })
       }
       throw error
     })
@@ -1096,7 +1073,7 @@ export class GenerateCharactersCommand extends BaseWorkflowCommand<string> {
       manifest = decodeCharacterIdentityManifest(manifestRaw)
     } catch (error) {
       const because = reasonOf(error)
-      throw authorError(context.interfaceLocale, { note: note('角色身份清单无效，没有保存角色数据', 'The character identity manifest was invalid, so no character data was saved.'), ...(because ? { because } : {}) }, { cause: error })
+      throw authorError(context.interfaceLocale, { note: note('角色身份清单无效，没有保存角色数据', 'The character identity manifest was invalid, so no character data was saved.', '登場人物の識別情報の一覧が無効なため、人物データを保存しませんでした。'), ...(because ? { because } : {}) }, { cause: error })
     }
     this.assertNotCancelled(context)
     assertArchitectureProjectSessionCurrent(projectSession, context)
@@ -1193,12 +1170,13 @@ export class GenerateCharactersCommand extends BaseWorkflowCommand<string> {
       limits: { maxBatchItems: CHARACTER_DETAIL_BATCH_SIZE },
       signal: generationExecution.signal,
     })
-    context.data.characterDetailArtifacts = detailExecution.receipt.attempts.flatMap(receipt => receipt.visibleArtifact
-      ? [{ ...receipt.visibleArtifact, purpose: receipt.purpose, finishReason: receipt.finishReason }] : [])
+    context.data.characterDetailArtifacts = detailExecution.receipt.attempts.map(receipt => ({
+      ...receipt.visibleArtifact, purpose: receipt.purpose, finishReason: receipt.finishReason,
+    }))
     if (!detailExecution.ok) {
       if (detailExecution.failure.terminal) throw detailExecution.failure.terminal
       if (detailExecution.failure.reason === 'root_budget') {
-        throw authorError(context.interfaceLocale, { note: note('已有角色没有变动。人物太多，这次生成的额度（请求次数与时长）用完了：到「设置」里模型的「高级设置」调大「最大输出 Tokens」再生成，或在角色名单用「粘贴 / 导入角色卡」补上。', 'Your existing characters are unchanged. The cast used up this run’s request and time budget: raise Max output tokens in the model’s Advanced settings and generate again, or add people with Paste or import cards on the Cast page.') })
+        throw authorError(context.interfaceLocale, { note: note('已有角色没有变动。人物太多，这次生成的额度（请求次数与时长）用完了：到「设置」里模型的「高级设置」调大「最大输出 Tokens」再生成，或在角色名单用「粘贴 / 导入角色卡」补上。', 'Your existing characters are unchanged. The cast used up this run’s request and time budget: raise Max output tokens in the model’s Advanced settings and generate again, or add people with Paste or import cards on the Cast page.', '登場人物が多く、生成のリクエスト数または実行時間の上限に達したため、既存の登場人物は元のままです。設定でモデルの「Advanced settings」を開き、「Max output tokens」を増やして生成し直すか、登場人物一覧の「貼り付け／インポート」で追加してください。') })
       }
       const diagnostic = detailExecution.failure.diagnostic
       const attempts = detailExecution.receipt.attempts.length > 0
@@ -1214,21 +1192,20 @@ export class GenerateCharactersCommand extends BaseWorkflowCommand<string> {
           : []),
         `attempts=${attempts}`,
       ].join(' ')
-      // detail 是只给诊断看的中文原文，和收据一起进运行日志。
       const { detail, failure } = detailExecution.failure
       callbacks.log(text(
         `角色详情失败收据：${detail ? `${detail}；` : ''}${failureReceipt}`,
         `Character details failure receipt: ${failureReceipt}`,
       ))
-      throw authorError(context.interfaceLocale, failure)
+      throw authorError(context.interfaceLocale, { note: CHARACTER_DETAILS_FAILED, because: failure })
     }
     if (detailExecution.items.length !== manifest.length) {
-      throw authorError(context.interfaceLocale, { note: note('角色详情未完整覆盖冻结身份清单', 'Character details did not fully cover the frozen identity manifest.') })
+      throw authorError(context.interfaceLocale, { note: note('角色详情未完整覆盖冻结身份清单', 'Character details did not fully cover the frozen identity manifest.', '人物の詳細に、生成開始時の一覧にある全員が含まれていません。') })
     }
     this.assertNotCancelled(context)
     assertArchitectureProjectSessionCurrent(projectSession, context)
     const handle = context.mainGenerationRunHandle
-    const detailArtifacts = (detailExecution.receipt.acceptedArtifacts ?? []).map(({ artifact }) => artifact)
+    const detailArtifacts = detailExecution.receipt.acceptedArtifacts.map(({ artifact }) => artifact)
     if (!handle || !manifestArtifact || detailArtifacts.length === 0) throw new Error('CHARACTER_PROPOSAL_GENERATION_ARTIFACT_REQUIRED')
     const artifacts = [...new Map([manifestArtifact, ...detailArtifacts].map(artifact => [artifact.artifactId,
       { artifactId: artifact.artifactId, revision: artifact.revision, textHash: artifact.textHash }])).values()]
@@ -1277,7 +1254,7 @@ export class GenerateWorldBuildingCommand extends BaseWorkflowCommand<string> {
 
   async execute(params: CommandExecuteParams): Promise<string> {
     assertArchitectureProjectSessionCurrent(requireWorkflowProjectSession(params.context), params.context)
-    if (this.options.resumeWorldBuilding && !this.options.resumeHandle) throw authorError(params.context.interfaceLocale, { note: note('旧候选没有持久运行记录，仍可查看或复制；请明确重新开始生成。', 'This legacy candidate has no persistent run record. It remains available to view or copy; explicitly restart generation.') })
+    if (this.options.resumeWorldBuilding && !this.options.resumeHandle) throw authorError(params.context.interfaceLocale, { note: note('旧候选没有持久运行记录，仍可查看或复制；请明确重新开始生成。', 'This legacy candidate has no persistent run record. It remains available to view or copy; explicitly restart generation.', '以前の候補には保存済みの実行記録がありません。候補は閲覧・コピーできますが、生成するには最初からやり直してください。') })
     return this.executeWithGenerationRuntime('text', params, () => this.executeWithinGeneration(params), {
       authorInputs: stepAuthorInputs(params.context, 'worldbuilding', this.snapshot, null, this.options.resumeWorldBuilding),
       operation: 'generate-world-building', promptKeys: ['world_building'], skillStages: ['planning'], output: 'visible-text',
@@ -1306,7 +1283,7 @@ export class GenerateWorldBuildingCommand extends BaseWorkflowCommand<string> {
     const premise_result = core?.premise || ''
 
     if (!premise_result || premise_result.includes('待生成') || premise_result.length < 50) {
-      throw authorError(context.interfaceLocale, { note: note('故事前提尚未生成或内容不完整，请返回勾选生成', 'The story premise is missing or incomplete. Go back and include it for generation.') })
+      throw authorError(context.interfaceLocale, { note: note('故事前提尚未生成或内容不完整，请返回勾选生成', 'The story premise is missing or incomplete. Go back and include it for generation.', '物語の前提が未生成か、不完全です。前の画面に戻り、物語の前提を選んで生成してください。') })
     }
 
     const resumeRequested = this.options.resumeWorldBuilding === true
@@ -1315,7 +1292,7 @@ export class GenerateWorldBuildingCommand extends BaseWorkflowCommand<string> {
       resumeRequested ? 'Reading the incomplete worldbuilding candidate...' : 'Generating worldbuilding...',
     ))
     const template = await resolvePromptTemplate('world_building', projectSession, writingLanguage)
-    if (!template) throw authorError(context.interfaceLocale, { note: note('模板丢失', 'The worldbuilding template is missing.') })
+    if (!template) throw authorError(context.interfaceLocale, { note: note('模板丢失', 'The worldbuilding template is missing.', 'テンプレートが見つかりません。') })
 
     const missingValue = promptLanguageText(writingLanguage, '（未填写）', '(not provided)')
     const requestedStepGuidance = ((context.data.stepGuidance as Record<string, string>) || {}).worldbuilding || ''
@@ -1334,14 +1311,14 @@ export class GenerateWorldBuildingCommand extends BaseWorkflowCommand<string> {
         || !partial.world_building_facts_fingerprint
         || !partial.world_building_db_hash
       ) {
-        throw authorError(context.interfaceLocale, { note: note('未找到可恢复的世界观候选；正式世界观保持不变，请重新生成。', 'No recoverable worldbuilding candidate was found. The formal worldbuilding remains unchanged; regenerate instead.') })
+        throw authorError(context.interfaceLocale, { note: note('未找到可恢复的世界观候选；正式世界观保持不变，请重新生成。', 'No recoverable worldbuilding candidate was found. The formal worldbuilding remains unchanged; regenerate instead.', '復元できる世界観の候補が見つかりません。保存済みの世界観は元のままですので、もう一度生成してください。') })
       }
       if (this.requireGenerationExecution().mainOwned && typeof (context.data.stepGuidance as Record<string, unknown> | undefined)?.worldbuilding === 'string'
-        && requestedStepGuidance !== partial.world_building_step_guidance) throw authorError(context.interfaceLocale, { note: note('作者步骤指导已变化，旧候选不能自动续写。', 'The author step guidance changed; the old candidate cannot be resumed automatically.') })
+        && requestedStepGuidance !== partial.world_building_step_guidance) throw authorError(context.interfaceLocale, { note: note('作者步骤指导已变化，旧候选不能自动续写。', 'The author step guidance changed; the old candidate cannot be resumed automatically.', 'この手順への作者の指示が変わったため、以前の候補から自動で続きを生成できません。') })
       stepGuidance = partial.world_building_step_guidance
       expectedDbHash = partial.world_building_db_hash
       if (synopsisFactsFingerprint([core?.worldbuilding || '']) !== expectedDbHash) {
-        throw authorError(context.interfaceLocale, { note: note('正式世界观自候选保存后已变化，旧候选不能自动覆盖新内容；候选仍可查看或复制。', 'The formal worldbuilding changed after the candidate was saved, so the old candidate cannot overwrite it. The candidate remains available to view or copy.') })
+        throw authorError(context.interfaceLocale, { note: note('正式世界观自候选保存后已变化，旧候选不能自动覆盖新内容；候选仍可查看或复制。', 'The formal worldbuilding changed after the candidate was saved, so the old candidate cannot overwrite it. The candidate remains available to view or copy.', '候補の保存後に世界観が編集されたため、以前の候補で上書きできません。候補は閲覧・コピーできます。') })
       }
     }
 
@@ -1353,7 +1330,7 @@ export class GenerateWorldBuildingCommand extends BaseWorkflowCommand<string> {
       JSON.stringify(template),
     ])
     if (resumeRequested && partial.world_building_facts_fingerprint !== factsFingerprint) {
-      throw authorError(context.interfaceLocale, { note: note('故事前提、小说配置、角色图谱或世界观模板在候选保存后变了，旧候选不能接着生成，仍可查看或复制。', 'The premise, novel configuration, character map, or worldbuilding template changed after the candidate was saved, so it cannot be continued. You can still view or copy it.') })
+      throw authorError(context.interfaceLocale, { note: note('故事前提、小说配置、角色图谱或世界观模板在候选保存后变了，旧候选不能接着生成，仍可查看或复制。', 'The premise, novel configuration, character map, or worldbuilding template changed after the candidate was saved, so it cannot be continued. You can still view or copy it.', '候補の保存後に物語の前提、小説設定、人物相関図、世界観テンプレートのいずれかが変わったため、続きを生成できません。候補は閲覧・コピーできます。') })
     }
 
     if (this.requireGenerationExecution().mainOwned && !resumeRequested) {
@@ -1392,7 +1369,7 @@ export class GenerateWorldBuildingCommand extends BaseWorkflowCommand<string> {
         if (candidate && ['stop', 'length'].includes(initial.finishReason) && this.requireGenerationExecution().mainOwned) {
           const handle = context.mainGenerationRunHandle
           const artifact = initial.receipt.visibleArtifact
-          if (!handle || !artifact) throw new Error('GENERATION_COMPOSITION_ARTIFACT_REQUIRED')
+          if (!handle) throw new Error('GENERATION_COMPOSITION_ARTIFACT_REQUIRED')
           const candidateHash = await hashAuthorText(candidate)
           const composition = await ipc.invokeWithProjectSession(projectSession, 'generation:compose-visible', handle, [artifact.artifactId], candidateHash)
           if (composition.text !== candidate || composition.textHash !== candidateHash) throw new Error('GENERATION_COMPOSITION_RECEIPT_MISMATCH')
@@ -1450,8 +1427,8 @@ export class GenerateWorldBuildingCommand extends BaseWorkflowCommand<string> {
           stepGuidance,
         )
         throw new WorldBuildingResumeAvailableError(context.interfaceLocale, explained(context.interfaceLocale,
-          note('世界观未能完整生成，已保存未完成候选且未覆盖正式世界观。可查看、复制或稍后续写。原因', 'Worldbuilding did not complete. The incomplete candidate was saved without overwriting the formal worldbuilding; you can view, copy, or resume it later. Reason:'),
-          note('世界观未能完整生成，已保存未完成候选且未覆盖正式世界观。可查看、复制或稍后续写。', 'Worldbuilding did not complete. The incomplete candidate was saved without overwriting the formal worldbuilding; you can view, copy, or resume it later.'),
+          note('世界观未能完整生成，已保存未完成候选且未覆盖正式世界观。可查看、复制或稍后续写。原因', 'Worldbuilding did not complete. The incomplete candidate was saved without overwriting the formal worldbuilding; you can view, copy, or resume it later. Reason:', '世界観の生成が途中で止まったため、保存済みの世界観を上書きせず、未完成の候補を保存しました。候補は閲覧・コピーでき、後から続きを生成できます。'),
+          note('世界观未能完整生成，已保存未完成候选且未覆盖正式世界观。可查看、复制或稍后续写。', 'Worldbuilding did not complete. The incomplete candidate was saved without overwriting the formal worldbuilding; you can view, copy, or resume it later.', '世界観の生成が途中で止まったため、保存済みの世界観を上書きせず、未完成の候補を保存しました。候補は閲覧・コピーでき、後から続きを生成できます。'),
           reasonOf(error)))
       }
       throw error
@@ -1495,8 +1472,8 @@ export class GenerateWorldBuildingCommand extends BaseWorkflowCommand<string> {
       )
       throw new WorldBuildingResumeAvailableError(context.interfaceLocale, {
         note: sourceFactsChanged
-          ? note('生成期间故事前提、小说配置、角色图谱或模板变了，本次结果已保留为候选，没写入正式世界观，可查看或复制。', 'The premise, novel configuration, character map, or template changed during generation. This result was kept as a candidate and not written to worldbuilding; you can view or copy it.')
-          : note('世界观生成期间正式内容已被修改，本次结果已保留为候选且未覆盖作者修改；可查看或复制候选。', 'The formal worldbuilding changed while generation was running. This result was kept as a candidate and did not overwrite the author edit; you can view or copy it.'),
+          ? note('生成期间故事前提、小说配置、角色图谱或模板变了，本次结果已保留为候选，没写入正式世界观，可查看或复制。', 'The premise, novel configuration, character map, or template changed during generation. This result was kept as a candidate and not written to worldbuilding; you can view or copy it.', '生成中に物語の前提、小説設定、人物相関図、テンプレートのいずれかが変わったため、保存済みの世界観は元のままです。生成結果は候補として閲覧・コピーできます。')
+          : note('世界观生成期间正式内容已被修改，本次结果已保留为候选且未覆盖作者修改；可查看或复制候选。', 'The formal worldbuilding changed while generation was running. This result was kept as a candidate and did not overwrite the author edit; you can view or copy it.', '生成中に世界観が編集されたため、作者の変更を残しました。生成結果は候補として閲覧・コピーできます。'),
       })
     }
     const heading = promptLanguageText(writingLanguage, '世界观', 'Worldbuilding')
@@ -1522,7 +1499,7 @@ export class GenerateWorldBuildingCommand extends BaseWorkflowCommand<string> {
       expectedProjectPath,
       partial,
       projectSession,
-      note('保存架构生成进度失败', 'Failed to save the architecture-generation progress.'),
+      note('保存架构生成进度失败', 'Failed to save the architecture-generation progress.', '物語の構成の生成進捗を保存できませんでした。'),
     )
     context.data.partial = partial
 
@@ -1555,7 +1532,7 @@ export class GenerateWorldBuildingCommand extends BaseWorkflowCommand<string> {
       expectedProjectPath,
       partial,
       projectSession,
-      note('保存世界观未完成候选失败', 'Failed to save the incomplete worldbuilding candidate.'),
+      note('保存世界观未完成候选失败', 'Failed to save the incomplete worldbuilding candidate.', '未完成の世界観の候補を保存できませんでした。'),
     )
     context.data.partial = partial
   }
@@ -1567,11 +1544,9 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
     private snapshot: ArchitectureProjectSnapshot,
     generationDependencies?: WorkflowGenerationRuntimeDependencies,
     private readonly options: {
-      /** 从上次中断点续写当前批次（需要有效检查点：incomplete=true 且指纹匹配）。 */
       resumeSynopsis?: boolean
       resumeHandle?: MainGenerationRunHandle
         restartHandle?: MainGenerationRunHandle
-      /** 本次生成范围 [from..to]；缺省 = 第 1 章到全书（显式覆盖重写）。 */
       synopsisRange?: PlotOutlineChapterRange | null
     } = {},
   ) {
@@ -1580,7 +1555,7 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
 
   async execute(params: CommandExecuteParams): Promise<string> {
     assertArchitectureProjectSessionCurrent(requireWorkflowProjectSession(params.context), params.context)
-    if (this.options.resumeSynopsis && !this.options.resumeHandle) throw authorError(params.context.interfaceLocale, { note: note('旧候选没有持久运行记录，仍可查看或复制；请明确重新开始生成。', 'This legacy candidate has no persistent run record. It remains available to view or copy; explicitly restart generation.') })
+    if (this.options.resumeSynopsis && !this.options.resumeHandle) throw authorError(params.context.interfaceLocale, { note: note('旧候选没有持久运行记录，仍可查看或复制；请明确重新开始生成。', 'This legacy candidate has no persistent run record. It remains available to view or copy; explicitly restart generation.', '以前の候補には保存済みの実行記録がありません。候補は閲覧・コピーできますが、生成するには最初からやり直してください。') })
     return this.executeWithGenerationRuntime('text', params, () => this.executeWithinGeneration(params), {
       authorInputs: stepAuthorInputs(params.context, 'synopsis', this.snapshot, this.options.synopsisRange, this.options.resumeSynopsis),
       operation: 'generate-plot-outline', promptKeys: ['synopsis'], skillStages: ['planning'], output: 'visible-text',
@@ -1615,12 +1590,12 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
     const char_dyn = core?.charactersArch || ''
     const world_b = core?.worldbuilding || ''
 
-    if (!premise || premise.includes('待生成')) throw authorError(context.interfaceLocale, { note: note('故事前提未生成', 'The story premise has not been generated.') })
-    if (!char_dyn || char_dyn.includes('待生成')) throw authorError(context.interfaceLocale, { note: note('角色名单未生成', 'The cast has not been generated.') })
-    if (!world_b || world_b.includes('待生成')) throw authorError(context.interfaceLocale, { note: note('世界观未生成', 'Worldbuilding has not been generated.') })
+    if (!premise || premise.includes('待生成')) throw authorError(context.interfaceLocale, { note: note('故事前提未生成', 'The story premise has not been generated.', '物語の前提がまだ生成されていません。') })
+    if (!char_dyn || char_dyn.includes('待生成')) throw authorError(context.interfaceLocale, { note: note('角色名单未生成', 'The cast has not been generated.', '登場人物一覧がまだ生成されていません。') })
+    if (!world_b || world_b.includes('待生成')) throw authorError(context.interfaceLocale, { note: note('世界观未生成', 'Worldbuilding has not been generated.', '世界観がまだ生成されていません。') })
 
     const totalChapters = Number(config.totalChapters) > 0 ? Number(config.totalChapters) : 0
-    if (totalChapters <= 0) throw authorError(context.interfaceLocale, { note: note('小说配置的总章数无效，无法生成情节大纲', 'The total chapter count in the novel configuration is invalid; the plot outline cannot be generated.') })
+    if (totalChapters <= 0) throw authorError(context.interfaceLocale, { note: note('小说配置的总章数无效，无法生成情节大纲', 'The total chapter count in the novel configuration is invalid; the plot outline cannot be generated.', '小説設定の総章数が無効なため、プロットのアウトラインを生成できません。') })
 
     const sourceExpected: ProjectCoreSynopsisExpected = {
       synopsis: core?.synopsis || '',
@@ -1648,7 +1623,7 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
     ))
 
     const template = await resolvePromptTemplate('synopsis', projectSession, writingLanguage)
-    if (!template) throw authorError(context.interfaceLocale, { note: note('模板丢失', 'The plot-outline template is missing.') })
+    if (!template) throw authorError(context.interfaceLocale, { note: note('模板丢失', 'The plot-outline template is missing.', 'テンプレートが見つかりません。') })
 
     const { getPlotStructureGuide, getNarrativePOVLabel } = await import('../architecture-workflow')
     const guide = getPlotStructureGuide(
@@ -1658,7 +1633,6 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
     )
     const pov = getNarrativePOVLabel(config.narrativePOV || 'third_limited', writingLanguage)
 
-    // ===== 状态机：解析本次批次模式与检查点 =====
     const partial = (context.data.partial as PartialArchData) || await loadPartialData(expectedProjectPath, projectSession)
     context.data.partial = partial
     const coveredTo = partial.synopsis_covered_to ?? 0
@@ -1673,20 +1647,19 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
     let effectiveStepGuidance = requestedStepGuidance
 
     if (resumeRequested) {
-      // ---- 断点续写：无有效检查点必须 fail-closed，绝不退化为覆盖生成 ----
       if (!interrupted) {
-        throw authorError(context.interfaceLocale, { note: note('没有可续写的情节大纲。请从「AI 生成故事架构」重新生成。', 'There is no interrupted plot outline to resume. Regenerate from “Generate story architecture”.') })
+        throw authorError(context.interfaceLocale, { note: note('没有可续写的情节大纲。请从「AI 生成故事架构」重新生成。', 'There is no interrupted plot outline to resume. Regenerate from “Generate story architecture”.', '続きを生成できるプロットのアウトラインがありません。「Generate story architecture」からもう一度生成してください。') })
       }
       if (!partial.synopsis_range) {
-        throw authorError(context.interfaceLocale, { note: note('上次中断的进度不完整，无法续写。请从「AI 生成故事架构」重新生成。', 'The saved progress is incomplete and cannot be resumed. Regenerate from “Generate story architecture”.') })
+        throw authorError(context.interfaceLocale, { note: note('上次中断的进度不完整，无法续写。请从「AI 生成故事架构」重新生成。', 'The saved progress is incomplete and cannot be resumed. Regenerate from “Generate story architecture”.', '中断時の進捗が不完全なため、続きを生成できません。「Generate story architecture」からもう一度生成してください。') })
       }
       from = partial.synopsis_range.from
       to = partial.synopsis_range.to
       if (partial.synopsis_step_guidance === undefined) {
-        throw authorError(context.interfaceLocale, { note: note('这份旧版情节大纲缺少生成时的输入记录，不能接着生成。已有内容都已保留，请从第 1 章重新生成。', 'This older plot outline lacks its generation inputs, so it cannot be continued. Everything is kept; regenerate from chapter 1.') })
+        throw authorError(context.interfaceLocale, { note: note('这份旧版情节大纲缺少生成时的输入记录，不能接着生成。已有内容都已保留，请从第 1 章重新生成。', 'This older plot outline lacks its generation inputs, so it cannot be continued. Everything is kept; regenerate from chapter 1.', 'この旧版のアウトラインには生成時の入力記録がなく、続きを生成できません。既存の内容はすべて残っていますので、第 1 章から生成し直してください。') })
       }
       if (this.requireGenerationExecution().mainOwned && typeof (context.data.stepGuidance as Record<string, unknown> | undefined)?.synopsis === 'string'
-        && requestedStepGuidance !== partial.synopsis_step_guidance) throw authorError(context.interfaceLocale, { note: note('作者步骤指导已变化，旧候选不能自动续写。', 'The author step guidance changed; the old candidate cannot be resumed automatically.') })
+        && requestedStepGuidance !== partial.synopsis_step_guidance) throw authorError(context.interfaceLocale, { note: note('作者步骤指导已变化，旧候选不能自动续写。', 'The author step guidance changed; the old candidate cannot be resumed automatically.', 'この手順への作者の指示が変わったため、以前の候補から自動で続きを生成できません。') })
       effectiveStepGuidance = partial.synopsis_step_guidance
       const expectedCheckpointFingerprint = synopsisInputsFingerprint(
         sourceExpected,
@@ -1695,21 +1668,21 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
         template,
       )
       if (checkpointFingerprint !== expectedCheckpointFingerprint) {
-        throw authorError(context.interfaceLocale, { note: note('故事前提、角色、世界观或总章数等在中断后变了，不能接着生成。请从「AI 生成故事架构」重新生成情节大纲。', 'The premise, characters, worldbuilding, chapter count, or similar inputs changed after the interruption, so it cannot be continued. Regenerate the plot outline from “Generate story architecture”.') })
+        throw authorError(context.interfaceLocale, { note: note('故事前提、角色、世界观或总章数等在中断后变了，不能接着生成。请从「AI 生成故事架构」重新生成情节大纲。', 'The premise, characters, worldbuilding, chapter count, or similar inputs changed after the interruption, so it cannot be continued. Regenerate the plot outline from “Generate story architecture”.', '中断後に物語の前提、登場人物、世界観、総章数などが変わったため、続きを生成できません。「Generate story architecture」からプロットのアウトラインを生成し直してください。') })
       }
       if (this.requireGenerationExecution().mainOwned) {
-        if (partial.synopsis_db_hash !== synopsisFactsFingerprint([sourceExpected.synopsis])) throw authorError(context.interfaceLocale, { note: note('正式大纲已变化，不能采用旧候选。', 'The formal outline changed; the old candidate cannot be adopted.') })
+        if (partial.synopsis_db_hash !== synopsisFactsFingerprint([sourceExpected.synopsis])) throw authorError(context.interfaceLocale, { note: note('正式大纲已变化，不能采用旧候选。', 'The formal outline changed; the old candidate cannot be adopted.', '保存済みのアウトラインが変わったため、以前の候補を採用できません。') })
         seedText = (await this.readMainVisibleComposition())?.text ?? ''
         if (from > 1) {
           const heading = `# ${promptLanguageText(writingLanguage, '情节大纲', 'Plot Outline')}\n\n`
           const completeCheckpoint = { synopsis_incomplete: false, synopsis_covered_to: from - 1 }
           const suffix = renderSynopsisDbText('', writingLanguage, totalChapters, completeCheckpoint).slice(heading.length)
           if (!sourceExpected.synopsis.startsWith(heading) || !sourceExpected.synopsis.endsWith(suffix)) {
-            throw authorError(context.interfaceLocale, { note: note('正式大纲格式已变化，不能恢复续批。', 'The formal outline format changed, so this batch cannot be resumed.') })
+            throw authorError(context.interfaceLocale, { note: note('正式大纲格式已变化，不能恢复续批。', 'The formal outline format changed, so this batch cannot be resumed.', '保存済みのアウトラインの形式が変わったため、続きを生成できません。') })
           }
           confirmedPrefix = sourceExpected.synopsis.slice(heading.length, -suffix.length)
           if (!confirmedPrefix || renderSynopsisDbText(confirmedPrefix, writingLanguage, totalChapters, completeCheckpoint) !== sourceExpected.synopsis) {
-            throw authorError(context.interfaceLocale, { note: note('正式大纲与已确认前缀不一致，不能恢复续批。', 'The formal outline does not match the confirmed prefix, so this batch cannot be resumed.') })
+            throw authorError(context.interfaceLocale, { note: note('正式大纲与已确认前缀不一致，不能恢复续批。', 'The formal outline does not match the confirmed prefix, so this batch cannot be resumed.', '保存済みのアウトラインと確定済みの章が一致しないため、続きを生成できません。') })
           }
         }
       } else {
@@ -1722,7 +1695,7 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
       )
       }
       if (composeVisibleContinuation(confirmedPrefix, seedText).length < MIN_SYNOPSIS_PARTIAL_PERSIST_CHARS) {
-        throw authorError(context.interfaceLocale, { note: note('上次中断时保存的内容太短，无法续写。请从「AI 生成故事架构」重新生成。', 'Too little was saved before the interruption to resume. Regenerate from “Generate story architecture”.') })
+        throw authorError(context.interfaceLocale, { note: note('上次中断时保存的内容太短，无法续写。请从「AI 生成故事架构」重新生成。', 'Too little was saved before the interruption to resume. Regenerate from “Generate story architecture”.', '中断時に保存した内容が短すぎるため、続きを生成できません。「Generate story architecture」からもう一度生成してください。') })
       }
       mode = 'resume'
     } else {
@@ -1731,39 +1704,39 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
         !Number.isSafeInteger(requested.from) || !Number.isSafeInteger(requested.to)
         || requested.from < 1 || requested.to > totalChapters || requested.from > requested.to
       )) {
-        throw authorError(context.interfaceLocale, { note: note('章节范围无效：必须满足 1 ≤ from ≤ to ≤ {totalChapters}', 'Invalid chapter range: expected 1 ≤ from ≤ to ≤ {totalChapters}.', { totalChapters }) })
+        throw authorError(context.interfaceLocale, { note: note('章节范围无效：必须满足 1 ≤ from ≤ to ≤ {totalChapters}', 'Invalid chapter range: expected 1 ≤ from ≤ to ≤ {totalChapters}.', '章の範囲が無効です。1 ≤ from ≤ to ≤ {totalChapters} の範囲で指定してください。', { totalChapters }) })
       }
       from = requested?.from ?? 1
       to = requested?.to ?? totalChapters
       if (from === 1) {
-        // 覆盖重写（显式发起）或首次生成。若只覆盖到一半会静默丢弃
-        // 第 to+1–coveredTo 章的已确认大纲 → 拒绝，要求续批或全量重写。
         if (!interrupted && coveredTo > 0 && to < coveredTo) {
           throw authorError(context.interfaceLocale, { note: note(
             '本批只生成到第 {to} 章，将丢弃已确认的第 {firstDiscarded}–{coveredTo} 章大纲。若只需补充，请从第 {continueFrom} 章发起续批；若确定重写，请生成 1–{fullTo} 章全量覆盖。',
             'This batch stops at chapter {to} and would discard the confirmed outline for chapters {firstDiscarded}-{coveredTo}. To extend, continue from chapter {continueFrom}; to rewrite, regenerate the full range 1-{fullTo}.',
+            '今回は第 {to} 章までなので、確定済みの第 {firstDiscarded}–{coveredTo} 章のアウトラインが失われます。追記するには第 {continueFrom} 章から続け、書き直すには第 1–{fullTo} 章をすべて上書きしてください。',
             { to, firstDiscarded: to + 1, coveredTo, continueFrom: coveredTo + 1, fullTo: Math.max(coveredTo, totalChapters) },
           ) })
         }
         mode = 'fresh'
       } else {
-        // 连续续批：不得跳跃、不得重写已确认前缀、源事实不得变化
         if (interrupted) {
-          throw authorError(context.interfaceLocale, { note: note('当前存在未完成的批次（可断点续写）。请先完成该批次，再发起下一批生成。', 'A batch is still incomplete (it can be resumed). Finish that batch before starting the next one.') })
+          throw authorError(context.interfaceLocale, { note: note('当前存在未完成的批次（可断点续写）。请先完成该批次，再发起下一批生成。', 'A batch is still incomplete (it can be resumed). Finish that batch before starting the next one.', '途中から再開できる未完了のバッチがあります。先にこのバッチを完了してから、次のバッチを生成してください。') })
         }
         if (coveredTo <= 0 || from !== coveredTo + 1) {
           const chapters = { from, coveredTo, continueFrom: coveredTo + 1 }
           throw authorError(context.interfaceLocale, { note: coveredTo > 0 && from <= coveredTo
             ? note('第 {from} 章已包含在已确认大纲中。请从第 {continueFrom} 章继续，或从第 1 章显式选择覆盖重写。',
-              'Chapter {from} is already inside the confirmed outline. Continue from chapter {continueFrom}, or explicitly rewrite from chapter 1.', chapters)
+              'Chapter {from} is already inside the confirmed outline. Continue from chapter {continueFrom}, or explicitly rewrite from chapter 1.',
+              '第 {from} 章はすでに確定済みのアウトラインに含まれています。第 {continueFrom} 章から続けるか、第 1 章からの上書きを選んでください。', chapters)
             : note('大纲必须连续生成：当前已覆盖至第 {coveredTo} 章，本批应从第 {continueFrom} 章开始。',
-              'The outline must grow contiguously: chapters up to {coveredTo} are confirmed, so this batch must start at chapter {continueFrom}.', chapters) })
+              'The outline must grow contiguously: chapters up to {coveredTo} are confirmed, so this batch must start at chapter {continueFrom}.',
+              'アウトラインは第 {coveredTo} 章まで生成済みです。章が連続するように、第 {continueFrom} 章から始めてください。', chapters) })
         }
         if (!partial.synopsis_range) {
-          throw authorError(context.interfaceLocale, { note: note('上一批的进度不完整，无法接着生成。请从第 1 章重新生成。', 'The previous batch’s progress is incomplete, so generation cannot continue. Regenerate from chapter 1.') })
+          throw authorError(context.interfaceLocale, { note: note('上一批的进度不完整，无法接着生成。请从第 1 章重新生成。', 'The previous batch’s progress is incomplete, so generation cannot continue. Regenerate from chapter 1.', '前回の進捗が不完全なため、続きを生成できません。第 1 章から生成し直してください。') })
         }
         if (partial.synopsis_step_guidance === undefined) {
-          throw authorError(context.interfaceLocale, { note: note('这份旧版情节大纲缺少生成时的输入记录，不能接着生成。已有内容都已保留，请从第 1 章重新生成。', 'This older plot outline lacks its generation inputs, so it cannot be continued. Everything is kept; regenerate from chapter 1.') })
+          throw authorError(context.interfaceLocale, { note: note('这份旧版情节大纲缺少生成时的输入记录，不能接着生成。已有内容都已保留，请从第 1 章重新生成。', 'This older plot outline lacks its generation inputs, so it cannot be continued. Everything is kept; regenerate from chapter 1.', 'この旧版のアウトラインには生成時の入力記録がなく、続きを生成できません。既存の内容はすべて残っていますので、第 1 章から生成し直してください。') })
         }
         const checkpointStepGuidance = partial.synopsis_step_guidance
         const expectedCheckpointFingerprint = synopsisInputsFingerprint(
@@ -1773,7 +1746,7 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
           template,
         )
         if (checkpointFingerprint !== expectedCheckpointFingerprint) {
-          throw authorError(context.interfaceLocale, { note: note('故事前提、角色、世界观或总章数等在上次生成后变了，已有大纲接不上。请在「AI 生成故事架构」里从第 1 章重新生成。', 'The premise, characters, worldbuilding, chapter count, or similar inputs changed since the last generation, so the existing outline cannot be extended. Regenerate from chapter 1 in “Generate story architecture”.') })
+          throw authorError(context.interfaceLocale, { note: note('故事前提、角色、世界观或总章数等在上次生成后变了，已有大纲接不上。请在「AI 生成故事架构」里从第 1 章重新生成。', 'The premise, characters, worldbuilding, chapter count, or similar inputs changed since the last generation, so the existing outline cannot be extended. Regenerate from chapter 1 in “Generate story architecture”.', '前回の生成後に物語の前提、登場人物、世界観、総章数などが変わったため、既存のアウトラインの続きを生成できません。「Generate story architecture」で第 1 章から生成し直してください。') })
         }
         seedText = assertCheckpointDbMirrorCurrent(
           partial,
@@ -1844,7 +1817,6 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
       ? composeVisibleContinuation(confirmedPrefix, seedText)
       : seedText
 
-    // ===== 有界生成：seed 续写 + 自动续写；任何失败先交出已合并文本 =====
     let interruptedContent = ''
     let merged = ''
     const runCompletion = async (): Promise<string> => {
@@ -1866,12 +1838,11 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
         maxContinuations: 3,
         onPartialAvailable: content => { interruptedContent = composeVisibleContinuation(confirmedPrefix, content) },
       })
-      if (confirmedPrefix && !generated.trim()) throw authorError(context.interfaceLocale, { note: note('情节大纲生成失败，AI 返回空内容', 'Plot outline generation failed because the AI returned empty content.') })
+      if (confirmedPrefix && !generated.trim()) throw authorError(context.interfaceLocale, { note: note('情节大纲生成失败，AI 返回空内容', 'Plot outline generation failed because the AI returned empty content.', 'AI の応答が空だったため、プロットのアウトラインを生成できませんでした。') })
       merged = composeVisibleContinuation(confirmedPrefix, generated)
       return merged
     }
 
-    // 中断/机械校验失败时：落盘已完成部分并抛出可续写错误
     const persistAndRaiseResume = async (
       partialBody: string,
       cause: Error,
@@ -1906,11 +1877,10 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
         `已完成部分（约 ${partialBody.length} 字）已保存，可点击「继续生成情节大纲」从断点续写`,
         `The completed part (about ${partialBody.length} ${pluralEn(partialBody.length, 'character')}) was saved. Click “Continue plot outline” to resume from the break point.`,
       ))
-      // 已保存的部分不少于 MIN_SYNOPSIS_PARTIAL_PERSIST_CHARS 字，英文只用复数。
       const params = { chars: partialBody.length, from, to }
       throw new PlotOutlineResumeAvailableError(context.interfaceLocale, explained(context.interfaceLocale,
-        note('情节大纲没生成完就中断了，已完成的约 {chars} 字已保存。\n点「继续生成情节大纲」接着写第 {from}–{to} 章；本批太大就先在「AI 生成架构」调小每批章数。\n中断原因', 'Plot-outline generation stopped early. The finished part (about {chars} characters) was saved.\nClick “Continue plot outline” to finish chapters {from}-{to}; if the batch is too large, first choose a smaller per-batch range in “Generate story architecture”.\nReason:', params),
-        note('情节大纲没生成完就中断了，已完成的约 {chars} 字已保存。\n点「继续生成情节大纲」接着写第 {from}–{to} 章；本批太大就先在「AI 生成架构」调小每批章数。', 'Plot-outline generation stopped early. The finished part (about {chars} characters) was saved.\nClick “Continue plot outline” to finish chapters {from}-{to}; if the batch is too large, first choose a smaller per-batch range in “Generate story architecture”.', params),
+        note('情节大纲没生成完就中断了，已完成的约 {chars} 字已保存。\n点「继续生成情节大纲」接着写第 {from}–{to} 章；本批太大就先在「AI 生成架构」调小每批章数。\n中断原因', 'Plot-outline generation stopped early. The finished part (about {chars} characters) was saved.\nClick “Continue plot outline” to finish chapters {from}-{to}; if the batch is too large, first choose a smaller per-batch range in “Generate story architecture”.\nReason:', 'アウトラインの生成は中断しましたが、書き終えた約 {chars} 字は保存しました。範囲が広すぎる場合は「Generate story architecture」で一度に生成する章数を減らし、「Continue plot outline」で第 {from}–{to} 章の続きを生成してください。', params),
+        note('情节大纲没生成完就中断了，已完成的约 {chars} 字已保存。\n点「继续生成情节大纲」接着写第 {from}–{to} 章；本批太大就先在「AI 生成架构」调小每批章数。', 'Plot-outline generation stopped early. The finished part (about {chars} characters) was saved.\nClick “Continue plot outline” to finish chapters {from}-{to}; if the batch is too large, first choose a smaller per-batch range in “Generate story architecture”.', 'アウトラインの生成は中断しましたが、書き終えた約 {chars} 字は保存しました。範囲が広すぎる場合は「Generate story architecture」で一度に生成する章数を減らし、「Continue plot outline」で第 {from}–{to} 章の続きを生成してください。', params),
         reasonOf(cause)))
     }
 
@@ -1940,14 +1910,13 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
       throw error
     }
 
-    if (!merged.trim()) throw authorError(context.interfaceLocale, { note: note('情节大纲生成失败，AI 返回空内容', 'Plot outline generation failed because the AI returned empty content.') })
+    if (!merged.trim()) throw authorError(context.interfaceLocale, { note: note('情节大纲生成失败，AI 返回空内容', 'Plot outline generation failed because the AI returned empty content.', 'AI の応答が空だったため、プロットのアウトラインを生成できませんでした。') })
     if (previousBatchPartial && stagedBatchPartial
       && stripPlotOutlineProgressLine(merged).trim() === confirmedPrefix.trim()) {
       await this.rollbackSynopsisCheckpoint(expectedProjectPath, projectSession, context, previousBatchPartial, stagedBatchPartial)
-      throw authorError(context.interfaceLocale, { note: note('这一批没有写出新的情节大纲，上一批的内容已保留。', 'This batch added no plot-outline content; the previous batch was kept.') })
+      throw authorError(context.interfaceLocale, { note: note('这一批没有写出新的情节大纲，上一批的内容已保留。', 'This batch added no plot-outline content; the previous batch was kept.', '今回は新しいアウトラインが生成されませんでした。前回の内容は残っています。') })
     }
 
-    // ===== 完成校验：正文必须完整覆盖本批；附带进度行时也必须与范围一致 =====
     let confirmedBody = ''
     try {
       assertPlotOutlineTitleCoverage(merged, validationSeedText, from, to, context.interfaceLocale)
@@ -1963,14 +1932,12 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
       await persistAndRaiseResume(stripPlotOutlineProgressLine(merged), error as Error)
     }
     if (!confirmedBody) {
-      // persistAndRaiseResume 已以中断错误终结；此处仅为类型安全的兜底。
-      throw authorError(context.interfaceLocale, { note: note('情节大纲未完成且无法保存', 'The plot outline is incomplete and could not be saved.') })
+      throw authorError(context.interfaceLocale, { note: note('情节大纲未完成且无法保存', 'The plot outline is incomplete and could not be saved.', 'プロットのアウトラインが未完成のまま、保存にも失敗しました。') })
     }
 
     this.assertNotCancelled(context)
     assertArchitectureProjectSessionCurrent(projectSession, context)
 
-    // ===== 落盘：先写检查点（权威进度 + DB 镜像指纹），再镜像到 DB 正文 =====
     const previousPartial = previousBatchPartial ?? { ...partial }
     partial.synopsis_result = confirmedBody
     partial.synopsis_incomplete = false
@@ -1987,7 +1954,7 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
       expectedProjectPath,
       partial,
       projectSession,
-      note('保存情节大纲本批进度失败', 'Failed to save the plot-outline batch progress.'),
+      note('保存情节大纲本批进度失败', 'Failed to save the plot-outline batch progress.', '今回のプロットのアウトラインの生成進捗を保存できませんでした。'),
     )
     if (context.cancelled) {
       await this.rollbackSynopsisCheckpoint(
@@ -2014,8 +1981,6 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
     )
     this.assertNotCancelled(context)
 
-    // 全书完成的「全流程」运行（前提+角色+世界观+大纲一次做完）才清理检查点文件；
-    // 分块/续批运行保留检查点供后续批次与断点续写使用。
     if (to >= totalChapters
       && this.selectedSteps.includes('premise') && this.selectedSteps.includes('characters')
       && this.selectedSteps.includes('worldbuilding') && this.selectedSteps.includes('synopsis')) {
@@ -2028,7 +1993,7 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
           '{}',
           expectedProjectPath,
         ),
-        note('清理架构生成进度失败', 'Failed to clear the architecture-generation progress.'),
+        note('清理架构生成进度失败', 'Failed to clear the architecture-generation progress.', '物語の構成の生成進捗を消去できませんでした。'),
       )
     }
 
@@ -2058,10 +2023,10 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
     const guidance = recovery.authorInputs.find(input => input.id === 'architecture:step-guidance:synopsis')?.text ?? ''
     const requestedGuidance = (context.data.stepGuidance as Record<string, unknown> | undefined)?.synopsis
     if (this.options.resumeSynopsis && typeof requestedGuidance === 'string' && requestedGuidance !== guidance) throw new Error('GENERATION_PLOT_OUTLINE_GUIDANCE_CHANGED')
-    if (!sourceExpected.premise || !sourceExpected.charactersArch || !sourceExpected.worldbuilding) throw authorError(context.interfaceLocale, { note: note('故事前提、角色名单和世界观必须先完成。', 'Complete the premise, characters and worldbuilding first.') })
+    if (!sourceExpected.premise || !sourceExpected.charactersArch || !sourceExpected.worldbuilding) throw authorError(context.interfaceLocale, { note: note('故事前提、角色名单和世界观必须先完成。', 'Complete the premise, characters and worldbuilding first.', '先に物語の前提、登場人物一覧、世界観を完成させてください。') })
     const language = sourceExpected.writingLanguage
     const template = await resolvePromptTemplate('synopsis', session, language)
-    if (!template) throw authorError(context.interfaceLocale, { note: note('模板丢失', 'The plot-outline template is missing.') })
+    if (!template) throw authorError(context.interfaceLocale, { note: note('模板丢失', 'The plot-outline template is missing.', 'テンプレートが見つかりません。') })
     const { getPlotStructureGuide, getNarrativePOVLabel } = await import('../architecture-workflow')
     const promptBuilder = new ArchitecturePromptBuilder(template, language)
       .withCoreSeed(sourceExpected.premise).withCharacterDynamics(sourceExpected.charactersArch).withWorldBuilding(sourceExpected.worldbuilding)
@@ -2101,11 +2066,14 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
       const n = { n: cursor.chapterNumber }
       return authorError(context.interfaceLocale, { note: {
         'attempts-exhausted': note('恢复稿里有已写好的章节，第 {n} 章最后一次的回复在「原始候选」里，正式大纲没动。第 {n} 章两次都没写成完整的单章大纲，自动生成停在这里。到「架构」页点「编辑恢复稿」接着生成。',
-          'The recovery draft has the finished chapters; the last reply for chapter {n} is under Original candidate; the saved outline is unchanged. Chapter {n} failed twice to come back as one complete chapter outline, so generation stopped there. Open Architecture and choose Edit recovery draft to keep going.', n),
+          'The recovery draft has the finished chapters; the last reply for chapter {n} is under Original candidate; the saved outline is unchanged. Chapter {n} failed twice to come back as one complete chapter outline, so generation stopped there. Open Architecture and choose Edit recovery draft to keep going.',
+          '第 {n} 章は 2 回とも 1 章分のアウトラインが揃わず停止しましたが、完成した章は復元稿にあり、保存済みのアウトラインは元のままです。第 {n} 章の最後の応答は「Original candidate」で確認でき、「Architecture」の「Edit recovery draft」から再開できます。', n),
         'unknown-completion': note('恢复稿里有已写好的章节，正式大纲没动。第 {n} 章的回复没有正常结束，自动生成停在这里。到「架构」页点「编辑恢复稿」接着生成。',
-          'The recovery draft has the finished chapters; the saved outline is unchanged. The reply for chapter {n} did not finish normally, so generation stopped there. Open Architecture and choose Edit recovery draft to keep going.', n),
+          'The recovery draft has the finished chapters; the saved outline is unchanged. The reply for chapter {n} did not finish normally, so generation stopped there. Open Architecture and choose Edit recovery draft to keep going.',
+          '第 {n} 章の応答が正常に終了せず停止しましたが、完成した章は復元稿にあり、保存済みのアウトラインは元のままです。「Architecture」の「Edit recovery draft」から再開してください。', n),
         'in-flight': note('恢复稿里有已写好的章节，正式大纲没动。第 {n} 章上一次请求还没有结果，自动生成停在这里。到「架构」页点「编辑恢复稿」接着生成。',
-          'The recovery draft has the finished chapters; the saved outline is unchanged. The previous request for chapter {n} has no result yet, so generation stopped there. Open Architecture and choose Edit recovery draft to keep going.', n),
+          'The recovery draft has the finished chapters; the saved outline is unchanged. The previous request for chapter {n} has no result yet, so generation stopped there. Open Architecture and choose Edit recovery draft to keep going.',
+          '第 {n} 章の前回のリクエストにまだ結果がなく停止しましたが、完成した章は復元稿にあり、保存済みのアウトラインは元のままです。「Architecture」の「Edit recovery draft」から再開してください。', n),
       }[cursor.reason] })
     }
     const requestCallbacks = { ...callbacks, setProgress: () => {} }
@@ -2115,7 +2083,6 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
       callbacks.setProgress(Math.min(99, Math.round(accepted * 100 / total)))
     }
     let outline = initial
-    // 来源无效时没有可写进检查点的前缀，先给与恢复入口相同的说明；其余停止原因照常先写检查点。
     if (outline.cursor.kind === 'stopped' && outline.cursor.reason === 'source-invalid') throw stopped(outline.cursor)
     await saveNavigation(outline)
     publishProgress(outline)
@@ -2155,15 +2122,16 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
       const committed = await ipc.invokeWithProjectSession(session, 'db:project-core-synopsis-commit', { synopsis, expected: sourceExpected, generationRunHandle: handle }, expectedProjectPath)
       requireIpcSuccess(committed, ['保存完整情节大纲', 'save the complete plot outline', 'プロットのアウトライン全体の保存'])
     } catch (error) {
-      // 最后一章生成完、正式保存前来源变了：主进程在保存这一步只报通用码，不分模型还是其他来源。
       const code = failureCode(errorCodeOf(error))
       if (!code || !PLOT_OUTLINE_SOURCE_CHANGED_CODES.has(code)) throw error
       const range = outline.range
       throw new PlotOutlineSourceChangedError(context.interfaceLocale, code, range.from === range.to
         ? note('本批第 {from} 章大纲已生成完，但保存前模型设置、作品设定、提示词模板或写作 Skill 改过，正式保存被拒绝。这批大纲保留在「大纲恢复稿」中，只能查看或复制，不能覆盖正式内容。正式大纲未被改动。请到「架构」页重新生成情节大纲，从第 {from} 章开始。',
-          'The outline for chapter {from} finished, but the model settings, book settings, a prompt template, or a writing skill changed before saving, so saving was refused. The batch is kept in the outline recovery draft, which can be viewed or copied but cannot replace saved content. The saved outline was not changed. Open Architecture and generate the plot outline again from chapter {from}.', range)
+          'The outline for chapter {from} finished, but the model settings, book settings, a prompt template, or a writing skill changed before saving, so saving was refused. The batch is kept in the outline recovery draft, which can be viewed or copied but cannot replace saved content. The saved outline was not changed. Open Architecture and generate the plot outline again from chapter {from}.',
+          'モデル設定、作品設定、プロンプトテンプレート、執筆スキルのいずれかが変わり、第 {from} 章の生成結果は復元稿での閲覧・コピーのみ可能です。保存済みのアウトラインは元のままですので、「Architecture」で第 {from} 章からアウトラインを生成し直してください。', range)
         : note('本批第 {from}–{to} 章大纲已生成完，但保存前模型设置、作品设定、提示词模板或写作 Skill 改过，正式保存被拒绝。这批大纲保留在「大纲恢复稿」中，只能查看或复制，不能覆盖正式内容。正式大纲未被改动。请到「架构」页重新生成情节大纲，从第 {from} 章开始。',
-          'The outline for chapters {from}–{to} finished, but the model settings, book settings, a prompt template, or a writing skill changed before saving, so saving was refused. The batch is kept in the outline recovery draft, which can be viewed or copied but cannot replace saved content. The saved outline was not changed. Open Architecture and generate the plot outline again from chapter {from}.', range), { cause: error })
+          'The outline for chapters {from}–{to} finished, but the model settings, book settings, a prompt template, or a writing skill changed before saving, so saving was refused. The batch is kept in the outline recovery draft, which can be viewed or copied but cannot replace saved content. The saved outline was not changed. Open Architecture and generate the plot outline again from chapter {from}.',
+          'モデル設定、作品設定、プロンプトテンプレート、執筆スキルのいずれかが変わり、第 {from}–{to} 章の生成結果は復元稿での閲覧・コピーのみ可能です。保存済みのアウトラインは元のままですので、「Architecture」で第 {from} 章からアウトラインを生成し直してください。', range), { cause: error })
     }
     await saveNavigation(outline, true)
     const { globalEventBus } = await import('../../../shared/event-bus')
@@ -2186,7 +2154,7 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
       expectedProjectPath,
     )
     if (!readResult.success || !readResult.data) {
-      throw authorError(context.interfaceLocale, { note: note('读不到刚保存的生成进度，请再试一次。', 'The saved generation progress could not be read back. Try again.') })
+      throw authorError(context.interfaceLocale, { note: note('读不到刚保存的生成进度，请再试一次。', 'The saved generation progress could not be read back. Try again.', '保存したばかりの生成進捗を読み込めません。もう一度お試しください。') })
     }
     const currentPartial = readResult.data as PartialArchData
     if (!sameSynopsisCheckpoint(currentPartial, writtenPartial)) {
@@ -2198,7 +2166,7 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
       expectedProjectPath,
       restored,
       projectSession,
-      note('恢复上一版情节大纲进度失败', 'Failed to restore the previous plot-outline progress.'),
+      note('恢复上一版情节大纲进度失败', 'Failed to restore the previous plot-outline progress.', '前の版のプロットのアウトラインの生成進捗を復元できませんでした。'),
     )
     context.data.partial = restored
   }
@@ -2223,7 +2191,7 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
     if (!result.success) {
       const failure = specificWriteFailure(result)
       const commitFailure: Failure = failure?.code === 'PROJECT_CORE_SYNOPSIS_CHANGED'
-        ? { code: failure.code, note: note('项目数据已变化，已拒绝覆盖情节大纲。', 'Project data changed while the outline was being generated, so overwriting it was refused.') }
+        ? { code: failure.code, note: note('项目数据已变化，已拒绝覆盖情节大纲。', 'Project data changed while the outline was being generated, so overwriting it was refused.', 'プロジェクトのデータが変わったため、プロットのアウトラインを上書きしませんでした。') }
         : failure ?? { note: writtenNote(fallbackError) }
       try {
         await this.rollbackSynopsisCheckpoint(
@@ -2235,7 +2203,7 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
         )
       } catch (rollbackError) {
         throw authorError(context.interfaceLocale, {
-          note: note('情节大纲没能保存，之前的进度也没能恢复。', 'The plot outline could not be saved, and the previous progress could not be restored either.'),
+          note: note('情节大纲没能保存，之前的进度也没能恢复。', 'The plot outline could not be saved, and the previous progress could not be restored either.', 'プロットのアウトラインを保存できず、以前の進捗も復元できませんでした。'),
           because: commitFailure,
         }, { cause: rollbackError })
       }
@@ -2251,10 +2219,6 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
     })
   }
 
-  /**
-   * 中断时落盘：先写检查点（权威：正文 + 批次范围 + 源事实指纹 + 未完成标记），
-   * 再镜像 DB 正文并附加「未完成」说明。检查点写入失败时不提供续写入口。
-   */
   private async persistInterruptedSynopsis(
     projectSession: ProjectSessionContext,
     expectedProjectPath: string,
@@ -2290,9 +2254,8 @@ export class GeneratePlotArchitectureCommand extends BaseWorkflowCommand<string>
       expectedProjectPath,
       partial,
       projectSession,
-      note('保存中断时的情节大纲进度失败', 'Failed to save the interrupted plot-outline progress.'),
+      note('保存中断时的情节大纲进度失败', 'Failed to save the interrupted plot-outline progress.', '中断時のプロットのアウトラインの生成進捗を保存できませんでした。'),
     )
-    // Main owns interrupted candidate text; formal synopsis remains unchanged.
     if (this.requireGenerationExecution().mainOwned) return
     if (context.cancelled) {
       await this.rollbackSynopsisCheckpoint(

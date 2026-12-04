@@ -308,6 +308,34 @@ describe('knowledge-base controller project context guard', () => {
     })
   })
 
+  it.each([
+    ['model-b', 12],
+    ['model-a', 0],
+  ])('counts passages missing an index for the configured model %s', async (modelName, vectorlessCount) => {
+    mocks.readJsonFile.mockImplementation((filePath: string, fallback: unknown) => {
+      if (filePath === 'global.json') return { defaultEmbeddingModelId: 'embedding-model' }
+      if (filePath === 'models.json') {
+        return [{ id: 'embedding-model', protocol: 'openai', baseUrl: 'https://embedding.example/v1', apiKey: 'configured-key', modelName }]
+      }
+      return fallback
+    })
+    mocks.run.mockImplementation(async (operation: (kb: unknown) => unknown) => operation({
+      getKnowledgeStats: async () => ({ totalChunks: 12, vectorDimension: 768 }),
+      getVectorlessCount: async (_projectPath: string, protocol?: string, model?: { baseUrl: string; modelName?: string }) => ({
+        count: protocol === 'openai' && model?.baseUrl === 'https://embedding.example/v1' && model.modelName === 'model-a' ? 0 : 12,
+      }),
+    }))
+
+    await expect(handler('kb:get-vector-rebuild-status')({}, 'C:/projects/A')).resolves.toMatchObject({ totalChunks: 12, vectorlessCount })
+    await expect(handler('kb:get-vectorless-count')({}, 'C:/projects/A')).resolves.toEqual({ count: vectorlessCount })
+  })
+
+  it('refuses the vectorless count without a usable embedding model', async () => {
+    await expect(handler('kb:get-vectorless-count')({}, 'C:/projects/A'))
+      .resolves.toMatchObject({ success: false, errorCode: 'EMBEDDING_MODEL_NOT_CONFIGURED' })
+    expect(mocks.run).not.toHaveBeenCalled()
+  })
+
   function useEmbeddingModel(provider: string, baseUrl: string) {
     mocks.readJsonFile.mockImplementation((filePath: string, fallback: unknown) => {
       if (filePath === 'global.json') return { defaultEmbeddingModelId: 'embedding-model' }
@@ -361,10 +389,6 @@ describe('knowledge-base controller project context guard', () => {
     expect(backfillVectors).not.toHaveBeenCalled()
   })
 
-  /**
-   * #520: 没显式配置检索模型时，只有声明了 embedding 用途的模型才允许被回退选中。
-   * 纯生成模型（例如只配了 DeepSeek 官方）没有嵌入接口，回退只会让每次写作前多一次注定失败的请求。
-   */
   function useDefaultGenerationModel(purposes?: string[]) {
     const importText = vi.fn(async () => ({ success: true, docId: 'generation-only-doc' }))
     mocks.readJsonFile.mockImplementation((filePath: string, fallback: unknown) => {
@@ -399,7 +423,6 @@ describe('knowledge-base controller project context guard', () => {
     })
     expect(mocks.run).not.toHaveBeenCalled()
 
-    // 导入路径同样不能带上生成模型：没有可用检索模型时应当以「未配置」的模型导入（纯 FTS）。
     await expect(handler('kb:import-text')({}, 'text', 'book.txt', 'C:/projects/A'))
       .resolves.toEqual({ success: true, docId: 'generation-only-doc' })
     expect(importText).toHaveBeenCalledWith(
@@ -419,17 +442,15 @@ describe('knowledge-base controller project context guard', () => {
     })
   })
 
-  it('keeps the legacy fallback for profiles saved without a purposes field (#520)', async () => {
+  it('reports embeddings as unconfigured for a default profile saved without purposes', async () => {
     useDefaultGenerationModel()
 
     await expect(handler('kb:get-vector-rebuild-status')({}, 'C:/projects/A')).resolves.toMatchObject({
-      embeddingConfigured: true,
+      embeddingConfigured: false,
     })
   })
 
   it('does not clear project B when a confirmation opened for project A resolves later', async () => {
-    // The renderer freezes A before showing the confirmation. By the time the
-    // user accepts, the main-process database is already bound to B.
     const confirmedProjectPath = 'C:/projects/A'
     mocks.currentProjectPath = 'C:/projects/B'
 
@@ -439,7 +460,6 @@ describe('knowledge-base controller project context guard', () => {
   })
 
 })
-// 参照导入失败时运行卡片原样显示 result.error：主进程按导入运行的界面语言说明知识库错误码，码另放在 errorCode（#474 B3）。
 describe('reference import failures', () => {
   it.each([
     ['en-US', 'EMBEDDING_RESPONSE_INVALID', 'returned an unusable result'],
@@ -458,7 +478,6 @@ describe('reference import failures', () => {
     expect(result.error).not.toMatch(locale === 'en-US' ? /[A-Z]{3,}_|\p{Script=Han}/u : /[A-Z]{3,}_/u)
     expect(mocks.commitReferenceImportReceipt).not.toHaveBeenCalled()
   })
-  // 说明按运行语言给出，不露码；码只放在 errorCode。
   it.each([
     ['en-US', 'KNOWLEDGE_BASE_REFERENCE_RECEIPT_CONFLICT', 'could not be added to the knowledge base'],
     ['zh-CN', 'KNOWLEDGE_BASE_REFERENCE_VERIFY_FAILED', '没能写进知识库'],
@@ -473,7 +492,6 @@ describe('reference import failures', () => {
     expect(result.error).toContain(expected)
     expect(result.error).not.toMatch(locale === 'en-US' ? /[A-Z]{3,}_|\p{Script=Han}/u : /[A-Z]{3,}_/u)
   })
-  // 导入运行的授权与收据校验（#474 B1）：先于写入抛出的与知识库交回的码都按导入运行的语言说明。
   it('explains an expired import execution in the run language before anything is written', async () => {
     mocks.getRun.mockReturnValue({ locale: 'en-US' })
     mocks.resolveReferenceImportAuthority.mockImplementationOnce(() => { throw new Error('IMPORT_RUN_EXECUTION_STALE') })
@@ -508,13 +526,26 @@ describe('embedding config fallback by protocol', () => {
   const withModel = (model: Record<string, unknown>) => mocks.readJsonFile.mockImplementation((file: string, fallback: unknown) =>
     file === 'global.json' ? { defaultModelId: 'default' } : file === 'models.json' ? [model] : fallback)
 
-  it('keeps the OpenAI-compatible fallback for a legacy profile without a protocol field', () => {
+  it('uses OpenAI for an embedding profile without a protocol field', () => {
+    withModel({ ...generationModel, purposes: ['embedding'] })
+    expect(getEmbeddingConfig()).toMatchObject({ protocol: 'openai', model: { modelName: 'm', baseUrl: 'https://gateway.example/v1' } })
+  })
+
+  it('passes the same embedding space inputs for missing and explicit OpenAI protocols', () => {
+    const model = { ...generationModel, purposes: ['embedding'] }
+    withModel(model)
+    const implicit = getEmbeddingConfig()
+    withModel({ ...model, protocol: 'openai' })
+    expect(getEmbeddingConfig()).toEqual(implicit)
+  })
+
+  it('does not fall back to a default profile without purposes', () => {
     withModel(generationModel)
-    expect(getEmbeddingConfig()).toMatchObject({ model: { modelName: 'm', baseUrl: 'https://gateway.example/v1' } })
+    expect(getEmbeddingConfig()).toBeNull()
   })
 
   it('never falls back to an Anthropic-protocol profile, which has no embedding endpoint', () => {
-    withModel({ ...generationModel, protocol: 'anthropic' })
+    withModel({ ...generationModel, protocol: 'anthropic', purposes: ['embedding'] })
     expect(getEmbeddingConfig()).toBeNull()
   })
 })
@@ -543,7 +574,6 @@ describe('rerank config from the saved global config', () => {
     expect(getRerankConfig()).toEqual({ kind: 'none', reason: 'not-configured' })
   })
 
-  // 默认关闭自动复用的原因见 src/shared/rerank-config.ts 的 AUTO_REUSE_EMBEDDING（#632）。
   it('does not yet reuse the SiliconFlow retrieval endpoint and key for rerank', () => {
     saved({ defaultModelId: null, defaultEmbeddingModelId: 'embedding' }, [embeddingProfile])
     expect(getRerankConfig()).toEqual({ kind: 'none', reason: 'auto-reuse-not-enabled' })
@@ -623,7 +653,6 @@ describe('kb:search reranking', () => {
     expect(JSON.parse(String(init.body))).toMatchObject({ documents: candidates.map(item => item.text), top_n: 3 })
   })
 
-  // 默认关闭自动复用的原因见 src/shared/rerank-config.ts 的 AUTO_REUSE_EMBEDDING（#632）。
   it.each([
     ['kb:search', []],
     ['kb:search-writing-context', ['reference']],

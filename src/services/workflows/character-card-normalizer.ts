@@ -239,11 +239,6 @@ function characterKey(name: string): string {
   return name.trim().toLocaleLowerCase('en-US')
 }
 
-/**
- * The architecture is the identity source of truth. A model card may enrich
- * it, but must not replace an explicit architecture role or remove a source
- * character because the local model stopped early.
- */
 function mergeRawCharacterCards(source: RawCard, model: RawCard): RawCard {
   const merged = { ...canonicalizeRawCard(source) }
   const modelCard = canonicalizeRawCard(model)
@@ -302,7 +297,7 @@ function assertModelCardsMatchSource(modelCards: readonly RawCard[], sourceCards
   for (const model of deduplicateRawCards(modelCards)) {
     const name = characterName(model)
     if (name && !sourceKeys.has(characterKey(name))) {
-      throw authorError(currentInterfaceLocale(), { note: note(`模型角色「{name}」不在角色名单完整清单中，未写入角色列表`, `The model character "{name}" is not in the complete cast list. No characters were written.`, { name: authorOwned(name) }) })
+      throw authorError(currentInterfaceLocale(), { note: note(`模型角色「{name}」不在角色名单完整清单中，未写入角色列表`, `The model character "{name}" is not in the complete cast list. No characters were written.`, `モデルが生成した「{name}」は登場人物一覧にいないため、一覧を更新しませんでした。`, { name: authorOwned(name) }) })
     }
   }
 }
@@ -344,21 +339,21 @@ function assertCompleteCharacterCards(
 ): void {
   const names = new Set(cards.map(card => characterKey(card.name)))
   if (names.size !== cards.length) {
-    throw authorError(currentInterfaceLocale(), { note: note('角色卡包含重复角色名，未写入角色列表', 'The character cards repeat a name. No characters were written.') })
+    throw authorError(currentInterfaceLocale(), { note: note('角色卡包含重复角色名，未写入角色列表', 'The character cards repeat a name. No characters were written.', 'キャラクターカードに同じ名前が複数あるため、登場人物一覧を更新しませんでした。') })
   }
 
   for (const source of sourceCards) {
     const sourceName = characterName(source)
     if (!sourceName || !names.has(characterKey(sourceName))) {
       throw authorError(currentInterfaceLocale(), { note: sourceName
-        ? note('角色名单中的「{name}」未被补齐，未写入角色列表', 'The cast entry "{name}" was not completed. No characters were written.', { name: authorOwned(sourceName) })
-        : note('角色名单中的「未命名角色」未被补齐，未写入角色列表', 'The cast entry "unnamed character" was not completed. No characters were written.') })
+        ? note('角色名单中的「{name}」未被补齐，未写入角色列表', 'The cast entry "{name}" was not completed. No characters were written.', '「{name}」の情報を補完できなかったため、登場人物一覧を更新しませんでした。', { name: authorOwned(sourceName) })
+        : note('角色名单中的「未命名角色」未被补齐，未写入角色列表', 'The cast entry "unnamed character" was not completed. No characters were written.', '名前のない人物の情報を補完できなかったため、登場人物一覧を更新しませんでした。') })
     }
     const sourceRole = readMeaningfulField(source, CHARACTER_FIELD_ALIASES.role)
     if (sourceRole === undefined) continue
     const persisted = cards.find(card => characterKey(card.name) === characterKey(sourceName))
     if (!persisted || persisted.role !== normalizeRole(sourceRole)) {
-      throw authorError(currentInterfaceLocale(), { note: note(`角色名单中的「{sourceName}」角色定位未被保留，未写入角色列表`, `The role of the cast entry "{sourceName}" was not kept. No characters were written.`, { sourceName: authorOwned(sourceName) }) })
+      throw authorError(currentInterfaceLocale(), { note: note(`角色名单中的「{sourceName}」角色定位未被保留，未写入角色列表`, `The role of the cast entry "{sourceName}" was not kept. No characters were written.`, `「{sourceName}」の元の役割が保持されていないため、登場人物一覧を更新しませんでした。`, { sourceName: authorOwned(sourceName) }) })
     }
   }
 
@@ -366,7 +361,7 @@ function assertCompleteCharacterCards(
     const relationships = readMeaningfulField(card, CHARACTER_FIELD_ALIASES.relationships)
     for (const target of explicitRelationshipTargets(relationships)) {
       if (!names.has(characterKey(target))) {
-        throw authorError(currentInterfaceLocale(), { note: note(`角色关系目标「{target}」不在完整角色清单中，未写入角色列表`, `The relationship target "{target}" is not in the complete cast list. No characters were written.`, { target: authorOwned(target) }) })
+        throw authorError(currentInterfaceLocale(), { note: note(`角色关系目标「{target}」不在完整角色清单中，未写入角色列表`, `The relationship target "{target}" is not in the complete cast list. No characters were written.`, `関係の相手「{target}」が登場人物一覧にいないため、一覧を更新しませんでした。`, { target: authorOwned(target) }) })
       }
     }
   }
@@ -376,22 +371,16 @@ function assertCompleteCharacterCards(
     const targets = parsed === null ? null : structuredRelationshipTargets(parsed)
     if (!targets) continue
     if (targets.some(target => !names.has(characterKey(target)))) {
-      throw authorError(currentInterfaceLocale(), { note: note(`角色「{name}」包含无效关系目标，未写入角色列表`, `The character "{name}" has an invalid relationship target. No characters were written.`, { name: authorOwned(card.name) }) })
+      throw authorError(currentInterfaceLocale(), { note: note(`角色「{name}」包含无效关系目标，未写入角色列表`, `The character "{name}" has an invalid relationship target. No characters were written.`, `「{name}」の人物関係に無効な相手が含まれているため、登場人物一覧を更新しませんでした。`, { name: authorOwned(card.name) }) })
     }
   }
 }
 
-/**
- * This is the persistence boundary for automatic extraction. If the source
- * architecture cannot tell us who must exist, a partial model response is not
- * safe to save because `character-save-all` may overwrite matching manual
- * cards.
- */
 export function extractCompleteCharacterCards(modelText: string, sourceText: string): CharacterData[] {
   const modelCards = parseModelCharacterCards(modelText)
   const sourceRoster = parseArchitectureCharacterRoster(sourceText)
   if (!sourceRoster.complete) {
-    throw authorError(currentInterfaceLocale(), { note: note('无法从角色名单中安全识别完整角色清单，未写入角色列表', 'The complete cast list could not be identified safely. No characters were written.') })
+    throw authorError(currentInterfaceLocale(), { note: note('无法从角色名单中安全识别完整角色清单，未写入角色列表', 'The complete cast list could not be identified safely. No characters were written.', 'すべての登場人物を特定できなかったため、登場人物一覧を更新しませんでした。') })
   }
   const sourceCards = sourceRoster.cards
 
@@ -399,7 +388,7 @@ export function extractCompleteCharacterCards(modelText: string, sourceText: str
   const mergedRawCards = mergeModelAndSourceCards(modelCards, sourceCards, false)
   const cards = normalizeCharacterCardsForPersistence(mergedRawCards)
   if (cards.length === 0) {
-    throw authorError(currentInterfaceLocale(), { note: note('未能从 AI 输出或角色名单中提取到有效角色卡，未写入角色列表', 'No valid character cards could be extracted from the AI output or the cast list. No characters were written.') })
+    throw authorError(currentInterfaceLocale(), { note: note('未能从 AI 输出或角色名单中提取到有效角色卡，未写入角色列表', 'No valid character cards could be extracted from the AI output or the cast list. No characters were written.', 'AI の出力からも登場人物一覧からも有効なキャラクターカードを抽出できず、一覧を更新しませんでした。') })
   }
   assertCompleteCharacterCards(cards, sourceCards, mergedRawCards)
   return cards
@@ -411,7 +400,6 @@ export function parseCharacterCardsFromModelOrSource(modelText: string, sourceTe
   return normalizeCharacterCardsForPersistence(mergeModelAndSourceCards(modelCards, sourceCards))
 }
 
-/** Proposal parsing preserves separate source records. A display name is never an identity key. */
 export function parseCharacterProposalCards(modelText: string): RawCharacterCard[] {
   return parseModelCharacterCards(modelText).map(card => structuredClone(card))
 }

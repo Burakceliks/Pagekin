@@ -1,18 +1,8 @@
-/**
- * 工作流共享工具函数
- *
- * 供 architecture-workflow / chapter-workflow 等多个工作流复用的通用逻辑
- *
- * 核心组件：
- * 1. withRetry — 通用异步重试包装器
- * 2. PostProcessPipeline — 后处理流水线（注册 → 执行 → 持久化 → 修复）
- */
-
 import type { StepCallbacks, WorkflowContext } from '../../stores/workflow-store'
 import type { AllInvokeChannels, InvokeChannel, ProjectSessionContext } from '../../shared/ipc-channels'
 import { ipc } from '../ipc-client'
 import { copyLocale, errorLocaleForRun, localize } from '../../i18n/core'
-import { authorError, caughtFailure, displayedErrorMessage, errorCodeOf, failureText, resultFailure } from '../../i18n/app-errors'
+import { authorError, displayedErrorMessage, errorCodeOf, failureText, reasonOf, resultFailure } from '../../i18n/app-errors'
 import { authorOwned, note, type Failure } from '../../shared/failure'
 import type { ErrorDisplayLocale, InterfaceLocale } from '../../i18n/types'
 import { currentInterfaceLocale } from '../../stores/locale-store'
@@ -21,17 +11,12 @@ import { workflowMainProcessError } from './workflow-project-session'
 import { describeFinalizationStepError, finalizationStepErrorCode, POST_PROCESS_INTERRUPTED, POST_PROCESS_STEP_FAILED } from '../../shared/finalization-step-error'
 import { postProcessStepName } from '../../shared/run-step-names'
 
-/** 步骤表里的码按步骤说明；其余（含落库的裸码或带 IPC 包装的原文）交给通用报错说明。 */
 export function finalizationStepErrorMessage(locale: ErrorDisplayLocale, error: unknown): string {
   const message = error instanceof Error ? error.message : error
   return (typeof message === 'string' && describeFinalizationStepError(message, (zh, en) => localize(copyLocale(locale), zh, en)))
     || displayedErrorMessage(locale, error)
 }
 
-/**
- * Project-level post-processing is fail-closed: never borrow the active lease.
- * 这里没有界面语言：抛已登记的码，由显示处按界面语言解释（读状态的调用方吞掉失败，流水线入口已先按语言拦过）。
- */
 function invokeForProjectSession<C extends InvokeChannel>(
   projectSession: ProjectSessionContext | undefined,
   channel: C,
@@ -43,24 +28,8 @@ function invokeForProjectSession<C extends InvokeChannel>(
   return ipc.invokeWithProjectSession(projectSession, channel, ...args)
 }
 
-// ===== 文本处理通用工具 =====
-
-/**
- * 剥除文本中可能包含的 <think>...</think> 思维链标签
- * 用于清洗大模型在生成正文时输出的思维链，避免其被持久化写入磁盘文件
- */
 export { stripDraftThinkingTags as stripThinkingTags } from '../../shared/draft-visible-text'
 
-// ===== 通用重试包装器 =====
-
-/**
- * 带重试的异步操作包装器
- * @param fn 要执行的异步函数
- * @param maxRetries 最大重试次数（不含首次执行）
- * @param label 操作标签（用于日志）
- * @param callbacks 步骤回调（用于输出日志）
- * @returns 成功返回 { ok: true }，全部失败返回 { ok: false, error }。error 只放码（步骤表里的码，或报错带的稳定码），不放原文。
- */
 export async function withRetry(
   fn: () => Promise<void>,
   maxRetries: number,
@@ -79,7 +48,6 @@ export async function withRetry(
     } catch (err) {
       const cancelled = isCancelled?.() === true
       if (cancelled && isWorkflowCancellation(err)) throw new WorkflowCancelledError(text('工作流已取消', 'Workflow was cancelled.'))
-      // 已取消时不再重试，真实失败照常交回；失败记录只存码，日志按冻结的界面语言说明。
       const errMsg = err instanceof Error ? err.message : String(err)
       if (attempt < maxRetries && !cancelled) {
         const reason = finalizationStepErrorCode(errMsg) ? '' : displayedErrorMessage(interfaceLocale, err)
@@ -88,7 +56,7 @@ export async function withRetry(
           `  ${label} failed on attempt ${attempt + 1}; retrying...${reason && ` (${reason})`}`,
         ))
       } else {
-        return { ok: false, error: finalizationStepErrorCode(errMsg) ?? errorCodeOf(err) ?? POST_PROCESS_STEP_FAILED, failure: caughtFailure(err), attempts: attempt + 1 }
+        return { ok: false, error: finalizationStepErrorCode(errMsg) ?? errorCodeOf(err) ?? POST_PROCESS_STEP_FAILED, failure: reasonOf(err), attempts: attempt + 1 }
       }
     }
   }
@@ -99,23 +67,14 @@ export async function withRetry(
   }
 }
 
-// ===== 后处理流水线 =====
-
-/** 单个后处理步骤定义 */
 export interface PostProcessStep {
-  /** 唯一标识，如 'chapter_notes' */
   key: string
-  /** 展示名称，如 '📋 章节要点' */
   label: string
-  /** 关键步骤（失败阻断下游工作流） */
   critical: boolean
-  /** 步骤执行器 */
   executor: (callbacks: StepCallbacks, cancellation?: WorkflowContext) => Promise<void>
 }
 
-/** 单步后处理执行结果（持久化到状态文件） */
 export interface PostProcessStepResult {
-  /** 落库时的语言快照，只给 postProcessStepName 作无键旧行的回退，不直接显示。 */
   storedLabel: string
   critical: boolean
   ok: boolean
@@ -125,30 +84,21 @@ export interface PostProcessStepResult {
   attemptCount: number
 }
 
-/** 后处理状态（持久化到 .vela/post_process/{scope}.json） */
 export interface PostProcessStatus {
-  /** 唯一标识，如 'chapter_1_finalize' */
   scope: string
-  /** 来源描述，如 '第1章定稿' */
   sourceLabel: string
-  /** 首次执行时间 */
   createdAt: string
-  /** 最后更新时间 */
   updatedAt: string
-  /** 各步骤执行结果 */
   steps: Record<string, PostProcessStepResult>
-  /** 所有关键步骤是否通过 */
   allCriticalPassed: boolean
 }
 
-/** 解析原有 scope 字符串为 sourceType 和 sourceId */
 function parseScope(scope: string): { sourceType: string; sourceId: string } {
   const match = scope.match(/^chapter_(\d+)_finalize$/)
   if (match) return { sourceType: 'chapter_finalize', sourceId: match[1] }
   return { sourceType: 'unknown', sourceId: scope }
 }
 
-/** 读取后处理状态 (向后兼容 UI) */
 export async function readPostProcessStatus(
   projectPath: string,
   scope: string,
@@ -188,7 +138,6 @@ export async function readPostProcessStatus(
   }
 }
 
-/** 快捷检查：所有关键步骤是否通过 */
 export async function isAllCriticalPassed(
   projectPath: string,
   scope: string,
@@ -198,19 +147,16 @@ export async function isAllCriticalPassed(
   return await invokeForProjectSession(projectSession, 'db:post-process-is-all-passed', sourceType, sourceId, projectPath)
 }
 
-/** 提取失败步骤的展示标签列表 */
 export function getFailedStepLabels(status: PostProcessStatus, locale: InterfaceLocale): string[] {
   return Object.entries(status.steps)
     .filter(([, s]) => !s.ok)
     .map(([key, s]) => postProcessStepName(locale, key, s))
 }
 
-/** 获取章节定稿后处理的 scope 标识 */
 export function getChapterFinalizeScope(chapterNumber: number): string {
   return `chapter_${chapterNumber}_finalize`
 }
 
-/** 项目已关时写不进去，由 fenceProjectSession 在下次打开项目时补记。 */
 async function markUnstartedStepsInterrupted(projectSession: ProjectSessionContext, runId: string, projectPath: string): Promise<void> {
   try {
     const steps = await invokeForProjectSession(projectSession, 'db:post-process-get-steps', runId, projectPath)
@@ -223,35 +169,16 @@ async function markUnstartedStepsInterrupted(projectSession: ProjectSessionConte
   }
 }
 
-// ===== 流水线执行器 =====
-
 export interface PipelineOptions {
   finalizedSource?: import('../../shared/finalized-continuity').FinalizedSourceIdentity
-  /** 每步重试次数，默认 2 */
   retryCount?: number
-  /** true = 只重跑失败步骤（修复模式） */
   onlyFailed?: boolean
-  /** 修复模式下点名要重跑的步骤，即使已记为成功。 */
   rerun?: readonly string[]
-  /** true = 任一步骤最终失败后立即停止，不再执行后续后处理 */
   stopOnFailure?: boolean
-  /** 由所属工作流传入的取消标记，防止 LLM 返回后继续落盘。 */
   cancellation?: WorkflowContext
-  /** 工作流启动时冻结的会话；工作流调用必须显式提供。 */
   projectSession?: ProjectSessionContext
 }
 
-/**
- * 执行后处理流水线
- *
- * @param projectPath 项目路径（用于状态文件读写）
- * @param scope 状态文件唯一标识
- * @param sourceLabel 来源描述（展示用）
- * @param steps 步骤列表
- * @param callbacks 工作流回调
- * @param options 可选配置
- * @returns 完整的后处理状态
- */
 export async function runPostProcessPipeline(
   projectPath: string,
   scope: string,
@@ -276,15 +203,13 @@ export async function runPostProcessPipeline(
 
   assertNotCancelled()
   if (!projectSession) {
-    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('后处理缺少冻结项目会话，已拒绝项目数据访问', 'Post-processing is missing a frozen project session, so project data access was denied.') })
+    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('后处理缺少冻结项目会话，已拒绝项目数据访问', 'Post-processing is missing a frozen project session, so project data access was denied.', '開始時のプロジェクトのセッションが記録されていないため、後処理でプロジェクトデータにアクセスできませんでした。') })
   }
   const { sourceType, sourceId } = parseScope(scope)
 
-  // 判断是否存在已有 instance
   let run = await invokeForProjectSession(projectSession, 'db:post-process-get-latest-run', sourceType, sourceId, projectPath)
 
   if (!onlyFailed || !run) {
-    // 新建跑批
     callbacks.log(text(
       '  初始化后处理跑批...',
       '  Initializing post-processing run...',
@@ -298,10 +223,8 @@ export async function runPostProcessPipeline(
       ...(options?.finalizedSource ? { finalizedSource: options.finalizedSource } : {})
     }, projectPath)
     if (!createRes.success || !createRes.id) {
-      throw workflowMainProcessError(interfaceLocale, resultFailure(createRes), '创建跑批失败', 'Failed to create the post-processing run.')
+      throw workflowMainProcessError(interfaceLocale, resultFailure(createRes), '创建跑批失败', 'Failed to create the post-processing run.', '後処理の一括実行を開始できませんでした。')
     }
-    // createRes.id 是本次跑批的唯一身份。禁止再以“最新一条”反查：
-    // SQLite 时间精度为秒，并发创建时反查可能拿到同秒内的另一条 Run。
     const createdAt = new Date().toISOString()
     run = {
       id: createRes.id,
@@ -324,7 +247,6 @@ export async function runPostProcessPipeline(
       assertNotCancelled()
       const existingStep = stepMap.get(step.key)
 
-      // 修复模式：跳过已成功的步骤
       if (onlyFailed && existingStep?.ok && !options?.rerun?.includes(step.key)) {
         callbacks.log(text(
           `  ${step.label} — 已成功，跳过`,
@@ -346,10 +268,9 @@ export async function runPostProcessPipeline(
         assertNotCancelled()
         const markResult = await invokeForProjectSession(projectSession, 'db:post-process-mark-step-ok', runId, step.key, projectPath)
         if (!markResult.success) {
-          throw workflowMainProcessError(interfaceLocale, resultFailure(markResult), '记录后处理成功状态失败', 'Failed to record the successful post-processing state.')
+          throw workflowMainProcessError(interfaceLocale, resultFailure(markResult), '记录后处理成功状态失败', 'Failed to record the successful post-processing state.', '後処理が成功したことを記録できませんでした。')
         }
       } else {
-        // 真实失败先记进后处理状态，再看取消：取消只决定后面不再跑，不能盖掉已经发生的失败。
         const stepError = result.error || POST_PROCESS_STEP_FAILED
         const markResult = await invokeForProjectSession(
           projectSession,
@@ -360,16 +281,15 @@ export async function runPostProcessPipeline(
           projectPath,
         )
         if (!markResult.success) {
-          throw workflowMainProcessError(interfaceLocale, resultFailure(markResult), '记录后处理失败状态失败', 'Failed to record the failed post-processing state.')
+          throw workflowMainProcessError(interfaceLocale, resultFailure(markResult), '记录后处理失败状态失败', 'Failed to record the failed post-processing state.', '後処理が失敗したことを記録できませんでした。')
         }
         if (stopOnFailure) {
           const reason = describeFinalizationStepError(stepError, text) ?? failureText(interfaceLocale, result.failure)
-          throw authorError(interfaceLocale, { note: note('后处理步骤失败：{label} — {reason}', 'Post-processing step failed: {label} — {reason}', { label: authorOwned(step.label), reason: authorOwned(reason) }) })
+          throw authorError(interfaceLocale, { note: note('后处理步骤失败：{label} — {reason}', 'Post-processing step failed: {label} — {reason}', '後処理の「{label}」に失敗しました。理由は「{reason}」です。', { label: authorOwned(step.label), reason: authorOwned(reason) }) })
         }
       }
     }
 
-    // 最终汇总也必须按本次 runId 读取，避免并发跑批互相串台。
     assertNotCancelled()
   } catch (error) {
     await markUnstartedStepsInterrupted(projectSession, runId, projectPath)
@@ -398,7 +318,6 @@ export async function runPostProcessPipeline(
     }
   }
 
-  // 最终汇总
   const failedSteps = Object.values(status.steps).filter(s => !s.ok)
   const successSteps = Object.values(status.steps).filter(s => s.ok)
 

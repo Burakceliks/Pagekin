@@ -23,7 +23,6 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn((channel: string, handler: IpcHandler) => mocks.handlers.set(channel, handler)) },
 }))
 vi.mock('../../i18n', () => ({ mainText: (_locale: string, _zh: string, en: string) => en }))
-// 设置页经由 Skill 注册中心读取 skills:list-user；这里把渲染层的 IPC 直接接到主进程处理器上。
 vi.mock('../../../src/services/ipc-client', () => ({
   ipc: { invoke: (channel: string, ...args: unknown[]) => handler(channel)({}, ...args) },
 }))
@@ -93,7 +92,6 @@ metadata:
 Follow the voice rules in [the voice guide](references/voice.md).
 See also \`references/pacing.md\`.`
 
-/** 设置页看到的已安装 Skill：经注册中心解析 skills:list-user 的结果。 */
 async function settingsView(id: string) {
   const { skillRegistry } = await import('../../../src/services/agent/skill-registry')
   await skillRegistry.loadAll()

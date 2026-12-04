@@ -61,7 +61,6 @@ export interface EditorEntry extends Usage {
   tails: RecoveryText[]
   documentText: string
   canContinue: boolean
-  hideKey: string
   labels: { copySuggestion: string; copyTail: string; copyDocument: string; continue: string }
   recovery: EditorInlineRecovery
 }
@@ -81,7 +80,6 @@ export interface ReviewEntry extends Usage {
   actionLabel: string
   canAct: boolean
   saved: boolean
-  hideKey: string
   labels: { copy: string; copyTail: string }
   view: MainGenerationRunView
 }
@@ -105,7 +103,6 @@ export interface DraftEntry extends Usage {
   tails: RecoveryText[]
   note: string
   actionLabel: string
-  hideKey: string
   changed: boolean
   needsPick: boolean
   labels: { copy: string; tailLead: string }
@@ -131,8 +128,6 @@ function usageOf(view: Pick<MainGenerationRunView, 'budgetDiagnostics' | 'ledger
 }
 
 export const hasText = (item: { text: string }) => item.text.trim().length > 0
-
-const hideKeyOf = (runId: string, items: readonly RecoveryText[]) => `${runId}#${items.map(item => `${item.id}:${item.text.length}`).join(',')}`
 
 const texts = (items: readonly { attemptId: string; text: string }[] | undefined): RecoveryText[] =>
   (items ?? []).filter(hasText).map(item => ({ id: item.attemptId, text: item.text }))
@@ -333,7 +328,6 @@ function editorEntry(recovery: EditorInlineRecovery, locale: Locale): EditorEntr
     tails,
     documentText: recovery.context.documentText,
     canContinue: editorCanContinue(recovery),
-    hideKey: hideKeyOf(view.handle.runId, [...suggestions, ...tails]),
     labels: {
       copySuggestion: t('复制建议', 'Copy suggestion'),
       copyTail: t('复制未保存文字', 'Copy unsaved text'),
@@ -424,7 +418,6 @@ function reviewEntry({ view, recovery }: RecoverySources['reviews'][number], loc
       : requestsReview ? t('重新审稿', 'Review again') : t('恢复此审修任务', 'Recover this review or revision'),
     canAct: Boolean(recovery.saved) || reviewCanResume(view, recovery),
     saved: Boolean(recovery.saved),
-    hideKey: hideKeyOf(view.handle.runId, [...artifacts, ...tails]),
     labels: { copy: t('复制', 'Copy'), copyTail: t('复制未保存文字', 'Copy unsaved text') },
     view,
   }
@@ -457,7 +450,6 @@ function draftEntry({ view, recovery }: RecoverySources['drafts'][number], local
   return {
     kind: 'draft',
     key: view.handle.runId,
-    hideKey: hideKeyOf(view.handle.runId, [...artifacts, ...tails]),
     chapterNumber: recovery.chapterNumber,
     title: changed ? t(`第${recovery.chapterNumber}章生成记录`, `Chapter ${recovery.chapterNumber} generation history`)
       : t(`第${recovery.chapterNumber}章候选`, `Chapter ${recovery.chapterNumber} candidate`),

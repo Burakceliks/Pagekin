@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../shared/ignore-failure'
 import React, { useRef, useState } from 'react'
 import { Brain, ChevronRight } from 'lucide-react'
 import { useLocaleStore } from '../../stores/locale-store'
@@ -187,7 +188,7 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
   const codeRef = useRef<HTMLElement>(null)
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(code).catch(() => {})
+    ignoreFailure('copy code to clipboard failed', () => navigator.clipboard.writeText(code))
   }
 
   return (

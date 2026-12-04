@@ -198,14 +198,9 @@ const IMPORT_RUN_STAGE_VALUES = new Set<ImportRunStage>([
   'author-commit', 'author-publish', 'author-postprocess',
   'refresh', 'completed',
 ])
-/**
- * 运行创建时冻结的选项，占导入账本里的一行，有这一行即选中。
- * 它不是进度：completedBatches 不读它。
- */
 const RUN_OPTION_STAGE = 'prepared'
 const AUTHOR_INFERENCE_LEDGER = { stage: RUN_OPTION_STAGE, batchId: 'author-inference', effectKey: 'option:author-inference' } as const
 
-/** 完成只能走 complete()，所以 refresh 之后没有可推进的阶段。 */
 function nextStageForRun(row: ImportRunRow, stage: ImportRunStage): ImportRunStage | undefined {
   const plan = importStagesFor({ purpose: row.purpose, authorInference: readAuthorInference(row.id) })
   const next = plan[plan.indexOf(stage) + 1]
@@ -243,7 +238,6 @@ function parseJson<T>(source: string, fallback: T): T {
   }
 }
 
-/** last_error 存失败的码与目录键（#942）。旧行存的是句子，读出来当作没有原因，句子不出主进程。 */
 function failureColumn(failure: WireFailure): string {
   return JSON.stringify({ code: failure.code, ...(failure.note ? { note: failure.note } : {}) })
 }
@@ -500,7 +494,6 @@ function assertBlueprintEffectAuthority(
   const authoritativeSync = authoritative.characterSyncOperation
   if (!isRecord(storedSync) || !isRecord(authoritativeSync)) throw new Error()
 
-  // 快照是提交当时的蓝图。作者之后改或删这些章是正常编辑，收据只和提交账本比。
   const ledgerBound = (receipt: Record<string, unknown>) => {
     const bound: Record<string, unknown> = { ...receipt, idempotent: false }
     for (const key of ['characterSyncOperation', 'snapshot', 'chapterNumbers']) delete bound[key]
@@ -613,7 +606,6 @@ function rowToEffectReceipt(row: ImportRunEffectReceiptRow, run: ImportRunRow): 
     assertImportRunEffectReceiptMetadata(receipt, rowToSnapshot(run))
     return receipt
   } catch {
-    // 载荷、谱系或元数据任何一项校验不过都按收据损坏处理，不重放。
     return corruptedReceipt()
   }
 }
@@ -655,7 +647,6 @@ function unfinishedSourceDisplay(runId: string): ImportSourceDisplayMetadata[] {
   ))
 }
 
-/** 只补空白的运行只为还没有蓝图的章反推，已有蓝图的章不归本次运行。 */
 function chaptersMissingBlueprint(runId: string): number {
   return db().prepare(`
     SELECT COUNT(*) FROM import_run_chapters AS chapters
@@ -670,7 +661,6 @@ function completedCheckpointChapters(row: ImportRunRow, stage: 'knowledge' | 'bl
     for (const chapterNumber of checkpointChapterNumbers(row, stage, batchId)) covered.add(chapterNumber)
   }
   if (stage === 'knowledge') return covered.size
-  // 作者删掉蓝图的章要补回，不算已完成。
   const present = new Set(db().prepare('SELECT chapter_number FROM blueprints').pluck().all() as number[])
   return [...covered].filter(chapterNumber => present.has(chapterNumber)).length
 }
@@ -933,7 +923,6 @@ function readAuthorInference(runId: string): boolean {
     .get(runId, AUTHOR_INFERENCE_LEDGER.stage, AUTHOR_INFERENCE_LEDGER.batchId))
 }
 
-// evidence_kind 只能取 M04 的四个值；legacy-checkpoint 是现有直接检查点（无收据）用的那个，校验也认它。
 function recordAuthorInference(runId: string, effectNamespace: string): void {
   db().prepare(`INSERT INTO import_effect_ledger(
     run_id,stage,batch_id,effect_namespace,effect_key,state,evidence_kind,diagnostic_code
@@ -960,7 +949,6 @@ function assertKnownEffectHistory(row: ImportRunRow, stage: ImportRunStage, batc
       AND (batch_id=? OR batch_id LIKE '__legacy_%') LIMIT 1`
   ).get(row.id, stage, batchId) as { diagnostic_code: string } | undefined
   if (unknown) {
-    // 诊断码说明旧数据为什么无法确认，只进日志；作者看到的是按码写好的说明。
     console.warn('[import-run] effect history unknown', { runId: row.id, stage, batchId, diagnosticCode: unknown.diagnostic_code })
     throw new Error('IMPORT_RUN_EFFECT_HISTORY_UNKNOWN')
   }
@@ -983,6 +971,52 @@ function recordPreparedEffect(row: ImportRunRow, receipt: Pick<ImportRunEffectRe
   ) VALUES(?,?,?,?,?,?,'receipt',?)`).run(row.id, receipt.stage, receipt.batch_id,
     receipt.effect_namespace, receipt.effect_key, expectedState,
     expectedState === 'partial' ? 'EFFECT_PREPARED_NOT_COMMITTED' : '')
+}
+
+function forgetRefreshCheckpoint(runId: string): void {
+  if (hasEffectLedger()) {
+    db().prepare("DELETE FROM import_effect_ledger WHERE run_id = ? AND stage = 'refresh' AND state = 'complete'").run(runId)
+    return
+  }
+  const completed = { ...completedBatches(readRunRow(runId)!) }
+  delete completed.refresh
+  db().prepare('UPDATE import_runs SET completed_batches_json = ? WHERE id = ?').run(JSON.stringify(completed), runId)
+}
+
+export function prepareImportsForBlueprintClearWithinTransaction(now = Date.now()): string[] {
+  const freeze = readPortableRuntimeFreeze(getCurrentProjectPath())
+  const runs = (db().prepare(`SELECT id, purpose, stage, status, execution_owner, lease_expires_at FROM import_runs
+    WHERE stage IN ('blueprints', 'refresh') AND status <> 'completed' AND resumable = 1`).all() as Array<Pick<ImportRunRow, 'id' | 'purpose' | 'stage' | 'status' | 'execution_owner' | 'lease_expires_at'>>)
+    .filter(run => !freeze.isFrozen('import_runs', run.id))
+    .filter(run => run.stage === 'blueprints' || importStagesFor({ purpose: run.purpose, authorInference: readAuthorInference(run.id) }).includes('blueprints'))
+  const running = (row: Pick<ImportRunRow, 'status' | 'execution_owner' | 'lease_expires_at'>) => row.status === 'running' && row.execution_owner !== '' && row.lease_expires_at > now
+  if (runs.some(running)) throw new Error('BLUEPRINT_CLEAR_IMPORT_RUNNING')
+  const discardPrepared = db().prepare("DELETE FROM import_run_receipts WHERE run_id = ? AND stage = 'blueprints' AND state = 'prepared'")
+  const discardPartial = hasEffectLedger()
+    ? db().prepare("DELETE FROM import_effect_ledger WHERE run_id = ? AND stage = 'blueprints' AND state = 'partial' AND evidence_kind = 'receipt'")
+    : undefined
+  for (const id of db().prepare('SELECT id FROM import_runs').pluck().all() as string[]) {
+    if (freeze.isFrozen('import_runs', id)) continue
+    discardPrepared.run(id)
+    discardPartial?.run(id)
+  }
+  const rewind = db().prepare(`UPDATE import_runs SET stage = 'blueprints', updated_at = datetime('now') WHERE id = ? AND stage = 'refresh'`)
+  const payloads = db().prepare(`SELECT payload_json FROM import_run_receipts
+    WHERE run_id = ? AND stage = 'blueprints' AND state = 'committed'`).pluck()
+  const kept: string[] = []
+  for (const run of runs) {
+    if (run.stage === 'refresh' && rewind.run(run.id).changes === 1) forgetRefreshCheckpoint(run.id)
+    for (const payload of payloads.all(run.id) as string[]) {
+      const operationId = parseJson<{ operationId?: unknown }>(payload, {}).operationId
+      if (typeof operationId === 'string') kept.push(operationId)
+    }
+  }
+  return kept
+}
+
+export function importBlueprintBatchCommitted(slot: { runId: string; batchId: string }): boolean {
+  return !!db().prepare(`SELECT 1 FROM import_run_receipts
+    WHERE run_id = ? AND stage = 'blueprints' AND batch_id = ? AND state = 'committed'`).get(slot.runId, slot.batchId)
 }
 
 function chapterRowsForRange(
@@ -1381,7 +1415,6 @@ function hasCommittedAuthorFinalizationReceipt(run: ImportRunRow): boolean {
   return true
 }
 
-/** 作者原稿与现有定稿冲突时给作者的说明，带上章节号，按导入运行的语言写。 */
 function authorManuscriptConflictGuidance(preview: AuthorManuscriptImportPreview, locale: ImportRunLocale): string {
   const gap = preview.firstGapChapterNumber ?? '?'
   if (preview.authorityInvalid) {
@@ -1456,7 +1489,6 @@ function overlappingResumableSourceRun(runId: string, purpose: ImportPurpose): I
   `).get(runId, runId, purpose) as ImportRunRow | undefined
 }
 
-/** 槽位不合法就不可能开过；封存的运行不算。 */
 function boundImportSlot(slot: ImportGenerationSlot): boolean {
   let slotClick: ReturnType<typeof importSlotClick>
   try { slotClick = importSlotClick(slot) } catch { return false }

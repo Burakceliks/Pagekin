@@ -22,10 +22,6 @@ export function trashEntryName(entry: Pick<TrashedChapter, 'chapterNumber' | 'ch
     : text(`第 ${entry.chapterNumber} 章`, `Chapter ${entry.chapterNumber}`)
 }
 
-/**
- * 恢复成功后的说明。放回原位时，删除那会儿作者在软件外改过的 txt 是留着的（ADR-0025 第 8 条），
- * 重发的实体稿换了文件名；主进程不告诉界面这次有没有发生，所以按条件说。
- */
 export function restoredMessage(result: Restored, text: Text): string {
   const n = result.chapterNumber
   switch (result.outcome) {
@@ -68,7 +64,6 @@ function currentSession(): ProjectSessionContext | null {
 
 type Interrupted = { success: false; interrupted: true }
 
-/** IPC 调用 reject（主进程没回话）时当作一次失败，原文可能带本机路径，不给作者看。 */
 async function settled<T>(call: Promise<T>): Promise<T | Interrupted> {
   try {
     return await call
@@ -84,7 +79,6 @@ const reasonOf = (result: Interrupted | { failure?: Failure }) => {
     : failureText(currentInterfaceLocale(), resultFailure(result))
 }
 
-/** 按列表给的恢复方式恢复回收站里的一项。返回是否恢复成功。 */
 export async function restoreTrashedChapter(entry: TrashedChapter): Promise<boolean> {
   const text = useLocaleStore.getState().text
   const session = currentSession()
@@ -105,10 +99,6 @@ export async function restoreTrashedChapter(entry: TrashedChapter): Promise<bool
   return true
 }
 
-/**
- * 彻底删除指定的项，或清空回收站。确认由调用方先做；session 与 emptying 都取自弹出确认框那一刻：
- * 之后换了作品就不删，之后才进回收站的项也不删。
- */
 export async function purgeTrash(
   target: TrashedChapter | { deletionId: string } | { emptying: readonly string[] },
   session: ProjectSessionContext,
@@ -134,7 +124,6 @@ export async function purgeTrash(
   return true
 }
 
-/** 只删了确认时的那几项，确认之后又进来的还在，所以重读一次，真空了才说已清空。 */
 async function emptiedMessage(session: ProjectSessionContext, purged: number, text: Text): Promise<string> {
   const left = await settled(ipc.invokeWithProjectSession(session, 'chapter:trash-list', session.projectPath))
   return left.success && left.entries.length + left.damaged.length === 0
@@ -142,10 +131,6 @@ async function emptiedMessage(session: ProjectSessionContext, purged: number, te
     : text(`已彻底删除 ${purged} 项。`, `Deleted ${purged} ${pluralEn(purged, 'item')} permanently.`)
 }
 
-/**
- * 续跑这次删除没做完的实体稿与知识库清理。等待核对旧定稿知识库的删除还没进回收站
- * （chapter-deletion-repository 的 begin 与 confirmLegacyKnowledgeAbsent），这里不会遇到。
- */
 export async function retryTrashCleanup(entry: TrashedChapter): Promise<void> {
   const text = useLocaleStore.getState().text
   const session = currentSession()

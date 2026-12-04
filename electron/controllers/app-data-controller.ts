@@ -1,3 +1,5 @@
+import { ignoreFailureSync, parseJsonOrUndefined } from '../../src/shared/ignore-failure'
+import { parsePromptKey } from '../../src/shared/prompt-key'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
@@ -26,6 +28,8 @@ import {
 import { mainText } from '../i18n'
 import { VELA_HOME, writeJsonFile } from '../utils/config-utils'
 import { assertGlobalDataReady } from '../services/app-data-locator'
+import { backupLegacyPrompt } from '../services/prompt-file-normalization'
+import { isValidPromptTemplate } from '../../src/shared/prompt-template-validity'
 import { handle } from '../ipc/handle'
 import {
   loadLocalWritingSkill,
@@ -46,14 +50,12 @@ function text(zhCNText: string, enUSText: string): string {
   return mainText(app.getLocale(), zhCNText, enUSText)
 }
 
-/** 过 IPC 时只带目录说明，由渲染端按界面语言写成句子。 */
 class SkillRejected extends Error {
   constructor(readonly note: WireNote) {
     super(note.key)
   }
 }
 
-/** 其余失败的原文可能带本机路径，只进日志。 */
 function appDataFailure(error: unknown): WireFailure {
   if (error instanceof SkillRejected) return { code: 'WRITING_SKILL_REJECTED', note: error.note }
   const code = failureCode(registeredErrorCode(error))
@@ -82,33 +84,16 @@ function isContainedPath(rootPath: string, candidatePath: string): boolean {
   )
 }
 
-function promptKeyPath(key: string, writingLanguage?: WritingLanguage): string {
-  if (
-    !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(key)
-    || key === '.'
-    || key === '..'
-  ) {
+function promptKeyPath(key: string, writingLanguage: WritingLanguage): string {
+  if (!parsePromptKey(key)) {
     throw new Error(text('提示词标识无效', 'The prompt identifier is invalid'))
   }
   const promptsDirectory = path.join(VELA_HOME, 'prompts')
-  const suffix = writingLanguage ? `.${writingLanguage}` : ''
-  const candidatePath = path.resolve(promptsDirectory, `${key}${suffix}.json`)
+  const candidatePath = path.resolve(promptsDirectory, `${key}.${writingLanguage}.json`)
   if (!isContainedPath(promptsDirectory, candidatePath)) {
     throw new Error(text('提示词目标超出应用目录', 'The prompt target is outside the app directory'))
   }
   return candidatePath
-}
-
-function isPromptTemplate(value: unknown): value is AppPromptTemplate {
-  return !!value
-    && typeof value === 'object'
-    && !Array.isArray(value)
-    && typeof (value as AppPromptTemplate).key === 'string'
-    && (
-      (value as AppPromptTemplate).writingLanguage === undefined
-      || (value as AppPromptTemplate).writingLanguage === 'zh-CN'
-      || (value as AppPromptTemplate).writingLanguage === 'en-US'
-    )
 }
 
 function validSender(event: SkillEvent): boolean {
@@ -203,7 +188,6 @@ function loadLocalSkillOrThrow(source: WritingSkillSource) {
     loaded = loadLocalWritingSkill(source)
   } catch (error) {
     if (error instanceof WritingSkillPackageError) throw packageRejection(error.code)
-    // 读盘时的系统错误（EACCES 等）带本机路径，界面只给可读说明，原文留在日志里。
     console.error('[skills] reading a local writing skill failed', error)
     throw packageRejection('SOURCE_INVALID')
   }
@@ -214,10 +198,6 @@ function loadLocalSkillOrThrow(source: WritingSkillSource) {
   return loaded
 }
 
-/**
- * 把已确认的候选写入全局用户 Skill 库。GitHub 导入只写 SKILL.md（bundle 为 undefined，与旧版一致）；
- * 本机导入另写并入的附带文件和安装清单，清单为空也写，列表与生成据此只读清单里的文件。
- */
 function installUserWritingSkill(
   inspection: Pick<WritingSkillInspection, 'metadata' | 'compatible' | 'reasons' | 'utf8Bytes'>,
   raw: string,
@@ -232,7 +212,6 @@ function installUserWritingSkill(
   }
   const { directory, filePath } = ensureOwnedSkillTarget(inspection.metadata.name)
   try {
-    // 清单先写：安装中途崩溃时目录被判为「已损坏」而不是按旧规则「兼容」却缺了附带内容。
     if (bundle) {
       fs.writeFileSync(path.join(directory, WRITING_SKILL_BUNDLE_MANIFEST), writingSkillBundleManifest(bundle), { encoding: 'utf8', mode: 0o600, flag: 'wx' })
     }
@@ -247,7 +226,6 @@ function installUserWritingSkill(
     }
   } catch (error) {
     fs.rmSync(directory, { recursive: true, force: true })
-    // 文件系统错误（EEXIST、EACCES、ENOSPC 等）带本机路径，界面只给可读说明，原文留在日志里。
     if (typeof (error as NodeJS.ErrnoException)?.code !== 'string') throw error
     console.error('[skills] writing skill install failed', error)
     throw new SkillRejected(wireNote('error.writingSkillWriteFailed'))
@@ -262,7 +240,6 @@ function installUserWritingSkill(
   }
 }
 
-/** 回给渲染层的检查结果不带提示词正文，安装时以主进程重新读取的内容为准。 */
 function withoutContent(inspection: WritingSkillPackageInspection): Omit<WritingSkillPackageInspection, 'content'> {
   const { metadata, compatible, reasons, suggestedStage, utf8Bytes, bundledFiles, unbundledReferences } = inspection
   return { metadata, compatible, reasons, suggestedStage, utf8Bytes, bundledFiles, unbundledReferences }
@@ -306,12 +283,7 @@ async function fetchGitHubWritingSkill(sourceUrl: string): Promise<{
       'application/vnd.github+json',
       new SkillRejected(wireNote('error.writingSkillRepositoryNotFound')),
     )
-    let repository: { default_branch?: unknown } = {}
-    try {
-      repository = JSON.parse(body) as { default_branch?: unknown }
-    } catch {
-      // 代理或网关可能回网页而非 JSON。
-    }
+    const repository = parseJsonOrUndefined(body, 'GitHub skill repository metadata is not JSON') as { default_branch?: unknown } | undefined
     if (typeof repository?.default_branch !== 'string' || !WRITING_SKILL_NAME_PATTERN.test(repository.default_branch)) {
       throw new SkillRejected(wireNote('error.writingSkillDefaultBranchUnreadable'))
     }
@@ -349,7 +321,7 @@ function promptDiagnosticCode(error: unknown): string {
 }
 
 function promptFilename(template: AppPromptTemplate): string {
-  return `${template.key}${template.writingLanguage ? `.${template.writingLanguage}` : ''}`
+  return `${template.key}.${template.writingLanguage}`
 }
 
 function promptKeyFromFilename(filename: string): string {
@@ -361,14 +333,9 @@ function promptLanguageFromFilename(filename: string): WritingLanguage | undefin
   return match?.[1] as WritingLanguage | undefined
 }
 
-/**
- * 已准入全局 generation 的提示词和用户 Skill 只能由此固定根目录控制器访问；渲染层不接收
- * 任意 app-data 路径，也不借用外部文件授权。
- */
 export function registerAppDataController(): void {
   assertGlobalDataReady()
   const inspectedWritingSkills = new Map<string, Pick<RemoteWritingSkillInspection, 'contentSha256' | 'resolvedUrl'>>()
-  // 每个渲染进程最多保留一个待安装的本机候选，新的选择会替换旧的。
   const localCandidates = new Map<number, { candidateId: string; source: WritingSkillSource; contentSha256: string }>()
   handle('prompt:load-global', async (): Promise<AppPromptLoadReceipt> => {
     const promptsDirectory = path.join(VELA_HOME, 'prompts')
@@ -390,7 +357,7 @@ export function registerAppDataController(): void {
         const canonicalPath = fs.realpathSync.native(candidatePath)
         if (!isContainedPath(fs.realpathSync.native(promptsDirectory), canonicalPath)) continue
         const parsed = JSON.parse(fs.readFileSync(canonicalPath, 'utf8')) as unknown
-        if (!isPromptTemplate(parsed)) throw new Error('PROMPT_TEMPLATE_INVALID')
+        if (!isValidPromptTemplate(parsed)) throw new Error('PROMPT_TEMPLATE_INVALID')
         const filenameKey = path.basename(entry.name, '.json')
         if (promptFilename(parsed) !== filenameKey) throw new Error('PROMPT_FILENAME_MISMATCH')
         prompts.push(parsed)
@@ -405,19 +372,28 @@ export function registerAppDataController(): void {
         })
       }
     }
-    return { templates: prompts, diagnostics }
+    return {
+      templates: prompts,
+      diagnostics: diagnostics.filter(item => item.writingLanguage || !prompts.some(
+        prompt => prompt.key === item.key && prompt.writingLanguage === 'zh-CN',
+      )),
+    }
   })
 
   handle('prompt:save-global', async (_event, template: AppPromptTemplate) => {
     try {
-      if (!isPromptTemplate(template)) {
+      if (!isValidPromptTemplate(template)) {
         throw new Error(text('提示词内容无效', 'The prompt content is invalid'))
       }
-      const writingLanguage = template.writingLanguage ?? 'zh-CN'
-      writeJsonFile(promptKeyPath(template.key, writingLanguage), { ...template, writingLanguage })
-      if (writingLanguage === 'zh-CN') {
-        const legacyPath = promptKeyPath(template.key)
-        if (fs.existsSync(legacyPath)) fs.unlinkSync(legacyPath)
+      const filePath = promptKeyPath(template.key, template.writingLanguage)
+      writeJsonFile(filePath, template)
+      if (template.writingLanguage === 'zh-CN') {
+        const legacyName = `${template.key}.json`
+        try {
+          backupLegacyPrompt(path.dirname(filePath), legacyName)
+        } catch (error) {
+          console.error('[prompts] 规整提示词失败:', path.join(path.dirname(filePath), legacyName), error)
+        }
       }
       return { success: true }
     } catch (error) {
@@ -427,11 +403,9 @@ export function registerAppDataController(): void {
 
   handle('prompt:delete-global', async (_event, key: string, writingLanguage: WritingLanguage) => {
     try {
-      const filePaths = [promptKeyPath(key, writingLanguage)]
-      if (writingLanguage === 'zh-CN') filePaths.push(promptKeyPath(key))
-      for (const filePath of filePaths) {
-        if (fs.existsSync(filePath)) fs.unlinkSync(filePath)
-      }
+      const filePath = promptKeyPath(key, writingLanguage)
+      if (writingLanguage === 'zh-CN') backupLegacyPrompt(path.dirname(filePath), `${key}.json`)
+      if (fs.existsSync(filePath)) fs.unlinkSync(filePath)
       return { success: true }
     } catch (error) {
       return { success: false, failure: appDataFailure(error) }
@@ -446,22 +420,19 @@ export function registerAppDataController(): void {
     const skills: Array<{ name: string; content: string; baseDir: string; filePath: string; bundle: InstalledWritingSkillBundle }> = []
     for (const entry of fs.readdirSync(canonicalSkillsDirectory, { withFileTypes: true })) {
       if (!entry.isDirectory() || entry.isSymbolicLink()) continue
-      try {
+      ignoreFailureSync(`Failed to read user skill ${entry.name}`, () => {
         const baseDir = fs.realpathSync.native(path.join(canonicalSkillsDirectory, entry.name))
-        if (!isContainedPath(canonicalSkillsDirectory, baseDir)) continue
+        if (!isContainedPath(canonicalSkillsDirectory, baseDir)) return
         const filePath = fs.realpathSync.native(path.join(baseDir, 'SKILL.md'))
-        if (!isContainedPath(baseDir, filePath) || !fs.statSync(filePath).isFile()) continue
+        if (!isContainedPath(baseDir, filePath) || !fs.statSync(filePath).isFile()) return
         skills.push({
           name: entry.name,
           content: fs.readFileSync(filePath, 'utf8'),
           baseDir,
           filePath,
-          // 与生成来源绑定共用同一条读取与判定：没有清单只看 SKILL.md，有清单只读清单里的文件。
           bundle: readInstalledWritingSkillBundle(relativePath => readInstalledSkillFile(baseDir, relativePath)),
         })
-      } catch {
-        // 单个用户 Skill 无效时不阻断其余 Skill。
-      }
+      })
     }
     return skills
   })
@@ -493,7 +464,6 @@ export function registerAppDataController(): void {
         throw new SkillRejected(wireNote('error.writingSkillInspectGithubFirst'))
       }
       inspectedWritingSkills.delete(sourceUrl)
-      // Refetch after confirmation. Renderer-provided inspection data is never trusted as install input.
       const { raw, inspection } = await fetchGitHubWritingSkill(sourceUrl)
       if (
         inspection.contentSha256 !== confirmedInspection.contentSha256
@@ -547,7 +517,6 @@ export function registerAppDataController(): void {
         throw new SkillRejected(wireNote('error.writingSkillInspectLocalFirst'))
       }
       localCandidates.delete(event.sender.id)
-      // 确认后重新读盘，只安装与检查时逐字节相同的内容。
       const loaded = loadLocalSkillOrThrow(pending.source)
       if (loaded.contentSha256 !== pending.contentSha256) {
         throw new SkillRejected(wireNote('error.writingSkillChangedAfterInspection'))

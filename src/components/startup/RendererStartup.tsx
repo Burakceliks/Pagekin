@@ -1,3 +1,4 @@
+import { ignoreFailure, ignoreFailureSync } from '../../shared/ignore-failure'
 import { useEffect, useMemo, useState, type ComponentType } from 'react'
 import { useLocaleStore } from '../../stores/locale-store'
 import { ipc } from '../../services/ipc-client'
@@ -32,13 +33,9 @@ export default function RendererStartup({
     const nextNotice = state.state === 'ready' && state.migrationNotice
       ? { ...state.migrationNotice, globalGeneration: state.globalGeneration } : undefined
     setMigrationNotice(nextNotice)
-    let dismissed = false
-    if (nextNotice) {
-      try {
-        dismissed = (dependencies.storage ?? (() => window.localStorage))().getItem(MIGRATION_NOTICE_STORAGE_KEY) === nextNotice.globalGeneration
-      } catch { /* A display preference must not block startup. */ }
-    }
-    setNoticeDismissed(dismissed)
+    const dismissed = nextNotice && ignoreFailureSync('migration notice preference unavailable', () =>
+      (dependencies.storage ?? (() => window.localStorage))().getItem(MIGRATION_NOTICE_STORAGE_KEY) === nextNotice.globalGeneration)
+    setNoticeDismissed(dismissed ?? false)
     setBlockedCode(state.code)
     setMainReady(state.state === 'ready')
     return state
@@ -49,7 +46,8 @@ export default function RendererStartup({
   useEffect(() => {
     if (Workspace || !ipc.isElectron) return
     return ipc.on('window:close-requested', ({ requestId }) => {
-      void ipc.invoke('window:resolve-close', requestId, 'proceed').catch(() => undefined)
+      void ignoreFailure('window close request reply failed', () =>
+        ipc.invoke('window:resolve-close', requestId, 'proceed'))
     })
   }, [Workspace])
   useEffect(() => {
@@ -69,9 +67,9 @@ export default function RendererStartup({
         <span>{migrationNotice.legacySourceIgnored ? text('旧来源已保留，后续修改需明确导入，当前不会自动回灌。', 'The legacy source is preserved. Later changes require an explicit import and will not sync automatically. ') : ''}{migrationNotice.preservedUnknownCount > 0 ? text('未导入的内容已保留在原处。', 'Content that was not imported remains in its original location.') : ''}</span>
         <Button variant="secondary" size="sm" onClick={() => {
           setNoticeDismissed(true)
-          try {
+          ignoreFailureSync('migration notice dismissal not saved', () => {
             (dependencies.storage ?? (() => window.localStorage))().setItem(MIGRATION_NOTICE_STORAGE_KEY, migrationNotice.globalGeneration)
-          } catch { /* Keep this notice dismissed for the current session. */ }
+          })
         }}>{text('知道了', 'Dismiss')}</Button>
       </div></div>}
   </>
@@ -96,7 +94,8 @@ export default function RendererStartup({
           if (!useAppearanceStore.getState().resetAppearance()) return
           setLoadFailed(false); setAttempt(value => value + 1)
         }}>{text('重置外观偏好为默认（不影响其它配置）', 'Reset appearance preferences to defaults (other settings are kept)')}</Button>
-        {mainReady && <Button variant="secondary" onClick={() => { void ipc.invoke('window:close').catch(() => undefined) }}>{text('关闭应用', 'Close app')}</Button>}
+        {mainReady && <Button variant="secondary" onClick={() => { void ignoreFailure('window close failed', () =>
+          ipc.invoke('window:close')) }}>{text('关闭应用', 'Close app')}</Button>}
       </>}
     </main>
   )

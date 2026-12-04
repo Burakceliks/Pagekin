@@ -8,7 +8,6 @@ import { RefineDraftCommand } from './commands/refine-draft.command'
 import { RefineFromReviewCommand } from './commands/refine-from-review.command'
 import { runStepName } from '../../shared/run-step-names'
 
-/** Recover the selected durable action; a saved effect is opened without requesting another model result. */
 export async function createReviewRevisionRecoveryWorkflow(projectSession: ProjectSessionContext,
   selectedHandle: MainGenerationRunHandle): Promise<WorkflowDefinition> {
   const session = Object.freeze({ ...projectSession }), handle = Object.freeze({ ...selectedHandle })
@@ -21,7 +20,6 @@ export async function createReviewRevisionRecoveryWorkflow(projectSession: Proje
   if (!recovery.saved && !recovery.canResume) throw new Error('GENERATION_REVIEW_RECOVERY_COPY_ONLY')
   const params = { draftPath: formatResourceUri({ kind: 'draft', id: source.id }), draftContent: source.content,
     chapterNumber: source.chapterNumber, recoveryHandle: handle }
-  // 已保存的只打开收据，用不到蓝图；续跑时主进程一定给出材料。
   const blueprint = recovery.materials?.blueprints.find(item => item.chapterNumber === source.chapterNumber)
   const command = frozen.operation === 'review-chapter' ? new ReviewChapterCommand(params)
     : frozen.operation === 'refine-from-review' ? new RefineFromReviewCommand(params)

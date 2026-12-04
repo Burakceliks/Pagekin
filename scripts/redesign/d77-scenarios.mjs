@@ -48,7 +48,7 @@ const startDraft = async page => {
 }
 
 export const D77_SCENARIOS = {
-  'd77-capacity': { model: true, shell: 'stage', setup, run: async ({ page, fake }) => {
+  'd77-capacity': { model: true, setup, run: async ({ page, fake }) => {
     const before = fake.requests.length
     await startDraft(page)
     await runSheet.waitForRunDone(page)
@@ -61,7 +61,7 @@ export const D77_SCENARIOS = {
     await chapterView.prose(page).getByText(firstLine(FIXTURE_PROSE)).first().waitFor({ state: 'visible', timeout: 30_000 })
     return { context: AUTHOR_64K.capabilities.contextWindowTokens, promptBytes, chats }
   } },
-  'd77-context-length': { model: true, shell: 'stage', setup, run: async ({ page, fake }) => {
+  'd77-context-length': { model: true, setup, run: async ({ page, fake }) => {
     fake.rejectContextLength()
     const before = fake.requests.length
     await startDraft(page)
@@ -76,7 +76,7 @@ export const D77_SCENARIOS = {
     assert.deepEqual(chats, ['context-length'], `服务商拒绝后不自动重发：${chats.join('、')}`)
     return { card: text, chats }
   } },
-  'ctx-lease-learned-window': { model: true, shell: 'stage', setup, run: async ({ page, fake, invoke, shoot, reload }) => {
+  'ctx-lease-learned-window': { model: true, setup, run: async ({ page, fake, invoke, shoot, reload }) => {
     const reported = { ...AUTHOR_64K, maxTokens: 65_536,
       capabilities: { ...AUTHOR_64K.capabilities, contextWindowTokens: 1_048_576, maxOutputTokens: 65_536 },
       capabilitySources: { ...AUTHOR_64K.capabilitySources, contextWindowTokens: 'endpoint', maxOutputTokens: 'endpoint' } }
@@ -106,7 +106,7 @@ export const D77_SCENARIOS = {
     await shoot('ctx-lease-learned-window-settings')
     return { maxTokens, learnedWindow: stored.learnedContextWindow.tokens, storedWindow: stored.capabilities.contextWindowTokens, conflictPrompts }
   } },
-  'ctx-retry-learned-window': { model: true, shell: 'stage', setup, run: async ({ page, fake, invoke, shoot }) => {
+  'ctx-retry-learned-window': { model: true, setup, run: async ({ page, fake, invoke, shoot }) => {
     const large = { ...AUTHOR_64K, capabilities: { ...AUTHOR_64K.capabilities, contextWindowTokens: 1_048_576 } }
     assert.equal((await invoke(page, 'llm:save-model', large)).success, true)
     fake.rejectContextLength(true, { sample: 'siliconflow', times: 1 })
@@ -122,7 +122,7 @@ export const D77_SCENARIOS = {
     await shoot('ctx-retry-learned-window')
     return { chats, storedWindow: stored.capabilities.contextWindowTokens }
   } },
-  'd77-output-allowance': { model: true, shell: 'stage', setup, run: async ({ page, shoot }) => {
+  'd77-output-allowance': { model: true, setup, run: async ({ page, shoot }) => {
     await stage.openSettings(page)
     await page.getByRole('button', { name: `编辑「${AUTHOR_64K.name}」`, exact: true }).click()
     await page.getByRole('button', { name: '高级设置', exact: true }).click()

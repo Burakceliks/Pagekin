@@ -85,5 +85,5 @@ async function deleteCommittedBlueprintThenContinue(context) {
 }
 
 export const I958_SCENARIOS = {
-  'i958-delete-blueprint-continue': { model: true, shell: 'stage', setup: seedEmptyBook, run: deleteCommittedBlueprintThenContinue },
+  'i958-delete-blueprint-continue': { model: true, setup: seedEmptyBook, run: deleteCommittedBlueprintThenContinue },
 }

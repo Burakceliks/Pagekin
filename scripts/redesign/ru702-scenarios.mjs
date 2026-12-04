@@ -67,20 +67,20 @@ const blocked = (labels, english) => async context => {
 }
 
 export const RU702_SCENARIOS = {
-  'ru702-blueprint-continue': { model: true, shell: 'stage', setup: context => seedStageSample(context, { landOnChapter3: false, beforeReload: deleteChapter3Drafts }),
+  'ru702-blueprint-continue': { model: true, setup: context => seedStageSample(context, { landOnChapter3: false, beforeReload: deleteChapter3Drafts }),
     run: async context => {
       const measured = await blocked(ZH, false)(context)
       assert.equal(measured.shown, '这份恢复稿没法继续，作品没有改动。它生成之后，所依据的蓝图、设定、前文或模型设置等有了变化。需要的内容先复制，再点「不再恢复」。')
       return measured
     } },
-  'ru702-blueprint-continue-en': { model: true, shell: 'stage', setup: context => seedStageSample(context, { landOnChapter3: false, beforeReload: deleteChapter3Drafts }),
+  'ru702-blueprint-continue-en': { model: true, setup: context => seedStageSample(context, { landOnChapter3: false, beforeReload: deleteChapter3Drafts }),
     run: async context => {
       const measured = await blocked(EN, true)(context)
       assert.match(measured.shown, /^This recovery draft can’t continue, and your book is unchanged\..*“Dismiss”\.$/u)
       assert.doesNotMatch(measured.shown, /\p{Script=Han}|GENERATION_/u)
       return measured
     } },
-  'ru702-unchanged-continue': { model: true, shell: 'stage', setup: context => seedStageSample(context, { landOnChapter3: false, beforeReload: deleteChapter3Drafts }),
+  'ru702-unchanged-continue': { model: true, setup: context => seedStageSample(context, { landOnChapter3: false, beforeReload: deleteChapter3Drafts }),
     run: async context => {
       await leaveDraftCandidate(context)
       const { app, page, fake } = context

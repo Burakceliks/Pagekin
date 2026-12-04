@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => {
     finalization: { linkKnowledgeDocument: vi.fn() },
     reviews: { create: vi.fn(), listByDraft: vi.fn(), getLatestByDraft: vi.fn(), getFull: vi.fn(), getNextIndex: vi.fn() },
     reviewCycles: { commitAuthorConfirmation: vi.fn(), getByReviewId: vi.fn() },
-    revisions: { create: vi.fn(), replacePending: vi.fn(), listByDraft: vi.fn(), getPending: vi.fn(), getFull: vi.fn(), mergeIntoDraft: vi.fn(), markDiscarded: vi.fn() },
+    revisions: { listByDraft: vi.fn(), getPending: vi.fn(), getFull: vi.fn(), mergeIntoDraft: vi.fn(), markDiscarded: vi.fn() },
     drafts: { getMeta: vi.fn(), getFull: vi.fn(), updateContent: vi.fn() },
   }
 })
@@ -56,7 +56,6 @@ const sqliteFailure = () => Object.assign(new Error('database disk image is malf
 const RAW = /SqliteError|malformed|SQLITE_/u
 const PATH = 'C:/projects/A'
 const SOURCE = { id: 7, chapterNumber: 3, version: 1, status: 'draft', content: '正文' }
-const REVISION = { baseDraftId: 7, revisionType: 'review-fix', content: '修稿', wordCount: 2, expectedSource: SOURCE }
 
 const POST_PROCESS_WRITES = [
   ['db:finalization-link-knowledge-document', [7, 'doc-1', PATH], mocks.finalization.linkKnowledgeDocument],
@@ -71,8 +70,6 @@ const REVIEW_WRITES = [
 ] as const
 
 const REVISION_WRITES = [
-  ['db:revision-create', [REVISION, PATH], mocks.revisions.create],
-  ['db:revision-replace-pending', [REVISION, PATH], mocks.revisions.replacePending],
   ['db:revision-merge', [{ revisionId: 1, targetDraftId: 7, expectedDraftContent: '正文', mergedContent: '修稿', wordCount: 2 }, PATH], mocks.revisions.mergeIntoDraft],
   ['db:revision-mark-discarded', [1, PATH], mocks.revisions.markDiscarded],
 ] as const

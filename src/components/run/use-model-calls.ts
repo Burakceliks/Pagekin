@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../shared/ignore-failure'
 import { useEffect, useMemo, useState } from 'react'
 import type { Locale } from '../../i18n/types'
 import { coarseRuntimePlatform, formatSafeCallDiagnostic, type SafeDiagnosticWorkflow } from '../../services/safe-call-diagnostic'
@@ -37,15 +38,13 @@ export function useModelCalls(): ModelCalls {
     let disposed = false
     const load = () => {
       const ticket = gate.begin(session)
-      void import('../../services/stats-service')
-        .then(({ loadLLMData }) => loadLLMData(session, HISTORY_LIMIT))
-        .then(loaded => {
-          if (disposed || !gate.isCurrent(ticket, projectSessionContextFromProject(useProjectStore.getState().currentProject))) return
-          setData({ session: ticket.projectSession, ...loaded })
-        })
-        .catch(() => {
-          // 读取失败时保持原样；旧请求也不能反向写入界面。
-        })
+      void ignoreFailure('model call history unavailable', () =>
+        import('../../services/stats-service')
+          .then(({ loadLLMData }) => loadLLMData(session, HISTORY_LIMIT))
+          .then(loaded => {
+            if (disposed || !gate.isCurrent(ticket, projectSessionContextFromProject(useProjectStore.getState().currentProject))) return
+            setData({ session: ticket.projectSession, ...loaded })
+          }))
     }
     load()
     const timer = window.setInterval(load, REFRESH_MS)

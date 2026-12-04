@@ -135,3 +135,169 @@
 - `CandidateNotice`：候选与续写的提示条：世界观或大纲生成到一半停下时，未完成的候选不写入正式内容，作者可以看、复制或接着写。
 - `restart`：来源已变的恢复稿不能写回：主动作是从本批起始章重新生成，打开恢复稿只作查看。
 - `OutlineNotice`：大纲的状态提示：被打断、分批生成还有没写到的章，或正文带分批标记而检查点已对不上。
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/controllers/db-controller.ts`
+
+- `blueprints`：============================================================ 2. blueprints — 章节蓝图 ============================================================ 失败时已有的蓝图都还在：upsert、delete 各是一条语句，批量写、按范围提交、清空各在一个事务里。
+
+### `electron/repositories/blueprint-repository.ts`
+
+- BlueprintRepository — 章节蓝图 (blueprints 表) 取代旧的 chapter-repository.ts，管理章节的规划元数据。
+- `newCharacterCandidates`：候选角色指本蓝图首次引入、之后还将反复出现的重要角色。（原文：Important recurring characters first introduced by this blueprint.）
+- `relationshipHints`：新生成的关系不入可编辑蓝图表，范围提交须将它保存到不可变回执以重放角色同步。（原文：Relationship payload from the just-generated blueprint. It is not part of the editable blueprints table; an atomic range commit retains it in the immutable operation receipt so character sync can be replayed.）
+- `retainedByFillEmpty`：只出现在回执里：fill-empty 没有改动这一章，提示要往前找真正写入它的回执。
+- `characterSyncInput`：重放角色候选同步使用提交时已冻结的生成事实。（原文：Frozen generation facts required to replay character-candidate sync.）
+- `characterSyncOperation`：提交后的角色同步工作项须能跨渲染层或应用重启继续执行。（原文：Durable post-commit work item; it survives renderer/app restarts.）
+- `committedOperationReceipt`：提交之后作者可以改、可以删这些章的蓝图，所以快照取当前还在的行，不要求范围完整。
+- `planningContent`：这两列由定稿写入，不是规划内容。
+- 返回判定函数：这一章现在的规划内容是否就是 afterMs 之后某次正式提交写进去的那份。committed_at 只到秒，同一秒不算。
+- 被检查的内容和回执不同的章不返回：提示不再代表作者的安排。比的是传入的内容，写章前它可能是未保存的表单。 按 rowid 而不是 committed_at 排序：后者只到秒，且排在回执正文之后的列，排序要读穿整份回执。
+- 回读已提交范围只查询操作账本和当前绑定的范围、同步证据，不产生新效果。（原文：Pure read-back of the operation ledger and its currently bound range/sync evidence.）
+- 完整逻辑范围只提交一次，并在同一事务内回读验证后返回收据。 fill-empty 在提交事务里重读：此刻已有蓝图的章保持原样，只写还没有蓝图的章。
+- 已确认操作重放只读，新增效果必须在写事务内复验冻结来源。（原文：An acknowledged operation is read-only on replay. New effects must revalidate frozen sources inside this same write transaction.）
+- 只补当前没有蓝图的章，已有的章不动。补的是提交时记下的那份，角色同步的证据才对得上。
+- 待办的角色同步工作须持久化，以便应用重启后续办。（原文：Lists durable post-commit work that can be resumed after an app restart.）
+
+### `electron/repositories/blueprint-suggestion-repository.ts`
+
+- `BlueprintSuggestionRepository`：建议表没有运行号列：suggestion_id 取「运行号:章号」，同一次检查重放时只补缺的行，作者处理过的行不会被改回。
+
+### `electron/repositories/narrative-thread-repository.ts`
+
+- `moveTargetEnd`：延后和撤销改回收章都走这里。onlyFrom 不为 null 时，回收章已不是它（作者改过）就不动。
+- 撤销延后时还原 restoreEndChapter；回收章已被作者改成别的章就只删记录。
+- 写第 N 章参考的线索：逾期、到期、区间内的必选，区间未到的只在名字命中时选；逾期最久的排最前。状态和事件只算第 N 章之前定稿的章。
+
+### `electron/services/__tests__/main-generation-model-change.test.ts`
+
+- 已接受的第 1 章仍在恢复稿里，不会因为拒绝而丢失。
+
+### `electron/services/__tests__/main-generation-owner.test.ts`
+
+- `saved`：旧版本照当时的规则存下了作者对第 3 章的编辑：回执与正式大纲一起落库，渲染端的快照还停在待确认。
+
+### `electron/services/main-generation-owner.ts`
+
+- `planningSuperseded`：拿不准就列出：多列的一份作者能自己放弃，误藏的一份作者根本不知道还在。 导入原稿的 fill-empty 提交会把原有行原样记账，所以还要求这一章开跑以后确实变过。 大纲只认这次运行的正式写入；升级前写入的没有这一笔，退而看这一批原文是否还在正式大纲里。
+- `writeState`：source-invalid 只出现在情节大纲任务上
+- `findBlueprintRecovery`：蓝图页挂载时要的那份：最新一个还没写完的章节蓝图恢复稿；只读章节蓝图运行，读不出的跳过，不挡更早的恢复稿。 判定同 planningRecoverable，不可恢复的跳过，找更早的。
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/components/dialogs/use-architecture-confirm-form.ts`
+
+- `ArchStepMark`：每节在本次生成里的结果：已有内容且勾选为覆盖，未勾选为保留，还没有内容为新生成。 情节大纲按主进程的判定（plotOutlineRangeEffect）：替换已有的章为覆盖，紧接已有章节往后写为续写，后台会拒绝的范围为无效。
+- `synopsisSource`：数据库里的正式大纲，主进程开跑时拿它判定范围；未保存的编辑不算。
+- `resetChecked`：每次弹窗打开时重置选中状态；续批入口只勾情节大纲并预填起止章：同批再生成别的节会改变大纲的源事实，续批会被后台拒绝。 其余入口的大纲范围默认接着已有大纲往后写，接不上时从第 1 章起
+- `outOfBounds`：超过单批上限或全书章数的范围，主进程开跑前就会拒绝，对话框里直接判无效。
+- `synopsisEffect`：这一批交给主进程会怎样；范围本身不完整或越界时为 null，由提交时的范围校验报错。
+
+### `src/components/editor/ArchFileViewer.tsx`
+
+- 分批检查点只用来认出被打断的一批；读不到时与架构页一样按没有检查点判定。 名单视图的 hook 只在角色页启用，其他文档页要直接读库，否则就绪的名单会被当成新生成并默认勾选重写。
+
+### `src/components/editor/use-architecture-overview.ts`
+
+- `kind`：规则：可见合成读不到时不能遮住已从检查点读出的候选，每类候选单独吞错读取（原文：A failed main read must not hide the independently readable legacy candidate.）
+- `handleResumeSynopsis`：从上次输出长度中断的检查点继续生成情节大纲（断点续写当前批）
+- `handleContinueOutlineBatch`：续批入口：打开生成弹窗并预填下一批范围（从 coveredTo+1 起，默认带本批上限， 上限可在弹窗内调整）。避免一次请求剩余全部章节再次触发超长输出。
+- `recoveryFailed`：正文末尾带分批说明、主进程却已不能紧接续写（多半手改过）：续写按钮用不了，只能在对话框里选范围。
+
+### `src/components/editor/use-chapter-blueprints.ts`
+
+- `openPlanningRecovery`：打开蓝图恢复稿，以点击时主进程的最新判定为准。
+
+### `src/components/run/run-failure.ts`
+
+- `canResumeOutline`：情节大纲生成被截断且已完成部分已保存：可以从断点续写。
+- `canRestartOutline`：情节大纲途中来源被改：同一运行不能恢复，只能到架构页从本批起始章重新生成。
+- `useResumePlotOutline`：从断点续写情节大纲：已完成部分已存为不完整大纲，这次让模型接着末尾写。
+
+### `src/components/run/use-run-recovery.ts`
+
+- `setRecoveryAbandoned`：规划恢复稿还挂在蓝图页横幅和架构页提示上，三处一起重读。
+
+### `src/components/stage/blueprint/use-blueprint-recovery.ts`
+
+- `useBlueprintRecovery`：蓝图恢复稿标签的数据与两项操作：保存恢复蓝图（只写本地，按冻结的提交快照重试）与继续生成缺少的章节。 会话在标签挂载时冻结：作品换了或重新打开后，保存与继续都拒绝，提示作者重新打开恢复稿。
+
+### `src/services/workflows/__tests__/plot-outline-source-changed.test.ts`
+
+- `arrangeOutlineRejectedAtChapter7`：与用户现场一致：第 6–10 章一批，第 6 章已接受，正要请求第 7 章时主进程拒绝。
+- 运行侧页直接显示这段原因，口径与架构页的恢复稿提示一致：恢复稿不能覆盖正式内容。
+
+### `src/services/workflows/architecture-workflow.ts`
+
+- `resumeSynopsis`：从上次输出长度中断的检查点续写情节大纲（工作流只包含 synopsis 一步）。
+- `resumeWorldBuilding`：从上次输出长度中断的候选续写世界观（工作流只包含 worldbuilding 一步）。
+- `expectedRecoveryHandle`：恢复句柄必须对应作者在界面选中并确认候选的那一次运行。（原文：The exact run whose confirmed candidate the author selected in the UI.）
+
+### `src/services/workflows/commands/__tests__/plot-outline-batch.command.test.ts`
+
+- `projectAPath`：情节大纲批次状态机： - 完成必须有本批完整正文覆盖；可选进度行不得与本批冲突； - 断点续写 fail-closed（无有效检查点 / 指纹不符绝不退化为覆盖生成）； - 分批连续续写（from = coveredTo+1），已确认前缀永不覆盖； - 检查点绑定源事实指纹。
+- `truncated`：模拟网关在输出上限把截断报成 stop：内容只写了两章，没有批次完成进度行。
+- `checkpointWrite`：部分内容已自动保存（检查点 incomplete=true + 范围 + 指纹；DB 带未完成标记）
+- 前缀保留、新段追加、最终覆盖到全书
+- `shortBody`：请求 1–100 章，模型正文只写了一小段却谎报 80–100：严格校验 from/to 后必须拒绝。
+- `firstBody`：第一轮返回了超过阈值的有效正文且 finishReason=length；第二轮（自动续写） 请求抛网络错误。此前会丢掉首轮内容，现在应保存并可断点续写。
+
+### `src/services/workflows/commands/architecture.command.ts`
+
+- `world_building_partial_result`：世界观输出达到长度上限时保存的未完成候选；不写入正式 worldbuilding。
+- `world_building_facts_fingerprint`：候选赖以生成的输入指纹；项目事实变化后禁止自动续写。
+- `world_building_db_hash`：候选创建时正式世界观的指纹；避免恢复时覆盖后来编辑的完整成果。
+- `world_building_step_guidance`：候选实际使用的作者步骤指导；恢复时沿用，不读取新输入。
+- `synopsis_facts_fingerprint`：大纲赖以生成的源事实指纹；源事实变化后禁止续写旧检查点。
+- `synopsis_step_guidance`：本批实际使用的作者步骤指导；恢复必须沿用，不读取新输入。
+- `PlotOutlineResumeAvailableError`：情节大纲生成被输出长度等原因中断、且已完成部分已自动保存时抛出的错误。 运行侧页凭 recovery 给出「继续生成情节大纲」；码是中断的原因。
+- `PlotOutlineSourceChangedError`：情节大纲生成途中，冻结的来源（模型设置、作品设定、提示词模板、写作 Skill）被改动，主进程拒绝了下一章或正式保存。 同一运行无法恢复，运行侧页凭 recovery 给出「去架构页重新生成」入口；码仍是主进程给的原因。
+- `recoverableWorldBuildingCandidate`：返回可供查看、复制或续写的世界观候选；候选不是正式世界观。
+- `plotOutlineProgressLine`：批次进度行的双语模板，仅辅助定位本批范围。完整覆盖本批后可附上该行； 缺少进度行不代表截断，附带时范围必须准确，完成判断仍以正文覆盖为准。
+- `stripPlotOutlineProgressLine`：从已确认正文中移除批次进度行（成功批次落盘前剔除）。
+- `sourceChangedMidBatch`：口径与架构页的恢复稿提示（run-recovery.ts outlineSourceChangedNote）一致。
+- `synopsisBatchInstruction`：「本批生成范围」指令：批次可任意处于第 from–to 章。当 from > 1 时模型 必须从已有前缀（seed）末尾自然衔接继续写；to < total 时剩余章节只允许 一行占位概览，等待后续批次补齐。
+- `assertPlotOutlineBatchComplete`：正常结束后以正文覆盖为准；可选自报进度不能与本批冲突。
+- `resumeSynopsis`：从上次中断点续写当前批次（需要有效检查点：incomplete=true 且指纹匹配）。
+- `synopsisRange`：本次生成范围 [from..to]；缺省 = 第 1 章到全书（显式覆盖重写）。
+- ---- 断点续写：无有效检查点必须 fail-closed，绝不退化为覆盖生成 ----
+- 覆盖重写（显式发起）或首次生成。若只覆盖到一半会静默丢弃 第 to+1–coveredTo 章的已确认大纲 → 拒绝，要求续批或全量重写。
+- 连续续批：不得跳跃、不得重写已确认前缀、源事实不得变化
+- `interruptedContent`：===== 有界生成：seed 续写 + 自动续写；任何失败先交出已合并文本 =====
+- `persistAndRaiseResume`：中断/机械校验失败时：落盘已完成部分并抛出可续写错误
+- `confirmedBody`：===== 完成校验：正文必须完整覆盖本批；附带进度行时也必须与范围一致 =====
+- `previousPartial`：===== 落盘：先写检查点（权威进度 + DB 镜像指纹），再镜像到 DB 正文 =====
+- 全书完成的「全流程」运行（前提+角色+世界观+大纲一次做完）才清理检查点文件； 分块/续批运行保留检查点供后续批次与断点续写使用。
+- 来源无效时没有可写进检查点的前缀，先给与恢复入口相同的说明；其余停止原因照常先写检查点。
+- `code`：最后一章生成完、正式保存前来源变了：主进程在保存这一步只报通用码，不分模型还是其他来源。
+- 主进程拥有的中断候选不改正式大纲正文。（原文：Main owns interrupted candidate text; formal synopsis remains unchanged.）
+
+### `src/services/workflows/commands/directory.command.ts`
+
+- `DirectoryPartialCommitError`：蓝图运行即便最终失败，已原子采用且通过完整校验的前缀仍可有效。（原文：A failed run may still have one atomically adopted, fully validated prefix.）
+
+### `src/services/workflows/commands/generate-draft.command.ts`
+
+- 无 Markdown 标记的大纲章标题也必须使用正式大纲的显式标题分隔符。（原文：Bare headings must use the production outline's explicit title separator.）
+- `synopsisForDraftChapter`：明确分章的大纲只取当前章并保全整节，结构歧义或无法定位时保留原文，以免猜测丢失事实。（原文：Project an explicitly chapter-structured synopsis onto one chapter without cutting any selected section. Ambiguous or unlocatable structures stay verbatim so author facts are never discarded on a guess.）
+- 引用示例中的类章标题不应被当成正式分章边界。（原文：Quoted examples can contain chapter-like headings; do not interpret them.）
+
+### `src/services/workflows/creative-workflow-launcher.ts`
+
+- `resumeSynopsis`：从输出长度中断的检查点续写情节大纲。
+- `resumeWorldBuilding`：从输出长度中断的候选续写世界观。
+
+### `src/services/workflows/directory-character-sync-recovery.ts`
+
+- `retryDirectoryCharacterSync`：仅重放选中的已提交操作，冻结输入从 SQLite 读取，保证重启后不会丢失或悄然改变。（原文：Replays one durable post-commit operation. The frozen input always comes from SQLite, so a renderer/app restart cannot lose or silently alter it.）
+
+### `src/services/workflows/directory-workflow.ts`
+
+- `continueDirectoryOperationId`：续写必须用作者选中的已提交进度标识，不得推断最近运行。（原文：Exact committed progress selected by the author; no inferred latest run.）
+- `terminalDirectoryProgress`：只追踪显式运行链，包括在新会话代数下重新准入的运行。（原文：Follow only the explicit run chain, including a run re-admitted under a new epoch.）
+
+### `src/services/workflows/workflow-main-generation.ts`
+
+- `restartHandle`：作者明确继续时主进程关闭原运行，只为尚缺范围重新准入。（原文：Explicit author continuation; main closes the original and admits only its missing range.）
+- 主进程按设计拒绝续写来源无效的大纲任务，只给错误码；换成与恢复稿入口相同的说明。

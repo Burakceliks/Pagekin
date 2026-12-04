@@ -1,4 +1,3 @@
-/** Product-level maximum for one semantic blueprint batch. */
 export const MAX_BLUEPRINT_ITEMS_PER_BATCH = 5
 export const DEFAULT_BLUEPRINT_GENERATION_COUNT = MAX_BLUEPRINT_ITEMS_PER_BATCH
 
@@ -14,13 +13,10 @@ const DIRECTORY_DEADLINE_PER_ATTEMPT_MS = 2 * 60_000
 export interface BlueprintGenerationCostPlan {
   chapterCount: number
   semanticBatchCount: number
-  /** Baseline calls when every semantic batch completes without splitting. */
   expectedCalls: number
-  /** Legacy runtime allowance; new main-owned roots use recoveryCallBound. */
   maxCalls: number
   recoveryCallBound: number
   maxCompactSingleFallbacks: number
-  /** Legacy cost metadata, not an admission limit for main-owned roots. */
   exceedsHardLimit: boolean
   runtimeBudget: {
     maxAttempts: number
@@ -30,21 +26,12 @@ export interface BlueprintGenerationCostPlan {
   }
 }
 
-/**
- * Derive a task cost envelope from logical work only. This deliberately does
- * not inspect provider names, model IDs, or a model-specific token registry.
- */
 export function planBlueprintGenerationCost(chapterCount: number): BlueprintGenerationCostPlan {
   const normalizedChapterCount = Number.isFinite(chapterCount)
     ? Math.max(0, Math.floor(chapterCount))
     : 0
   const semanticBatchCount = Math.ceil(normalizedChapterCount / MAX_BLUEPRINT_ITEMS_PER_BATCH)
   const maxCompactSingleFallbacks = normalizedChapterCount
-  // For a semantic batch of n items, recursively splitting every non-single
-  // length result creates a full binary tree with 2n-1 physical calls. Across
-  // B initial batches this is 2N-B. The executor additionally permits one
-  // compact fallback per item key and one
-  // global syntax repair.
   const uncappedMaxCalls = normalizedChapterCount === 0
     ? 0
     : (2 * normalizedChapterCount)

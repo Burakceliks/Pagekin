@@ -29,10 +29,10 @@ export function SaveFeedback({
       className="text-xs"
       style={{
         color: outcome === 'failed'
-          ? 'var(--color-error-text)'
+          ? 'var(--danger)'
           : dirty
-            ? 'var(--color-warning-text)'
-            : 'var(--color-text-muted)',
+            ? 'var(--warn)'
+            : 'var(--ink-3)',
       }}
     >
       {label}

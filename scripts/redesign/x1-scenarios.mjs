@@ -220,7 +220,7 @@ async function lockFile(path) {
 }
 
 export const X1_SCENARIOS = {
-  'x1-kb-late-read': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
+  'x1-kb-late-read': { model: true, setup: seedStageSample, run: async context => {
     const { app, page } = context
     await importMaterials(context)
     await holdChannel(app, 'kb:read-document-copy')
@@ -241,7 +241,7 @@ export const X1_SCENARIOS = {
     return after
   } },
 
-  'x1-setup-leave': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ app, page }) => {
+  'x1-setup-leave': { model: false, setup: seedStageSample, run: async ({ app, page }) => {
     await stage.stageButton(page, '设定').click()
     await stage.setupOutline(page).waitFor({ state: 'visible' })
     await stage.dirtySetup(page)
@@ -256,7 +256,7 @@ export const X1_SCENARIOS = {
     return after
   } },
 
-  'x1-setup-save-remount': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ app, page }) => {
+  'x1-setup-save-remount': { model: false, setup: seedStageSample, run: async ({ app, page }) => {
     await stage.stageButton(page, '设定').click()
     await stage.setupOutline(page).waitFor({ state: 'visible' })
     await stage.dirtySetup(page)
@@ -278,7 +278,7 @@ export const X1_SCENARIOS = {
     return after
   } },
 
-  'x1-settings-section': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'x1-settings-section': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await stage.openSettings(page)
     const url = await dirtySkillsPage(page)
     await paletteAction(page, '设置')
@@ -293,7 +293,7 @@ export const X1_SCENARIOS = {
     return kept
   } },
 
-  'skills-import-local': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ app, page, roots, fake, shoot }) => {
+  'skills-import-local': { model: true, setup: seedStageSample, run: async ({ app, page, roots, fake, shoot }) => {
     const folder = join(roots.temp, 'scene-voice')
     mkdirSync(join(folder, 'references'), { recursive: true })
     mkdirSync(join(folder, 'scripts'), { recursive: true })
@@ -368,7 +368,7 @@ export const X1_SCENARIOS = {
     return { inspected, bound, manifest: manifest.files.map(file => file.path), legacyBindable: true, proseHasBundledFile: true }
   } },
 
-  'x1-write-switch': { model: true, shell: 'stage', setup: seedTwoBooks({ beforeReload: keeperInChapter3 }), run: async context => {
+  'x1-write-switch': { model: true, setup: seedTwoBooks({ beforeReload: keeperInChapter3 }), run: async context => {
     const { app, page, fake } = context
     await injectDeadKeeper(app)
     await blueprint.open(page)
@@ -390,7 +390,7 @@ export const X1_SCENARIOS = {
     return after
   } },
 
-  'x1-waive-all': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, shoot }) => {
+  'x1-waive-all': { model: true, setup: seedStageSample, run: async ({ page, shoot }) => {
     await chapterView.open(page, 4)
     await chapterView.review(page)
     const sheet = chapterView.reviewSheet(page)
@@ -410,7 +410,7 @@ export const X1_SCENARIOS = {
     return { reopened: await chapterView.hint(page).innerText() }
   } },
 
-  'x1-cleanup-retry': { model: true, shell: 'stage', requires: { platform: 'win32' }, setup: context => seedStageSample(context, { beforeReload: async ({ page, invoke, path: projectPath, session }) => {
+  'x1-cleanup-retry': { model: true, requires: { platform: 'win32' }, setup: context => seedStageSample(context, { beforeReload: async ({ page, invoke, path: projectPath, session }) => {
     const text = `${STAGE_SAMPLE.drafts[3].text}\n\n堤脚的刻痕旁边，又多了一道新刻的线。`
     assert.equal((await invoke(page, 'db:draft-create', { chapterNumber: 3, version: 2, source: 'write', content: text, wordCount: countUnits(text) },
       projectPath, session)).success, true)
@@ -445,7 +445,7 @@ export const X1_SCENARIOS = {
     }
   } },
 
-  'x1-run-recovery': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, fake }) => {
+  'x1-run-recovery': { model: true, setup: seedStageSample, run: async ({ page, fake }) => {
     fake.failProse()
     await blueprint.open(page)
     await blueprint.writeNext(page)
@@ -456,7 +456,7 @@ export const X1_SCENARIOS = {
     return { recovery: await runSheet.recovery(page).getByRole('article').allInnerTexts() }
   } },
 
-  'x1-review-sheet-switch': { model: false, shell: 'stage', setup: seedTwoBooks(), run: async context => {
+  'x1-review-sheet-switch': { model: false, setup: seedTwoBooks(), run: async context => {
     const { page } = context
     assert.equal(context.harbor.chapter3DraftId, context.lighthouseChapter3DraftId, '两部作品第 3 章的稿 id 相同')
     await chapterView.reviewSheet(page).waitFor({ state: 'visible' })
@@ -471,7 +471,7 @@ export const X1_SCENARIOS = {
     return after
   } },
 
-  'x1-waiver-switch': { model: true, shell: 'stage', setup: seedTwoBooks(), run: async ({ app, page }) => {
+  'x1-waiver-switch': { model: true, setup: seedTwoBooks(), run: async ({ app, page }) => {
     await chapterView.open(page, 4)
     await chapterView.review(page)
     const sheet = chapterView.reviewSheet(page)
@@ -493,7 +493,7 @@ export const X1_SCENARIOS = {
     return after
   } },
 
-  'x1-generate-slow-warning': { model: true, shell: 'stage', setup: context => seedStageSample(context, { totalChapters: 16 }), run: async ({ app, page }) => {
+  'x1-generate-slow-warning': { model: true, setup: context => seedStageSample(context, { totalChapters: 16 }), run: async ({ app, page }) => {
     await blueprint.open(page)
     await holdChannel(app, 'db:project-core-get')
     const generating = blueprint.generateRange(page, 13, 16)
@@ -505,7 +505,7 @@ export const X1_SCENARIOS = {
     return { warned: true, runSheet: await runSheet.sheet(page).isVisible() }
   } },
 
-  'x1-generate-no-warning': { model: true, shell: 'stage', setup: context => seedStageSample(context, { totalChapters: 16 }), run: async ({ app, page }) => {
+  'x1-generate-no-warning': { model: true, setup: context => seedStageSample(context, { totalChapters: 16 }), run: async ({ app, page }) => {
     await app.evaluate(({ ipcMain }, cast) => {
       const handlers = ipcMain._invokeHandlers
       const original = handlers.get('db:project-core-get')
@@ -519,7 +519,7 @@ export const X1_SCENARIOS = {
     return { warned, elapsedMs, runSheet: await runSheet.sheet(page).isVisible() }
   } },
 
-  'x1-import-settings': { model: false, shell: 'stage', setup: seedTwoBooks({ open: false }), run: async context => {
+  'x1-import-settings': { model: false, setup: seedTwoBooks({ open: false }), run: async context => {
     const { app, page } = context
     await stubChannel(app, 'dialog:select-legacy-project', { grantId: 'drive-legacy', displayName: '旧港口' })
     await stubChannel(app, 'dialog:select-project-restore-target', { grantId: 'drive-target', displayName: '港口' })
@@ -540,7 +540,7 @@ export const X1_SCENARIOS = {
     return after
   } },
 
-  'x1-import-overlap': { model: false, shell: 'stage', setup: seedTwoBooks({ open: false }), run: async context => {
+  'x1-import-overlap': { model: false, setup: seedTwoBooks({ open: false }), run: async context => {
     const { app, page } = context
     await stubChannel(app, 'dialog:select-legacy-project', { grantId: 'drive-legacy', displayName: '旧港口' })
     await stubChannel(app, 'dialog:select-project-restore-target', { grantId: 'drive-target', displayName: '港口' })
@@ -573,7 +573,7 @@ export const X1_SCENARIOS = {
     return after
   } },
 
-  'x1-open-folder-order': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ app, page }) => {
+  'x1-open-folder-order': { model: false, setup: seedStageSample, run: async ({ app, page }) => {
     await stubChannel(app, 'dialog:select-folder', null)
     await stage.openSettings(page)
     const url = await dirtySkillsPage(page)
@@ -589,7 +589,7 @@ export const X1_SCENARIOS = {
     return after
   } },
 
-  'x1-open-folder-cancel': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ app, page }) => {
+  'x1-open-folder-cancel': { model: false, setup: seedStageSample, run: async ({ app, page }) => {
     await stubChannel(app, 'dialog:select-folder', null)
     await stage.openSettings(page)
     const url = await dirtySkillsPage(page)
@@ -615,7 +615,7 @@ export const X1_SCENARIOS = {
     return after
   } },
 
-  'x1-open-folder-pick': { model: false, shell: 'stage', setup: seedTwoBooks(), run: async context => {
+  'x1-open-folder-pick': { model: false, setup: seedTwoBooks(), run: async context => {
     const { app, page } = context
     await app.evaluate(({ dialog }, selectedPath) => {
       globalThis.__drivePicks = 0
@@ -636,7 +636,7 @@ export const X1_SCENARIOS = {
     return after
   } },
 
-  'x1-library-return': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ app, page }) => {
+  'x1-library-return': { model: false, setup: seedStageSample, run: async ({ app, page }) => {
     await stage.backToLibrary(page, STAGE_SAMPLE.name)
     await holdRecentListAfterOpen(app)
     await page.keyboard.press('ControlOrMeta+K')
@@ -652,7 +652,7 @@ export const X1_SCENARIOS = {
     return after
   } },
 
-  'x1-run-sheet-keep': { model: false, shell: 'stage', setup: context => seedStageSample(context, { open: false }), run: async ({ app, page }) => {
+  'x1-run-sheet-keep': { model: false, setup: context => seedStageSample(context, { open: false }), run: async ({ app, page }) => {
     await openWithSlowRecentList(app, page)
     await runSheet.openFromPalette(page)
     await releaseChannel(app, 'project:recent-list')

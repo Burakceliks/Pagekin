@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../shared/ignore-failure'
 import type { DirectoryGenerationProgress } from '../../shared/generation-owner-contract'
 import { DEFAULT_PLANNING_TARGET_UNITS } from '../../shared/plot-outline-contract'
 import type { MainGenerationRunHandle } from '../generation/generation-runtime'
@@ -31,29 +32,22 @@ import { stripThinkingTags } from './workflow-utils'
 import { requireWorkflowProjectSession, workflowMainProcessError } from './workflow-project-session'
 import { specificWriteFailure } from '../specific-write-failure'
 import { authorError, authorErrorOr, catalogNote, caughtFailure, errorCodeOf, failureText, resultFailure } from '../../i18n/app-errors'
-import { failureCode, note, type AuthorNote } from '../../shared/failure'
+import { AuthorError, failureCode, note, type AuthorNote } from '../../shared/failure'
 import { planningRecoverable } from '../../shared/planning-recovery'
 import { isWorkflowCancellation, WorkflowCancelledError } from './workflow-cancellation'
-
-// ==========================================
-// 1. 结构与类型导出 (保留对外的向后兼容)
-// ==========================================
 
 export type ChapterBlueprint = BlueprintData
 
 export interface DirectoryWorkflowParams {
   restartFrom?: MainGenerationRunHandle
   targetUnits?: number
-  /** Exact committed progress selected by the author; no inferred latest run. */
   continueDirectoryOperationId?: string
   mode: 'full' | 'append'
   startChapter?: number
   count?: number
-  /** 节奏/风格指导（可选） */
   pacingGuidance?: string
 }
 
-/** Follow only the explicit run chain, including a run re-admitted under a new epoch. */
 export function terminalDirectoryProgress(progress: DirectoryGenerationProgress, all: readonly DirectoryGenerationProgress[]): DirectoryGenerationProgress {
   const visited = new Set<string>()
   let current = progress
@@ -80,7 +74,7 @@ export async function resolveDirectoryContinuation(params: DirectoryWorkflowPara
   const pacing = terminal.authorInputs?.find(item => item.id === 'directory:pacing-guidance')
   const config = terminal.authorInputs?.find(item => item.id === 'directory:author-config')
   if (!pacing || !config) {
-    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('旧目录进度缺少冻结作者输入，不能自动继续；已保存蓝图保持不变。', 'This older blueprint progress has no frozen author input, so it cannot continue automatically. The saved blueprints are unchanged.') })
+    throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note('旧目录进度缺少冻结作者输入，不能自动继续；已保存蓝图保持不变。', 'This older blueprint progress has no frozen author input, so it cannot continue automatically. The saved blueprints are unchanged.', '以前の生成時に作者の入力が記録されていないため、自動で再開できません。保存済みのブループリントはそのまま残っています。') })
   }
   const authorConfig: DirectoryWorkflowProjectSnapshot['novelConfig'] = JSON.parse(config.text)
   if (!authorConfig || !Number.isSafeInteger(authorConfig.totalChapters) || authorConfig.totalChapters < terminal.remainingRange.endChapter) throw new Error('DIRECTORY_FROZEN_CONFIG_INVALID')
@@ -99,10 +93,6 @@ export interface DirectoryWorkflowProjectSnapshot {
     genre?: string
   }>
 }
-
-// ==========================================
-// 2. 蓝图文件访问与工具函数
-// ==========================================
 
 function extractJsonPayload(content: string): string | null {
   const cleanContent = stripThinkingTags(content)
@@ -176,7 +166,7 @@ export function parseTextBlueprintsStrict(
   } catch (error) {
     if (structuredContractDiagnostic(error)) throw error
     const because = caughtFailure(error)
-    throw authorError(interfaceLocale, { note: note('蓝图 JSON 解析失败', 'Could not parse the blueprint JSON.'), ...(because ? { because } : {}) }, { cause: error })
+    throw authorError(interfaceLocale, { note: note('蓝图 JSON 解析失败', 'Could not parse the blueprint JSON.', 'ブループリントの JSON を解析できませんでした。'), ...(because ? { because } : {}) }, { cause: error })
   }
 }
 
@@ -236,7 +226,7 @@ export async function commitDirectoryBlueprintRange(
     expectedProjectPath,
   )
   if (!result.success || !result.receipt) {
-    throw workflowMainProcessError(interfaceLocale, specificWriteFailure(result), '提交章节蓝图失败', 'Could not commit the chapter blueprints.')
+    throw workflowMainProcessError(interfaceLocale, specificWriteFailure(result), '提交章节蓝图失败', 'Could not commit the chapter blueprints.', '章のブループリントを保存できませんでした。')
   }
   globalEventBus.emit('REFRESH_RESOURCE', {
     resources: ['blueprints'],
@@ -260,16 +250,11 @@ export async function getBlueprintCount(
 
 async function uncommittedFailureNote(context: WorkflowContext): Promise<AuthorNote> {
   const handle = context.mainGenerationRunHandle
-  const recovery = handle
-    ? await ipc.invokeWithProjectSession(requireWorkflowProjectSession(context), 'generation:read-context', { handle }).catch(() => null)
-    : null
-  const kept = !!recovery?.blueprintRecovery?.draft.trim() && planningRecoverable(recovery)
+  const read = handle && ipc.invokeWithProjectSession(requireWorkflowProjectSession(context), 'generation:read-context', { handle })
+  const recovery = read && await ignoreFailure('blueprint failure recovery context unavailable', () => read)
+  const kept = recovery && planningRecoverable(recovery)
   return catalogNote(kept ? 'error.blueprintGenerationFailedRecoveryKept' : 'error.blueprintGenerationFailedNothingKept')
 }
-
-// ==========================================
-// 3. 工作流定义映射工厂 (Command 调度层)
-// ==========================================
 
 export function createDirectoryWorkflow(
   params: DirectoryWorkflowParams,
@@ -286,7 +271,7 @@ export function createDirectoryWorkflow(
     || !sameProjectPathKey(projectAtStart.path, expectedProjectPath)
     || !sameProjectSessionContext(sourceProjectSession, currentProjectSession)
   ) {
-    throw authorError(errorLocaleForRun(frozenUiLocale, currentInterfaceLocale()), { note: note('项目已切换，无法启动章节蓝图生成', 'The project changed, so chapter-blueprint generation could not start.') })
+    throw authorError(errorLocaleForRun(frozenUiLocale, currentInterfaceLocale()), { note: note('项目已切换，无法启动章节蓝图生成', 'The project changed, so chapter-blueprint generation could not start.', 'プロジェクトが切り替わったため、章のブループリントの生成を開始できませんでした。') })
   }
   const projectSession = Object.freeze({ ...sourceProjectSession })
   const projectSnapshot: DirectoryWorkflowProjectSnapshot = {
@@ -330,7 +315,7 @@ export function createDirectoryWorkflow(
             'db:project-core-get',
             expectedProjectPath,
           )
-          if (!core) throw authorError(errorLocaleForRun(frozenUiLocale, currentInterfaceLocale()), { note: note('项目核心数据未初始化', 'Project core data has not been initialized.') })
+          if (!core) throw authorError(errorLocaleForRun(frozenUiLocale, currentInterfaceLocale()), { note: note('项目核心数据未初始化', 'Project core data has not been initialized.', 'プロジェクトの基本データがまだ初期化されていません。') })
 
           const parts: string[] = []
           if (core.premise && core.premise.length > 50) parts.push(core.premise)
@@ -338,10 +323,9 @@ export function createDirectoryWorkflow(
           if (core.worldbuilding && core.worldbuilding.length > 50) parts.push(core.worldbuilding)
           if (core.synopsis && core.synopsis.length > 50) parts.push(core.synopsis)
 
-          if (parts.length === 0) throw authorError(errorLocaleForRun(frozenUiLocale, currentInterfaceLocale()), { note: note('项目主要架构均未生成', 'The main story architecture has not been generated yet.') })
+          if (parts.length === 0) throw authorError(errorLocaleForRun(frozenUiLocale, currentInterfaceLocale()), { note: note('项目主要架构均未生成', 'The main story architecture has not been generated yet.', '物語の構成の主要な項目がまだどれも生成されていません。') })
 
           context.data.architecture = parts.join('\n\n---\n\n')
-          // 注入节奏指导到 context，供 Command 读取
           if (params.pacingGuidance) context.data.pacingGuidance = params.pacingGuidance
           if (params.mode === 'append' || params.continueDirectoryOperationId) {
             const existing = await loadDirectoryBlueprints(expectedProjectPath, projectSession)
@@ -375,30 +359,30 @@ export function createDirectoryWorkflow(
           } catch (error) {
             if (error instanceof PromptBudgetExceededError || error instanceof directoryCommand.DirectoryPartialCommitError) throw error
             if (error instanceof directoryCommand.DirectoryPostCommitSyncError) {
-              throw authorError(errorLocaleForRun(frozenUiLocale, currentInterfaceLocale()), { note: note('章节蓝图已保存，但角色同步失败。请重试角色同步。', 'Chapter blueprints were saved, but character synchronization failed. Retry character synchronization.') })
+              throw authorError(errorLocaleForRun(frozenUiLocale, currentInterfaceLocale()), { note: note('章节蓝图已保存，但角色同步失败。请重试角色同步。', 'Chapter blueprints were saved, but character synchronization failed. Retry character synchronization.', '章のブループリントは保存済みですが、登場人物を同期できませんでした。同期をもう一度お試しください。') })
             }
             if (error instanceof directoryCommand.DirectoryPostCommitCancellationError) {
               const notice = note(
                 '章节蓝图已保存，但任务取消后角色同步可能未完成。',
                 'Chapter blueprints were saved, but character synchronization may be incomplete because the workflow was cancelled.',
+                '章のブループリントは保存済みですが、タスクをキャンセルしたため、登場人物の同期が完了していない可能性があります。',
               )
               throw new WorkflowCancelledError(failureText(errorLocaleForRun(frozenUiLocale, currentInterfaceLocale()), { note: notice }), notice)
             }
             if (error instanceof directoryCommand.DirectoryCostLimitError) {
-              throw authorError(errorLocaleForRun(frozenUiLocale, currentInterfaceLocale()), { note: note('本次章节范围过大，请拆分为更小的范围生成。', 'The requested chapter range is too large. Generate a smaller range.') })
+              throw authorError(errorLocaleForRun(frozenUiLocale, currentInterfaceLocale()), { note: note('本次章节范围过大，请拆分为更小的范围生成。', 'The requested chapter range is too large. Generate a smaller range.', '指定した章の範囲が広すぎます。範囲を分けて生成してください。') })
             }
             if (context.cancelled && isWorkflowCancellation(error)) {
               throw new WorkflowCancelledError(text('工作流已取消', 'Workflow was cancelled.'))
             }
             if (error instanceof TerminalProviderFailureError) throw error
-            // 原文可能带主进程以外的内容，不转出；稳定错误码照常带上，运行记录才说得清是哪种失败。
+            if (error instanceof AuthorError && !context.mainGenerationRunHandle) throw error
             const code = failureCode(errorCodeOf(error))
             const retry = context.data.blueprintCommitReceipt
-              ? note('章节蓝图生成失败，请重试。', 'Chapter-blueprint generation failed. Please try again.')
+              ? note('章节蓝图生成失败，请重试。', 'Chapter-blueprint generation failed. Please try again.', '章のブループリントを生成できませんでした。もう一度お試しください。')
               : await uncommittedFailureNote(context)
             throw authorError(context.interfaceLocale, code ? { code, note: retry } : { note: retry }, { cause: error })
           }
-          // 返回可读摘要字符串（step.result 必须是 string，否则 AIOutputPanel 渲染会崩溃）
           return text(
             `已生成 ${blueprints.length} 章蓝图`,
             `Generated ${blueprints.length} chapter blueprint${blueprints.length === 1 ? '' : 's'}`,

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { ignoreFailure, parseJsonOrUndefined } from '../ignore-failure'
+import { ignoreFailure, ignoreFailureSync, parseJsonOrUndefined } from '../ignore-failure'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -24,6 +24,19 @@ describe('ignoreFailure', () => {
   })
 })
 
+describe('ignoreFailureSync', () => {
+  it('returns the result synchronously and logs only when the work throws', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const failure = new Error('storage is disabled')
+
+    expect(ignoreFailureSync('unused', () => false)).toBe(false)
+    expect(warn).not.toHaveBeenCalled()
+    expect(ignoreFailureSync('preference unavailable', () => { throw failure })).toBeUndefined()
+    expect(warn).toHaveBeenCalledOnce()
+    expect(warn).toHaveBeenCalledWith('[ignored] preference unavailable', failure)
+  })
+})
+
 describe('parseJsonOrUndefined', () => {
   it('parses valid JSON without logging', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
@@ -33,10 +46,11 @@ describe('parseJsonOrUndefined', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
-  it('logs the named reason and returns undefined for malformed text', () => {
+  it('logs only the named reason and returns undefined for malformed text', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
 
-    expect(parseJsonOrUndefined('{"projects":', 'unreadable draft ledger: config')).toBeUndefined()
-    expect(warn).toHaveBeenCalledWith('[ignored] unreadable draft ledger: config', expect.any(SyntaxError))
+    expect(parseJsonOrUndefined('sk-live-SECRET {"projects":', 'unreadable draft ledger: config')).toBeUndefined()
+    expect(warn).toHaveBeenCalledOnce()
+    expect(warn.mock.calls[0]).toEqual(['[ignored] unreadable draft ledger: config'])
   })
 })

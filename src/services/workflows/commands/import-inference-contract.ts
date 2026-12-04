@@ -46,7 +46,7 @@ export const IMPORT_INFERENCE_JSON_CONTRACT = `
   }],
   "otherCharacters": [{"name":"非空角色显示名","role":"protagonist | antagonist | supporting | minor","note":"一句话身份"}]
 }
-characterCards 写最重要的 3–8 位，至少一个 protagonist；原文里其余有名有姓、参与情节的人物全部列进 otherCharacters（没有就给空数组），不得遗漏，也不得与 characterCards 重复。不同人物可以同名，不得按名字合并。name 和关系 target 只是待作者确认的原始称呼，不是角色身份；同名关系保留为待确认提议。唯一名称不得自指，target 必须是 characterCards 或 otherCharacters 里的 name。不得省略字段、使用中文枚举或以近义字段替代。`
+characterCards 写最重要的人物，最多 8 位，原文只有一两位就照实写，不要凑数；至少一个 protagonist。原文里其余有名有姓、参与情节的人物全部列进 otherCharacters（没有就给空数组），不得遗漏，也不得与 characterCards 重复。不同人物可以同名，不得按名字合并。name 和关系 target 只是待作者确认的原始称呼，不是角色身份；同名关系保留为待确认提议。唯一名称不得自指，target 必须是 characterCards 或 otherCharacters 里的 name。不得省略字段、使用中文枚举或以近义字段替代。`
 
 const EN_US_IMPORT_INFERENCE_JSON_CONTRACT = `
 [Immutable import-inference JSON contract]
@@ -72,7 +72,7 @@ Output one direct JSON object only, with no Markdown fence or explanation. It mu
   }],
   "otherCharacters": [{"name":"non-empty character display name","role":"protagonist | antagonist | supporting | minor","note":"one-line identity"}]
 }
-characterCards holds the 3–8 most important characters, with at least one protagonist. List every other named character who takes part in the plot in otherCharacters (an empty array when there are none); leave no one out and do not repeat anyone from characterCards. Different people may share a name; never merge them by name. Names and relationship targets are original labels awaiting author confirmation, not character identities. Preserve ambiguous same-name relationships as proposals. A unique name may not self-reference, and every target must be a name in characterCards or otherCharacters. Do not omit fields, translate enum values, or substitute synonym field names.`
+characterCards holds the most important characters, at most 8; if the manuscript has only one or two, list just those and do not pad. Include at least one protagonist. List every other named character who takes part in the plot in otherCharacters (an empty array when there are none); leave no one out and do not repeat anyone from characterCards. Different people may share a name; never merge them by name. Names and relationship targets are original labels awaiting author confirmation, not character identities. Preserve ambiguous same-name relationships as proposals. A unique name may not self-reference, and every target must be a name in characterCards or otherCharacters. Do not omit fields, translate enum values, or substitute synonym field names.`
 
 export function importInferenceJsonContract(writingLanguage: WritingLanguage): string {
   return promptLanguageText(
@@ -202,7 +202,6 @@ function currentState(value: unknown, path: string): NonNullable<CharacterRoster
 
 function decodeCards(value: unknown, occurrences: ReadonlyMap<string, number>): CharacterRosterEntry[] {
   if (!Array.isArray(value)) throw new StructuredContractDiagnostic('invalid_type', 'characterCards')
-  if (value.length < 3) throw new StructuredContractDiagnostic('invalid_value', 'characterCards')
   const cards = value.map((raw, index): CharacterRosterEntry => {
     const path = `characterCards[${index}]`
     const card = record(raw, path)
@@ -244,8 +243,6 @@ function decodeCards(value: unknown, occurrences: ReadonlyMap<string, number>): 
   for (const [index, card] of cards.entries()) {
     for (const [relationshipIndex, relationship] of card.relationships.entries()) {
       const path = `characterCards[${index}].relationships[${relationshipIndex}].target`
-      // An occurrence is a candidate, not a name-keyed identity. A shared label
-      // may refer to another occurrence and must reach the approval boundary intact.
       const people = Math.max(cards.filter(candidate => candidate.name === card.name).length, occurrences.get(card.name) ?? 0)
       if (relationship.target === card.name && people === 1) {
         throw new StructuredContractDiagnostic('relationship_self_reference', path)
@@ -258,7 +255,6 @@ function decodeCards(value: unknown, occurrences: ReadonlyMap<string, number>): 
   return cards
 }
 
-/** 首轮卡片加 otherCharacters 里每个名字出现的次数。同名的人可能还没有卡，自指要按这个数判断。 */
 function nameOccurrences(root: Record<string, unknown>): Map<string, number> {
   const counts = new Map<string, number>()
   for (const list of [root.characterCards, root.otherCharacters]) {
@@ -371,13 +367,11 @@ function decodedLabel(value: unknown): string | undefined {
 export const IMPORT_CARD_BATCH_SIZE = 3
 export const IMPORT_CARD_RECOVERY_PURPOSE = 'import-inference:endpoint-card-recovery'
 
-/** 一位还没有角色卡的人。合同允许不同人物同名，所以按出现位置算，note 是原稿里的身份，用来区分同名的人。 */
 export interface ImportRecoveryTarget {
   name: string
   note?: string
 }
 
-/** 名单里的人逐条算、按模型列的顺序（和卡上或彼此同名也是另一个人），再是关系指向、卡和名单里都没有的名字（按被指向的次数）。 */
 export function importEndpointRecoveryTargets(original: string, text: UiText): ImportRecoveryTarget[] {
   const root = parseImportInferenceJsonObject(original)
   const cards = importInferenceCards(root, text)
@@ -400,7 +394,6 @@ export function importEndpointRecoveryTargets(original: string, text: UiText): I
   return [...listed, ...dangling.map(name => ({ name }))]
 }
 
-/** 按出现顺序连续切，每批最多三位；遇到和本批同名的人就另起一批，模型回的卡按名字就能对上是哪一位。中途停下时没卡的总是排在后面的人。 */
 export function importRecoveryBatches(targets: readonly ImportRecoveryTarget[]): ImportRecoveryTarget[][] {
   const batches: ImportRecoveryTarget[][] = []
   for (const target of targets) {
@@ -470,7 +463,6 @@ export interface RecoveredImportInference {
   result: ImportInferenceResult
   droppedRelationships: DroppedImportRelationship[]
   missing: ImportRecoveryTarget[]
-  /** 按顺序用上的补卡批数。遇到第一批不合格就停，后面的批不再算。 */
   accepted: number
 }
 
@@ -502,12 +494,6 @@ function decodeWithoutDanglingRelationships(
   }
 }
 
-/**
- * 首轮卡片加上各批补卡。第 i 份补卡对应 importRecoveryBatches 的第 i 批，只能补这一批里的人，可以只补其中几位。
- * 遇到第一批不合格就停，后面的不算，返回用上的批数，在线补卡据此不再请求。
- * 没有 otherCharacters 的旧版记录（一次补卡可以补完所有人），每份补卡按剩下的所有空位校验；这时缺卡的名字互不相同，不会对错人。
- * 悬空关系等全部批次合并后才丢，所以指向后面批次人物的关系会保留。
- */
 export function decodeRecoveredImportInference(original: string, deltas: readonly string[], text: UiText): RecoveredImportInference {
   const root = parseImportInferenceJsonObject(original)
   let cards = importInferenceCards(root, text)

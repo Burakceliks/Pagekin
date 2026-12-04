@@ -104,7 +104,7 @@ const noHorizontalOverflow = page => page.evaluate(() => {
 })
 
 export const RD10_SCENARIOS = {
-  'rd10-keyboard': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, shoot }) => {
+  'rd10-keyboard': { model: true, setup: seedStageSample, run: async ({ page, shoot }) => {
     const trail = []
     await palette(page, '蓝图')
     await blueprint.plan(page).waitFor({ state: 'visible' })
@@ -134,7 +134,7 @@ export const RD10_SCENARIOS = {
     return { steps: trail.length, writeButton, leftEditor, missingRing }
   } },
 
-  'rd10-en': { model: false, shell: 'stage', setup: context => seedStageSample(context, { open: false }), run: async ({ page, invoke, reload, shoot }) => {
+  'rd10-en': { model: false, setup: context => seedStageSample(context, { open: false }), run: async ({ page, invoke, reload, shoot }) => {
     assert.equal((await invoke(page, 'config:set', { locale: 'en-US' })).success, true)
     await reload()
     await page.getByRole('list', { name: 'Recent books' }).waitFor({ state: 'visible' })
@@ -182,7 +182,7 @@ export const RD10_SCENARIOS = {
     return { checked: ['library', 'landing', 'setup', 'architecture', 'cast', 'blueprint', 'chapter-3', 'chapter-1', 'run-sheet', 'plot', 'knowledge', 'history', 'export', 'clear', ...pages.map(name => `settings ${name}`)], untranslated: found }
   } },
 
-  'rd10-widths': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page, shoot }) => {
+  'rd10-widths': { model: false, setup: seedStageSample, run: async ({ page, shoot }) => {
     const measured = {}
     for (const [width, height] of [[1280, 900], [1920, 1080]]) {
       await page.setViewportSize({ width, height })
@@ -206,7 +206,7 @@ export const RD10_SCENARIOS = {
     return measured
   } },
 
-  'rd10-knowledge-narrow': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page, invoke, reload, shoot }) => {
+  'rd10-knowledge-narrow': { model: false, setup: seedStageSample, run: async ({ page, invoke, reload, shoot }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
     const measured = {}
     for (const [locale, knowledge, sheet] of [['zh-CN', '知识库', '运行侧页'], ['en-US', 'Knowledge base', 'Run sheet']]) {
@@ -234,7 +234,7 @@ export const RD10_SCENARIOS = {
     return measured
   } },
 
-  'rd10-tour': { model: false, shell: 'stage', setup: context => seedStageSample(context, { open: false }), run: async ({ page }) => {
+  'rd10-tour': { model: false, setup: context => seedStageSample(context, { open: false }), run: async ({ page }) => {
     const pause = ms => page.waitForTimeout(ms)
     await pause(2500)
     await stage.previewBook(page, STAGE_SAMPLE.name)
@@ -266,7 +266,7 @@ export const RD10_SCENARIOS = {
     await pause(3000)
   } },
 
-  'rd10-tab-menu': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'rd10-tab-menu': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await stage.stageButton(page, '设定').click()
     await blueprint.open(page)
     assert.equal(await stage.tabList(page).getByRole('tab').count(), 3)
@@ -280,7 +280,7 @@ export const RD10_SCENARIOS = {
     await page.keyboard.press('Escape')
   } },
 
-  'rd10-tab-overflow': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page, shoot }) => {
+  'rd10-tab-overflow': { model: false, setup: seedStageSample, run: async ({ page, shoot }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
     await runSheet.openFromPalette(page)
     for (const name of ['设定', '剧情与伏笔', '知识库', '版本历史']) await palette(page, name)
@@ -310,7 +310,7 @@ export const RD10_SCENARIOS = {
     await page.keyboard.press('Escape')
   } },
 
-  'rd10-candidate-page': { model: false, shell: 'stage', setup: seedWithCandidate, run: async ({ page }) => {
+  'rd10-candidate-page': { model: false, setup: seedWithCandidate, run: async ({ page }) => {
     await runSheet.openFromPalette(page)
     const card = runSheet.recovery(page).getByRole('article', { name: '原始候选 · 第5章 潮汐表' })
     await card.waitFor({ state: 'visible' })
@@ -318,7 +318,7 @@ export const RD10_SCENARIOS = {
     await stage.waitForProse(page, '潮水退去，钟声早了一刻。')
     return { tabs: await stage.tabList(page).getByRole('tab').allInnerTexts().catch(() => []) }
   } },
-  'rd10-esc-after-typing': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'rd10-esc-after-typing': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await stage.openChapter(page, 4)
     const prose = stage.prose(page)
     const cdp = await page.context().newCDPSession(page)

@@ -179,3 +179,146 @@ C07 要求开库顺序由单一 schema lane 掌握：未知的较高版本只读
 
 - `ATTENTION`：等你确认的排最前，其次运行中、已暂停、正在取消。
 - `RunSheet`：运行侧页：AI 输出、任务与进度在一处。进行中看步骤、实时输出、等确认与可恢复的内容； 历史看结束的运行；诊断是宽版，放日志与 AI 调用记录。要看的运行已经结束时，「进行中」自动换成「历史」并展开它。
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/controllers/__tests__/generation-budget-split-ipc.test.ts`
+
+- `syntheticProvider`：合成服务商的实际调用次数用来核对运行账本内的物理请求数。（原文：Synthetic provider stream. Its call count is the physical model-call count.）
+- 这条稳定类别必须被共享分类器识别成 preflight，而不是落到 unknown。
+- `file`：重开物理数据库读取同一条已落盘决策，证明它不是进程内状态。
+
+### `electron/controllers/__tests__/generation-controller.test.ts`
+
+- `draftRejectedAfterCancel`：写正文的请求停在知识库门闩上时作者点了取消：取消照产品里的路径走（store 取消 → 主进程取消生成根）， inWindow 是同一时刻主进程里发生的事。请求放行后的拒绝原样交给 store，看运行最后记成什么。
+- `fetch`：S10B 步骤 3：写稿入口在 prepare 之后才拿到准入裁决，所以收据必须能与已签发的 preparation 并存——它不属于「准备期冻结源」，但必须被冻进运行并折进上下文指纹。
+
+### `electron/controllers/generation-controller.ts`
+
+- `assertGenerationSourcesCurrent`：生成来源复核必须同步执行，并与正式效果位于同一 SQLite 事务。（原文：Called synchronously inside the same SQLite transaction as the formal effect.）
+- `laterFinalizedDocuments`：补写中间章时，本章及以后章节的定稿正文不能进取材，否则模型会提前写出或照抄后文。
+- `admitPreparedDraft`：定稿后处理先导入、再登记文档身份，登记走另一条 IPC，不经过知识库门闩。 准备之后才登记的后文章节要拦下，所以查登记和放行必须在同一个同步块里，中间不能有 await。
+- `started`：调度启动即释放知识库短锁，生成期间允许作者继续编辑。（原文：Release the short KB guard after dispatch starts; author edits during generation remain possible.）
+
+### `electron/llm/provider.interface.ts`
+
+- `visibleOnly`：持久化所有者只接收可见内容并原样保留空白。（原文：The durable owner receives only visible content, preserving its exact whitespace.）
+- `onReasoning`：推理片段仅供即时处理，不能追加到持久化候选正文。（原文：Ephemeral provider text only; never append it to a durable visible candidate.）
+- `onDone`：传输结束须附规范化的完成证据，unknown 的文本可查看但不能提交。（原文：Signals transport termination and always carries provider-normalized model completion evidence. `unknown` keeps text inspectable but is never proof that a creative workflow may commit it.）
+- `onError`：错误回调的可选内容只可包含已交付的可见候选。（原文：Optional content is the already-delivered visible candidate, never hidden reasoning.）
+
+### `electron/repositories/__tests__/generation-run-index.test.ts`
+
+- `inside`：事务里能查到刚插入的行；回滚后同一个 rowid 被另一条运行重用，索引必须看到的是后者。
+
+### `electron/repositories/generation-run-index.ts`
+
+- `GenerationClick`：一次点击的身份：根的 idempotency_key 去掉冻结输入哈希。
+- `inNonceChain`：点击号正好是 nonce，或以 nonce 加冒号开头：Agent 会话的各轮。
+
+### `electron/repositories/generation-run-repository.ts`
+
+- `CharacterRosterBudget`：角色名单返回后，按名单实际人数给根加的额。
+- 开根时冻结的预算，不含名单返回后加的额。
+- 每个角色运行只记一次；budget_json 不改，加额只在这份记账里。
+- `frozen`：每份名单记的是按冻结额度算出的整根额度；同一根下有几份名单（如 Agent 回合开了两次架构），就把各自多出的部分都加上。
+- 根已被阻断时，阻断才是拒绝的原因，哪怕之后又取消了；只有取消挡住的请求才报取消码。
+- 作者点「不再恢复」时这次运行列出的输出（artifactId → 字数）；没放弃或已撤销为 null。
+- 只在运行上记一笔，冻结的绑定、尝试、候选原文都不动；从别处导入的冻结历史不写。
+
+### `electron/services/__tests__/generation-source-binding.test.ts`
+
+- S10B 步骤 3：章节材料准入裁决的脱敏收据必须被**恢复指纹**绑定。 收据由渲染层产出（写稿路径的准入先于运行开启），主进程只校验形状、原样冻进 `sourceManifest`，并把它的哈希折进 `contextSnapshotHash`。这样同一份冻结来源配上 另一份准入裁决就得到另一个 `contextSnapshotId`，恢复无法悄悄对着别的材料裁决继续。
+- `key`：只有上下文快照分项改变：模板、Skill、模型租约、策略、输出契约与依赖哈希逐字节不变。
+- 冻结来源（= 提示词材料的身份）完全不变，收据是旁路证据，不是第二份材料。
+- 脱敏：持久化结构里没有材料正文，也没有渲染层没给过的自由文本。
+- 更窄的准入：可选来源被整条排除。
+- 更隐蔽的一种：来源集合与字节数都没变，但纳入的**正文**换了（哈希不同）。
+
+### `electron/services/__tests__/import-generation-budget.test.ts`
+
+- `expectedImportRootBudget`：默认根：32 次物理请求、1 小时活动时长。导入根应按整个导入运行的工作量放大。
+
+### `electron/services/__tests__/main-generation-model-change.test.ts`
+
+- `hangingDispatch`：请求发出后一直挂起，直到生成被中止才以 GENERATION_CANCELLED 结束。
+- `providerLikeDispatch`：与真实 dispatchProvider 一致：请求被中止时服务商回调 onError，再以 GENERATION_PROVIDER_FAILED 拒绝。
+
+### `electron/services/__tests__/main-generation-owner.test.ts`
+
+- `freezeLegacyOutline`：旧版本开跑时不查章号顺序：冻结来源与正式大纲都换成 legacy，整份绑定（指纹、上下文快照、来源引用）按它重算， 已生成章节的指纹随之改写，等同升级前在这份大纲上开跑并落库的任务。
+- 不测 200 章：每章重扫整个根，全量里贴着超时上限；作者一批最多 10 章（PLANNING_ACTION_CHAPTER_LIMIT），下一批是新的根运行。
+- `f`：S10B 步骤 3：写稿入口把脱敏准入收据交给主进程，主进程校验后冻进 sourceManifest。
+- 非法裁决在开出任何预算/运行之前就被拒绝：形状校验先于 DB 事务。
+- 对账产物只作依据：不能作为正文候选组合。
+- 例如对账已在主进程完成，但渲染层 IPC 报错后按无对账发出了首稿。
+- `request`：每章最低 4 次（对账、首稿、notes、cards）× 10 = 40；典型每章 6 次 = 60；新上限 80 全部可用。
+
+### `electron/services/generation-draft-effects.ts`
+
+- `GenerationDraftEffects`：草稿和批次效果只用既有生成尝试收据记账。（原文：Existing generation attempt receipts are the only draft/batch ledger.）
+- 按批次号分组的草稿提交收据，按提交顺序；只取这一批时传 batchId。批次号由库里的 JSON 取出，不在这里逐行解析整份收据。
+- 还能续写的批次（根运行 id）：active、paused、未阻断，且作者没点「不再恢复」。侧页列出与锁章共用这一条，免得两边判定又分开。 绑定读不出的批次续不了：不列出、不锁章，并调 unreadable（候选的取法见 ADR-0030）。
+
+### `electron/services/generation-run-service.ts`
+
+- `ExecuteGenerationRequest`：执行请求仅限主进程，计划及租约须由 IPC 控制器冻结，不能采用渲染层估算。（原文：Internal main-only request. The IPC controller supplies the frozen plan and lease, never renderer estimates.）
+- `replayTask`：正式调度之前须将原始语义任务与请求预留一并提交。（原文：The original semantic task is committed with the reservation before dispatch.）
+- `reconciliationInjected`：首稿提示经主进程复核确实带有生成前定稿对账注入块；恢复据此决定续写/压缩是否沿用对账结果。
+- `GENERATION_STOPPED`：作者暂停、取消、重开或本次运行总时长用尽时中止请求的原因；调用记录据此记为已取消，而不是服务商失败。存储失败、流不合规与关闭作品的中止不带它。
+- `onReasoning`：思考内容只投影到渲染端，不能写入产物或收据。（原文：Renderer-only projection. Reasoning never enters an artifact or receipt.）
+- `item`：关库前须在已捕获句柄上同步刷出剩余内容，再落盘未知的用量状态。（原文：Flush synchronously while the captured DB is still open, then persist unknown accounting before its owner closes the handle.）
+
+### `electron/services/generation-source-binding.ts`
+
+- `materialDecision`：S10B 章节材料准入裁决的脱敏收据。渲染层是唯一作者，主进程只校验形状、 原样冻进 sourceManifest，并把它的哈希折进 contextSnapshotHash。
+- `PROJECT_CORE_NON_SOURCE_COLUMNS`：ai_sources 只给界面用；排除它，升级前开跑的任务才不会被判为来源已变。
+- `decisionCount`：材料准入收据的边界检查（S10B 步骤 3）。 渲染层是收据的唯一作者，但主进程绝不因此免检：字段名、闭合枚举、来源身份、稳定排序、 去重、容量与覆盖计数逐项闭合，越界一律 `GENERATION_MATERIAL_DECISION_INVALID`。 脱敏来自有限来源 ID/枚举合同，不把“看起来像安全字符串”的正则当成隐私证明。
+- `facts`：数据库事实在一个读事务取得，文件选择须读两次核验。（原文：SQLite supplies one read transaction; filesystem selections are read twice below.）
+- 显式请求的空槽也是来源证据，之后创建对应蓝图须使快照失效。（原文：A requested empty slot is evidence too: later creation must invalidate this snapshot.）
+- `contextHash`：S10B 步骤 3：准入裁决折进冻结上下文哈希。没有裁决时逐字节保持原来的口径， 避免改动无关操作的指纹；有裁决时同一份 source 集配上不同准入也必须 得到不同的 contextSnapshotId，恢复无法悄悄换一份材料裁决继续。
+
+### `electron/services/main-generation-owner.ts`
+
+- `ATTEMPT_ID`：尝试 id 都由 randomUUID 生成；recoverFrom 还拼进 nonce，只收 UUID，免得拼出别的尝试的 nonce。
+- `RECOVERY_KIND`：可能出现在运行侧页「可恢复」区的运行，按操作类型归类。不在表里的从不列出：定稿后处理、图生成、导入，以及随聊天隐藏的助手任务（磁盘记录保留）。
+- `createMainGenerationOwner`：生成所有者绑定一个捕获的数据库与会话，渲染端不能提供权威预算、租约或哈希。（原文：One owner per captured database/session. No renderer budget, lease or hash is authoritative.）
+- `sizeCharacterDetails`：第一次详情请求前，按本运行已结算的名单数出人数，给根加额。
+- `unrecordedCalls`：还没结束的请求；关闭作品时在关库前把它们记成已取消。
+- `recordedDispatch`：每次真正发出的模型请求都记入运行侧页的 AI 调用记录，每次只记一行；记录只作诊断，写不进去也不改变生成结果。
+- `preparationProjection`：S10B：'materialDecision'/'materialDecisionHash' 只在**取得准入之后**才可能出现在真正 运行的 manifest 上（prepare 阶段早于材料装配），因此与 selectedFinalizedDraftIds 同类， 不参与「准备期冻结源未变」的比对。指纹侧的 contextSnapshotHash 本就被排除。
+- 选中行可包含作为依赖的前章，正式目标须另按持久 remainingRange 授权。（原文：Selected rows also include preceding chapters consumed as source dependencies. The formal target is separately authorized by the durable remainingRange.）
+- `batchId`：批次的新文字写在子运行上，根上记的字数比不出来；新开或续上的下一章开写就算不再放弃。
+- `reconciliationHash`：写稿首个物理请求可以是生成前定稿对账：只能有一次、只能最先，提示须与收据绑定的哈希一致。
+- `reconciliationOutput`：首稿提示：与收据的 promptHash 完全一致，或恰好多出由已完成对账输出重算的注入块。
+- 途中在设置里保存了模型是作者最常见的来源变化，单列一个码，界面才能说清是模型变了。 用冻结的模型凭据再重建一次：仍与原绑定一致才是只有模型变了；作品设定等也变了时报通用码。
+- `recoveryAbandoned`：作者点了「不再恢复」，之后也没写出新的文字（新输出或同一输出变长）。重启后未落盘尾段没了、内容变少不算。
+- `setRecoveryAbandoned`：只在运行上记一笔，不动生成记录、候选原文与正式内容。
+- `completedOutput`：首稿已发出时，只有首稿提示经复核确实带了注入块，续写/压缩才沿用；首稿尚未发出时沿用记录的对账结果。
+- `listRecovery`：运行侧页「可恢复」区的数据。只读操作类型可能恢复的运行；一个运行读不出不挡其余运行，只标 partial。 只列作者还能从这里拿回或接着做的运行。这次打开里还留着没落盘文字的一律列出，那段文字只能从这里复制。 规划恢复稿是否列出按 planningRecoverable 判定，与蓝图页横幅、架构页大纲提示同一条。
+- `candidates`：已保存的审修、写稿不再列出，也不再重证（ADR-0029 决定 1）；这次打开里还有没落盘尾段的照旧列出。
+- `finalizationRetriesWithNewRun`：作者点重试时能否另开运行：本运行没有写入结果、没有在途请求，最后的候选也不能直接提交。能提交的候选沿用它，不重新计费。
+- `explicitRetry`：作者重试没有可提交结果的运行：在同一 root 另开运行，用作者现在选的模型，修正次数与首跑相同。
+- `selectedModelId`：作者点重试而另开的运行（包括要点改过、root 被取消的情形）一律用作者现在选的模型。
+- `target`：只查新运行要加入的根（已取消的根不会被加入）：它已阻断或预算用完时新运行也发不出请求，直接报原因，不留空运行。
+- 根被阻断时先给出阻断原因（如超时后的 ROOT_BUDGET_EXHAUSTED、写入失败的 GENERATION_STORAGE_FAILED），再点重试也不会解除。
+- `explicitExecute`：显式请求按幂等 nonce 先回放；首次才在 resume 前后各校验一次可用性再发出。
+- `generateWithRepairs`：角色状态结果 JSON 不合格时在同一运行里自动修正，连首个请求共 3 次；nonceOf 给出每一轮的幂等键，已有的轮次只回放。
+- recoverFrom 只对本运行的尝试有效；属于同 root 的另一步骤或已被新运行取代时，按普通路径处理。
+- 只有未产出可用结果的尝试才可重发：可用的 stop 结果走提交或 retryOf 修正，不重复计费。
+- `running`：显式序号重放必须读取原请求与收据，即使调用方后来改模板或换模型。（原文：Explicit ordinal replay reads the original request/receipt even when the caller rebuilt a template or changed its current model selection.）
+- 即便已有 ACK，效果所有者仍须验证确切目标与哈希。（原文：The effect owner still validates the exact target/hash on a saved ACK.）
+- `next`：先准入替代运行再取消原运行，新来源被拒时原运行仍可恢复。（原文：Admit the replacement before cancelling; rejected sources must leave the original resumable.）
+
+### `electron/services/main-generation-plan.ts`
+
+- `MAIN_GENERATION_POLICY`：有限根额度与任务语义规模在每份来源绑定中冻结。（原文：Finite root ceilings and semantic sizing are frozen into each source binding.）
+- `importRunRequestBound`：一个导入运行的所有 slot 共用第一个 slot 建的根，所以根按整个运行的工作量定额： global 与 style 各按单个导入 slot 的请求序号上限计，蓝图沿用目录路径的 recoveryCallBound。 这是兜底上限，不是预留；正常用量约为每 5 章 1 次加 global、style 各 1 次。
+- `characterStepRequestBound`：角色步骤按名单人数 N 的请求上界：名单 1 次 + 截断后整份重写 2 次 + 详情 2N − ceil(N/3) 次 + 唯一一次语法修复。 详情 3 位一批，截断就对半拆到单张，k 位一批最多 2k − 1 次（structured-batch-executor）。 开跑时名单还没返回，按 N = 0 定额；名单返回后由 characterRosterBudget 按实际人数加额。
+- `characterRosterBudget`：名单返回后的根预算，只升不降，每次请求的时长与 token 责任不变。 架构根按冻结意图和实际人数重算；Agent 回合的根还要给回合本身和别的工作流留额，在冻结额度上加角色步按人数多出的次数。
+- `BATCH_ROOT_PHYSICAL_REQUESTS_PER_CHAPTER`：批量根预算按章数缩放（线程 10 复用原有写前调用余量）。 批量创作的所有子运行（每章首稿、auto_finalize 的 notes/cards）共用批次根的一份预算。短细纲让 auto_finalize 每章最低物理请求从 3 次（首稿、notes、cards）变为 4 次，10 章最低 40 次， 超过单根的 32 次上限，第 9 章起会确定性 ROOT_BUDGET_EXHAUSTED。 每章预算 8 次 = 最低 4 次（细纲、首稿、notes、cards）+ 4 次余量，足够覆盖典型的一次压缩或续写 加两次角色卡修复；余量在整批内共享。单章理论上限（细纲 1 + 首稿 1 + 续写/无进展恢复 7 + 压缩 1 + notes 1 + cards 3 = 14 次）不按章预留：超出仍 fail-closed。token 责任上限与活动时长按每次 请求的同一比例（65 536 tokens、112.5 秒）缩放，使批量每次请求可用的额度与单根一致；单章非批量根不变。
+
+### `electron/services/sqlite-project-migration.ts`
+
+- `ReviewCycleEvidence`：迁移通道对审修循环证据的要求（ADR-0029）。strict：任何一条验不过就整本拒绝，导入、恢复用它。 no-new-failures：迁移前已经验不过的循环放行，迁移不许新弄坏一条；打开作品时的升级、导出与备份用它。
+- `verifyOpenedSchema`：打开时的校验：不跑全书 M03（耗时随章数增长），仓库读写改为逐条校验（ADR-0029）。

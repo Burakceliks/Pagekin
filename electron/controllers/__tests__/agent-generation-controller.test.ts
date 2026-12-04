@@ -312,8 +312,6 @@ describe('Agent registered IPC, actual SQLite and intercepted provider boundary'
     await invoke('generation:execute', { handle: child.handle, invocationNonce: 'child-request', task: { purpose: 'generate-core-seed', output: 'visible-text', messages: [{ role: 'user', content: 'Synthetic child' }] } })
     await invoke('agent-generation:finish-tool', { ref: f.ref, status: 'completed', observation: 'Child launched' })
     const next = await invoke('agent-generation:round', { handle: f.recovery.handle, index: 1 }), db = getProjectDb()!
-    // A corruption probe targets only the later persisted binding. It does not
-    // claim this is a normal author edit or change the earlier child source.
     if (fault === 'later-binding-corrupt') db.prepare("UPDATE generation_runs SET binding_json=json_set(binding_json,'$.fingerprint.contextSnapshotHash','corrupt-later-source') WHERE run_id=?").run(next.handle.runId)
     else db.exec("CREATE TRIGGER second_agent_proof_failure BEFORE UPDATE OF usage_receipt_json ON generation_attempts WHEN NEW.run_id IN (SELECT run_id FROM generation_runs WHERE json_extract(binding_json,'$.sourceManifest.agentSession.roundIndex')=1) BEGIN SELECT RAISE(ABORT,'Synthetic second proof update failure'); END")
     const dataBefore = db.prepare('SELECT * FROM project_core').all(), usageBefore = db.prepare('SELECT attempt_id,usage_receipt_json FROM generation_attempts ORDER BY rowid').all()

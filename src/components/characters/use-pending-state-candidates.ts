@@ -8,7 +8,6 @@ import { currentInterfaceLocale } from '../../stores/locale-store'
 import { appErrorMessage } from '../../i18n/app-errors'
 import { isProjectSessionCurrent } from '../project-session-gate'
 
-/** 主进程只回错误码（经 Electron 加上通道前缀）：按界面语言说明，不把原码给作者看。 */
 const failureText = (cause: unknown) => appErrorMessage(currentInterfaceLocale(), cause)
 
 export const STATE_FIELD_LABELS: Record<CharacterStateTextField, [string, string]> = {
@@ -16,7 +15,6 @@ export const STATE_FIELD_LABELS: Record<CharacterStateTextField, [string, string
   mentalState: ['心理状态', 'Mental state'], keyItems: ['关键物品', 'Key items'], recentEvents: ['近期事件', 'Recent events'],
 }
 
-/** 定稿产生的待处理角色状态建议：列出、检查、接受、拒绝。 */
 export function usePendingStateCandidates(session: ProjectSessionContext) {
   const characters = useCharacterStore(state => state.characters)
   const rosterLoads = useCharacterStore(state => state.rosterLoads)
@@ -26,7 +24,6 @@ export function usePendingStateCandidates(session: ProjectSessionContext) {
   const [error, setError] = useState('')
 
   const loadSummaries = useCallback(async (failure = '') => {
-    // 换开或重开作品后，旧会话的读请求必然被主进程拒绝；新会话会以新的 session 重新读取。
     if (!isProjectSessionCurrent(session)) return
     try {
       const pending = await ipc.invokeWithProjectSession(session, 'finalized-character:list-state-candidates')

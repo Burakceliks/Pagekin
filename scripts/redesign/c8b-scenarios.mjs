@@ -75,7 +75,7 @@ async function blueprintOf(context, chapterNumber) {
 }
 
 export const C8B_SCENARIOS = {
-  'c8b-suggest-accept': { model: true, shell: 'stage', setup, run: async context => {
+  'c8b-suggest-accept': { model: true, setup, run: async context => {
     const section = await replaceChapterTwo(context)
     const measured = {
       cards: await section.locator('.stage-ch-suggest-card h3').allInnerTexts(),
@@ -102,7 +102,7 @@ export const C8B_SCENARIOS = {
     await context.shoot('c8b-2-accepted')
     return measured
   } },
-  'c8b-stale-after-edit': { model: true, shell: 'stage', setup, run: async context => {
+  'c8b-stale-after-edit': { model: true, setup, run: async context => {
     const section = await replaceChapterTwo(context)
     const session = await uiSession(context.app)
     const current = await blueprintOf(context, 6)
@@ -121,7 +121,7 @@ export const C8B_SCENARIOS = {
     await context.shoot('c8b-r2-stale-one-line')
     return measured
   } },
-  'c8b-ack-keeps-cards': { model: true, shell: 'stage', setup, run: async context => {
+  'c8b-ack-keeps-cards': { model: true, setup, run: async context => {
     const { page } = context
     const section = await replaceChapterTwo(context)
     await cardOf(section, 4).getByRole('button', { name: '不用', exact: true }).click()
@@ -145,7 +145,7 @@ export const C8B_SCENARIOS = {
     await context.shoot('c8b-r2-ack-keeps-cards')
     return measured
   } },
-  'c8b-postprocess-failed': { model: true, shell: 'stage', setup, run: async context => {
+  'c8b-postprocess-failed': { model: true, setup, run: async context => {
     const { page, fake } = context
     fake.breakCharacterState()
     await finalizeReplacement(context)

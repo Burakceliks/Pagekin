@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { DraftMeta } from '../../../electron/repositories/draft-repository'
 import type { ProjectData } from '../../shared/ipc-channels'
 import { checkArchStatus, getBlueprintCount } from '../../services/architecture-service'
 import { useDraftStore } from '../draft-store'
@@ -250,18 +251,21 @@ describe('project refresh context', () => {
 
     const refreshA = useDraftStore.getState().loadAllDrafts(project('A').path)
     useProjectStore.setState({ currentProject: project('B') })
-    const projectBDraft = {
+    const projectBDraft: DraftMeta = {
       id: 2,
       chapterNumber: 2,
       chapterTitle: '项目 B 标题',
       version: 1,
       status: 'finalized',
       source: 'write',
+      contentId: 2,
       wordCount: 8,
+      sourceDependencies: [],
+      dependenciesStale: false,
+      finalizationId: null,
       createdAt: '2026-08-29T00:00:00.000Z',
-      fileName: 'draft_v1.md',
-      filePath: 'ai-novel://draft/2',
-    } as const
+      updatedAt: '2026-08-29T00:00:00.000Z',
+    }
     useDraftStore.setState({ draftsByChapter: { 2: [projectBDraft] } })
     draftsA.resolve([{
       ...projectBDraft,
@@ -309,8 +313,8 @@ describe('project refresh context', () => {
     expect(invoke).toHaveBeenCalledWith('db:draft-list-all', project('A').path)
     expect(invoke).not.toHaveBeenCalledWith('db:blueprint-get-all', project('A').path)
     expect(useDraftStore.getState().draftsByChapter).toMatchObject({
-      1: [{ id: 1, chapterNumber: 1, chapterTitle: '蓝镜初亮', status: 'finalized', filePath: 'ai-novel://draft/1' }],
-      2: [{ id: 2, chapterNumber: 2, chapterTitle: '潮线回声', status: 'finalized', filePath: 'ai-novel://draft/2' }],
+      1: [{ id: 1, chapterNumber: 1, chapterTitle: '蓝镜初亮', status: 'finalized' }],
+      2: [{ id: 2, chapterNumber: 2, chapterTitle: '潮线回声', status: 'finalized' }],
     })
   })
 

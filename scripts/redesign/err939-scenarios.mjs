@@ -38,7 +38,7 @@ async function selectOnly(dialog, key) {
 }
 
 export const ERR939_SCENARIOS = {
-  'err939-arch-guard-ja': { model: false, shell: 'stage', setup: japaneseSample, run: async context => {
+  'err939-arch-guard-ja': { model: false, setup: japaneseSample, run: async context => {
     const { page, shoot } = context
     await openSample(page)
     const dialog = await openGenerateDialog(page)

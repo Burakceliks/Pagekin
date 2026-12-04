@@ -110,12 +110,25 @@ afterEach(async () => {
   await act(async () => root?.unmount())
   host?.remove()
   setActiveProjectSessionContext(null)
-  localStorage.removeItem(`pagekin:run-recovery-hidden:${session.projectId}`)
   for (const restore of restores) restore()
   vi.restoreAllMocks()
 })
 
 describe('运行侧页', () => {
+  it('英文续写按钮与大纲中断说明里引号内的动作一致', async () => {
+    useLocaleStore.setState({ interfaceLocale: 'en-US', locale: 'en-US' })
+    const outline = run('outline', 'failed', {
+      type: 'architecture_generation', uiLocale: 'en-US',
+      failure: { recovery: 'resume-plot-outline', note: note('点「继续生成情节大纲」接着写第 1–3 章。', 'Click “Continue plot outline” to finish chapters 1-3; if the batch is too large, first choose a smaller per-batch range in “Generate story architecture”.') },
+    })
+    useWorkflowStore.setState({ history: [outline] })
+    await render({ kind: 'run', tab: 'history', runId: outline.id })
+    const reason = host!.querySelector('.pi-notice-text p')!.textContent!
+    const [, name] = /“([^”]+)”/u.exec(reason)!
+    expect(name).toBe('Continue plot outline')
+    expect(page.getByRole('button', { name, exact: true }).elements()).toHaveLength(1)
+  })
+
   it('三个分页：进行中看运行，历史列出结束的运行并展开看步骤，诊断是宽版', async () => {
     useWorkflowStore.setState({ activeRuns: [run('4', 'running')], history: [run('3', 'completed', { completedAt: '2026-10-12T08:00:00.000Z' })] })
     await render()
@@ -488,7 +501,7 @@ describe('运行侧页', () => {
     const draft = (runId: string, text: string) => ({ view: { handle: run(runId), status: 'cancelled', artifacts: [piece(runId, text)] },
       recovery: { draftSave: { kind: 'absent' }, handle: run(runId), operation: 'chapter-draft', chapterNumber: Number(runId), modelId: '原模型', authorInputs: [], attemptedPurposes: ['chapter-draft'] } })
     const everyKind = {
-      planning: [{ handle: run('蓝图'), operation: 'chapter-blueprint-directory', blueprintRecovery: { writeState: 'ready' },
+      planning: [{ handle: run('蓝图'), operation: 'chapter-blueprint-directory', blueprintRecovery: { writeState: 'ready', draft: '蓝图草稿' },
         planningDraft: { requestedRange: { from: 3, to: 4 }, createdAtMs: new Date(2026, 10, 7, 9, 32).getTime(), standing: 'open' },
         planningContinuation: { state: 'ready', remainingRange: { from: 4, to: 4 } } }],
       editors: [{ view: { handle: run('选区'), status: 'paused', artifacts: [piece('选区', '钟声停在半空', 'failed')], ledger: { physicalRequests: 1 } },
@@ -605,39 +618,6 @@ describe('运行侧页', () => {
       failing = false
       await act(async () => [...retry()!.querySelectorAll('button')].find(item => item.textContent === '撤销')!.click())
       await vi.waitFor(() => expect(titles()).toContain('第7章候选'))
-    })
-
-    it('1.4.0 在本机「不再显示」过的卡，升级后迁成「不再恢复」，迁完删掉本机记录', async () => {
-      localStorage.setItem(`pagekin:run-recovery-hidden:${session.projectId}`, JSON.stringify(['7#7片:5', '8#8片:2']))
-      await render()
-      await vi.waitFor(() => expect(abandonCalls()).toEqual([['7', true]]))
-      await vi.waitFor(() => expect(titles()).not.toContain('第7章候选'))
-      expect(titles()).toContain('第8章候选')
-      expect(localStorage.getItem(`pagekin:run-recovery-hidden:${session.projectId}`)).toBeNull()
-    })
-
-    it('列表只读出一部分时先不迁，本机记录留着，读全了再迁', async () => {
-      const key = `pagekin:run-recovery-hidden:${session.projectId}`
-      localStorage.setItem(key, JSON.stringify(['7#7片:5', '8#8片:6']))
-      let partial = true
-      const fallback = invoke.getMockImplementation()!
-      invoke.mockImplementation(async (channel: string, ...args: unknown[]) => {
-        const list = await fallback(channel, ...args)
-        return channel === 'generation:list-recovery' && partial ? { ...list as object, drafts: everyKind.drafts.slice(1), partial: true } : list
-      })
-      await render()
-      await vi.waitFor(() => expect(titles()).toContain('第8章候选'))
-      await act(async () => {})
-      expect(abandonCalls()).toEqual([])
-      expect(localStorage.getItem(key)).not.toBeNull()
-
-      partial = false
-      await act(async () => root!.unmount())
-      root = createRoot(host!)
-      await act(async () => useStageStore.setState({ sheet: null }))
-      await render()
-      await vi.waitFor(() => expect(abandonCalls()).toEqual([['7', true], ['8', true]]))
-      await vi.waitFor(() => expect(localStorage.getItem(key)).toBeNull())
     })
   })
 
@@ -1112,7 +1092,7 @@ describe('运行侧页的规划恢复稿（#608）', () => {
   const at = (hour: number) => new Date(2026, 10, 7, hour, 32).getTime()
   const planning = (runId: string, from: number, to: number, hour: number) => ({
     handle: { projectId: session.projectId, epoch: session.leaseId, rootActionId: `根${runId}`, runId }, operation: 'chapter-blueprint-directory',
-    blueprintRecovery: { writeState: 'ready' }, planningDraft: { requestedRange: { from, to }, createdAtMs: at(hour), standing: 'open' },
+    blueprintRecovery: { writeState: 'ready', draft: '蓝图草稿' }, planningDraft: { requestedRange: { from, to }, createdAtMs: at(hour), standing: 'open' },
     planningContinuation: { state: 'ready', remainingRange: { from: to, to } },
   })
   const dismissed = () => invoke.mock.calls.filter(([channel]) => channel === 'generation:set-recovery-abandoned')

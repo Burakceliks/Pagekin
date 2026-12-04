@@ -14,13 +14,14 @@ import { reviewRevisionAiBrief, reviewRevisionAuthorMaterial, type ReviewRevisio
 import { MATERIAL_DECISION_MAX_INPUT_UNITS, estimateMaterialTokens, materialBudgetFrom } from '../../../../shared/generation-owner-contract'
 import type { ReviewRevisionCommandSource } from '../review-revision-command'
 import { createHumanConfirmedReviewSnapshot, serializeHumanConfirmedReviewSnapshot } from '../../../../shared/human-confirmed-review'
-import { clearProjectCustomPrompts, getBuiltinPromptTemplate, getPromptSource } from '../../../prompt-templates'
+import { getBuiltinPromptTemplate, promptCatalog } from '../../../prompt-templates'
 import { ipcPromptPersistence } from '../../../prompt-catalog'
 import type { FinalizedContinuityProjection } from '../../../../shared/finalized-continuity'
 import { shown } from '../../../../i18n/__tests__/shown-locale'
 
 const projectPath = 'C:\\synthetic\\review-runtime'
-const session = { projectId: 'review-runtime', projectPath, leaseId: 'review-epoch' }
+let opened = 0
+let session = { projectId: 'review-runtime', projectPath, leaseId: 'review-epoch' }
 const source = { id: 1, chapterNumber: 1, version: 1, status: 'draft' as const, content: '原稿正文。'.repeat(60) }
 const revised = '修订正文。'.repeat(60)
 const review = JSON.stringify({ summary: '模型总结', items: [{ category: '连续性', severity: 'pass', description: '逐项核对完成。' }] })
@@ -41,7 +42,7 @@ function setup(responses: Response[], projections: FinalizedContinuityProjection
     if (channel === 'db:draft-get-meta') return { ...current, source: 'write' }
     if (channel === 'db:continuity-list-before') return projections
     if (channel === 'db:review-get-full') return { id: 10, baseDraftId: 1, content: confirmation, sourceDraft: activeSource }
-    if (channel === 'db:revision-replace-pending' || channel === 'db:review-create') {
+    if (channel === 'RevisionRepository.replacePending' || channel === 'db:review-create') {
       if (saveFailures-- > 0) return { success: false, error: 'synthetic storage failed' }
       writes += 1
       return { success: true, id: 9, revisionIndex: 2, reviewIndex: 2 }
@@ -99,11 +100,13 @@ it('saves a unique complete report surrounded by prose after one model response'
 })
 
 beforeEach(() => {
+  opened += 1
+  session = { projectId: 'review-runtime', projectPath, leaseId: `review-epoch-${opened}` }
   useProjectStore.setState({ currentProject: { id: session.projectId, path: projectPath, name: 'Synthetic', sessionLease: session.leaseId,
     novelConfig: { wordsPerChapter: 300, globalGuidance: '冻结项目指导', writingLanguage: 'zh-CN' } } as never })
   useEditorStore.setState({ tabs: [], activeTabId: null, draftLedgers: {} })
 })
-afterEach(() => { clearProjectCustomPrompts(); vi.restoreAllMocks(); vi.unstubAllGlobals(); useProjectStore.setState({ currentProject: null }) })
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); useProjectStore.setState({ currentProject: null }) })
 
 describe('review/revision consumers using the main contract (synthetic transport)', () => {
   it.each(['refine-draft', 'refine-from-review'] as const)('saves and reopens complete overlength %s with one notice and no generation on replay', async operation => {
@@ -202,7 +205,9 @@ describe('review/revision consumers using the main contract (synthetic transport
     const project = useProjectStore.getState().currentProject!
     useProjectStore.setState({ currentProject: { ...project, novelConfig: { ...project.novelConfig, writingLanguage: language } } })
     for (const operation of ['review-chapter', 'refine-from-review', 'recheck'] as const) {
-      clearProjectCustomPrompts()
+      opened += 1
+      session = { ...session, leaseId: `review-epoch-${opened}` }
+      useProjectStore.setState({ currentProject: { ...useProjectStore.getState().currentProject!, sessionLease: session.leaseId } })
       const f = setup([{ content: operation === 'refine-from-review' ? revised : review, finishReason: 'stop' }])
       f.args.context.writingLanguage = language
       const original = f.fixture.invoke.bind(f.fixture)
@@ -459,7 +464,7 @@ describe('review/revision consumers using the main contract (synthetic transport
     const load = vi.spyOn(ipcPromptPersistence, 'loadProject').mockResolvedValue({ templates: [template], diagnostics: [] })
     await f.command('refine-from-review').execute(f.args)
     expect(load).toHaveBeenCalledWith(session)
-    expect(getPromptSource('refine_from_review', session)).toBe('project')
+    expect((await promptCatalog.resolve('refine_from_review', session, 'zh-CN'))?.source).toBe('project')
     const messages = f.provider.mock.calls[0]![0]
     expect(messages.find(message => message.role === 'system')!.content).toContain('CUSTOM_REVIEW_ROLE')
     const prompt = messages.find(message => message.role === 'user')!.content
@@ -506,7 +511,6 @@ describe('review/revision consumers using the main contract (synthetic transport
       expect(f.fixture.materialDecisions[0]?.promptHash).toBe(hash(userPrompt))
       expect(f.fixture.materialDecisions[0]?.coverage.complete).toBe(true)
       if (operation === 'refine-from-review') {
-        // The material authority is the persisted human-confirmation row (10), not its original AI review (9).
         expect(f.fixture.materialDecisions[0]?.included.map(item => item.sourceId)).toEqual(['author:required', 'review:confirmed:10'])
         expect(f.fixture.materialDecisions[0]?.included.map(item => item.revision)).toEqual([1, 10])
       } else {
@@ -564,7 +568,6 @@ describe('review/revision consumers using the main contract (synthetic transport
     expect(f.fixture.calls.find(c => c.channel === 'review-revision:commit-revision')!.args[0]).toEqual({
       contextId: 'fixture-context', handle: f.args.context.mainGenerationRunHandle, expectedCompositionHash: hash(revised),
     })
-    expect(f.fixture.calls.some(c => c.channel === 'db:revision-replace-pending')).toBe(false)
     expect(result).toBe(f.fixture.recovery!.saved!.content)
     expect(f.writes()).toBe(1)
   })
@@ -662,7 +665,7 @@ describe('review/revision consumers using the main contract (synthetic transport
     await expect(command.execute(f.args)).rejects.toThrow('synthetic storage failed')
     const firstRequest = structuredClone(f.fixture.calls.find(c => c.channel.startsWith('review-revision:commit-'))!.args[0])
     const artifact = f.fixture.recovery!.latestArtifact
-    clearProjectCustomPrompts()
+    vi.spyOn(promptCatalog, 'resolve').mockRejectedValue(new Error('template unavailable after generation'))
     f.invoke.mockImplementation(async (channel, ...args) => {
       if (channel.startsWith('prompt:') || channel.startsWith('fs:')) throw new Error('template unavailable after generation')
       return f.fixture.invoke(channel, ...args)
@@ -789,7 +792,6 @@ describe('review/revision consumers using the main contract (synthetic transport
 
   it.each(['refine-draft', 'refine-from-review'] as const)(
     'does not turn the first-run integrity rejection of a stop revision into a saved revision when %s resumes', async operation => {
-      // Long enough and different from the source, but the same long paragraph appears twice.
       const paragraph = '修订后的长段落逐字重复。'.repeat(12)
       const duplicated = `${paragraph}\n\n${paragraph}`
       const f = setup([{ content: duplicated, finishReason: 'stop' }])
