@@ -1233,7 +1233,7 @@ describe('保存此章被主进程拒绝时按界面语言说明（#939）', () 
   it.each([
     ['zh-CN', '保存此章', '保存失败'],
     ['en-US', 'Save chapter', 'Could not save the blueprint.'],
-    ['ja-JP', 'Save chapter', 'ブループリントを保存できませんでした。'],
+    ['ja-JP', 'この章を保存', 'ブループリントを保存できませんでした。'],
   ] as const)('%s', async (locale, saveLabel, summary) => {
     useLocaleStore.setState({ interfaceLocale: locale, locale: locale === 'zh-CN' ? 'zh-CN' : 'en-US' })
     try {
