@@ -98,7 +98,7 @@ export async function guardDirectoryGeneration(
   const checkHasContent = (text: string | null | undefined) => text && text.length > 50 && !text.includes('> 待生成')
 
   const premiseMissing = !core || !checkHasContent(core.premise)
-  if (!core || !checkHasContent(core.charactersArch)) missing.push(ARCH_STEP_NAMES.characters)
+  if (!core || !checkHasContent(core.charactersArch)) missing.push([ARCH_STEP_NAMES.characters[0], ARCH_STEP_NAMES.characters[1]])
   if (!core || !checkHasContent(core.worldbuilding)) missing.push(['世界观', 'Worldbuilding'])
   if (!core || !checkHasContent(core.synopsis)) missing.push(['情节大纲', 'Plot outline'])
 

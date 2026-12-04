@@ -30,13 +30,13 @@ export function judgeArchCore(
 
 const ARCH_STEP_ORDER: ArchStepKey[] = ['premise', 'characters', 'worldbuilding', 'synopsis']
 
-const [castZh, castEn] = runStepCopy('architecture.characters')
+const [castZh, castEn, castJa] = runStepCopy('architecture.characters')
 
-export const ARCH_STEP_NAMES: Record<ArchStepKey, readonly [string, string]> = {
-  premise: ['故事前提', 'Premise'],
-  characters: [castZh, castEn],
-  worldbuilding: ['世界观', 'World'],
-  synopsis: ['情节大纲', 'Outline'],
+export const ARCH_STEP_NAMES: Record<ArchStepKey, readonly [string, string, string]> = {
+  premise: ['故事前提', 'Premise', '物語の前提'],
+  characters: [castZh, castEn, castJa],
+  worldbuilding: ['世界观', 'World', '世界観'],
+  synopsis: ['情节大纲', 'Outline', 'プロットアウトライン'],
 }
 
 export function createDefaultArchitectureSelection(

@@ -176,7 +176,7 @@ describe('ArchFileViewer locale', () => {
 
   it.each([
     ['zh-CN', '保存（Cmd+S）', '没能保存架构文件，请再试一次。', '保存失败', '有未保存的修改'],
-    ['ja-JP', 'Save (Cmd+S)', '物語の構成の保存に失敗しました。もう一度お試しください。', 'Save failed', 'Unsaved changes'],
+    ['ja-JP', '保存（Cmd+S）', '物語の構成の保存に失敗しました。もう一度お試しください。', '保存に失敗しました。', '未保存の変更があります'],
   ] as const)('reports a rejected save without clearing the draft and rejects exit-save (%s)', async (locale, title, expected, failed, unsaved) => {
     useLocaleStore.setState({ interfaceLocale: locale, locale: locale === 'ja-JP' ? 'en-US' : 'zh-CN' })
     const errorToast = vi.spyOn(toast, 'error').mockImplementation(() => {})
