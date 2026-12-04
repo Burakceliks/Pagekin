@@ -10,9 +10,6 @@ import { POST_PROCESS_INTERRUPTED, describeFinalizationStepError, planFinalizati
 import { runPostProcessPipeline } from '../workflow-utils'
 import { expectFailedWith, shownFailure } from '../../../stores/__tests__/run-failure-expect'
 
-// #587 第三轮：包装层只因「取消已请求」就把任何错误改写成取消，store 便把真实失败记成已取消。
-// 这里走真实的包装（callLLMResult、withRetry 与后处理流水线）和真实的 store，看作者最后看到的运行状态。
-
 const projectPath = 'C:\\cancel-window'
 const RUN_ID = 'cancel-window-run'
 const session = { projectId: 'cancel-window', leaseId: 'lease-cancel-window', projectPath }
@@ -54,7 +51,6 @@ beforeEach(() => {
   vi.stubGlobal('window', { aiNovelAPI: { invoke, on: vi.fn(() => () => {}), once: vi.fn() } })
   useWorkflowStore.setState({
     activeRuns: [], history: [], globalLogs: [], waitingRuns: {},
-    currentRun: null, waitingForConfirm: false, waitingAfterStepIndex: -1,
   })
   useProjectStore.setState({
     currentProject: { id: session.projectId, name: '取消窗口', path: projectPath, sessionLease: session.leaseId, novelConfig: {} } as never,
@@ -89,7 +85,6 @@ class OneCompletionCommand extends BaseWorkflowCommand<string> {
 
 function sessionThat(complete: GenerationSession['complete']): WorkflowGenerationRuntimeDependencies {
   const generation: GenerationSession = {
-    budget: { maxAttempts: 1, maxRequestedOutputTokens: 1024, maxRequestedOutputTokensPerAttempt: 1024, deadlineAt: Date.now() + 60_000 },
     complete,
   }
   return {
@@ -134,7 +129,6 @@ class BoundedCommand extends BaseWorkflowCommand<string> {
   }
 }
 
-// 主进程把失败写进收据后照常返回结果，不抛错；取消截断的请求同样返回，只是收据里没有失败码（主进程不把取消码交给渲染端）。
 function returnedIncomplete(failureCode?: 'GENERATION_STORAGE_FAILED' | 'ROOT_BUDGET_EXHAUSTED') {
   return { status: 'incomplete', content: '第 5 章写到一半', finishReason: 'error',
     receipt: { purpose: 'workflow', ...(failureCode ? { failureCode } : {}) } } as unknown as Awaited<ReturnType<GenerationSession['complete']>>

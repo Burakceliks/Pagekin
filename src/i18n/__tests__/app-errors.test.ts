@@ -322,7 +322,7 @@ describe('import generation stops (#537)', () => {
   })
 
   const nextStep = { 'zh-CN': /在导入对话框里点「继续导入」.*已提交的批次不会重做/u, 'en-US': /choose Continue import in the import dialog.*batches already committed are not redone/u } as const
-  const blocked = ['GENERATION_DISPATCH_BLOCKED', 'GENERATION_DIRECTORY_CONTINUATION_BLOCKED', 'GENERATION_PARENT_INVALID'] as const
+  const blocked = ['GENERATION_DISPATCH_BLOCKED', 'GENERATION_PARENT_INVALID'] as const
 
   it.each(['zh-CN', 'en-US'] as const)('tells a request limit, an active-time stop and a blocked generation apart in %s, without codes, and names the only way to finish', locale => {
     const requestLimit = failureText(shown(locale), importStopFailure('ROOT_BUDGET_EXHAUSTED'))
@@ -348,15 +348,17 @@ describe('import generation stops (#537)', () => {
     expect(failureText(shown('en-US'), importStopFailure('ROOT_BUDGET_EXHAUSTED'))).toMatch(/^This import reached its limit on model requests or running time/u)
   })
 
-  it.each(['zh-CN', 'en-US'] as const)('tells an author-manuscript inference stop in %s what is saved and what the author can still do, without Start over', locale => {
+  it.each(['zh-CN', 'en-US'] as const)('tells an author-manuscript inference stop in %s what is saved and that Continue import resumes it, without Start over', locale => {
     const stops: [string, boolean][] = [['ROOT_BUDGET_EXHAUSTED', false], ['ROOT_BUDGET_EXHAUSTED', true], ['GENERATION_DISPATCH_BLOCKED', false],
       ['GENERATION_STORAGE_FAILED', true], ['GENERATION_IMPORT_PREVIOUS_ATTEMPT_INCOMPLETE', false]]
-    const saved = { 'zh-CN': /原稿正文已经导入并保存，只是 AI 反推的设定、文风或蓝图没有做完/u, 'en-US': /manuscript text is imported and saved/u }[locale]
+    const saved = { 'zh-CN': /^原稿正文已保存，/u, 'en-US': /^Your manuscript text is saved, /u }[locale]
+    const resume = { 'zh-CN': /点「继续导入」.*或在设定页和蓝图页手动补齐。$/u, 'en-US': /Continue import in the import dialog.*or fill in the Setup and Blueprint pages yourself\.$/u }[locale]
     const startOver = { 'zh-CN': /重新开始/u, 'en-US': /Start over/u }[locale]
     for (const [code, inFlight] of stops) {
       const author = failureText(shown(locale), importStopFailure(code, inFlight, 'author-manuscript'))
       const reference = failureText(shown(locale), importStopFailure(code, inFlight))
       expect(author).toMatch(saved)
+      expect(author).toMatch(resume)
       expect(author).not.toMatch(startOver)
       expect(author).not.toMatch(/[A-Z]{3,}_[A-Z]/u)
       expect(reference).toMatch(nextStep[locale])
@@ -364,7 +366,7 @@ describe('import generation stops (#537)', () => {
     }
   })
 
-  it.each(['GENERATION_PROVIDER_FAILED', 'IMPORT_RUN_EXECUTION_STALE', 'DEADLINE_EXHAUSTED'])('leaves %s to the shared explanation', code => {
+  it.each(['GENERATION_PROVIDER_FAILED', 'IMPORT_RUN_EXECUTION_STALE', 'DEADLINE_EXHAUSTED', 'GENERATION_DIRECTORY_CONTINUATION_BLOCKED'])('leaves %s to the shared explanation', code => {
     expect(importStopFailure(code)).toBeUndefined()
   })
 
@@ -428,7 +430,7 @@ describe('日文界面的已登记错误', () => {
     expect(legacyImportFailureMessage(shown('ja-JP'), 'LEGACY_IMPORT_IO_FAILED'))
       .toMatch(/^何も取り込まれませんでした。元のファイルは変更されていません。[^ ]/u)
     expect(failureText(shown('ja-JP'), importStopFailure('GENERATION_STORAGE_FAILED', false, 'author-manuscript')))
-      .toMatch(/。原稿の本文は取り込まれ/u)
+      .toMatch(/保存できませんでした。ディスク/u)
     expect(displayedErrorMessage(shown('ja-JP'), 'PROJECT_NOT_OPEN')).toBe('先にプロジェクトを開いてください。')
     expect(displayedErrorMessage(shown('ja-JP'), '')).toBe(translate('ja-JP', 'error.unregisteredCode'))
   })

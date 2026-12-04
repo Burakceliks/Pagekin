@@ -20,7 +20,10 @@ function pairOf(call: ts.CallExpression): { zh: ts.Expression; en: ts.Expression
   const args = call.arguments
   if ((name === 'text' || name === 'uiText') && args.length === 2) return { zh: args[0], en: args[1] }
   if (name === 'workflowUiText' && args.length === 3) return { zh: args[1], en: args[2] }
-  if (name === 'note' && (args.length === 2 || args.length === 3)) return { zh: args[0], en: args[1], params: args[2] }
+  if (name === 'note') {
+    const params = args[2] && ts.isStringLiteralLike(args[2]) ? args[3] : args[2]
+    return { zh: args[0], en: args[1], params }
+  }
   return undefined
 }
 
@@ -49,7 +52,6 @@ function paramExpressions(params: ts.Expression | undefined): Map<string, string
   return map
 }
 
-/** 与 codemod.mjs 快照同一套写法：插值和参数统一成 ⟨表达式⟩。 */
 function normalized(node: ts.Expression, params: Map<string, string> | undefined): string {
   let text: string
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) text = node.text
@@ -90,6 +92,5 @@ it('架构线的失败说明与 master 逐字相同', () => {
     removed.set(keyOf(entry), left - 1)
     return false
   })
-  // 除了快照里登记的整句展开（restructured）和改写（reworded），其余失败说明都和 master 一字不差。
   expect(counted(currentCopy())).toEqual(counted([...kept, ...SNAPSHOT.addedRestructured, ...SNAPSHOT.addedReworded]))
 })

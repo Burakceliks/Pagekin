@@ -127,9 +127,7 @@ function ensureLedger(): void {
   `)
 }
 
-/** Atomic import seam for config, non-character architecture and roster facts. */
 export class ImportGlobalFactsRepository {
-  /** Historical ACK only: proves the saved operation, not the current project facts. */
   static readHistoricalCommittedOperation(operationId: string): ImportGlobalFactsReceipt | null {
     if (!operationId.trim()) throw new Error('IMPORT_GLOBAL_FACTS_OPERATION_INVALID')
     const db = getProjectDb()
@@ -142,7 +140,6 @@ export class ImportGlobalFactsRepository {
     return row ? parseReceipt(row) : null
   }
 
-  /** Read-only authoritative evidence for a previously committed import operation. */
   static getCommittedOperation(operationId: string): ImportGlobalFactsReceipt | null {
     if (!operationId.trim()) throw new Error('IMPORT_GLOBAL_FACTS_OPERATION_INVALID')
     const db = getProjectDb()

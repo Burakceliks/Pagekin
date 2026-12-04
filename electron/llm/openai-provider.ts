@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../src/shared/ignore-failure'
 import { InBandReasoningStream, ILLMProvider, LLMGenerateOptions, LLMResponse, LLMStreamOptions } from './provider.interface'
 import type { LLMFinishReason, ModelProfile, TokenUsage } from '../../src/shared/ipc-channels'
 import { resolveOpenAIChatCompletionsUrl } from './openai-compatible-endpoint'
@@ -21,11 +22,6 @@ function isOpencodeGoBaseUrl(baseUrl: string): boolean {
   }
 }
 
-// opencode Go requires a stable per-conversation session id for routing and
-// prompt caching. The caller supplies that conversation scope; a missing scope
-// degrades to a per-request id so one-off operations never share session
-// affinity with creative runs.
-
 type OutputTokenField = 'max_tokens' | 'max_completion_tokens'
 
 const acceptedOutputTokenFields = new Map<string, OutputTokenField>()
@@ -34,7 +30,6 @@ function upstreamRejectsOutputTokenField(responseBody: string, sent: OutputToken
   let error: { param?: unknown; code?: unknown; message?: unknown } | undefined
   try { error = JSON.parse(responseBody).error } catch { return false }
   const message = typeof error?.message === 'string' ? error.message : ''
-  // 拒收文案常把两个字段都写上（Use 'x' instead），排在前面的才是被拒的那个。
   const namesSentField = error?.param === sent || /max_(?:completion_)?tokens/u.exec(message)?.[0] === sent
   const complainsAboutValue = /value/iu.test(`${error?.code} ${message}`)
   return namesSentField && (error?.code === 'unsupported_parameter'
@@ -75,9 +70,6 @@ export class OpenAIProvider implements ILLMProvider {
       stream,
     }
 
-    // Temperature has already been resolved by generation-parameter-policy.
-    // Never fall back to model.temperature here: undefined is an intentional
-    // instruction to omit the field for provider/model combinations that own it.
     if (opts.temperature !== undefined) {
       body.temperature = opts.temperature
     }
@@ -89,7 +81,6 @@ export class OpenAIProvider implements ILLMProvider {
     if (opts.reasoning?.adapter === 'openai-thinking-budget' && !isNovelAI
       && resolveModelProfileReasoningMapping(model)?.adapter === 'openai-thinking-budget') {
       body.enable_thinking = opts.reasoning.thinkingBudget > 0
-      // A disabled request omits the numeric field: zero need not be a legal provider budget.
       if (opts.reasoning.thinkingBudget > 0) body.thinking_budget = opts.reasoning.thinkingBudget
     }
 
@@ -111,8 +102,6 @@ export class OpenAIProvider implements ILLMProvider {
       body.response_format = opts.responseFormat
     }
 
-    // The OpenAI streaming API only sends the final usage chunk when this is
-    // explicitly requested. Keep NovelAI's narrower compatibility payload.
     if (stream && !isNovelAI) {
       body.stream_options = { include_usage: true }
     }
@@ -444,8 +433,8 @@ export class OpenAIProvider implements ILLMProvider {
         fail(protocolError ?? (transport.networkFailure ? 'LLM_STREAM_NETWORK_FAILED' : 'LLM_STREAM_FAILED'))
       }
     } finally {
-      // Do not wait for a remote stream to settle before releasing the local task.
-      void reader?.cancel?.().catch(() => {})
+      const cancellation = reader?.cancel?.()
+      if (cancellation) void ignoreFailure('Failed to cancel OpenAI stream reader', () => cancellation)
       reader?.releaseLock?.()
     }
   }

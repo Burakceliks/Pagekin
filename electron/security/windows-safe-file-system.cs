@@ -58,6 +58,7 @@ namespace AiNovelSecureFs {
     private const int STATUS_BUFFER_OVERFLOW = unchecked((int)0x80000005);
     private const int STATUS_NO_MORE_FILES = unchecked((int)0x80000006);
     private const int STATUS_OBJECT_NAME_NOT_FOUND = unchecked((int)0xC0000034);
+    private const int STATUS_OBJECT_NAME_COLLISION = unchecked((int)0xC0000035);
     private const int STATUS_OBJECT_PATH_NOT_FOUND = unchecked((int)0xC000003A);
     private const int STATUS_REPARSE_POINT_ENCOUNTERED = unchecked((int)0xC000050B);
     private const int STATUS_REPARSE_POINT_NOT_RESOLVED = unchecked((int)0xC0000280);
@@ -207,6 +208,7 @@ namespace AiNovelSecureFs {
         throw new SecureFsException("SECURE_FS_NOT_FOUND");
       }
       if (status == STATUS_SHARING_VIOLATION) throw new SecureFsException("SECURE_FS_FILE_IN_USE");
+      if (status == STATUS_OBJECT_NAME_COLLISION) throw new SecureFsException("SECURE_FS_ALREADY_EXISTS");
       throw new SecureFsException("SECURE_FS_OPEN_FAILED");
     }
 
@@ -507,13 +509,32 @@ namespace AiNovelSecureFs {
       return prefix;
     }
 
-    private static void RenameIntoDirectory(IntPtr fileHandle, IntPtr parentDirectory, string targetName) {
+    public static void RenameWithoutReplacing(string rootPath, RootIdentity rootIdentity, string relativePath, string targetRelativePath) {
+      string[] source = RelativeSegments(relativePath);
+      string[] target = RelativeSegments(targetRelativePath);
+      if (source.Length == 0 || target.Length == 0) throw new SecureFsException("SECURE_FS_INVALID_PATH");
+      List<IntPtr> sourceDirectories = OpenDirectoryChain(rootPath, rootIdentity, Prefix(source), false, false);
+      List<IntPtr> targetDirectories = null;
+      IntPtr file = IntPtr.Zero;
+      try {
+        file = OpenFile(sourceDirectories[sourceDirectories.Count - 1], source[source.Length - 1],
+          DELETE | FILE_READ_ATTRIBUTES | SYNCHRONIZE, FILE_OPEN);
+        targetDirectories = OpenDirectoryChain(rootPath, rootIdentity, Prefix(target), false, true);
+        RenameIntoDirectory(file, targetDirectories[targetDirectories.Count - 1], target[target.Length - 1], false);
+      } finally {
+        CloseHandle(ref file);
+        if (targetDirectories != null) CloseDirectoryChain(targetDirectories);
+        CloseDirectoryChain(sourceDirectories);
+      }
+    }
+
+    private static void RenameIntoDirectory(IntPtr fileHandle, IntPtr parentDirectory, string targetName, bool replaceIfExists) {
       byte[] name = System.Text.Encoding.Unicode.GetBytes(targetName);
       int lengthOffset = (int)Marshal.OffsetOf(typeof(RenameInformationHeader), "FileNameLength") + sizeof(uint);
       IntPtr buffer = Marshal.AllocHGlobal(lengthOffset + name.Length);
       try {
         RenameInformationHeader header = new RenameInformationHeader {
-          ReplaceIfExists = 1,
+          ReplaceIfExists = (byte)(replaceIfExists ? 1 : 0),
           RootDirectory = parentDirectory,
           FileNameLength = checked((uint)name.Length),
         };
@@ -630,7 +651,7 @@ namespace AiNovelSecureFs {
         if (temporaryFile == null || temporaryFile.IsClosed || temporaryFile.IsInvalid) {
           throw new SecureFsException("SECURE_FS_WRITE_FAILED");
         }
-        RenameIntoDirectory(temporaryFile.DangerousGetHandle(), parentDirectory, targetName);
+        RenameIntoDirectory(temporaryFile.DangerousGetHandle(), parentDirectory, targetName, true);
         committed = true;
       }
 
@@ -881,6 +902,10 @@ namespace AiNovelSecureFs {
           }
           return;
         }
+        case "rename":
+          SecureHandleFileSystem.RenameWithoutReplacing(rootPath, rootIdentity, relativePath, Field(request, "targetRelativePath") as string);
+          Respond(output, Ok());
+          return;
         case "mkdir":
           SecureHandleFileSystem.MakeDirectory(rootPath, rootIdentity, relativePath);
           Respond(output, Ok());

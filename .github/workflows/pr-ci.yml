@@ -78,6 +78,8 @@ jobs:
     env:
       CI: 'true'
       TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+      # D: 为 ReFS 时原生 realpath 把硬链接解析回 store，tsc 找不到相邻依赖，故用 copy（#1009）。
+      pnpm_config_package_import_method: copy
 
     steps:
       - name: Check out source

@@ -79,15 +79,15 @@ function expectShown(shown, expected) {
 const win32 = { requires: { platform: 'win32' } }
 
 export const E763_SCENARIOS = {
-  'e763-gbk': { model: false, shell: 'stage', setup: seedStageSample, run: async context => expectShown(
+  'e763-gbk': { model: false, setup: seedStageSample, run: async context => expectShown(
     await chooseReference(context, writeFixture(context.roots, 'gbk-novel.txt', GBK_CHAPTER), 'e763-gbk'),
     '这个文件不是 UTF-8 编码的文本。请用文本编辑器另存为 UTF-8 后重新导入。',
   ) },
-  'e763-too-large': { model: false, shell: 'stage', setup: seedStageSample, run: async context => expectShown(
+  'e763-too-large': { model: false, setup: seedStageSample, run: async context => expectShown(
     await chooseReference(context, oversized(context.roots), 'e763-too-large'),
     '这个文件超过 64 MB，读不进来。请拆成几个小文件后重新导入。',
   ) },
-  'e763-denied': { ...win32, model: false, shell: 'stage', setup: seedStageSample, run: async context => {
+  'e763-denied': { ...win32, model: false, setup: seedStageSample, run: async context => {
     const file = writeFixture(context.roots, 'denied-novel.txt', UTF8_CHAPTER)
     const restore = denyRead(file)
     try {
@@ -99,7 +99,7 @@ export const E763_SCENARIOS = {
       restore()
     }
   } },
-  'e763-in-use': { ...win32, model: false, shell: 'stage', setup: seedStageSample, run: async context => {
+  'e763-in-use': { ...win32, model: false, setup: seedStageSample, run: async context => {
     const file = writeFixture(context.roots, 'held-novel.txt', UTF8_CHAPTER)
     const release = await holdExclusively(file)
     try {

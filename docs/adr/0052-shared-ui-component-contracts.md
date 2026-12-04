@@ -8,7 +8,7 @@
 
 ## 决定
 
-菜单、弹层与危险确认这类组件内浮层 Portal 到最近的 .paper-ink 根，取纸墨令牌与深色主题，不被滚动容器裁切；命令式弹窗与通知例外，它们挂在 body 下自带 .paper-ink 的共享宿主（ink-overlay）里，由宿主跟随主题并负责 .pi-prompt-layer 的叠放。受控打开的对话框自己记下焦点并在关闭时还回去，不依赖 Radix 的 Trigger。键盘与读屏行为尽量由原生控件提供，需要自绘时按 aria-pressed、aria-current、aria-expanded 的约定表达，不只靠颜色区分。危险操作先确认，影响较小的就地确认，可撤销的不用危险色也不先确认。旧组件沿用的变体与颜色变量在渲染时由桥接层换成纸墨写法，新代码不再写旧变体。下面按文件列出各条口径。
+菜单、弹层与危险确认这类组件内浮层 Portal 到最近的 .paper-ink 根，取纸墨令牌与深色主题，不被滚动容器裁切；命令式弹窗与通知例外，它们挂在 body 下自带 .paper-ink 的共享宿主（ink-overlay）里，由宿主跟随主题并负责 .pi-prompt-layer 的叠放。受控打开的对话框自己记下焦点并在关闭时还回去，不依赖 Radix 的 Trigger。键盘与读屏行为尽量由原生控件提供，需要自绘时按 aria-pressed、aria-current、aria-expanded 的约定表达，不只靠颜色区分。危险操作先确认，影响较小的就地确认，可撤销的不用危险色也不先确认。组件直接读纸墨令牌，旧颜色变量 --color-* 不再桥接到纸墨令牌，新代码不写旧变体与旧颜色变量。下面按文件列出各条口径。
 
 ## 界面组件口径（注释清理 #852 第 5 个 PR，src/components）
 
@@ -71,7 +71,7 @@
 
 ### `src/components/settings/PromptSettings.tsx`
 
-- 强制刷新用（保存/恢复后 getPromptSource 的结果会变）
+- 保存、恢复默认后重新调用 `promptCatalog.list`，条目按新结果同步编辑框；读取在布局阶段发起并同步提交，缓存已热时首帧就是最终内容（#883）。
 
 ### `src/components/stage/InkDialog.tsx`
 
@@ -219,3 +219,53 @@
 ### `src/components/ui/use-paper-ink-root.ts`
 
 - `usePaperInkRoot`：浮层（菜单、弹层、危险确认）Portal 的目标：离挂载点最近的 .paper-ink 根。 挂到 body 会脱离纸墨令牌与深色作用域；留在原处会被滚动容器裁切， 也会被带 transform、filter、contain 的祖先改掉 fixed 定位与层叠。 返回 undefined 表示尚未挂载，null 表示不在纸墨作用域内。
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/components/dialogs/ClearProjectDataDialog.tsx`
+
+- `inkRoot`：挂在外壳的 .paper-ink 下，走标准危险确认
+
+### `src/components/editor/CodeMirrorEditor.tsx`
+
+- 选区工具条：纸墨浮层，自带纸墨令牌与深浅色
+
+### `src/components/settings/ModelForm.tsx`
+
+- 手动刷新时旧列表留在原处（暂不可点），拿到结果再替换。
+
+### `src/components/stage/run/ImportSuggestions.tsx`
+
+- 展开后内容不再溢出，这时重测会让按钮消失、收不回来，所以只在收起时测量。
+
+### `src/components/stage/run/RunCard.tsx`
+
+- `StepOutput`：输出框贴着底部时随新内容滚动；作者往上翻看时不打断。
+
+### `src/components/stage/setup/StageSetup.tsx`
+
+- `DisabledReason`：不可用按钮的原因藏在旁边，读屏用户聚焦按钮时能听到；看得见的原因在页面别处（缺模型提示条、必填标记）。
+
+### `src/components/stage/trash/TrashDialog.tsx`
+
+- 放在回收站对话框里面：Radix 只把 React 树里嵌套的对话框当作上一层，平级的会被外层挡住点击。
+
+### `src/components/ui/ToastStack.tsx`
+
+- `ToastTone`：toast.* 与 actionToast.* 共用的提示栈：右下角一列，新的在下；鼠标停在栈上时所有计时暂停。 两个公共 API 的签名不变，只是往这里推条目。每条一到就露面，没有暗处排队： 常驻、出错与带动作的通知从不让位，4 条上限只约束普通通知，超出时按 yieldRank 把已有的普通通知挤掉（播退场后拿掉）。 同一句话再来一次不新起一条，原来那条重新计时。
+- `message`：调用方写的整段消息；第一个空行之前是标题，之后是说明。
+- `duration`：毫秒；0 表示不自动消失。
+- `onDismiss`：这条离开时（到时、点关闭、点动作或被挤掉）调一次。
+- `postedAt`：推入或被同一句话刷新的时刻。暂停期间已超过时长的算已过期。
+- `lastTops`：每次改栈之前卡片在屏幕上的位置（含正在进行的位移），重排后从这里补间到新位置。
+- 宿主被移走后旧栈不能留着：它的计时器会替新栈关掉条目
+- `isPinned`：常驻的「发现新版本」被挤掉后不会再弹，出错与动作没处找回，所以这三种不让位。
+- `yieldRank`：普通通知超出上限时谁先让位，数小的先走：已过期，再是完成与信息，再是提醒。
+- `pushToast`：推入一条通知，返回关闭它的函数。
+- `ordinary`：新来的这条一定露面、不当受害者，它与不让位的各占一个名额，剩下的才留给已有的普通通知
+- `keepToastStackClickable`：对话框开着时点通知不能被当成「点外部」而关掉对话框。
+- `measureOverflow`：栈高过上限才改成滚动容器，平时 overflow 保持 visible，不裁卡片投影；刚变成可滚动或来了新的一条时滚到底让最新的露面。 按布局高度量，不用 scrollHeight：进场与 FLIP 的位移也算进 scrollHeight，一条通知进场时就会误判。 滚动条占走的宽度挪到栈右侧的留白里，卡片不跟着左移。
+- 关掉最后一条时指针下已没有元素，mouseleave 不一定触发
+- 增删一条时其余卡片从旧位置滑到新位置（FLIP）。只借用 CSS 的 transform 过渡，所以可打断，减少动态效果时也随之关掉
+- 缩窗时栈的上限跟着变矮，条目没变也要重新判断
+- 模态的滚动锁在 document 上拦掉锁外的滚轮与触摸滚动；栈画在模态之上，滚动不该被锁，在冒泡到 document 之前截住

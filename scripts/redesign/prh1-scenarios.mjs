@@ -24,7 +24,7 @@ async function switchToEnglish(context) {
 }
 
 export const PRH1_SCENARIOS = {
-  'prh1-merge-failure-en': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
+  'prh1-merge-failure-en': { model: true, setup: seedStageSample, run: async context => {
     const { app, page, fake, shoot } = context
     fake.replyReview(prompt => prompt.includes('【已确认纳入本次修稿的审稿项】') ? REVISED : null)
     await chapterView.open(page, 4)
@@ -63,10 +63,29 @@ export const PRH1_SCENARIOS = {
   } },
 
   // 夹具用缺字段而非坏 JSON：坏 JSON 在主进程先失败，到不了渲染端诊断。
-  'prh1-prompt-unreadable-en': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
+  'prh1-prompt-unreadable-en': { model: true, setup: seedStageSample, run: async context => {
     const dir = join(context.samplePath, '.ai-novel', 'prompts')
     await mkdir(dir, { recursive: true })
     await writeFile(join(dir, 'consistency_check.json'), JSON.stringify({ key: 'consistency_check' }))
+    await switchToEnglish(context)
+    const shown = context.page
+    await flow(shown).getByRole('button', { name: /^4\D/u }).first().click()
+    await shown.getByRole('button', { name: 'AI review', exact: true }).click()
+    const reason = shown.getByText(/The prompt file "consistency_check\.zh-CN\.json" cannot be read or is malformed/u).first()
+    await reason.waitFor({ state: 'visible', timeout: 90_000 })
+    await shown.waitForTimeout(400)
+    const notice = await reason.innerText()
+    const page = await shown.locator('body').innerText()
+    await context.shoot('prh1-prompt-unreadable-en')
+    assert.match(notice, /consistency_check\.zh-CN\.json/u, '说明里指出规整后的文件')
+    assert.doesNotMatch(page, RAW_PARSER, '界面任何地方都不露解析器原文')
+    return { notice }
+  } },
+
+  'prh1-prompt-bad-json-en': { model: true, setup: seedStageSample, run: async context => {
+    const dir = join(context.samplePath, '.ai-novel', 'prompts')
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'consistency_check.json'), '{"key": "consistency_check",')
     await switchToEnglish(context)
     const shown = context.page
     await flow(shown).getByRole('button', { name: /^4\D/u }).first().click()
@@ -76,28 +95,9 @@ export const PRH1_SCENARIOS = {
     await shown.waitForTimeout(400)
     const notice = await reason.innerText()
     const page = await shown.locator('body').innerText()
-    await context.shoot('prh1-prompt-unreadable-en')
-    assert.match(notice, /consistency_check\.json/u, '说明里指出是哪个文件')
-    assert.doesNotMatch(page, RAW_PARSER, '界面任何地方都不露解析器原文')
-    return { notice }
-  } },
-
-  // 坏 JSON 在主进程生成准入时先失败；抛出过 IPC 只带码，所以说明指到「提示词模板」，不带文件名（#935）。
-  'prh1-prompt-bad-json-en': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
-    const dir = join(context.samplePath, '.ai-novel', 'prompts')
-    await mkdir(dir, { recursive: true })
-    await writeFile(join(dir, 'consistency_check.json'), '{"key": "consistency_check",')
-    await switchToEnglish(context)
-    const shown = context.page
-    await flow(shown).getByRole('button', { name: /^4\D/u }).first().click()
-    await shown.getByRole('button', { name: 'AI review', exact: true }).click()
-    const reason = shown.getByText(/cannot be read or is malformed/u).first()
-    await reason.waitFor({ state: 'visible', timeout: 90_000 })
-    await shown.waitForTimeout(400)
-    const notice = await reason.innerText()
-    const page = await shown.locator('body').innerText()
     await context.shoot('prh1-prompt-bad-json-en')
     assert.match(notice, /Prompt templates/u, '说明指到「提示词模板」')
+    assert.match(notice, /consistency_check\.json/u, '主进程侧的说明也指出是哪个文件')
     assert.doesNotMatch(page, RAW_PARSER, '界面任何地方都不露解析器原文')
     assert.doesNotMatch(page, /GENERATION_PROMPT_INVALID|PROMPT_FILE_UNREADABLE/u, '不露码')
     return { notice }

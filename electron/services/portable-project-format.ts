@@ -8,7 +8,6 @@ import fieldPolicyDocument from './portable-project-field-policy.json'
 
 export const PORTABLE_PROJECT_FORMAT_VERSION = 1 as const
 export const PORTABLE_SOURCE_SCHEMA_VERSION = 12 as const
-/** 可恢复的旧包版本：v1.2.0-Preview 到 v1.4.0 导出的是 7，之后到 M08 之前是 8。 */
 export const PORTABLE_READABLE_SOURCE_SCHEMA_VERSIONS = Object.freeze([7, 8, 9, 10, 11, PORTABLE_SOURCE_SCHEMA_VERSION] as const)
 export type PortableSourceSchemaVersion = typeof PORTABLE_READABLE_SOURCE_SCHEMA_VERSIONS[number]
 
@@ -76,7 +75,6 @@ function loadFieldPolicy(): ReadonlyMap<string, PortableFieldPolicy> {
 
 const fieldPolicy = loadFieldPolicy()
 
-/** Unknown fields fail closed. Callers must obey the returned validator/consumer instead of copying opaque JSON. */
 export function getPortableFieldPolicy(table: string, field: string): PortableFieldPolicy {
   return fieldPolicy.get(`${table}.${field}`) ?? formatError('PORTABLE_SCHEMA_UNSUPPORTED')
 }
@@ -97,12 +95,6 @@ const fieldsAddedAfter: Readonly<Record<PortableSourceSchemaVersion, ReadonlySet
   12: new Set(),
 }
 
-/**
- * Read-only bidirectional schema gate. sqlite_* implementation objects are deliberately outside the portable contract.
- * Views carry no data; only M07's live views are admitted, and verifySchema's fingerprint pins their exact SQL.
- * A schema-7 source predates M07: no views, the managed tables under their original names, and none of M07's drafts columns.
- * 字段策略在所有版本里都按原名登记受管表（drafts，不是 drafts_all）。
- */
 export function assertPortableSourceSchema(database: Database.Database,
   version: PortableSourceSchemaVersion = PORTABLE_SOURCE_SCHEMA_VERSION,
   acceptedReviewCycleFailures?: AcceptedReviewCycleFailures): { tables: number; fields: number } {
@@ -112,7 +104,6 @@ export function assertPortableSourceSchema(database: Database.Database,
 
 const UNSUPPORTED_EXPORT_SOURCE = new Set(['UNRECOGNIZED_SCHEMA', 'NEWER_SCHEMA_READ_ONLY', 'SCHEMA_VERSION_MISMATCH'])
 
-/** 导出的源库：版本不对报不支持；库损坏、审修循环验不过照迁移通道原样报出错误码和章节。 */
 export function assertPortableExportSource(database: Database.Database,
   acceptedReviewCycleFailures: AcceptedReviewCycleFailures): { tables: number; fields: number } {
   try { verifyPortableSource(database, PORTABLE_SOURCE_SCHEMA_VERSION, acceptedReviewCycleFailures) }
@@ -252,7 +243,6 @@ function identifier(value: unknown): string {
   return value
 }
 
-// 稿件名恢复后只落在项目根的直接子级，不是存档条目；不做 NFKC，全角「？：」是合法文件名。空串表示没有稿件。
 export function assertManuscriptFileName(value: string): void {
   if (value === '') return
   if (value === '.' || value === '..' || /[/\\:]/u.test(value)

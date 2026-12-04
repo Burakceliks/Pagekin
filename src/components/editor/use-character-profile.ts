@@ -12,11 +12,6 @@ import type { ProjectSessionContext } from '../../shared/ipc-channels'
 import type { SaveOutcome } from './save-feedback'
 import { displayedErrorMessage } from '../../i18n/app-errors'
 
-/**
- * 角色档案的数据与操作：当前选中的角色、保存（含退出时保存）、删除一位、删除全部、改字段与改名。
- * 确认由调用方负责（角色档案页用危险确认对话框）。调用方在弹出确认前用 beginDelete 冻结项目会话，
- * 确认期间换了项目时删除不会落到新项目上。
- */
 export function useCharacterProfile(projectKey: string) {
   const currentProject = useProjectStore(s => s.currentProject)
   const addLog = useWorkflowStore(s => s.addLog)
@@ -61,7 +56,6 @@ export function useCharacterProfile(projectKey: string) {
     ? formatRelationshipsForEditor(selectedCard.relationships, { locale, identities: characters })
     : ''
 
-  /** 删除前冻结项目会话；没有可删的角色或项目不匹配时为 null。 */
   const beginDelete = (scope: 'selected' | 'all') => {
     const projectSession = captureProjectSession(currentProject)
     if (!projectSession || !isProjectSessionPath(projectSession, projectKey)) return null
@@ -69,7 +63,6 @@ export function useCharacterProfile(projectKey: string) {
     return dataReady && characters.length > 0 ? projectSession : null
   }
 
-  /** 删除选中的角色；调用前已由作者确认。 */
   const deleteSelected = async (projectSession: ProjectSessionContext) => {
     if (!isProjectSessionCurrent(projectSession)) return
     const deleted = await deleteCharacter(selectedId!, projectKey)
@@ -121,7 +114,6 @@ export function useCharacterProfile(projectKey: string) {
     })
   }, [projectKey])
 
-  /** 删除全部角色与关系；调用前已由作者确认。 */
   const deleteAll = async (projectSession: ProjectSessionContext) => {
     if (!isProjectSessionCurrent(projectSession)) return
     const cleared = await clearAllCharacters(projectKey, projectSession)

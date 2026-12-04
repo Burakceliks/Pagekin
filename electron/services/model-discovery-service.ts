@@ -65,7 +65,6 @@ function resolveGeminiModelsUrl(baseUrl: string): string {
   return endpoint.toString()
 }
 
-/** Anthropic Models API：GET {base}/v1/models，默认每页 20 条，显式放宽到接口上限。 */
 function resolveAnthropicModelsUrl(baseUrl: string): string {
   const endpoint = new URL(baseUrl.trim())
   let configuredPath = endpoint.pathname.replace(/\/+$/u, '')
@@ -111,13 +110,11 @@ function ollamaRunningWindow(payload: Record<string, unknown>, modelName: string
   return windowTokens(running?.context_length)
 }
 
-/** 只认 Modelfile 设过的 num_ctx。model_info 里的 context_length 是模型架构上限，不是实际运行值。 */
 function ollamaConfiguredWindow(payload: Record<string, unknown>): number | undefined {
   const match = typeof payload.parameters === 'string' ? /^\s*num_ctx\s+(\d+)\s*$/mu.exec(payload.parameters) : null
   return match ? windowTokens(Number(match[1])) : undefined
 }
 
-/** 只认已加载实例的运行值。max_context_length 是模型上限，未加载时实际窗口未知。 */
 function lmStudioLoadedWindow(payload: Record<string, unknown>, modelName: string): number | undefined {
   for (const model of records(payload.models)) {
     const instances = records(model.loaded_instances)
@@ -190,22 +187,16 @@ function parseOpenAIModels(payload: unknown, credential: string): DiscoveredMode
   return models
 }
 
-/**
- * TTS、图像（Nano Banana）、转写、音乐（Lyria）、音频模型，以及电脑操作、深度研究、Antigravity 与机器人这类代理模型，
- * 在 models 接口里同样声明 generateContent，只能按 Google 的命名区分；它们不是用来写正文的。
- */
 const GEMINI_NON_WRITING_MODEL = /(?:^|[-_.])(?:tts|image|live|transcribe|audio|lyria|nano-banana|computer-use|deep-research|antigravity|robotics)(?:$|[-_.])/iu
 const OPENAI_COMPATIBLE_EMBEDDING_MODEL = /embed|bge/iu
 const OPENAI_COMPATIBLE_RERANK_MODEL = /rerank/iu
 
 function geminiModelServesPurpose(item: object, value: string, purpose: DiscoveryPurpose): boolean {
   const methods = (item as { supportedGenerationMethods?: unknown }).supportedGenerationMethods
-  // 自建网关可能不返回方法字段，这时无法判断用途，保留给作者自己选。
   if (Array.isArray(methods) && !methods.includes(purpose === 'embedding' ? 'embedContent' : 'generateContent')) return false
   return purpose === 'embedding' || !GEMINI_NON_WRITING_MODEL.test(value)
 }
 
-/** listed 是端点列出的模型数，用来区分「端点没有模型」和「没有适合当前用途的模型」。 */
 function parseGeminiModels(payload: unknown, credential: string, purpose: DiscoveryPurpose): { models: DiscoveredModel[], listed: number } | null {
   if (!payload || typeof payload !== 'object' || !Array.isArray((payload as { models?: unknown }).models)) {
     return null
@@ -231,7 +222,6 @@ function parseGeminiModels(payload: unknown, credential: string, purpose: Discov
   return { models, listed: seenValues.size }
 }
 
-/** Anthropic Models 的返回形如 {data: [{id, display_name}]}；只认声明过的文本字段。 */
 function parseAnthropicModels(payload: unknown, credential: string): { models: DiscoveredModel[], listed: number } | null {
   if (!payload || typeof payload !== 'object' || !Array.isArray((payload as { data?: unknown }).data)) {
     return null
@@ -255,14 +245,9 @@ function parseAnthropicModels(payload: unknown, credential: string): { models: D
   return { models, listed: seenValues.size }
 }
 
-/**
- * Main-process model discovery boundary. The current form reaches this trusted
- * boundary without being saved, and provider details are reduced to a fixed result.
- */
 export class ModelDiscoveryService {
   constructor(private readonly dependencies: ModelDiscoveryServiceDependencies = {}) {}
 
-  /** 读失败有意不外抛、不弹错，由 resolveContextWindow 兜底。 */
   async discoverLocalContextWindow(model: LocalContextWindowRequest): Promise<number | null> {
     if (model.protocol !== 'openai' || !isLocalModelEndpoint(model)) return null
     const abortController = new AbortController()
@@ -312,7 +297,6 @@ export class ModelDiscoveryService {
             signal: abortController.signal,
             headers: {
               Accept: 'application/json',
-              // 与 AnthropicProvider 的生成请求同一套鉴权，只认 Bearer 的网关也能拉到列表。
               'x-api-key': model.apiKey,
               Authorization: `Bearer ${model.apiKey}`,
               'anthropic-version': '2023-06-01',
@@ -332,7 +316,6 @@ export class ModelDiscoveryService {
         const parsed = parseAnthropicModels(payload, model.apiKey)
         if (!parsed) return { success: false, reason: 'invalid_response' }
         if (parsed.listed === 0) return { success: false, reason: 'no_models' }
-        // Anthropic Messages 协议没有嵌入端点；列出的都是对话模型。
         if (purpose === 'embedding') return { success: false, reason: 'no_suitable_models' }
         return { success: true, models: parsed.models }
       }
@@ -400,7 +383,6 @@ export class ModelDiscoveryService {
       const models = parseOpenAIModels(payload, model.apiKey)
       if (!models) return { success: false, reason: 'invalid_response' }
       if (models.length === 0) return { success: false, reason: 'no_models' }
-      // OpenAI 兼容接口不说明模型用途，只能按名字把合用途的模型排前面。
       const fitsPurpose = model.purposes?.includes('rerank') ? OPENAI_COMPATIBLE_RERANK_MODEL
         : purpose === 'embedding' ? OPENAI_COMPATIBLE_EMBEDDING_MODEL : null
       if (!fitsPurpose) return { success: true, models }

@@ -27,7 +27,7 @@ async function recoveryCard(page) {
 }
 
 export const ERR903_SCENARIOS = {
-  'err903-blueprint-failure-recovery-kept': { model: true, shell: 'stage', setup: context => seedStageSample(context, { totalChapters: 16 }), run: async ({ page, shoot }) => {
+  'err903-blueprint-failure-recovery-kept': { model: true, setup: context => seedStageSample(context, { totalChapters: 16 }), run: async ({ page, shoot }) => {
     const notice = await failBlueprints(page)
     await shoot('err903-blueprint-failure-recovery-kept-notice')
     const cardShown = await recoveryCard(page)
@@ -36,7 +36,7 @@ export const ERR903_SCENARIOS = {
     assert.equal(notice, '原有蓝图未改动，已生成的内容存入了恢复稿。蓝图生成失败，可点「编辑恢复稿」或重新生成。')
     return { notice, cardShown }
   } },
-  'err903-blueprint-failure-nothing-kept': { model: true, shell: 'stage', setup: context => seedStageSample(context, { totalChapters: 16 }), run: async ({ page, fake, shoot }) => {
+  'err903-blueprint-failure-nothing-kept': { model: true, setup: context => seedStageSample(context, { totalChapters: 16 }), run: async ({ page, fake, shoot }) => {
     fake.setScenarioRequestHandler(request => {
       if (request.url !== '/v1/chat/completions') return false
       request.socket.destroy()
@@ -48,6 +48,7 @@ export const ERR903_SCENARIOS = {
     await shoot('err903-blueprint-failure-nothing-kept-card')
     assert.doesNotMatch(notice, /恢复稿/u, '没有生成出内容时不提恢复稿')
     assert.equal(notice, '原有蓝图未改动。蓝图生成失败，请点「AI 生成蓝图」重试。')
+    assert.equal(cardShown, false, '一章都没保住：蓝图页没有恢复稿卡片')
     return { notice, cardShown }
   } },
 }

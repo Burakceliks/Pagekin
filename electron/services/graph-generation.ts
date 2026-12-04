@@ -73,7 +73,6 @@ export class GraphGeneration {
       if (saved === undefined) continue
       if (!Array.isArray(saved) || saved.length > 8) throw new Error('GENERATION_GRAPH_EFFECT_INVALID')
       for (const effect of saved) {
-        // Saved indices used the original filtering projection; new adoption never uses it.
         const proof = this.proof(run, effect.artifact, true)
         if (effect.version !== 1 || proof.attemptId !== row.attempt_id || effect.contextHash !== textHash(JSON.stringify(context))
           || effect.index !== effect.receipt?.index || textHash(JSON.stringify(effect.receipt)) !== effect.receiptHash || effects.some(item => item.index === effect.index)) throw new Error('GENERATION_GRAPH_EFFECT_INVALID')
@@ -88,7 +87,6 @@ export class GraphGeneration {
     if (run.binding.sourceManifest.graphGenerationContext && this.effects(run).length) throw new Error('GENERATION_GRAPH_EFFECT_SEALED')
   }
   result(run: DurableGenerationRun, reference: GraphGenerationArtifact): GraphGenerationResult { return this.proof(run, reference).result }
-  /** Only existing, unchanged rows proven by this run's original artifact may be excluded from source comparison. */
   ownEventIds(run: DurableGenerationRun): number[] {
     return this.effects(run).flatMap(effect => {
       if (effect.kind !== 'event') return []
@@ -137,11 +135,9 @@ export class GraphGeneration {
   }
 }
 
-/** Binding rebuilds remove only effects already checked against both their immutable proof and actual current rows. */
 export function provenGraphOwnEventIds(db: Database.Database, context: GraphGenerationContext): number[] {
   if (context.kind !== 'event') return []
   const runs = new GenerationRunRepository(() => db)
-  // 绑定读不出的运行略过：它自己确认过的事件会被当成外部改动报冲突，不放行。
   const operations: readonly unknown[] = Object.values(graphGenerationOperations)
   const matches = runs.recognizedRuns(click => operations.includes(click.operation), binding => operations.includes(binding.sourceManifest?.operation))
     .filter(run => (run.binding.sourceManifest?.graphGenerationContext as { key?: unknown } | undefined)?.key === context.key)

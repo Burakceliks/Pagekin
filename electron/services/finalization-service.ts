@@ -17,7 +17,6 @@ import { PortableRuntimeFreezeError, readPortableRuntimeFreeze } from './portabl
 import type { Failure } from '../../src/shared/failure'
 
 export interface FinalizationRequest {
-  /** 已由 ProjectAccess 验证并 canonicalize 的项目根目录。 */
   projectRoot: string
   draftId: number
   chapterNumber: number
@@ -27,14 +26,12 @@ export interface FinalizationRequest {
 }
 
 export interface FinalizationRetryRequest {
-  /** 已由 ProjectAccess 验证并 canonicalize 的项目根目录。 */
   projectRoot: string
   finalizationId: string
 }
 
 export interface FinalizationResult {
   success: boolean
-  /** false 代表数据库事务从未提交；true 则数据库定稿事实已存在。 */
   committed: boolean
   finalizationId?: string
   contentHash?: string
@@ -91,10 +88,6 @@ function snapshotIntegrityError(record: FinalizationRecord): string | null {
     : 'FINALIZATION_SNAPSHOT_HASH_MISMATCH'
 }
 
-/**
- * 主进程定稿应用服务：SQLite transaction 是事实源，实体稿仅为可恢复投影。
- * retry 只接收 finalizationId，正文、标题和目标文件名都只从已提交 outbox 读取。
- */
 export class FinalizationService {
   private readonly createFinalizationId: () => string
   private readonly publisher: FinalizationPublisher
@@ -118,8 +111,6 @@ export class FinalizationService {
             error: 'FINALIZATION_COMMIT_CONFLICT',
           }
         }
-        // 上次响应可能在客户端收到前丢失。复用既有 finalizationId 与目标文件名，
-        // 而不是因新的 UUID 或文件碰撞创建第二次提交。
         return this.publishCommitted(request.projectRoot, existing)
       }
       const target = resolveManuscriptTarget({
@@ -127,7 +118,6 @@ export class FinalizationService {
         chapterNumber: request.chapterNumber,
         chapterTitle: request.chapterTitle,
         finalizationId,
-        // 删除清理还没记完的文件名不能用：续跑那次清理会把新发布的这份删掉。
         reserved: ChapterDeletionRepository.reservedManuscriptTargets(),
       })
       record = FinalizationRepository.commit({
@@ -202,11 +192,9 @@ export class FinalizationService {
         chapterTitle: record.chapterTitle,
         content: record.contentSnapshot,
       })
-      // 写实体稿期间换了作品：发布结果不记进另一部作品的库；原作品的 outbox 仍是待发布，重新打开后重试即可（同内容幂等）。
       assertRequiredExpectedProjectPath(getCurrentProjectPath(), projectRoot)
       return toResult(FinalizationRepository.markPublished(record.finalizationId), true)
     } catch (error) {
-      // committed: true 已表明定稿已提交、实体稿待发布，各显示处自己写这句；error 只带原因（错误码或系统报错）。
       const message = String(error)
       try {
         assertRequiredExpectedProjectPath(getCurrentProjectPath(), projectRoot)
@@ -217,7 +205,6 @@ export class FinalizationService {
         const pending = FinalizationRepository.markPublicationPending(record.finalizationId, message)
         return toResult(pending, false, message)
       } catch (markError) {
-        // outbox 在事务内已经以 pending 创建；即使补记错误失败，也不能把已提交事实伪装为回滚。
         console.error('[finalization] 实体稿待发布状态记录失败:', markError)
         return toResult(record, false, message)
       }

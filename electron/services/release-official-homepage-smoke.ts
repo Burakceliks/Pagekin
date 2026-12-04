@@ -86,8 +86,6 @@ function isHomepageResponse(value: unknown): value is { success: boolean; failur
 }
 
 async function invokeOfficialHomepageFromRenderer(window: OfficialHomepageSmokeWindow): Promise<{ success: boolean; failure?: { code?: unknown } }> {
-  // The string contains only the fixed no-argument trusted intent. The token,
-  // URL, and any arbitrary renderer data never cross this renderer boundary.
   const response = await window.webContents.executeJavaScript(
     "window.aiNovelAPI.invoke('official-homepage:open')",
     true,
@@ -96,12 +94,6 @@ async function invokeOfficialHomepageFromRenderer(window: OfficialHomepageSmokeW
   return response
 }
 
-/**
- * Runs from the packaged Electron main entry. It opens only a hidden local
- * document with the packaged preload bridge; `openExternal` is substituted at
- * the controller seam so this qualification cannot launch a browser or use a
- * network connection.
- */
 export async function runReleaseOfficialHomepageSmoke(
   token: string,
   dependencies: ReleaseOfficialHomepageSmokeDependencies,

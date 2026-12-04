@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../../shared/ignore-failure'
 import { useState } from 'react'
 import {
   Wrench,
@@ -94,7 +95,8 @@ export default function ToolCallBlock({ toolCall }: Props) {
             <div className="tool-call-result" style={{ position: 'relative' }}>
               {result}
               <button
-                onClick={() => navigator.clipboard.writeText(result).catch(() => {})}
+                onClick={() => ignoreFailure('copy tool result to clipboard failed', () =>
+                  navigator.clipboard.writeText(result))}
                 className="absolute top-1 right-1 text-[0.65rem] px-1.5 py-0.5 rounded transition-opacity opacity-0 hover:opacity-100"
                 style={{
                   backgroundColor: 'var(--color-hover)',

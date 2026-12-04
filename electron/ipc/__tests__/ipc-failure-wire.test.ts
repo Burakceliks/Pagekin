@@ -17,7 +17,6 @@ import type { Failure } from '../../../src/shared/failure'
 const RAW = "SqliteError: database is locked at C:\\Users\\writer\\Books\\A\\.ai-novel\\project.db"
 const zh = shown('zh-CN')
 
-/** 用 JSON 往返代替结构化克隆。 */
 async function received(returned: unknown, options: { bypassExit?: boolean } = {}): Promise<{ failure?: Failure }> {
   let wire = returned
   if (!options.bypassExit) {

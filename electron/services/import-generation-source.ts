@@ -7,7 +7,6 @@ import { ProjectCoreRepository } from '../repositories/project-core-repository'
 import { inNonceChain, type GenerationClick } from '../repositories/generation-run-index'
 
 export const IMPORT_STAGE_OPERATION = { global: 'import-global-facts', style: 'analyze-writing-style', blueprints: 'import-blueprints' } as const
-/** 跨记录认导入运行只看这个槽位的点击（ADR-0030）。 */
 export function importSlotClick(slot: ImportGenerationSlot): (click: GenerationClick) => boolean {
   const operation = IMPORT_STAGE_OPERATION[slot.stage], inChain = inNonceChain(`import:${importGenerationSlotKey(slot)}`)
   return click => click.operation === operation && inChain(click)
@@ -24,7 +23,6 @@ export function importGenerationSlotKey(slot: ImportGenerationSlot): string {
   validateImportGenerationSlot(slot)
   return textHash(JSON.stringify([slot.runId, slot.stage, slot.batchId]))
 }
-/** Read immutable import material from the captured database, not renderer samples. */
 export function captureImportGenerationContext(db: Database.Database, slot: ImportGenerationSlot): ImportGenerationContext {
   validateImportGenerationSlot(slot)
   const run = db.prepare('SELECT manifest_fingerprint,manifest_chapter_count,manifest_word_count FROM import_runs WHERE id=?').get(slot.runId) as {

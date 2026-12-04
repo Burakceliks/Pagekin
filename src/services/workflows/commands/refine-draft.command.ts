@@ -23,7 +23,6 @@ export interface RefineDraftParams extends ReviewRevisionCommandSource {
 
 export { reviewHistoryMaterials as refineHistoryMaterials } from './review-revision-materials'
 
-/** 下面的 render 把历史同时填进 global_summary 和 short_summary。 */
 const HISTORY_RENDERED_COPIES = 2
 
 export class RefineDraftCommand extends ReviewRevisionCommand {
@@ -43,17 +42,15 @@ export class RefineDraftCommand extends ReviewRevisionCommand {
     params.callbacks.log(workflowUiText(params.context, '正在精修章节...', 'Refining the chapter...'))
     const projectSession = requireWorkflowProjectSession(params.context)
     const template = await resolvePromptTemplate('refine_chapter', projectSession, language)
-    if (!template) throw authorError(params.context.interfaceLocale, { note: note('未找到修稿模板', 'The revision prompt template was not found.') })
+    if (!template) throw authorError(params.context.interfaceLocale, { note: note('未找到修稿模板', 'The revision prompt template was not found.', '改稿用のテンプレートが見つかりません。') })
     const blueprint = frozen.blueprints.find(item => item.chapterNumber === frozen.source.chapterNumber)
     const guidance = frozen.authorInputs.find(input => input.id === 'merged-guidance')?.text || frozen.config.globalGuidance || ''
     const userPrompt = frozen.authorInputs.find(input => input.id === 'user-prompt')?.text || ''
     const userPromptBlock = userPrompt.trim() ? promptLanguageText(language,
       `【用户额外修稿指导（最高优先级）】\n${userPrompt}`,
       `[Additional author revision guidance — highest priority]\n${userPrompt}`) : ''
-    // 与写稿/审稿路径同一套准入：定稿历史按身份整段纳入或整段省略，绝不无预算地整段拼接。
     const current = { projectId: projectSession.projectId, epoch: projectSession.leaseId }
     const render = (admitted: ReviewRevisionMaterialAdmission['admitted']) => {
-      // Render only admitted materials; the frozen source text is never truncated.
       const historySummary = admitted.filter(material => material.category === 'finalized-history').map(material => material.text).join('\n\n')
       const builder = new ChapterPromptBuilder(template, language)
         .withDraftContent(frozen.source.content)
@@ -82,7 +79,7 @@ export class RefineDraftCommand extends ReviewRevisionCommand {
       params.callbacks.log(workflowUiText(params.context,
         `  必需材料超出上下文容量（${error.decision.decision}）：${blocked}`,
         `  Required material exceeds the context capacity (${error.decision.decision}): ${blocked}`))
-      throw authorError(params.context.interfaceLocale, { note: note('本章修稿的必需材料超出上下文容量，已停止修稿。请精简相关作者材料或前驱后重试。', 'The required material for this revision exceeds the context capacity, so the revision stopped. Trim the required author material or predecessor and try again.') })
+      throw authorError(params.context.interfaceLocale, { note: note('本章修稿的必需材料超出上下文容量，已停止修稿。请精简相关作者材料或前驱后重试。', 'The required material for this revision exceeds the context capacity, so the revision stopped. Trim the required author material or predecessor and try again.', 'この章の改稿に必要な資料がモデルの入力上限を超えたため、改稿を停止しました。作者の資料や参照する前の本文を短くしてから、もう一度お試しください。') })
     }
     const { prompt, systemRole } = render(admission.admitted)
     await this.bindMaterialDecision(params, admission.decision, prompt)

@@ -54,7 +54,6 @@ function arrangeConfigGenerationJourney(responses: Array<{ content: string; fini
   const view: MainGenerationRunView = {
     handle: { projectId: project.id, epoch: project.sessionLease, rootActionId: '合成配置根', runId: '合成配置运行' },
     status: 'running', nonReplayable: false, artifacts: [],
-    budget: { maxAttempts: 32, maxRequestedOutputTokens: 2097152, maxRequestedOutputTokensPerAttempt: 32768, deadlineAt: 9999999999999 },
   }
   const executeMain = vi.fn(async (request: { handle: MainGenerationRunView['handle']; invocationNonce: string; task: GenerationTask }) => {
     assertSemanticGenerationTask(request.task)

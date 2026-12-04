@@ -10,7 +10,7 @@ import {
 import { structuredContractDiagnostic } from '../../shared/structured-contract-diagnostic'
 import type { WritingLanguage } from '../../shared/writing-language'
 import { errorCodeOf, isRegisteredErrorCode } from '../../i18n/app-errors'
-import { failureCode, note, type Failure } from '../../shared/failure'
+import { failureCode, failureOf, note, type Failure } from '../../shared/failure'
 import { isWorkflowCancellation, WorkflowCancelledError } from './workflow-cancellation'
 import {
   buildStructuredSyntaxRepairTask,
@@ -25,7 +25,6 @@ export interface StructuredBatchContract<TInput, TOutput> {
     items: readonly TInput[]
     validatedPrefix: readonly TOutput[]
   }): GenerationTask
-  /** Rebuilds one output-limited item from bounded domain facts; never receives partial output. */
   buildCompactSingleTask?(input: {
     item: TInput
     validatedPrefix: readonly TOutput[]
@@ -35,11 +34,6 @@ export interface StructuredBatchContract<TInput, TOutput> {
   outputKey(output: TOutput): StructuredItemKey
   decode(content: string): readonly TOutput[]
   validateItem(output: TOutput): string | undefined
-  /**
-   * Optional immutable, compact syntax-only repair evidence. It must carry
-   * every output field and exact coverage rule, but never the large source
-   * prose used to generate values.
-   */
   syntaxRepairContract?(input: { items: readonly TInput[] }): string
 }
 
@@ -53,9 +47,7 @@ export type StructuredGenerationFailureReason =
   | 'unknown'
 
 export interface StructuredBatchLimits {
-  /** Product/contract boundary for one semantic batch; never a model capability. */
   maxBatchItems: number
-  /** Total compact single-item attempts; each input key may consume at most one. */
   maxCompactSingleFallbacks?: number
 }
 
@@ -64,16 +56,13 @@ export interface StructuredBatchReceipt {
   splitCount: number
   requestedTokens: number
   attempts: readonly GenerationAttemptReceipt[]
-  /** Only fully validated responses; rejected, truncated and superseded attempts are excluded. */
-  acceptedArtifacts?: readonly { artifact: NonNullable<GenerationAttemptReceipt['visibleArtifact']>; itemKeys: readonly StructuredItemKey[] }[]
+  acceptedArtifacts: readonly { artifact: GenerationAttemptReceipt['visibleArtifact']; itemKeys: readonly StructuredItemKey[] }[]
   compactSingleFallbackCount?: number
 }
 
 export interface StructuredBatchFailure {
   code: 'generation_failed' | 'invalid_output' | 'limit_exceeded' | 'cancelled' | 'deadline'
-  /** 给作者看的说明与主进程的稳定错误码（预算用完、生成被阻断等）。 */
   failure: Failure
-  /** 只有中文的诊断原文，不给作者看。 */
   detail?: string
   reason?: StructuredGenerationFailureReason
     | 'missing_item'
@@ -93,7 +82,6 @@ export interface StructuredBatchFailure {
     actualCharacters?: number
     maxCharacters?: number
   }
-  /** 消费方原样抛出：服务商以上下文超长拒绝（保留登记的错误码），或取消造成的中止（保留取消身份）。 */
   terminal?: TerminalProviderFailureError | WorkflowCancelledError
 }
 
@@ -118,10 +106,10 @@ export interface StructuredBatchExecutor<TInput, TOutput> {
   }): Promise<StructuredBatchResult<TOutput>>
 }
 
-const CANCELLED = note('结构化生成已取消', 'Structured generation was cancelled.')
-const ITEM_INVALID = note('结构化输出项不符合合同', 'A structured output item does not match the contract.')
-const GENERATION_FAILED = note('结构化生成失败', 'Structured generation failed.')
-const DEADLINE = note('生成会话已超过截止时间。', 'The generation session ran past its time limit.')
+const CANCELLED = note('结构化生成已取消', 'Structured generation was cancelled.', '構造化データの生成をキャンセルしました。')
+const ITEM_INVALID = note('模型返回的内容格式不对', 'The model returned content in the wrong format.', '生成した項目が所定の形式に合っていません。')
+const GENERATION_FAILED = note('结构化生成失败', 'Structured generation failed.', '構造化データを生成できませんでした。')
+const DEADLINE = note('生成会话已超过截止时间。', 'The generation session ran past its time limit.', '生成の制限時間を超えました。')
 
 export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
   contract: StructuredBatchContract<TInput, TOutput>
@@ -136,7 +124,6 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
       super(failure.code)
     }
   }
-  /** 主进程阻断根时回执带的码（活动时长用完、写入失败），失败沿用这个码。 */
   const receiptStop = (receipt: GenerationAttemptReceipt): ExecutionFailure | undefined => {
     const code = receipt.failureCode
     if (code === 'ROOT_BUDGET_EXHAUSTED') return new ExecutionFailure({ code: 'deadline', reason: 'deadline', failure: { code } })
@@ -147,7 +134,7 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
   return {
     async execute(input) {
       const attemptReceipts: GenerationAttemptReceipt[] = []
-      const acceptedArtifacts: { artifact: NonNullable<GenerationAttemptReceipt['visibleArtifact']>; itemKeys: readonly StructuredItemKey[] }[] = []
+      const acceptedArtifacts: { artifact: GenerationAttemptReceipt['visibleArtifact']; itemKeys: readonly StructuredItemKey[] }[] = []
       const receipt: StructuredBatchReceipt = {
         calls: 0,
         splitCount: 0,
@@ -173,7 +160,7 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
           failure: {
             code: 'limit_exceeded',
             reason: 'invalid_limit',
-            failure: { note: note('结构化批次上限必须是正整数', 'The structured batch limit must be a positive integer.') },
+            failure: { note: note('结构化批次上限必须是正整数', 'The structured batch limit must be a positive integer.', '構造化データを一度に生成する件数の上限には、正の整数を指定してください。') },
           },
           receipt,
         }
@@ -186,7 +173,7 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
           failure: {
             code: 'limit_exceeded',
             reason: 'invalid_limit',
-            failure: { note: note('紧凑单项重建上限必须是非负整数', 'The compact single-item rebuild limit must be a non-negative integer.') },
+            failure: { note: note('紧凑单项重建上限必须是非负整数', 'The compact single-item rebuild limit must be a non-negative integer.', '簡略化したリクエストで 1 項目を再生成する回数の上限には、0 以上の整数を指定してください。') },
           },
           receipt,
         }
@@ -215,7 +202,7 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
             throw new ExecutionFailure({
               code: 'invalid_output',
               reason: 'invalid_item',
-              failure: { note: note('紧凑单项任务构建失败', 'Could not build the compact single-item task.') },
+              failure: { note: note('紧凑单项任务构建失败', 'Could not build the compact single-item task.', '1 項目を再生成するための簡略化したリクエストを作成できませんでした。') },
             })
           }
         } else {
@@ -234,8 +221,8 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
             code: 'invalid_output',
             reason: 'invalid_item',
             failure: { note: compact
-              ? note('紧凑单项任务必须请求 structured-data 输出', 'The compact single-item task must request structured-data output.')
-              : note('结构化批次合同必须请求 structured-data 输出', 'The structured batch contract must request structured-data output.') },
+              ? note('紧凑单项任务必须请求 structured-data 输出', 'The compact single-item task must request structured-data output.', '簡略化したリクエストで 1 項目を再生成するには、structured-data 形式の出力を指定してください。')
+              : note('结构化批次合同必须请求 structured-data 输出', 'The structured batch contract must request structured-data output.', '複数の項目をまとめて生成するには、structured-data 形式の出力を指定してください。') },
           })
         }
 
@@ -243,8 +230,6 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
         try {
           outcome = await session.complete(task, { signal: input.signal })
         } catch (error) {
-          // Electron may prefix an IPC error message. Only the main planner's
-          // bounded integer decision authorizes this pre-dispatch range split.
           const match = error instanceof Error ? /TASK_BUDGET_SCOPE_SPLIT_REQUIRED:(\d+)(?:\b|$)/u.exec(error.message) : null
           const selected = match ? Number(match[1]) : 0
           if (Number.isSafeInteger(selected) && selected > 0 && selected < items.length) {
@@ -300,7 +285,7 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
             throw new ExecutionFailure({
               code: reason === 'cancelled' ? 'cancelled' : 'generation_failed',
               reason,
-              failure: { note: note('结构化生成未正常完成', 'Structured generation did not finish normally.') },
+              failure: { note: note('结构化生成未正常完成', 'Structured generation did not finish normally.', '構造化データの生成が正常に完了しませんでした。') },
               detail: `结构化生成未正常完成：${outcome.finishReason}`,
             })
           }
@@ -308,7 +293,7 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
             throw new ExecutionFailure({
               code: 'limit_exceeded',
               reason: 'output_limit',
-              failure: { note: note('单项结构化输出达到模型输出上限，无法继续拆分', 'A single structured item reached the model output limit and cannot be split further.') },
+              failure: { note: note('单项结构化输出达到模型输出上限，无法继续拆分', 'A single structured item reached the model output limit and cannot be split further.', '1 項目だけでモデルの出力上限に達したため、これ以上分割できません。') },
             })
           }
           const midpoint = Math.floor(items.length / 2)
@@ -332,7 +317,7 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
             throw new ExecutionFailure({
               code: 'invalid_output',
               reason: 'malformed_output',
-              failure: { note: note('结构化语法修复合同构建失败', 'Could not build the structured syntax-repair contract.') },
+              failure: { note: note('结构化语法修复合同构建失败', 'Could not build the structured syntax-repair contract.', '構造化データの構文を修正するための指示を作成できませんでした。') },
             })
           }
           if (!repairUsed) {
@@ -361,7 +346,7 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
               throw new ExecutionFailure({
                 code: 'cancelled',
                 reason: 'cancelled',
-                failure: { note: note('结构化语法修复已取消', 'Structured syntax repair was cancelled.') },
+                failure: { note: note('结构化语法修复已取消', 'Structured syntax repair was cancelled.', '構造化データの構文修正をキャンセルしました。') },
               })
             }
             if (repaired.status === 'incomplete') {
@@ -382,7 +367,7 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
                 throw new ExecutionFailure({
                   code: 'limit_exceeded',
                   reason: 'output_limit',
-                  failure: { note: note('结构化语法修复达到模型输出上限', 'Structured syntax repair reached the model output limit.') },
+                  failure: { note: note('结构化语法修复达到模型输出上限', 'Structured syntax repair reached the model output limit.', '構造化データの構文修正中にモデルの出力上限に達しました。') },
                 })
               }
               const repairReason: StructuredGenerationFailureReason = repaired.finishReason === 'content_filter'
@@ -393,7 +378,7 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
               throw new ExecutionFailure({
                 code: 'generation_failed',
                 reason: repairReason,
-                failure: { note: note('结构化语法修复未正常完成', 'Structured syntax repair did not finish normally.') },
+                failure: { note: note('结构化语法修复未正常完成', 'Structured syntax repair did not finish normally.', '構造化データの構文修正が正常に完了しませんでした。') },
                 detail: `结构化语法修复未正常完成：${repaired.finishReason}`,
               })
             }
@@ -408,15 +393,12 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
               throw new ExecutionFailure({
                 code: 'invalid_output',
                 reason: 'malformed_output',
-                failure: { note: note('结构化语法修复改变了候选中的非结构证据，已拒绝补造或改写事实', 'Structured syntax repair changed non-structural evidence in the candidate and was rejected, so no facts were invented or rewritten.') },
+                failure: { note: note('结构化语法修复改变了候选中的非结构证据，已拒绝补造或改写事实', 'Structured syntax repair changed non-structural evidence in the candidate and was rejected, so no facts were invented or rewritten.', '構文の修正で候補の内容まで変わったため、修正を採用しませんでした。事実の追加や書き換えはしていません。') },
               })
             }
             candidateContent = repaired.content
             candidateReceipt = repaired.receipt
           }
-          // 本次执行已使用过唯一一次语法修复：再次语法损坏时不再重复修复，
-          // 让坏文本直接进入下方解码；解码失败路径会在预算内拆半或回退
-          // 紧凑单项重建，而不是在解码前整体终止。
         }
         let decoded: readonly TOutput[]
         try {
@@ -424,9 +406,6 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
           if (!Array.isArray(decoded)) throw new TypeError('decoder did not return an array')
         } catch (error) {
           const diagnostic = structuredContractDiagnostic(error)
-          // JSON 无法解码通常意味着输出被模型输出上限截断（截断不总是携带
-          // 可提取的结构化诊断）。只要批次含多章就拆半重试：让每一半在更小
-          // 的输出预算内完整生成；拆到单章仍未通过时，再回退到紧凑单项重建。
           if (items.length > 1) {
             const midpoint = Math.floor(items.length / 2)
             receipt.splitCount += 1
@@ -456,8 +435,8 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
             failure: diagnostic
               ? { note: ITEM_INVALID }
               : { note: syntaxRepairApplied
-                ? note('结构化输出经一次语法修复后仍无法按合同解码', 'The structured output still could not be decoded after one syntax repair.')
-                : note('结构化输出无法按合同解码', 'The structured output could not be decoded.') },
+                ? note('模型返回的内容修正一次后仍读不出', "The model's output still could not be read after one fix.", '構文を 1 回修正しても、生成したデータを所定の形式で読み取れませんでした。')
+                : note('模型返回的内容读不出', "The model's output could not be read.", '生成したデータを所定の形式で読み取れませんでした。') },
             ...(diagnostic ? { detail: diagnostic.message } : {}),
             ...(diagnostic
               ? {
@@ -502,7 +481,7 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
           throw new ExecutionFailure({
             code: 'invalid_output',
             reason: 'duplicate_item',
-            failure: { note: note('结构化输出包含重复目标项', 'The structured output contains duplicate target items.') },
+            failure: { note: note('结构化输出包含重复目标项', 'The structured output contains duplicate target items.', '生成したデータに同じ対象項目が複数あります。') },
             detail: `结构化输出包含重复目标项：${[...new Set(duplicateKeys)].join('、')}`,
           })
         }
@@ -514,17 +493,13 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
           throw new ExecutionFailure({
             code: 'invalid_output',
             reason: 'unexpected_item',
-            failure: { note: note('结构化输出包含批次范围外目标项', 'The structured output contains items outside this batch.') },
+            failure: { note: note('结构化输出包含批次范围外目标项', 'The structured output contains items outside this batch.', '生成したデータに今回の対象範囲外の項目が含まれています。') },
             detail: `结构化输出包含批次范围外目标项：${[...new Set(unexpectedKeys)].join('、')}`,
           })
         }
         const missingKeys = expectedKeys
           .filter(key => !outputKeys.has(key))
         if (missingKeys.length > 0) {
-          // 输出合法但缺少目标项。只有本批经历过语法修复（截断证据）时才值得
-          // 继续语义重试：语法修复只能闭合已写内容、不能补造尚未生成的章节，
-          // 因此在预算内把本批拆半或回退紧凑单项重建。普通漏写（模型 stop 且
-          // 无截断证据）保持 fail-closed，避免对偷懒输出无限重试。
           if (syntaxRepairApplied && items.length > 1) {
             const midpoint = Math.floor(items.length / 2)
             receipt.splitCount += 1
@@ -540,8 +515,8 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
             code: 'invalid_output',
             reason: syntaxRepairApplied ? 'malformed_output' : 'missing_item',
             failure: { note: syntaxRepairApplied
-              ? note('结构化语法修复结果缺少目标项', 'The syntax-repaired output is missing target items.')
-              : note('结构化输出缺少目标项', 'The structured output is missing target items.') },
+              ? note('结构化语法修复结果缺少目标项', 'The syntax-repaired output is missing target items.', '構文を修正したデータに必要な項目が足りません。')
+              : note('结构化输出缺少目标项', 'The structured output is missing target items.', '生成したデータに必要な項目が足りません。') },
             detail: `${syntaxRepairApplied ? '结构化语法修复结果缺少目标项' : '结构化输出缺少目标项'}：${missingKeys.join('、')}`,
           })
         }
@@ -549,7 +524,7 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
           decoded.map(output => [contract.outputKey(output), output] as const),
         )
         validated.push(...expectedKeys.map(key => outputByKey.get(key)!))
-        if (candidateReceipt.visibleArtifact) acceptedArtifacts.push({ artifact: { ...candidateReceipt.visibleArtifact }, itemKeys: [...expectedKeys] })
+        acceptedArtifacts.push({ artifact: { ...candidateReceipt.visibleArtifact }, itemKeys: [...expectedKeys] })
       }
 
       try {
@@ -561,7 +536,7 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
       } catch (error) {
         if (error instanceof PromptBudgetExceededError) throw error
         if (!(error instanceof ExecutionFailure) && error instanceof Error && error.message.includes('ROOT_BUDGET_EXHAUSTED')) {
-          const failure: Failure = { code: 'ROOT_BUDGET_EXHAUSTED', note: note('本任务预算已用完；已完成的完整项目保留，剩余范围尚未发送。', 'The task budget is exhausted. Completed items are preserved; the remaining scope was not sent.') }
+          const failure: Failure = { code: 'ROOT_BUDGET_EXHAUSTED', note: note('本任务预算已用完；已完成的完整项目保留，剩余范围尚未发送。', 'The task budget is exhausted. Completed items are preserved; the remaining scope was not sent.', '今回の生成は上限に達しました。完成した項目は残っており、残りの範囲はまだ送信していません。') }
           return { ok: false, validatedItems: validated, failure: { code: 'limit_exceeded', reason: 'root_budget', failure }, receipt }
         }
         let failure: StructuredBatchFailure
@@ -581,9 +556,9 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
           }
         } else if (error instanceof GenerationHarnessError) {
           if (error.code === 'ATTEMPT_BUDGET_EXHAUSTED') {
-            failure = { code: 'limit_exceeded', reason: 'max_calls', failure: { note: note('生成会话已用尽请求次数。', 'The generation session used up its request attempts.') }, detail: error.message }
+            failure = { code: 'limit_exceeded', reason: 'max_calls', failure: { note: note('生成会话已用尽请求次数。', 'The generation session used up its request attempts.', '今回の生成でリクエスト回数の上限に達しました。') }, detail: error.message }
           } else if (error.code === 'REQUESTED_TOKEN_BUDGET_EXHAUSTED') {
-            failure = { code: 'limit_exceeded', reason: 'max_requested_tokens', failure: { note: note('生成会话已用尽请求输出额度。', 'The generation session used up its output budget.') }, detail: error.message }
+            failure = { code: 'limit_exceeded', reason: 'max_requested_tokens', failure: { note: note('生成会话已用尽请求输出额度。', 'The generation session used up its output budget.', '今回の生成でリクエストできる出力量の上限に達しました。') }, detail: error.message }
           } else if (error.code === 'DEADLINE_EXHAUSTED') {
             failure = { code: 'deadline', reason: 'deadline', failure: { note: DEADLINE }, detail: error.message }
           } else if (error.code === 'CANCELLED') {
@@ -592,12 +567,12 @@ export function createStructuredBatchExecutor<TInput, TOutput>(dependencies: {
             failure = { code: 'generation_failed', reason: 'unknown', failure: { note: GENERATION_FAILED }, detail: error.message }
           }
         } else {
-          // 只保留稳定错误码，不转出主进程以外的原文（可能带凭据或提示词）；没登记说明的码配通用说明显示。
           const code = failureCode(errorCodeOf(error))
+          const named = code === 'GENERATION_PROMPT_INVALID' ? failureOf(error) : undefined
           failure = { code: 'generation_failed', reason: 'server_error',
-            failure: code && isRegisteredErrorCode(code) ? { code } : code ? { code, note: GENERATION_FAILED } : { note: GENERATION_FAILED } }
+            failure: named?.note ? named
+              : code && isRegisteredErrorCode(code) ? { code } : code ? { code, note: GENERATION_FAILED } : { note: GENERATION_FAILED } }
         }
-        // 取消造成的中止经 terminal 原样交给消费方抛出，各命令的失败包装不能把取消身份丢掉。
         if (failure.code === 'cancelled' || isWorkflowCancellation(error)) {
           failure = { ...failure, code: 'cancelled', reason: 'cancelled',
             terminal: new WorkflowCancelledError(writingLanguage === 'zh-CN' ? '工作流已取消' : 'Workflow was cancelled.') }

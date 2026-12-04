@@ -38,11 +38,11 @@ function bindingPath(projectPath: string): string {
 
 function parseBindings(value: unknown): WritingSkillBindingFile {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw authorError(currentInterfaceLocale(), { note: note('写作 Skill 绑定文件已损坏', 'The writing Skill binding file is damaged.') })
+    throw authorError(currentInterfaceLocale(), { note: note('写作 Skill 绑定文件已损坏', 'The writing Skill binding file is damaged.', '執筆スキルの割り当てファイルが壊れています。') })
   }
   const candidate = value as { version?: unknown; bindings?: unknown }
   if (candidate.version !== 1 || !candidate.bindings || typeof candidate.bindings !== 'object') {
-    throw authorError(currentInterfaceLocale(), { note: note('写作 Skill 绑定文件已损坏', 'The writing Skill binding file is damaged.') })
+    throw authorError(currentInterfaceLocale(), { note: note('写作 Skill 绑定文件已损坏', 'The writing Skill binding file is damaged.', '執筆スキルの割り当てファイルが壊れています。') })
   }
   const bindings: Partial<Record<WritingSkillStage, string>> = {}
   for (const stage of WRITING_SKILL_STAGES) {
@@ -52,7 +52,7 @@ function parseBindings(value: unknown): WritingSkillBindingFile {
       typeof skillId !== 'string'
       || !/^(?:builtin|user|project):[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(skillId)
     ) {
-      throw authorError(currentInterfaceLocale(), { note: note('写作 Skill 绑定无效：{stage}', 'Invalid writing Skill binding: {stage}', { stage: authorOwned(stage) }) })
+      throw authorError(currentInterfaceLocale(), { note: note('写作 Skill 绑定无效：{stage}', 'Invalid writing Skill binding: {stage}', '{stage} の執筆スキルの割り当てが無効です。', { stage: authorOwned(stage) }) })
     }
     bindings[stage] = skillId
   }
@@ -85,23 +85,23 @@ export async function loadWritingSkillBindings(
     projectSession.projectPath,
   )
   if (!result.success) {
-    throw workflowMainProcessError(currentInterfaceLocale(), resultFailure(result), '无法读取写作 Skill 绑定', 'Could not read the writing Skill bindings.')
+    throw workflowMainProcessError(currentInterfaceLocale(), resultFailure(result), '无法读取写作 Skill 绑定', 'Could not read the writing Skill bindings.', '執筆スキルの割り当てを読み込めませんでした。')
   }
   try {
     return parseBindings(JSON.parse(result.content))
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error
-    throw authorError(currentInterfaceLocale(), { note: note('写作 Skill 绑定文件已损坏', 'The writing Skill binding file is damaged.') })
+    throw authorError(currentInterfaceLocale(), { note: note('写作 Skill 绑定文件已损坏', 'The writing Skill binding file is damaged.', '執筆スキルの割り当てファイルが壊れています。') })
   }
 }
 
 function requireBoundSkill(skillId: string) {
   const skill = skillRegistry.getById(skillId)
   if (!skill) {
-    throw authorError(currentInterfaceLocale(), { note: note('写作 Skill 绑定目标不存在：{skillId}', 'The bound writing Skill is missing: {skillId}', { skillId: authorOwned(skillId) }) })
+    throw authorError(currentInterfaceLocale(), { note: note('写作 Skill 绑定目标不存在：{skillId}', 'The bound writing Skill is missing: {skillId}', '割り当てた執筆スキル「{skillId}」が見つかりません。', { skillId: authorOwned(skillId) }) })
   }
   if (!skill.writingSkill.compatible) {
-    throw authorError(currentInterfaceLocale(), { note: note('写作 Skill 绑定目标不兼容：{skillId}', 'The bound writing Skill is incompatible with this book: {skillId}', { skillId: authorOwned(skillId) }) })
+    throw authorError(currentInterfaceLocale(), { note: note('写作 Skill 绑定目标不兼容：{skillId}', 'The bound writing Skill is incompatible with this book: {skillId}', '割り当てた執筆スキル「{skillId}」はこの作品では使えません。', { skillId: authorOwned(skillId) }) })
   }
   return skill
 }

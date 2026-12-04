@@ -89,7 +89,7 @@ const JA = { ...EN, button: 'ローカルアーカイブをエクスポート' }
 const SHA = '[0-9a-f]{64}'
 
 export const CCH_SCENARIOS = {
-  'cch-export-damaged': { model: true, shell: 'stage', setup: async context => {
+  'cch-export-damaged': { model: true, setup: async context => {
     await buildByReviewCycle(context, 2, { saveCheckpoints: false,
       beforeLaunch: () => breakReviewProof(path.join(context.roots.projects, BOOK), 2) })
   }, run: async context => {
@@ -111,7 +111,7 @@ export const CCH_SCENARIOS = {
     await shoot('cch-3-en')
     return { zh, ja, en }
   } },
-  'cch-export-multi': { model: true, shell: 'stage', setup: async context => {
+  'cch-export-multi': { model: true, setup: async context => {
     await buildByReviewCycle(context, 2, { saveCheckpoints: false, beforeLaunch: () => {
       for (const chapter of [1, 2]) breakReviewProof(path.join(context.roots.projects, BOOK), chapter)
     } })
@@ -129,7 +129,7 @@ export const CCH_SCENARIOS = {
     await shoot('cch-6-multi-en')
     return { zh, en }
   } },
-  'cch-trash-damaged': { model: true, shell: 'stage', setup: async context => {
+  'cch-trash-damaged': { model: true, setup: async context => {
     await buildByReviewCycle(context, 2, { saveCheckpoints: false,
       beforeLaunch: () => breakReviewProof(path.join(context.roots.projects, BOOK), 1) })
   }, run: async context => {
@@ -147,7 +147,7 @@ export const CCH_SCENARIOS = {
     await shoot('cch-4-trash')
     return { inTrash }
   } },
-  'cch-export-sealed-ledger': { model: true, shell: 'stage', setup: async context => {
+  'cch-export-sealed-ledger': { model: true, setup: async context => {
     await buildByReviewCycle(context, 2, { saveCheckpoints: false,
       beforeLaunch: () => addUnreadableSiblingRun(path.join(context.roots.projects, BOOK), 2) })
   }, run: async context => {
@@ -159,7 +159,7 @@ export const CCH_SCENARIOS = {
     await shoot('cch-8-sealed-ledger')
     return { zh }
   } },
-  'cch-export-still-fails': { model: true, shell: 'stage', setup: async context => {
+  'cch-export-still-fails': { model: true, setup: async context => {
     await buildByReviewCycle(context, 2, { saveCheckpoints: false, beforeLaunch: () => {
       breakReviewProof(path.join(context.roots.projects, BOOK), 2)
       breakRootBudget(path.join(context.roots.projects, BOOK), 2)
@@ -198,7 +198,7 @@ function hugeChapter(number, copies = COPIES_FOR_3_MIB) {
 }
 
 Object.assign(CCH_SCENARIOS, {
-  'export-skip-leftovers': { model: true, shell: 'stage', setup: async context => {
+  'export-skip-leftovers': { model: true, setup: async context => {
     await seedLargeBook(context, 1)
     await context.restart({ beforeLaunch: () => {
       const projectRoot = path.join(context.roots.projects, BOOK)
@@ -214,7 +214,7 @@ Object.assign(CCH_SCENARIOS, {
     await shoot('export-skip-1-exported')
     const parent = path.join(roots.projects, 'restore-leftovers')
     fs.mkdirSync(parent)
-    const restored = await restoreOnce(context, archive, parent, 'status', /^已恢复新副本 /u)
+    const restored = await restoreOnce(context, archive, parent, 'status', /^已恢复新副本：/u)
     const [copy] = fs.readdirSync(parent)
     const storage = path.join(parent, copy, '.ai-novel')
     assert.deepEqual(OPERATING_SYSTEM_FILES.filter(name => fs.existsSync(path.join(storage, name))), [], '副本里没有系统文件')
@@ -223,7 +223,7 @@ Object.assign(CCH_SCENARIOS, {
     assert.equal(opened.success, true, opened.error)
     return { zh, restored }
   } },
-  'ec-review-overflow': { model: true, shell: 'stage', setup: async context => {
+  'ec-review-overflow': { model: true, setup: async context => {
     const { page, invoke, reload } = context
     const { projectPath } = await seedLargeBook(context, 0)
     const opened = await invoke(page, 'project:open', projectPath, randomUUID(), null)
@@ -267,7 +267,7 @@ async function restoreOnce(context, archive, parent, role, expected) {
 const FW723_TITLE = '为什么？真相：开始'
 
 Object.assign(CCH_SCENARIOS, {
-  'fw723-fullwidth-title': { model: true, shell: 'stage', setup: async context => {
+  'fw723-fullwidth-title': { model: true, setup: async context => {
     const { page, invoke } = context
     const { projectPath } = await seedLargeBook(context, 0)
     const opened = await invoke(page, 'project:open', projectPath, randomUUID(), null)
@@ -292,7 +292,7 @@ Object.assign(CCH_SCENARIOS, {
     await shoot('fw723-1-exported')
     const parent = path.join(roots.projects, 'restore-fw723')
     fs.mkdirSync(parent)
-    const restored = await restoreOnce(context, archive, parent, 'status', /^已恢复新副本 /u)
+    const restored = await restoreOnce(context, archive, parent, 'status', /^已恢复新副本：/u)
     await shoot('fw723-2-restored')
     const [copy] = fs.readdirSync(parent)
     const copyRoot = path.join(parent, copy)
@@ -305,7 +305,7 @@ Object.assign(CCH_SCENARIOS, {
     assert.ok(JSON.stringify(documents).includes(`第1章 ${FW723_TITLE}.txt`), `副本知识库保留文档名：${JSON.stringify(documents)}`)
     return { manuscript, exported, restored }
   } },
-  'ec-restore-not-archive': { model: true, shell: 'stage', setup: async context => {
+  'ec-restore-not-archive': { model: true, setup: async context => {
     await seedLargeBook(context, 1)
   }, run: async context => {
     const { page, roots, shoot } = context
@@ -321,7 +321,7 @@ Object.assign(CCH_SCENARIOS, {
     await shoot('ec-4-restore-not-archive')
     return { zh }
   } },
-  'ec-cloud-endpoint': { model: true, shell: 'stage', setup: async context => {
+  'ec-cloud-endpoint': { model: true, setup: async context => {
     await seedLargeBook(context, 1)
   }, run: async context => {
     const { page, shoot } = context

@@ -18,7 +18,6 @@ function importCharacterEntriesFromArtifacts(db: Database.Database, runs: Genera
     FROM generation_attempts t JOIN generation_artifacts a ON a.attempt_id=t.attempt_id
     WHERE t.run_id=? AND a.status<>'discarded' ORDER BY t.rowid`).all(runId) as { attempt_id: string; purpose: string }[]
   const endpoint = rows.filter(row => row.purpose === IMPORT_CARD_RECOVERY_PURPOSE)
-  // 补卡失败后不再有请求，最后那次失败的补卡没有可用输出，它那批人按没补出算。
   const last = endpoint.at(-1) && runs.receipt(endpoint.at(-1)!.attempt_id)
   if (last && (last.failureCode || last.result?.finishReason !== 'stop')) endpoint.pop()
   const output = (row: typeof rows[number]) => {
@@ -47,7 +46,6 @@ function importCharacterEntriesFromArtifacts(db: Database.Database, runs: Genera
   } catch { return null }
 }
 
-/** 只拦列出、检查和接受，不拦登记：作者改过提出它的那章后，提议照样能登记，但不能再接受。 */
 export function assertDirectoryBlueprintsUnchanged(db: Database.Database, operationId: string): void {
   const input = db.prepare(`SELECT c.character_sync_input FROM blueprint_character_sync_operations s
     JOIN blueprint_commit_operations c ON c.operation_id=s.blueprint_commit_operation_id WHERE s.operation_id=?`).pluck().get(operationId) as string | undefined

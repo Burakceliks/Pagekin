@@ -1,3 +1,4 @@
+import { ignoreFailureSync } from '../../shared/ignore-failure'
 import { useEffect, useState } from 'react'
 import { captureProjectSession, isProjectSessionCurrent, isProjectSessionPath } from '../project-session-gate'
 import { useProjectStore } from '../../stores/project-store'
@@ -21,20 +22,17 @@ import {
   type HumanConfirmedReviewSnapshot,
 } from '../../shared/human-confirmed-review'
 
-/** 审稿问题条目（JSON 格式） */
 export interface ReviewIssue {
   category: string
   severity: 'error' | 'warning' | 'pass' | 'unknown'
   goalId?: string
   description: string
-  /** 引用的原文片段（有问题时提供） */
   quote?: string
   stableFactKey?: string
   sourceChapter?: number
   findingId?: string
 }
 
-/** AI 返回的 JSON 审稿结构 */
 interface ReviewJSON {
   goalReview?: unknown
   items: Array<{
@@ -58,15 +56,11 @@ export interface EditableReviewItem extends HumanConfirmedReviewItem {
 }
 
 export interface ConfirmedChecklist {
-  /** The newly appended confirmation row, which is the revision's reviewSourceId. */
   reviewSourceId: number
   content: string
   snapshot: HumanConfirmedReviewSnapshot
 }
 
-// ===== 解析器 =====
-
-/** 标准化 severity 值 */
 export function normalizeSeverity(raw: string): ReviewIssue['severity'] {
   const s = typeof raw === 'string' ? raw.toLowerCase().trim() : ''
   if (s === 'error' || s === 'critical' || s === 'severe') return 'error'
@@ -75,17 +69,13 @@ export function normalizeSeverity(raw: string): ReviewIssue['severity'] {
   return 'unknown'
 }
 
-/** 尝试从文本中提取 JSON（兼容 ```json 包裹） */
 function extractJSON(text: string): string | null {
-  // 先尝试直接解析
   const trimmed = text.trim()
   if (trimmed.startsWith('{')) return trimmed
 
-  // 尝试从 ```json ... ``` 中提取
   const codeBlockMatch = trimmed.match(/```(?:json)?\s*\n?([\s\S]*?)```/)
   if (codeBlockMatch) return codeBlockMatch[1].trim()
 
-  // 尝试找第一个 { 和最后一个 }
   const firstBrace = trimmed.indexOf('{')
   const lastBrace = trimmed.lastIndexOf('}')
   if (firstBrace !== -1 && lastBrace > firstBrace) {
@@ -95,11 +85,10 @@ function extractJSON(text: string): string | null {
   return null
 }
 
-/** 解析审稿报告（优先 JSON，回退到旧版文本解析） */
 function parseReport(text: string, fallbackCategory: string): { issues: ReviewIssue[]; summary: string; goalReview?: ChapterGoalReview; structured: boolean } {
   const jsonStr = extractJSON(text)
   if (jsonStr) {
-    try {
+    const report = ignoreFailureSync('review report JSON unreadable', () => {
       const data = JSON.parse(jsonStr) as ReviewJSON
       if (data.items && Array.isArray(data.items)) {
         const issues: ReviewIssue[] = data.items.map(item => ({
@@ -116,16 +105,13 @@ function parseReport(text: string, fallbackCategory: string): { issues: ReviewIs
         }))
         return { issues, summary: data.summary || '', goalReview: parseChapterGoalReview(data.goalReview) ?? undefined, structured: true }
       }
-    } catch {
-      // JSON 解析失败，回退到文本解析
-    }
+    })
+    if (report) return report
   }
 
-  // 回退：旧版 markdown 文本解析（兼容历史数据）
   return { ...parseLegacyReport(text, fallbackCategory), structured: false }
 }
 
-/** 旧版文本解析器（兼容历史审稿报告） */
 function parseLegacyReport(text: string, fallbackCategory: string): { issues: ReviewIssue[]; summary: string } {
   const issues: ReviewIssue[] = []
   const lines = text.split('\n')
@@ -137,7 +123,6 @@ function parseLegacyReport(text: string, fallbackCategory: string): { issues: Re
     const trimmed = line.trim()
     if (!trimmed) continue
 
-    // 匹配标题行
     const headingMatch = trimmed.match(/^#{2,3}\s+(.+)/)
     if (headingMatch) {
       const heading = headingMatch[1].replace(/[*_]/g, '')
@@ -155,7 +140,6 @@ function parseLegacyReport(text: string, fallbackCategory: string): { issues: Re
       continue
     }
 
-    // 检测 emoji 严重级别
     let severity: ReviewIssue['severity'] = 'pass'
     if (trimmed.includes('🔴')) severity = 'error'
     else if (trimmed.includes('🟡')) severity = 'warning'
@@ -233,7 +217,6 @@ function matchesReviewSource(
     && source.content === content
 }
 
-/** 审稿报告的确认快照与会话键：会话键只在底层不可变报告变了时变，挂载方拿它作 key，可编辑清单随之重置。 */
 export function reviewSession(reportText: string, reviewId: number | undefined, projectKey: string) {
   const snapshot = parseHumanConfirmedReviewSnapshot(reportText)
   const sessionKey = String(reviewId ?? 'untracked')
@@ -244,22 +227,16 @@ export function reviewSession(reportText: string, reviewId: number | undefined, 
 }
 
 export interface ReviewChecklistInput {
-  /** 原始审稿报告文本（JSON 或旧版 markdown） */
   reportText: string
-  /** 审稿报告关联的草稿路径（用于触发修稿） */
   draftPath?: string
   chapterNumber?: number
   chapterDir?: string
-  /** 原始 AI 审稿报告的数据库 ID；确认快照必须持续指向该记录。 */
   reviewId?: number
   projectKey: string
   initialSnapshot: HumanConfirmedReviewSnapshot | null
   cycle?: ReviewCycleProjection | null
 }
 
-/**
- * 审稿清单：逐项纳入或忽略、作者补充问题与总体指导、确认为不可变快照、按确认意见修稿、合并后复验。
- */
 export function useReviewChecklist({
   reportText,
   draftPath,
@@ -294,7 +271,6 @@ export function useReviewChecklist({
   const sourceReviewId = confirmationSourceReviewId(initialSnapshot, reviewId)
   const summary = initialSnapshot?.summary ?? parsedReport.summary
   const goalReview = confirmed?.snapshot.goalReview ?? initialSnapshot?.goalReview ?? parsedReport.goalReview
-  // 读出了审稿结论：结构化报告（哪怕一条意见都没有），或清单里已有条目。散文写的旧报告一条也读不出，不能当作没有要改的。
   const reportRead = parsedReport.structured || items.length > 0
   const canManageChecklist = Boolean(draftPath && chapterDir)
 
@@ -427,12 +403,8 @@ export function useReviewChecklist({
         projectSession.projectPath,
       )
       if (!isProjectSessionCurrent(projectSession)) return null
-      const { readDraftBody } = await import('../../stores/draft-store')
-      const currentDraftContent = await readDraftBody(
-        draftPath,
-        projectSession.projectPath,
-        projectSession,
-      )
+      const { readResourceContent } = await import('../../services/resource-protocol')
+      const currentDraftContent = await readResourceContent(draftPath, projectSession)
       if (!isProjectSessionCurrent(projectSession)) return null
       if (
         !sourceReview
@@ -499,15 +471,15 @@ export function useReviewChecklist({
           ...(cycle?.cycleId ? { reviewCycleId: cycle.cycleId } : {}),
         }, projectSession.projectPath)
       if (resultFailure(createResponse)?.code === 'SOURCE_DRAFT_CHANGED') {
-        throw authorError(currentInterfaceLocale(), { note: note('确认期间源草稿已变化，清单未保存；请重新运行 AI 审稿。', 'The source draft changed during confirmation, so the checklist was not saved. Run AI review again.') })
+        throw authorError(currentInterfaceLocale(), { note: note('确认期间源草稿已变化，清单未保存；请重新运行 AI 审稿。', 'The source draft changed during confirmation, so the checklist was not saved. Run AI review again.', '確認中に元の草稿が変わったため、チェックリストは保存されませんでした。AI レビューをやり直してください。') })
       }
       const createResult = requireIpcSuccess(
         createResponse,
-        note('确认审稿清单时发生错误。', 'An error occurred while confirming the review checklist.'),
+        note('确认审稿清单时发生错误。', 'An error occurred while confirming the review checklist.', 'レビューのチェックリストの確認中にエラーが発生しました。'),
       )
       if (!isProjectSessionCurrent(projectSession)) return null
       if (!isReviewId(createResult.id)) {
-        throw authorError(currentInterfaceLocale(), { note: note('确认审稿清单未返回记录标识。', 'The confirmed checklist did not return a record identifier.') })
+        throw authorError(currentInterfaceLocale(), { note: note('确认审稿清单未返回记录标识。', 'The confirmed checklist did not return a record identifier.', '確認したチェックリストの記録 ID が返されませんでした。') })
       }
 
       const saved = { reviewSourceId: createResult.id, content, snapshot }
@@ -518,7 +490,7 @@ export function useReviewChecklist({
     } catch (error) {
       if (!isProjectSessionCurrent(projectSession)) return null
       setChecklistError(failureText(currentInterfaceLocale(), caughtFailure(error), {
-        fallback: note('确认审稿清单时发生错误。', 'An error occurred while confirming the review checklist.'),
+        fallback: note('确认审稿清单时发生错误。', 'An error occurred while confirming the review checklist.', 'レビューのチェックリストの確認中にエラーが発生しました。'),
       }))
     } finally {
       if (isProjectSessionCurrent(projectSession)) setConfirming(false)
@@ -526,7 +498,6 @@ export function useReviewChecklist({
     return null
   }
 
-  /** 按已确认的清单修稿；checklist 不传时取当前已确认且未再编辑的清单。返回错误说明，成功启动时为 null。 */
   const startConfirmedRevision = async (generationModelId: string, checklist: ConfirmedChecklist | null = editingChecklist ? null : confirmed): Promise<string | null> => {
     if (!checklist) {
       return text(
@@ -559,12 +530,8 @@ export function useReviewChecklist({
 
     setProcessing(true)
     try {
-      const { readDraftBody } = await import('../../stores/draft-store')
-      const draftContent = await readDraftBody(
-        draftPath,
-        projectSession.projectPath,
-        projectSession,
-      )
+      const { readResourceContent } = await import('../../services/resource-protocol')
+      const draftContent = await readResourceContent(draftPath, projectSession)
       if (!isProjectSessionCurrent(projectSession)) return null
       if (!draftContent) {
         return text(
@@ -573,8 +540,6 @@ export function useReviewChecklist({
         )
       }
 
-      // Re-check after every asynchronous preflight: a deleted or repurposed
-      // profile must never be frozen into a revision workflow.
       const currentModelId = availableGenerationModelId(
         useLLMStore.getState().models,
         generationModelId,
@@ -642,7 +607,7 @@ export function useReviewChecklist({
     } catch (error) {
       if (!isProjectSessionCurrent(projectSession)) return null
       return failureText(currentInterfaceLocale(), caughtFailure(error), {
-        fallback: note('启动审稿修稿时发生错误。', 'An error occurred while starting the review-driven revision.'),
+        fallback: note('启动审稿修稿时发生错误。', 'An error occurred while starting the review-driven revision.', 'レビューに基づく改稿の開始中にエラーが発生しました。'),
       })
     } finally {
       if (isProjectSessionCurrent(projectSession)) setProcessing(false)
@@ -663,19 +628,19 @@ export function useReviewChecklist({
     setRechecking(true)
     setRecheckMessage(null)
     try {
-      const [{ createReviewOnlyWorkflow, parseDraftMeta }, { readDraftBody }, { useWorkflowStore }, { useEditorStore }] = await Promise.all([
+      const [{ createReviewOnlyWorkflow, parseDraftMeta }, { readResourceContent }, { useWorkflowStore }, { useEditorStore }] = await Promise.all([
         import('../../services/workflows/chapter-workflow'),
-        import('../../stores/draft-store'),
+        import('../../services/resource-protocol'),
         import('../../stores/workflow-store'),
         import('../../stores/editor-store'),
       ])
       if (!isProjectSessionCurrent(projectSession)) return
       const [draftMeta, draftContent] = await Promise.all([
         parseDraftMeta(draftPath, projectSession.projectPath, projectSession),
-        readDraftBody(draftPath, projectSession.projectPath, projectSession),
+        readResourceContent(draftPath, projectSession),
       ])
       if (!isProjectSessionCurrent(projectSession)) return
-      if (!draftMeta || !draftContent) throw authorError(currentInterfaceLocale(), { note: note('关联的合并稿不可读，无法启动复验。', 'The merged draft cannot be read, so the recheck was not started.') })
+      if (!draftMeta || !draftContent) throw authorError(currentInterfaceLocale(), { note: note('关联的合并稿不可读，无法启动复验。', 'The merged draft cannot be read, so the recheck was not started.', 'マージ後の草稿を読み込めないため、再検証を開始できません。') })
       const draftTab = useEditorStore.getState().tabs.find(tab => (
         tab.projectKey === projectSession.projectPath && tab.filePath === draftPath
       ))
@@ -692,7 +657,7 @@ export function useReviewChecklist({
       }, projectSession)
       const workflowStore = useWorkflowStore.getState()
       const conflict = workflowStore.getResourceConflict(workflow)
-      if (conflict) throw authorError(currentInterfaceLocale(), { note: note('复验暂未启动：任务“{title}”正在占用本章。', 'The recheck was not started because “{title}” is using this chapter.', { title: authorOwned(conflict.title) }) })
+      if (conflict) throw authorError(currentInterfaceLocale(), { note: note('复验暂未启动：任务“{title}”正在占用本章。', 'The recheck was not started because “{title}” is using this chapter.', '「{title}」がこの章を使用中のため、再検証はまだ開始していません。', { title: authorOwned(conflict.title) }) })
       const runId = await workflowStore.startWorkflow(workflow, false)
       if (!isProjectSessionCurrent(projectSession)) return
       const run = useWorkflowStore.getState().history.find(candidate => candidate.id === runId)
@@ -700,12 +665,12 @@ export function useReviewChecklist({
         throw authorError(currentInterfaceLocale(), run?.failure ?? { note: note(
           '复验任务未完成；可在修复模型或资源问题后再次重试。',
           'The recheck did not complete. Fix the model or resource issue and retry.',
+          '再検証は完了しませんでした。モデルまたはリソースの問題を直してから、もう一度お試しください。',
         ) })
       }
-      // 界面上的循环由复验完成的广播触发重读；这里只读一次决定提示。
       const refreshed = await ipc.invokeWithProjectSession(projectSession, 'db:review-cycle-get', sourceReviewId, projectSession.projectPath)
       if (!isProjectSessionCurrent(projectSession)) return
-      if (refreshed?.recheckDisposition !== 'completed') throw authorError(currentInterfaceLocale(), { note: note('复验已运行，但持久化状态仍未完成，请重试。', 'The recheck ran, but its persisted state is still incomplete. Retry it.') })
+      if (refreshed?.recheckDisposition !== 'completed') throw authorError(currentInterfaceLocale(), { note: note('复验已运行，但持久化状态仍未完成，请重试。', 'The recheck ran, but its persisted state is still incomplete. Retry it.', '再検証は実行されましたが、保存された状態が未完了です。もう一度お試しください。') })
       setRecheckMessage({ kind: 'success', text: text('合并后复验已完成。', 'The post-merge recheck is complete.') })
     } catch (error) {
       if (isProjectSessionCurrent(projectSession)) setRecheckMessage({ kind: 'error', text: displayedErrorMessage(currentInterfaceLocale(), error,
@@ -723,7 +688,6 @@ export function useReviewChecklist({
   }
 }
 
-/** 严重程度的名称、处理建议与计数用词；两种审稿界面共用。 */
 export function severityCopy(
   severity: ReviewIssue['severity'],
   text: (zhCNText: string, enUSText: string) => string,
@@ -756,7 +720,6 @@ export function severityCopy(
   }
 }
 
-/** 审稿项要不要用于修稿：纳入为勾选。「通过」只展示，没有勾选框。 */
 export function includedCount(items: readonly EditableReviewItem[]): number {
   return items.filter(item => item.severity !== 'pass' && item.decision === 'apply').length
 }

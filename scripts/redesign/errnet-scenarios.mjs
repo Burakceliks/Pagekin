@@ -33,7 +33,7 @@ const deleteChapter3Drafts = async ({ page, invoke, path: projectPath, session }
 }
 
 export const ERRNET_SCENARIOS = {
-  'errnet-unreachable': { model: true, shell: 'stage', setup: context => seedStageSample(context, { landOnChapter3: false, beforeReload: deleteChapter3Drafts }),
+  'errnet-unreachable': { model: true, setup: context => seedStageSample(context, { landOnChapter3: false, beforeReload: deleteChapter3Drafts }),
     run: async context => {
       const { page, fake, shoot } = context
       breakChats(fake, 'refuse')
@@ -46,7 +46,7 @@ export const ERRNET_SCENARIOS = {
       assert.doesNotMatch(shown, /AI 未正常完成生成|fetch failed|NETWORK_ERROR|UND_ERR/u, '不再只写笼统原因，也不露原码')
       return { shown }
     } },
-  'errnet-interrupted': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
+  'errnet-interrupted': { model: true, setup: seedStageSample, run: async context => {
     const { page, fake, shoot } = context
     await chapterView.open(page, 4)
     const reviewing = await runsStarted(page)

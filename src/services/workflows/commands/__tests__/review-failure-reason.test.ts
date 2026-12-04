@@ -24,11 +24,9 @@ const timing = { startedAt: 1, elapsedMs: 10, firstResponseMs: 5, lastResponseMs
 const failed = (phase: GenerationTransportDiagnostics['phase'], fields: Partial<GenerationTransportDiagnostics>): GenerationTransportDiagnostics =>
   ({ ...timing, phase, endReason: 'failed', ...fields })
 
-/** 与 electron/llm/__tests__/transport-proxy-failure.test.ts 里连不上代理时的诊断同形：errorCode 记代理，causeCode 记连接被拒。 */
 const PROXY_UNREACHABLE = failed('request', { errorName: 'TypeError', errorCode: 'PROXY_UNREACHABLE', causeCode: 'ECONNREFUSED' })
 const PROXY_TEXT = { 'zh-CN': '连不上「网络代理」里设置的代理。请检查「主机地址」和「端口」，打开代理软件，或关掉「启用代理」。', 'en-US': 'Could not reach the proxy set in Network proxy. Check the Host and Port, start your proxy app, or turn off Use a proxy.' }
 
-/** 审稿按传输诊断给原因，与收据失败码无关。 */
 const BY_DIAGNOSTICS: Array<[string, GenerationTransportDiagnostics, Record<Locale, string>]> = [
   ['读响应流超时', failed('stream', { causeCode: 'UND_ERR_BODY_TIMEOUT' }), { 'zh-CN': '读取响应流超时。上游为何停止响应尚未确认。', 'en-US': 'Reading the response stream timed out. Why the upstream stopped responding is not confirmed.' }],
   ['等响应头超时', failed('response', { causeCode: 'UND_ERR_HEADERS_TIMEOUT' }), { 'zh-CN': '等待服务响应超时。具体原因尚未确认。', 'en-US': 'Waiting for the service timed out. The underlying cause is not confirmed.' }],
@@ -46,7 +44,6 @@ const BY_DIAGNOSTICS: Array<[string, GenerationTransportDiagnostics, Record<Loca
 ]
 
 const GENERIC = { 'zh-CN': 'AI 未正常完成生成，结果未被保存。', 'en-US': 'AI generation did not complete normally, so the result was not saved.' }
-/** 诊断没记失败时：NETWORK_ERROR 给网络说明，其余码给通用说明。 */
 const NOT_FAILED: Array<[string, GenerationTransportDiagnostics | undefined, Record<Locale, string>]> = [
   ['流已结束', { ...timing, phase: 'stream', endReason: 'completed' }, { 'zh-CN': '与模型服务的连接中途断了。请检查网络或「网络代理」设置后重试。', 'en-US': 'The connection to the model service broke off midway. Check your network or the Network proxy settings, then try again.' }],
   ['请求阶段未结束', { ...timing, phase: 'request' }, { 'zh-CN': '没连上模型服务。请检查网络或「网络代理」设置后重试。', 'en-US': 'Could not reach the model service. Check your network or the Network proxy settings, then try again.' }],
@@ -61,7 +58,7 @@ const CASES = CODES.flatMap(code => (['zh-CN', 'en-US'] as const).flatMap(locale
 beforeEach(() => {
   useProjectStore.setState({ currentProject: { id: session.projectId, path: projectPath, name: 'Synthetic', sessionLease: session.leaseId,
     novelConfig: { wordsPerChapter: 300, globalGuidance: '冻结项目指导', writingLanguage: 'zh-CN' } } as never })
-  useWorkflowStore.setState({ activeRuns: [], history: [], globalLogs: [], waitingRuns: {}, currentRun: null, waitingForConfirm: false, waitingAfterStepIndex: -1 })
+  useWorkflowStore.setState({ activeRuns: [], history: [], globalLogs: [], waitingRuns: {} })
   useLLMStore.setState({ defaultModelId: 'model-a' })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
@@ -110,7 +107,6 @@ describe('审稿运行因模型连接失败时的失败提示与 master 逐字�
     expect(await reviewFailureReason(code, diagnostics, locale)).toBe(expected)
   })
 
-  // 取消后的失败只带收据码（failureWithoutFallbackNote），运行卡片按码说明，与 toast 相同；master 的运行卡片读旧 error 字段，给的是通用说明。
   it.each(CODES)('作者取消后收据带 %s 时：有诊断按诊断说明，没有诊断按码说明', async code => {
     for (const [diagnostics, expected] of [[BY_DIAGNOSTICS[0][1], BY_DIAGNOSTICS[0][2]['zh-CN']], [undefined, knownAppErrorMessage(shown('zh-CN'), code)]] as const) {
       expect(await reviewFailureReason(code, diagnostics, 'zh-CN', true)).toBe(expected)

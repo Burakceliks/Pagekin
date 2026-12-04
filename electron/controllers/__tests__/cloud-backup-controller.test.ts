@@ -168,7 +168,6 @@ function fixture(overrides: Partial<CloudBackupControllerDependencies> = {}) {
   const invoke = async (channel: string, argument: unknown, senderId = SENDER_ID) => (
     handlers.get(channel)!({ sender: { id: senderId } }, argument)
   )
-  /** 与主进程选择器签发的恢复副本位置授权同形：单次、绑定窗口、精确到用户选定的子目录。 */
   const restoreTarget = (name: string, options: { senderId?: number; operations?: Array<'read' | 'create'> } = {}) => {
     const grant = grants.issueNewChild({
       webContentsId: options.senderId ?? SENDER_ID,

@@ -301,7 +301,7 @@ test('post-UI baseline uses its native review projection, persisted AI-only conf
       if (channel === 'db:blueprint-get') return blueprint
       if (['db:character-get-all', 'db:continuity-list-before', 'db:consistency-exemption-list'].includes(channel)) return []
       if (channel === 'db:project-core-get') return { worldSetting: '北塔只在白天开放。' }
-      if (channel === 'db:draft-get-meta') return { ...currentDraft, source: 'write' }
+      if (channel === 'db:draft-list') return [{ ...currentDraft, source: 'write' }]
       if (channel === 'db:draft-get-full') return currentDraft
       if (channel === 'db:review-create') { const saved = ReviewRepository.create(args[0]); savedReview = ReviewRepository.getFull(saved.id); return { success: true, ...saved } }
       if (channel === 'db:review-get-full') return ReviewRepository.getFull(args[0], db)
@@ -322,7 +322,7 @@ test('post-UI baseline uses its native review projection, persisted AI-only conf
     response = JSON.stringify({ summary: '正常首审', items: [{ category: '表达', severity: 'pass', description: '保持原稿' }],
       goalReviews: [{ id: frozenGoals.items[0].id, status: 'unknown', description: '正文未显示归还动作。', evidence: [] }] })
     const raw = response
-    await new ReviewChapterCommand({ draftPath: 'vela://draft/1', draftContent: sourceDraft.content, sourceDraft, chapterNumber: 1 }, dependencies).execute(params())
+    await new ReviewChapterCommand({ draftPath: 'ai-novel://draft/1', draftContent: sourceDraft.content, sourceDraft, chapterNumber: 1 }, dependencies).execute(params())
     const firstReview = savedReview
     assert.deepEqual(savedReview.sourceDraft, sourceDraft)
     const context = { operation: 'review-chapter', source: sourceDraft, writingLanguage: 'zh-CN', uiLocale: 'zh-CN', frozenGoals, preflightFindings: [] }
@@ -334,7 +334,7 @@ test('post-UI baseline uses its native review projection, persisted AI-only conf
     assert.ok(snapshot && snapshot.items.every(item => !item.findingId) && !snapshot.cycleId)
     const confirmedReviewContent = nativeConfirmation.serializeHumanConfirmedReviewSnapshot(snapshot)
     confirmationId = ReviewRepository.create({ baseDraftId: 1, content: confirmedReviewContent, expectedSource: sourceDraft }, db).id
-    const refine = overrides => new RefineFromReviewCommand({ draftPath: 'vela://draft/1', draftContent: sourceDraft.content, sourceDraft,
+    const refine = overrides => new RefineFromReviewCommand({ draftPath: `ai-novel://draft/ch1/v${currentDraft.version}`, draftContent: sourceDraft.content, sourceDraft,
       chapterNumber: 1, reviewSourceId: confirmationId, confirmedReviewContent, ...overrides }, dependencies).execute(params())
     await assert.rejects(refine({ reviewSourceId: 999 }), /找不到|could not be found/)
     currentDraft = { ...sourceDraft, version: 2 }
@@ -356,7 +356,7 @@ test('post-UI baseline uses its native review projection, persisted AI-only conf
     currentDraft = { ...sourceDraft, status: 'revised', content: revisionText }
     response = JSON.stringify({ summary: '正常全文末审', items: [{ category: '表达', severity: 'pass', description: '回读完成' }],
       goalReviews: [{ id: frozenGoals.items[0].id, status: 'completed', description: '当章已归还。', evidence: [{ quote: '林岚把借书归还柜台。' }] }] })
-    await new ReviewChapterCommand({ draftPath: 'vela://draft/1', draftContent: revisionText, sourceDraft: currentDraft, chapterNumber: 1 }, dependencies).execute(params())
+    await new ReviewChapterCommand({ draftPath: 'ai-novel://draft/1', draftContent: revisionText, sourceDraft: currentDraft, chapterNumber: 1 }, dependencies).execute(params())
     assert.deepEqual(requests.map(item => item.purpose), ['review-chapter', 'refine-from-review', 'review-chapter'])
     assert.equal(savedReview.sourceDraft.content, revisionText)
     assert.equal(aiReviewFinalManuscriptSelection({ rawContent: response, savedContent: savedReview.content,
@@ -434,7 +434,7 @@ test('post-UI baseline uses its native review projection, persisted AI-only conf
     currentDraft = { id: 2, chapterNumber: 2, version: 1, status: 'draft', content: '次日上午，林岚回到柜台。'.repeat(70) }
     db.prepare('INSERT INTO contents(id,body) VALUES(20,?)').run(currentDraft.content)
     db.prepare("INSERT INTO drafts(id,chapter_number,version,status,content_id,word_count) VALUES(2,2,1,'draft',20,?)").run(countDraftUnits(currentDraft.content))
-    await new ReviewChapterCommand({ draftPath: 'vela://draft/ch2/v1', draftContent: currentDraft.content, sourceDraft: currentDraft,
+    await new ReviewChapterCommand({ draftPath: 'ai-novel://draft/ch2/v1', draftContent: currentDraft.content, sourceDraft: currentDraft,
       chapterNumber: 2, reviewFocus: focus(previous, { predecessor: expected }) }, dependencies).execute(params())
     assert.ok(requests.at(-1).messages.some(item => item.content.includes(previous.content)))
     assert.ok(requests.at(-1).messages.some(item => item.content.includes("本章时点：测试作者时点")))

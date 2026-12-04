@@ -381,3 +381,200 @@
 ### `src/components/ui/__tests__/viewport.ts`
 
 - `resizeViewport`：viewport() 返回时尺寸已变，resize 却要等下一次渲染才派发；不等它，它会落在之后打开浮层的那一刻，被 use-anchored-layer 当成窗口变化把浮层关掉。
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/__tests__/creative-strategy-migration.test.ts`
+
+- 旧根目录不能通过生产准入，历史规范化用显式夹具句柄，正式激活另测。（原文：Historical normalization regressions use an explicit fixture handle. Production rejects these unqualified old roots; canonical activation is tested separately.）
+
+### `electron/__tests__/finalization-outbox-migration.test.ts`
+
+- 定稿发件箱的历史夹具显式持有句柄，生产拒收这种根目录，激活另测。（原文：Historical normalization regressions use an explicit fixture handle. Production rejects these unqualified old roots; canonical activation is tested separately.）
+
+### `electron/__tests__/main-startup.test.ts`
+
+- 每次重新导入 main 都会再套一层注册守卫；还原成未套的 handle，旧模块的守卫才不会拦新模块经 handle() 的注册。
+
+### `electron/__tests__/narrative-thread-settings-migration.test.ts`
+
+- 叙事线索旧库用显式夹具句柄测升级，生产另验正式项目的激活。（原文：Historical normalization regressions use an explicit fixture handle. Production rejects these unqualified old roots; canonical activation is tested separately.）
+
+### `electron/__tests__/proxy-failure-fixture.ts`
+
+- `connectRefused`：错误形状取自 Electron 44.9.3 主进程实测：fetch 只报 fetch failed，连不上的端点在 cause 里。
+- `dispatcher`：替身：Node 22 没有 http.setGlobalProxyFromEnv。和 Electron 一样先解析地址，非法就抛。
+
+### `electron/__tests__/recovery-candidate-migration.test.ts`
+
+- 恢复候选的历史根用显式句柄测规范化，生产入口另验根目录资格。（原文：Historical normalization regressions use an explicit fixture handle. Production rejects these unqualified old roots; canonical activation is tested separately.）
+
+### `electron/__tests__/revision-source-migration.test.ts`
+
+- 修稿来源迁移用显式历史夹具，正式项目激活另测。（原文：Historical normalization regressions use an explicit fixture handle. Production rejects these unqualified old roots; canonical activation is tested separately.）
+
+### `electron/__tests__/setup-ai-sources-persistence.test.ts`
+
+- `PRE_M10_CORE_KEYS`：origin/master（M10 之前）rowToData 的键与顺序。
+
+### `electron/__tests__/summary-continuity-migration.test.ts`
+
+- 连续性摘要的旧根仅用于迁移夹具，生产激活另行覆盖。（原文：Historical normalization regressions use an explicit fixture handle. Production rejects these unqualified old roots; canonical activation is tested separately.）
+
+### `electron/__tests__/writing-language-migration.test.ts`
+
+- 写作语言旧根用夹具句柄测规范化，正式激活在生产入口另测。（原文：Historical normalization regressions use an explicit fixture handle. Production rejects these unqualified old roots; canonical activation is tested separately.）
+
+### `electron/controllers/__tests__/app-data-controller.test.ts`
+
+- 边界夹具假定协调器已准入，控制器测试从准入之后开始。（原文：This boundary-only fixture supplies an already admitted coordinator gate.）
+
+### `electron/controllers/__tests__/import-controller-persistence.test.ts`
+
+- 导入夹具使用系统临时目录，同时将项目路径控制在生产的 85 字符上限内。（原文：Keep the project fixture below the production 85-character storage limit while respecting the platform's configured temporary directory.）
+
+### `electron/controllers/__tests__/llm-controller-connection-failure.test.ts`
+
+- `fetchFailed`：undici 的 fetch 把底层失败包成 TypeError('fetch failed')，真正的原因在 cause 上（形状取自 Electron 44 实测）。
+
+### `electron/controllers/__tests__/rendered-failure.ts`
+
+- `rendered`：把 failure 按界面语言写成句子放进 error，读句子的断言不用改。
+
+### `electron/ipc/__tests__/ipc-failure-wire.test.ts`
+
+- `received`：用 JSON 往返代替结构化克隆。
+
+### `electron/llm/__tests__/anthropic-provider.test.ts`
+
+- `indexOfBytes`：当前 TS lib 的 Uint8Array.indexOf 不接受字节数组参数，这里手写一个朴素字节查找。
+
+### `electron/repositories/__tests__/character-roster-identity-fact-hash.property.test.ts`
+
+- 先让角色名单 schema 落好，复制出来的库就能直接用。
+
+### `electron/services/__tests__/chapter-trash.test.ts`
+
+- `barrier`：停在异步边界上的屏障：reached 在工作走到这里时兑现，release 之前 wait 一直不返回。
+
+### `electron/services/__tests__/epub-test-fixture.ts`
+
+- `storedZip`：EPUB 测试自行构造微型标准 ZIP，避免用被测读取器生成自己的输入。（原文：Builds a tiny standards-compliant stored ZIP without coupling tests to the production ZIP reader.）
+
+### `electron/services/__tests__/global-data-fixture.ts`
+
+- `prepareGlobalDataFixture`：消费者测试复用真实全局数据协调器，并以三个合成同级目录隔离文件。（原文：Existing consumer tests use the real coordinator with three synthetic siblings.）
+
+### `electron/services/__tests__/legacy-project-copy-import.test.ts`
+
+- `BODY_SETTLE_MS`：超时用例主体可能继续占库，清理必须等主体及子进程退出且不越过钩子期限。（原文：A timed-out case keeps running while afterEach starts. Teardown waits for every case body to stop, so it never deletes a database an abandoned import still holds. The wait covers terminateImportAt's 30 s child wait and ends inside the hook budget, so a late hook never closes or deletes what the next case owns.）
+
+### `electron/services/__tests__/project-peek-readonly.test.ts`
+
+- 等长写入落在同一个时钟刻度里时，文件大小和修改时间都不变（#985）；这里把修改时间钉成同一个整秒值来构造这种情况。
+
+### `electron/services/__tests__/review-proof-source-tidy.test.ts`
+
+- macOS 上只读打开会留下沿用主库 0444 权限的 -wal、-shm，不一并恢复权限，后面的写打开会失败。
+
+### `electron/services/__tests__/sqlite-project-migration.test.ts`
+
+- `projectWithReviewCycles`：fixture 已有第 1 章草稿，审修循环从第 2 章起造。
+
+### `electron/services/__tests__/statement-log.ts`
+
+- `recordExecutions`：action 期间这个库句柄上执行的每条语句与它的绑定参数；同一条语句执行几次记几次。
+
+### `electron/services/__tests__/vector-migration-snapshot.test.ts`
+
+- `nativeCase`：Vitest 超时不会取消原生操作，清理须等用例真正结束以免与目录删除或下一用例争用。（原文：Vitest can time out a case without cancelling its native operations. Keep the full case alive until teardown so its handles never race directory removal or the next case's root. The original test timeout still fails the test.）
+
+### `electron/services/__tests__/webdav-backup-service.test.ts`
+
+- `escapeXml`：WebDAV 替身要像真实服务端一样对回显路径做 XML 转义。（原文：The stub echoes request paths into XML; escape them like a real server would.）
+- `fetchWithArchiveDeadlineOnly`：短期限会同时作用于核对请求；worker 卡顿超过期限时它们先超时，所以只给被测的归档请求留信号。
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/components/editor/__tests__/blueprint-failure-toast.test.ts`
+
+- `legacySaveFailureToast`：master 的拼法：概述、空一行、按界面语言显示的原因。
+
+### `src/services/workflows/__tests__/architecture-failure-copy.test.ts`
+
+- `normalized`：与 codemod.mjs 快照同一套写法：插值和参数统一成 ⟨表达式⟩。
+
+### `src/services/workflows/__tests__/context-entry-parity.test.ts`
+
+- `baseline`：覆盖全部输入族的基线输入。
+- 这两条哈希只在上面那份固定输入下稳定：文本由常量拼接而成，术语匹配用的 toLocaleLowerCase 对中文字符在任何 locale 下都不改变结果。改动提示词即改动哈希， 那正是这个护栏存在的意义。
+- `visibleText`：该入口最终让模型看到的材料文本。
+
+### `src/services/workflows/__tests__/context-snapshot.test.ts`
+
+- `readyWith`：手工构造一个 ready 选择，用来单独改变正文或省略清单。
+
+### `src/services/workflows/__tests__/fixtures/s10a-chapter-sources.fixture.ts`
+
+- `s10aFixture`：同一中文语义源构造的材料集，同时供 source-selection 与 context-snapshot 两个套件 使用：同章两稿、已替换来源、合法直接前驱、未来秘密、重复定位、超容量长设定。
+
+### `src/services/workflows/__tests__/source-selection.property.test.ts`
+
+- `CATEGORIES`：属性测试：手工 fixture 只能覆盖想到的组合，这里让 fast-check 在 类别 / 来源真实性 / 必需性 / 容量 / 重复内容的组合空间里找反例。
+- `text`：非空且无空白的文本，让字节长度等于可预测的 UTF-8 宽度。
+- `idSeed`：受限的 ID 池与版本池：故意制造重复来源、同内容不同版本这些并列情形， 否则比较器是否全序根本测不到。
+- 文本带下标，让「某条材料有没有被用上」可以按文本精确断言； 内容哈希仍由 hashSeed 决定，重复内容的路径照样会被走到。
+
+### `src/services/workflows/__tests__/source-selection.test.ts`
+
+- `expectDecision`：断言裁决后收窄联合类型，让测试继续按具体裁决访问字段。（原文：Narrows the decision union after asserting it, so variant fields stay typed.）
+- `budgetBlocked`：同一 sourceId 的另一个 revision：一个装不下，一个来源不可用。
+
+### `src/services/workflows/__tests__/workflow-resource-claims.test.ts`
+
+- 工作流夹具显式提供桌面桥接；未知调用仍拒绝，避免掩盖真实 IPC 缺失。
+
+### `src/services/workflows/commands/__tests__/analyze-style.command.test.ts`
+
+- `modelReply`：替换这次命令的模型调用：回一段完整（stop）的文风分析。
+
+### `src/services/workflows/commands/__tests__/architecture.command.test.ts`
+
+- `rootBudgetAfterTwo`：主进程在根预算用完时让 generation:execute 抛出 ROOT_BUDGET_EXHAUSTED；第三次请求起照此模拟。
+
+### `src/services/workflows/commands/__tests__/character-proposal-runtime.fixture.ts`
+
+- `proposalRuntimeFixture`：测试替身：测试专用适配器在确定性流替身上暴露持久身份契约；测试文件内的夹具，不是生产钩子（原文：Test-only adapter: expose the durable identity contract on deterministic stream doubles.）
+
+### `src/services/workflows/commands/__tests__/context-length-runtime.fixture.ts`
+
+- `contextLengthRejectingDependencies`：服务商以上下文超长拒绝 rejects 命中的请求；其余请求交给 base。
+
+### `src/services/workflows/commands/__tests__/finalize-postprocess-character.integration.test.ts`
+
+- `onCommit`：每次提交前按步骤与第几次提交调用，用来制造提交失败或生成期间的数据变化。
+- `lastAutomaticCommit`：前两次提交断线，第三次（自动重试的最后一次）提交前发生 change。
+
+### `src/services/workflows/commands/__tests__/generate-draft.command.test.ts`
+
+- 默认原样透传真实装配；只有个别测试用 mockImplementationOnce 改写一次返回值， 用来验证命令层对装配结果的独立复核。
+- `reconcileAttempt`：生成前定稿对账单独记录，默认返回不可解析的输出（按无对账继续），不计入正文尝试。
+- `FINALIZED_FACT_PRECEDENCE`：只钉住共享合同的行为锚点和接线，避免复制整段生产提示词。
+- 最小合法目标 100（上限 130）：ceilUnits=105 未被上限夹住，且严格大于 aimUnits=89；待压缩 140 → 删 51（36%）。
+
+### `src/services/workflows/commands/__tests__/mutation-failure-boundary.test.ts`
+
+- 领域字段、CAS、身份及同产物持久化重试由使用真实 SQLite 的定稿角色状态和消费方测试验证。（原文：Domain field/CAS/identity and same-artifact persistence retry coverage now runs against actual SQLite in finalized-character-state and consumer suites.）
+
+### `src/services/workflows/commands/__tests__/review-revision-runtime.fixture.ts`
+
+- `ReviewRevisionRuntimeFixture`：测试替身：只供消费侧的传输替身，旧后端回调保留原有领域断言，真正的主进程权威、SQLite 与账本测试在 Electron 套件；测试文件内的夹具说明，不是兼容分支（原文：Consumer-only transport double. Legacy backend callbacks retain their existing domain assertions; actual main authority/SQLite/ledger tests live in the Electron suites, not in this adapter.）
+- `receiptFailure`：合进下一次结果的收据。
+
+### `src/services/workflows/commands/__tests__/review-revision-runtime.test.ts`
+
+- `paragraph`：使用足够长且不同于源稿的重复段落，以便隔离重复正文这一拒绝条件。（原文：Long enough and different from the source, but the same long paragraph appears twice.）
+
+### `src/services/workflows/commands/__tests__/workflow-generation-runtime.fixture.ts`
+
+- `workflowRuntimeDependencies`：测试替身：普通工作流命令夹具共用的默认运行时适配器；测试文件内的夹具，不是生产钩子（原文：Default test adapter for ordinary workflow-command fixtures.）

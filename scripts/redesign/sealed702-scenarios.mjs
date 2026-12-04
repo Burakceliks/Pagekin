@@ -137,7 +137,7 @@ async function reopenFencedByLoadError(context, locale) {
 
 function scenario(key) {
   const locale = LOCALES[key]
-  return { model: true, shell: 'stage', run: async context => {
+  return { model: true, run: async context => {
     await seedStageSample(context)
     const landings = [await restartIn(context, locale, () => damageTwoRoots(context))]
     let page = context.page
@@ -166,7 +166,7 @@ function scenario(key) {
   } }
 }
 
-const afterLoadError = { model: true, shell: 'stage', run: async context => {
+const afterLoadError = { model: true, run: async context => {
   await seedStageSample(context)
   const landed = await restartIn(context, LOCALES.zh, () => damageTwoRoots(context))
   const { page } = context
@@ -176,7 +176,9 @@ const afterLoadError = { model: true, shell: 'stage', run: async context => {
   const loadError = page.getByRole('alertdialog').filter({ hasText: '项目已打开，部分数据加载失败' })
   await loadError.waitFor({ state: 'visible', timeout: 30_000 })
   const measured = { landed, loadError: await loadError.innerText(), promptLayersWhileErrorOpen: await promptLayers(page) }
-  assert.match(measured.loadError, /最近作品读不出/u)
+  assert.match(measured.loadError, /项目已打开，部分数据加载失败/u)
+  assert.match(measured.loadError, /出了意外问题，暂时说不清原因。请再试一次。/u)
+  assert.doesNotMatch(measured.loadError, /最近作品读不出/u)
   assert.equal(measured.promptLayersWhileErrorOpen, 1, '报错框开着时只有它一层，封存提示没挂上')
   await settle(page)
   await context.shoot('sealed702-order-1-load-error')
@@ -197,7 +199,7 @@ const afterLoadError = { model: true, shell: 'stage', run: async context => {
   return measured
 } }
 
-const switchBeforeAcknowledging = { model: true, shell: 'stage', run: async context => {
+const switchBeforeAcknowledging = { model: true, run: async context => {
   await seedStageSample(context)
   const otherPath = await createOtherBook(context)
   const landed = await restartIn(context, LOCALES.zh, () => damageTwoRoots(context))
@@ -229,7 +231,7 @@ const switchBeforeAcknowledging = { model: true, shell: 'stage', run: async cont
   return measured
 } }
 
-const switchStillOpening = { model: true, shell: 'stage', run: async context => {
+const switchStillOpening = { model: true, run: async context => {
   await seedStageSample(context)
   const otherPath = await createOtherBook(context)
   const landed = await restartIn(context, LOCALES.zh, () => damageTwoRoots(context))

@@ -35,10 +35,6 @@ const FIELD_NAMES: Record<ImportFillField, Pair> = {
 
 const CHOICE_NAMES = new Map<string, Pair>([...POV_OPTIONS, ...STRUCTURE_OPTIONS])
 
-/**
- * 作者原稿反推只补空白；与已有内容不同的反推结果在这里逐条采用。
- * 列表每次从收据和当前设定算出来，采用过或作者改成一样的不再出现。
- */
 export function ImportSuggestions({ run }: { run: WorkflowRun }) {
   const text = useLocaleStore(s => s.text)
   const locale = useLocaleStore(s => s.locale)
@@ -46,19 +42,15 @@ export function ImportSuggestions({ run }: { run: WorkflowRun }) {
   const projectId = useProjectStore(s => s.currentProject?.id)
   const projectPath = useProjectStore(s => s.currentProject?.path)
   const sessionLease = useProjectStore(s => s.currentProject?.sessionLease)
-  // 建议存在这次运行的收据里：同一作品重开后会话换了新的，用当前会话照样能读；换成别的作品就不显示。
-  // 只随会话本身变化，设定页改字段不触发重读。
   const session = useMemo(() => {
     const current = projectId && projectPath && sessionLease
       ? projectSessionContextFromProject({ id: projectId, path: projectPath, sessionLease }) : null
     return current && sameProjectPathKey(run.projectPath, current.projectPath) && current.projectId === run.projectSession?.projectId
       ? current : null
   }, [projectId, projectPath, sessionLease, run.projectPath, run.projectSession?.projectId])
-  // 读到的建议与错误记着属于哪个会话：会话换了，新会话读完之前不显示旧会话的内容。
   const [loaded, setLoaded] = useState<{ session: ProjectSessionContext | null; items: ImportFillSuggestion[]; failure?: { reason: unknown } }>(
     { session: null, items: [] })
   const [busy, setBusy] = useState(false)
-  // 只采用最近一次发起的读取：采用期间切换语言会再读一次，它读到的是采用前的建议，晚到时不能盖住采用后的结果。
   const suggestionReads = useRef(new LatestRequestGate())
   const activeSession = useRef(session)
   const current = loaded.session === session
@@ -137,7 +129,6 @@ function SuggestionCard({ name, current, inferred, busy, onAdopt }: {
 
   useLayoutEffect(() => {
     const list = values.current
-    // 展开后内容不再溢出，这时重测会让按钮消失、收不回来，所以只在收起时测量。
     if (!list || expanded) return
     const measure = () => setTruncated([...list.querySelectorAll('dd')].some(value => value.scrollHeight > value.clientHeight))
     measure()

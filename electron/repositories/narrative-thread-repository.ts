@@ -46,7 +46,6 @@ function assertChapterRange(start: number, end: number): void {
   }
 }
 
-/** 延后和撤销改回收章都走这里。onlyFrom 不为 null 时，回收章已不是它（作者改过）就不动。 */
 function moveTargetEnd(db: ReturnType<typeof requireDb>, plan: NarrativeThreadPlanRecord, end: number, onlyFrom: number | null): void {
   assertChapterRange(plan.targetStartChapter, end)
   db.prepare(`
@@ -126,7 +125,6 @@ export class NarrativeThreadRepository {
     })()
   }
 
-  /** 撤销延后时还原 restoreEndChapter；回收章已被作者改成别的章就只删记录。 */
   static removeAssignment(planId: number, chapterNumber: number, restoreEndChapter: number | null, db = requireDb()): NarrativeThreadView[] {
     return db.transaction(() => {
       const kind = db.prepare('DELETE FROM narrative_thread_assignments WHERE plan_id = ? AND chapter_number = ? RETURNING kind')
@@ -269,7 +267,6 @@ export class NarrativeThreadRepository {
     return narrativeThreadReviewCandidates(this.list(db), reviewed)
   }
 
-  /** 写第 N 章参考的线索：逾期、到期、区间内的必选，区间未到的只在名字命中时选；逾期最久的排最前。状态和事件只算第 N 章之前定稿的章。 */
   static listRelevantActive(context: NarrativeThreadChapterContext, db = requireDb()): NarrativeThreadView[] {
     const currentText = `${context.title}\n${context.keyEvents}`
     const characters = context.characters.map(character => character.trim()).filter(Boolean)

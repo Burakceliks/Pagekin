@@ -40,7 +40,6 @@ function setInterface(locale: InterfaceLocale) {
   useLocaleStore.setState({ locale: copyLocale(locale), interfaceLocale: locale })
 }
 
-/** 主进程在生成开始前就以码拒绝这一步；cancelFirst 时作者先点了取消。 */
 async function importStopsAtGenerationBegin(rejection: string, options: { runLocale: Locale; interfaceLocale: InterfaceLocale; cancelFirst?: boolean }) {
   const snapshot = snapshotFor(options.runLocale, 'global')
   const execution = { owner: 'test-import-executor', epoch: 1, expiresAt: Number.MAX_SAFE_INTEGER }
@@ -73,7 +72,6 @@ async function importStopsAtGenerationBegin(rejection: string, options: { runLoc
   return { ended, failed, channels: ipcMocks.invoke.mock.calls.map(call => call[1]) }
 }
 
-/** 运行卡片上作者看到的失败：步骤详情、失败提示，按运行语言与当前界面语言取显示语言。 */
 function shownOnRunCard(run: WorkflowRun, interfaceLocale: InterfaceLocale): string[] {
   const step = run.steps.find(candidate => candidate.status === 'failed')!
   const locale = errorLocaleForRun(run.uiLocale, shown(interfaceLocale))
@@ -99,7 +97,6 @@ function blueprintContext(runLocale: Locale, interfaceLocale: InterfaceLocale): 
   }
 }
 
-/** 结构化批次的会话在发请求时就抛出：蓝图推演按批次失败收尾。 */
 async function blueprintFailure(rejection: () => unknown, context: WorkflowContext, cancelFirst = false): Promise<unknown> {
   const sessionStub = { complete: vi.fn(async () => { if (cancelFirst) context.cancelled = true; throw rejection() }) }
   const runtime = { execute: (operation: (scope: { session: typeof sessionStub }) => Promise<unknown>) => operation({ session: sessionStub }) }
@@ -142,8 +139,8 @@ describe('导入停下的原因随导入运行语言', () => {
   })
 
   it.each([
-    ['zh-CN', 'en-US', '这次导入的请求次数或运行时长已到上限，这一批没有发送。原稿正文已经导入并保存，只是 AI 反推的设定、文风或蓝图没有做完，可以在设定页和蓝图页手动补齐。'],
-    ['en-US', 'zh-CN', 'This import reached its limit on model requests or running time, so this batch was not sent. The manuscript text is imported and saved; only the AI-inferred settings, writing style, or blueprints are unfinished. You can fill them in on the Setup and Blueprint pages.'],
+    ['zh-CN', 'en-US', '原稿正文已保存，AI 反推的请求次数或运行时长到了上限。在导入对话框里点「继续导入」接着反推，或在设定页和蓝图页手动补齐。'],
+    ['en-US', 'zh-CN', 'Your manuscript text is saved, but AI inference reached its limit on requests or running time. Choose Continue import in the import dialog to resume it, or fill in the Setup and Blueprint pages yourself.'],
   ] as const)('作者原稿反推的蓝图批次停下（运行 %s、界面 %s）', async (runLocale, interfaceLocale, expected) => {
     const context = blueprintContext(runLocale, interfaceLocale)
     context.data.importRunPurpose = 'author-manuscript'
@@ -185,15 +182,20 @@ describe('导入取消判定不变', () => {
 })
 
 describe('导入失败的英文说明不含中文原因或裸码', () => {
-  it.each(['en-US', 'ja-JP'] as const)('英文运行、界面 %s：蓝图推演用尽请求次数', async interfaceLocale => {
+  it.each([
+    ['en-US', 'Blueprint inference failed'],
+    ['ja-JP', 'ブループリントの推定に失敗しました。'],
+  ] as const)('英文运行、界面 %s：蓝图推演用尽请求次数', async (interfaceLocale, summary) => {
     const thrown = await blueprintFailure(() => new GenerationHarnessError('ATTEMPT_BUDGET_EXHAUSTED', '生成会话已用尽请求次数。'), blueprintContext('en-US', interfaceLocale))
 
     const lines = await onRunCard(thrown, 'en-US', interfaceLocale)
     expect(lines.length).toBeGreaterThan(0)
     for (const line of lines) {
-      expect(line).toMatch(/^Blueprint inference failed/u)
-      expect(line).not.toMatch(HAN)
-      expect(line).not.toMatch(BARE_CODE)
+      expect(line.startsWith(summary)).toBe(true)
+      const reason = line.slice(summary.length)
+      if (interfaceLocale === 'ja-JP') expect(reason).toBe('今回の生成でリクエスト回数の上限に達しました。')
+      else expect(reason).not.toMatch(HAN)
+      expect(reason).not.toMatch(BARE_CODE)
     }
   })
 

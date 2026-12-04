@@ -127,22 +127,13 @@ it('启动失败的取证：截图失败也照样写 DOM 与无障碍树，且�
   await captureFailure(undefined, base)
 })
 
-it('外观写入跟着被测构建走：head 只有 v3 键，只改主题；trunk 只有旧键，照旧写外壳偏好与 v1、v2', () => {
+it('外观写入只改 v3 键里的主题，记为作者改动', () => {
   const v3 = { schemaVersion: 3, revision: 4, colorTheme: 'light', zoom: 1, writingFont: 'lxgw-wenkai', uiFont: 'noto-sans-sc', origin: 'legacy-import', legacyImportCompleted: true }
-  assert.deepEqual(appearanceWrite({ v3: JSON.stringify(v3), previous: JSON.stringify({ schemaVersion: 1 }) }, { theme: 'dark', shell: 'stage' }), {
-    key: 'ai-novel-writer-appearance-v3',
-    value: { ...v3, colorTheme: 'dark', revision: 5, origin: 'author' },
-  })
-  assert.throws(() => appearanceWrite({ v3: JSON.stringify(v3), previous: null }, { theme: 'dark', shell: 'writer' }), /只有纸墨外壳/)
+  assert.deepEqual(appearanceWrite(JSON.stringify(v3), 'dark'), { ...v3, colorTheme: 'dark', revision: 5, origin: 'author' })
+})
 
-  const previous = { schemaVersion: 1, revision: 2, shellPreference: 'unset', colorTheme: 'light', zoom: 1 }
-  assert.deepEqual(appearanceWrite({ v3: null, previous: JSON.stringify(previous) }, { theme: 'dark', shell: 'stage' }), {
-    key: 'ai-novel-writer-appearance',
-    value: { ...previous, schemaVersion: 2, shellPreference: 'stage', colorTheme: 'dark', revision: 3, origin: 'author' },
-  })
-  assert.deepEqual(appearanceWrite({ v3: null, previous: JSON.stringify(previous) }, { theme: 'light', shell: null }).value,
-    { ...previous, revision: 3, origin: 'author' })
-  assert.equal(appearanceWrite({ v3: null, previous: null }, { theme: 'light', shell: null }), null)
+it('不再接受 --shell', () => {
+  assert.throws(() => parseArgs(['--scenario', 'settings', '--shell', 'stage']), /未知参数 --shell/)
 })
 
 it('空闲内存取各次采样全部进程合计的中位数，按进程类型分列，单位 KB', () => {
@@ -325,6 +316,38 @@ it('本次产出里有目录遍历不了时记进 keyScan.unreadable，退出码
   assert.equal(exitCode, 1)
   const [result] = JSON.parse(fs.readFileSync(path.join(out, 'real-x-light.json'), 'utf8'))
   assert.deepEqual(result.keyScan.unreadable, [{ file: sub, reason: 'EACCES' }])
+})
+
+it('会话启动前按场景顺序向 stderr 打印夹具模型，stdout 只含结果 JSON', async () => {
+  const out = tempParent()
+  const names = ['write-chapter', 'new-project', 'real-main', 'startup-timing']
+  const results = names.map(scenario => ({ scenario, residualProcesses: [], externalWrites: [] }))
+  const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true)
+  const stdout = vi.spyOn(process.stdout, 'write').mockReturnValue(true)
+  let stderrBeforeRun
+  try {
+    await driveSessions({
+      sessions: [['mixed', names]],
+      options: { out, theme: 'light', scenario: 'mixed' },
+      realKey: null,
+      makeRoots: () => ({ root: out }),
+      run: async () => {
+        stderrBeforeRun = stderr.mock.calls.map(([chunk]) => chunk).join('')
+        return results
+      },
+    })
+    assert.equal(stderrBeforeRun, [
+      '场景 write-chapter 夹具模型：是',
+      '场景 new-project 夹具模型：否',
+      '场景 real-main 夹具模型：否（真实模型）',
+      '场景 startup-timing 夹具模型：否',
+    ].join('\n') + '\n')
+    const output = stdout.mock.calls.map(([chunk]) => chunk).join('')
+    assert.deepEqual(output.trimEnd().split('\n').map(line => JSON.parse(line)), results)
+  } finally {
+    stdout.mockRestore()
+    stderr.mockRestore()
+  }
 })
 
 it('场景声明的前置不齐时不启动应用：退出码 3，逐项写出缺什么、怎么设，结果 JSON 记 notRun', () => {

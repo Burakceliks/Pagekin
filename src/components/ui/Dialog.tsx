@@ -26,7 +26,7 @@ const DialogContent = React.forwardRef<
       <DialogPrimitive.Overlay className="pi-scrim" />
       <DialogPrimitive.Content
         ref={ref}
-        className={cn('pi-dialog pi-dialog--legacy max-w-lg', className)}
+        className={cn('pi-dialog', className)}
         onPointerDownOutside={event => {
           keepToastStackClickable(event)
           onPointerDownOutside?.(event)
@@ -59,7 +59,7 @@ const DialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivEleme
 DialogHeader.displayName = 'DialogHeader'
 
 const DialogFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn('pi-dialog-foot justify-between', className)} {...props} />
+  <div className={cn('pi-dialog-foot', className)} {...props} />
 )
 DialogFooter.displayName = 'DialogFooter'
 

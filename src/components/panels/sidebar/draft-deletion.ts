@@ -1,4 +1,5 @@
-import type { DraftMeta } from '../../../stores/draft-store'
+import { draftResourceUri } from '../../../shared/project-paths'
+import type { DraftMeta } from '../../../../electron/repositories/draft-repository'
 import { useDraftStore } from '../../../stores/draft-store'
 import { ipc } from '../../../services/ipc-client'
 import { globalEventBus } from '../../../shared/event-bus'
@@ -13,11 +14,6 @@ import {
 } from '../../project-session-gate'
 import { deleteFinalizedChapter } from './finalized-chapter-deletion'
 
-/**
- * 删除未定稿的一稿（连同它的审稿、修稿产物）。调用方先请作者确认，删除成功后自己处理打开的标签。
- * 这一稿其实已定稿时转交定稿删除流程（它有自己的确认与投影清理），此时返回 false。
- * 单章视图的章节操作用它。
- */
 export async function deleteDraftVersion({ draft, displayName, projectKey, project, doneMessage }: {
   draft: DraftMeta
   displayName: string
@@ -32,7 +28,7 @@ export async function deleteDraftVersion({ draft, displayName, projectKey, proje
     draftId: draft.id,
     chapterNumber: draft.chapterNumber,
     displayName,
-    tabFilePath: draft.filePath,
+    tabFilePath: draftResourceUri(draft.id),
     surface: 'draft',
   })
   const projectSession = captureProjectSession(project)

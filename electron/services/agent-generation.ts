@@ -26,12 +26,9 @@ type StoredUsage = { agentActions?: Record<string, ActionState>; agentAuthorSele
 
 const agentRound = (click: GenerationClick) => click.operation === 'agent-round'
 
-/** Agent navigation/control lives on existing runs and attempt receipts. No second budget or writer. */
 export class AgentGeneration {
   constructor(private readonly db: Database.Database, private readonly runs: GenerationRunRepository,
     private readonly scope: { projectId: string; epoch: string }, private readonly assertCurrent: () => void, private readonly host: AgentHost) {
-    // A renderer-owned tool may have crossed its commit point before the old owner
-    // closed. Its unfinished claim is an unknown result, never permission to rerun.
     this.db.transaction(() => {
       const rows = this.db.prepare('SELECT attempt_id,usage_receipt_json FROM generation_attempts WHERE run_id IN (SELECT value FROM json_each(?))')
         .all(JSON.stringify(this.runs.runsOfOperation('agent-round', scope.projectId))) as { attempt_id: string; usage_receipt_json: string | null }[]
@@ -73,7 +70,6 @@ export class AgentGeneration {
     return value
   }
   private sessionRuns(key: string): DurableGenerationRun[] {
-    // 点击号读不出的轮次按绑定认回，漏认会把已发出的一轮当成没开始，再付一次费；点击认得出、绑定读不出的报封存码。
     return this.runs.recognizedRuns(inNonceChain(`agent:${key}`), binding => (binding.sourceManifest?.agentSession as { key?: unknown } | undefined)?.key === key,
       entry => entry.click ? [this.runs.get(entry.runId)] : [])
       .filter(run => run.binding.projectId === this.scope.projectId && (run.binding.sourceManifest?.agentSession as { key?: unknown } | undefined)?.key === key)
@@ -165,8 +161,6 @@ export class AgentGeneration {
     if (recovery.sourceStatus !== 'current') throw new Error('GENERATION_SOURCE_CHANGED')
     const last = recovery.rounds.at(-1)!
     if (last.status === 'completed') {
-      // Resume control of a finished response without rewriting that response's
-      // historical input binding or dispatching a new model attempt.
       this.db.transaction(() => {
         this.runs.activateRootForCommittedStage(recovery.handle.rootActionId, this.scope)
         const raw = this.db.prepare('SELECT usage_receipt_json FROM generation_attempts WHERE attempt_id=?').pluck().get(last.attemptId) as string
@@ -188,7 +182,6 @@ export class AgentGeneration {
     const selected = this.requireRun(request.handle), recovery = this.read(request.handle)
     if (!Number.isSafeInteger(request.index) || request.index < 0 || request.index >= 8) throw new Error('GENERATION_AGENT_ROUND_INVALID')
     const existing = recovery.rounds.find(round => round.index === request.index)
-    // A returned/unknown invocation is never silently redispatched, including after restart.
     if (existing && existing.status !== 'not-started') return recovery
     if (request.index !== recovery.nextRound) throw new Error('GENERATION_AGENT_ROUND_ORDER')
     if (recovery.run.ledger?.blockedCode || recovery.run.status === 'cancelled') throw new Error('GENERATION_AGENT_ACTION_BLOCKED')
@@ -198,8 +191,6 @@ export class AgentGeneration {
       const view = this.host.read(existing.handle)
       handle = view.nonReplayable ? (await this.host.resume(existing.handle)).handle : existing.handle
     } else {
-      // All prior tools have durable outcomes. A fresh stage binds the resulting actual
-      // project state without allocating another parent budget.
       if (recovery.sourceStatus !== 'current') throw new Error('GENERATION_SOURCE_CHANGED')
       const view = this.host.begin(this.selection(recovery.context.input, this.navigation(selected).key, request.index, recovery.modelId, selected.rootActionId))
       handle = view.handle
@@ -347,7 +338,6 @@ export class AgentGeneration {
     if (!existing.length && !this.sourcesCurrent(run)) throw new Error('GENERATION_AGENT_SOURCE_CHANGED')
     return { ...(existing[0] ? { existing: this.handle(existing[0]) } : {}), parentRootActionId: run.rootActionId }
   }
-  /** Only main's existing formal writers call this inside their domain transaction. */
   withChildEffect<T>(handle: MainGenerationRunHandle, effect: () => T): T {
     if (!this.db.inTransaction) throw new Error('GENERATION_AGENT_TRANSACTION_REQUIRED')
     const child = this.runs.get(handle.runId)
