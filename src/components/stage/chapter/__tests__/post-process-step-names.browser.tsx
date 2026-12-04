@@ -59,3 +59,9 @@ it('中文界面落库的定稿后处理步骤，英文界面按步骤键显示�
 it('同一批步骤在日文界面显示日文，旧版本留下的步骤照旧显示原文', async () => {
   expect(await namesIn('ja-JP')).toEqual(['ナレッジベースに取り込む', '章のプロット要点', '文风分析'])
 })
+
+it('日文界面用日文说明旧版本的后处理步骤', async () => {
+  await namesIn('ja-JP')
+  expect(host.textContent).toContain('このステップは旧バージョンのもので、現在の定稿では実行されません。対応は不要です。')
+  expect(host.textContent).not.toContain('This step is from an earlier version and is no longer part of finalization. Nothing to do here.')
+})
