@@ -247,7 +247,7 @@ export default function RelationshipGraph({ characters, selectedCharacterId, onO
   }
 
   if (characters.length === 0) {
-    return <div className="flex h-full items-center justify-center text-xs text-[var(--ink-3)]">{text('暂无角色数据', 'No character data')}</div>
+    return <div className="flex h-full items-center justify-center text-xs text-[var(--ink-3)]">{text('暂无角色数据', 'No character data', '人物データはまだありません')}</div>
   }
 
   const characterById = new Map(characters.flatMap(character => (
@@ -260,10 +260,11 @@ export default function RelationshipGraph({ characters, selectedCharacterId, onO
   const relationshipDetails = graph.edges.flatMap(edge => edge.relations).map(relation => text(
     `${labelFor(relation.from)} 对 ${labelFor(relation.to)}：${relation.label}`,
     `${labelFor(relation.from)} to ${labelFor(relation.to)}: ${relation.label}`,
-  )).join(text('；', '; '))
+    `${labelFor(relation.from)}から${labelFor(relation.to)}への関係：${relation.label}`,
+  )).join(text('；', '; ', '、'))
   const graphLabel = relationshipDetails
-    ? text(`角色关系图谱。完整关系：${relationshipDetails}`, `Character relationship graph. Full relationships: ${relationshipDetails}`)
-    : text('角色关系图谱', 'Character relationship graph')
+    ? text(`角色关系图谱。完整关系：${relationshipDetails}`, `Character relationship graph. Full relationships: ${relationshipDetails}`, `人物相関図。すべての関係：${relationshipDetails}`)
+    : text('角色关系图谱', 'Character relationship graph', '人物相関図')
 
   const normalizedQuery = searchQuery.trim().toLocaleLowerCase()
   const filteredCharacters = characters.filter(character => (
@@ -278,13 +279,13 @@ export default function RelationshipGraph({ characters, selectedCharacterId, onO
     <div className="relative flex h-full overflow-hidden">
       <div className="@container relative min-w-0 flex-1 overflow-hidden">
         <div className="absolute right-3 top-3 z-10 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center justify-end gap-1 rounded-md border px-1 py-1" style={{ borderColor: 'var(--rule-strong)', backgroundColor: 'var(--surface-2)', color: 'var(--ink)' }}>
-          <span className="min-w-0 max-w-32 truncate px-1 text-[11px] @max-[22rem]:hidden" title={centerName}>{text('中心', 'Center')}: {centerName}</span>
-          <button type="button" className="shrink-0 rounded p-1 hover:bg-[var(--sunken)]" aria-label={text('缩小关系图谱', 'Zoom out of character graph')} onClick={() => updateZoom(viewRef.current.scale - 0.1)}><ZoomOut size={14} aria-hidden="true" /></button>
+          <span className="min-w-0 max-w-32 truncate px-1 text-[11px] @max-[22rem]:hidden" title={centerName}>{text('中心', 'Center', '中心')}: {centerName}</span>
+          <button type="button" className="shrink-0 rounded p-1 hover:bg-[var(--sunken)]" aria-label={text('缩小关系图谱', 'Zoom out of character graph', '人物相関図を縮小')} onClick={() => updateZoom(viewRef.current.scale - 0.1)}><ZoomOut size={14} aria-hidden="true" /></button>
           <span className="min-w-10 shrink-0 text-center text-[11px] tabular-nums">{zoomPercent}%</span>
-          <button type="button" className="shrink-0 rounded p-1 hover:bg-[var(--sunken)]" aria-label={text('放大关系图谱', 'Zoom in to character graph')} onClick={() => updateZoom(viewRef.current.scale + 0.1)}><ZoomIn size={14} aria-hidden="true" /></button>
-          <button type="button" className="shrink-0 rounded p-1 hover:bg-[var(--sunken)]" aria-label={text('适合视图', 'Fit character graph to view')} onClick={fitView}><Maximize2 size={14} aria-hidden="true" /></button>
-          <button type="button" className="shrink-0 rounded p-1 hover:bg-[var(--sunken)]" aria-label={text('重置图谱布局', 'Reset character graph layout')} onClick={resetLayout}><RotateCcw size={14} aria-hidden="true" /></button>
-          <button type="button" className="shrink-0 rounded p-1 hover:bg-[var(--sunken)]" aria-label={text(sidebarOpen ? '折叠人物侧栏' : '展开人物侧栏', sidebarOpen ? 'Collapse character sidebar' : 'Expand character sidebar')} onClick={() => setSidebarOpen(open => !open)}>{sidebarOpen ? <PanelRightClose size={14} /> : <PanelRightOpen size={14} />}</button>
+          <button type="button" className="shrink-0 rounded p-1 hover:bg-[var(--sunken)]" aria-label={text('放大关系图谱', 'Zoom in to character graph', '人物相関図を拡大')} onClick={() => updateZoom(viewRef.current.scale + 0.1)}><ZoomIn size={14} aria-hidden="true" /></button>
+          <button type="button" className="shrink-0 rounded p-1 hover:bg-[var(--sunken)]" aria-label={text('适合视图', 'Fit character graph to view', '画面に合わせる')} onClick={fitView}><Maximize2 size={14} aria-hidden="true" /></button>
+          <button type="button" className="shrink-0 rounded p-1 hover:bg-[var(--sunken)]" aria-label={text('重置图谱布局', 'Reset character graph layout', '人物相関図の配置をリセット')} onClick={resetLayout}><RotateCcw size={14} aria-hidden="true" /></button>
+          <button type="button" className="shrink-0 rounded p-1 hover:bg-[var(--sunken)]" aria-label={text(sidebarOpen ? '折叠人物侧栏' : '展开人物侧栏', sidebarOpen ? 'Collapse character sidebar' : 'Expand character sidebar', sidebarOpen ? '人物のサイドバーを折りたたむ' : '人物のサイドバーを開く')} onClick={() => setSidebarOpen(open => !open)}>{sidebarOpen ? <PanelRightClose size={14} /> : <PanelRightOpen size={14} />}</button>
         </div>
         <canvas
           ref={canvasRef}
@@ -333,27 +334,27 @@ export default function RelationshipGraph({ characters, selectedCharacterId, onO
         />
       </div>
       {sidebarOpen && (
-        <aside className="flex w-[min(14rem,45%)] flex-shrink-0 flex-col border-l border-[var(--rule-strong)] bg-[var(--surface-2)]" aria-label={text('图谱人物侧栏', 'Graph character sidebar')}>
+        <aside className="flex w-[min(14rem,45%)] flex-shrink-0 flex-col border-l border-[var(--rule-strong)] bg-[var(--surface-2)]" aria-label={text('图谱人物侧栏', 'Graph character sidebar', '人物相関図のサイドバー')}>
           <div className="relative border-b border-[var(--rule-strong)] p-2">
             <Search size={12} className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--ink-3)]" />
-            <input value={searchQuery} onChange={event => { setSearchQuery(event.target.value); setPage(0) }} aria-label={text('搜索图谱人物', 'Search graph characters')} placeholder={text('搜索人物', 'Search characters')} className="h-7 w-full rounded border border-[var(--rule-strong)] bg-[var(--surface)] pl-7 pr-2 text-xs text-[var(--ink)]" />
+            <input value={searchQuery} onChange={event => { setSearchQuery(event.target.value); setPage(0) }} aria-label={text('搜索图谱人物', 'Search graph characters', '人物相関図の人物を検索')} placeholder={text('搜索人物', 'Search characters', '人物を検索')} className="h-7 w-full rounded border border-[var(--rule-strong)] bg-[var(--surface)] pl-7 pr-2 text-xs text-[var(--ink)]" />
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-1">
             {pageCharacters.map(character => (
               <div key={character.characterId} className="mb-0.5 flex items-center gap-1 rounded hover:bg-[var(--sunken)]">
-                <button type="button" className="min-w-0 flex-1 truncate px-2 py-1.5 text-left text-xs text-[var(--ink)]" data-graph-character-id={character.characterId} onClick={() => onOpenCharacter?.(character.characterId!)}>{character.name || text('未命名', 'Untitled')}{duplicateNames.has(character.name) ? ` · ${character.characterId?.slice(-8)}` : ''}</button>
-                <button type="button" className="rounded p-1 text-[var(--ink-2)] hover:bg-[var(--accent-soft)]" aria-label={text(`以${character.name}为中心`, `Center graph on ${character.name}`)} onClick={() => {
+                <button type="button" className="min-w-0 flex-1 truncate px-2 py-1.5 text-left text-xs text-[var(--ink)]" data-graph-character-id={character.characterId} onClick={() => onOpenCharacter?.(character.characterId!)}>{character.name || text('未命名', 'Untitled', '無題')}{duplicateNames.has(character.name) ? ` · ${character.characterId?.slice(-8)}` : ''}</button>
+                <button type="button" className="rounded p-1 text-[var(--ink-2)] hover:bg-[var(--accent-soft)]" aria-label={text(`以${character.name}为中心`, `Center graph on ${character.name}`, `${character.name}を中心に表示`)} onClick={() => {
                   if (character.characterId === actualCenterId) fitView()
                   else { fitPendingRef.current = true; setCenterId(character.characterId!) }
                 }}><Crosshair size={13} /></button>
               </div>
             ))}
-            {pageCharacters.length === 0 && <div className="p-3 text-center text-xs text-[var(--ink-3)]">{text('没有匹配的人物', 'No matching characters')}</div>}
+            {pageCharacters.length === 0 && <div className="p-3 text-center text-xs text-[var(--ink-3)]">{text('没有匹配的人物', 'No matching characters', '一致する人物はいません')}</div>}
           </div>
           <div className="flex items-center justify-between border-t border-[var(--rule-strong)] p-1 text-[11px] text-[var(--ink-2)]">
-            <button type="button" className="rounded p-1 disabled:opacity-30" aria-label={text('上一页人物', 'Previous character page')} disabled={safePage === 0} onClick={() => setPage(value => Math.max(0, value - 1))}><ChevronLeft size={14} /></button>
+            <button type="button" className="rounded p-1 disabled:opacity-30" aria-label={text('上一页人物', 'Previous character page', '人物の前のページ')} disabled={safePage === 0} onClick={() => setPage(value => Math.max(0, value - 1))}><ChevronLeft size={14} /></button>
             <span>{safePage + 1} / {pageCount} · {filteredCharacters.length}</span>
-            <button type="button" className="rounded p-1 disabled:opacity-30" aria-label={text('下一页人物', 'Next character page')} disabled={safePage + 1 >= pageCount} onClick={() => setPage(value => Math.min(pageCount - 1, value + 1))}><ChevronRight size={14} /></button>
+            <button type="button" className="rounded p-1 disabled:opacity-30" aria-label={text('下一页人物', 'Next character page', '人物の次のページ')} disabled={safePage + 1 >= pageCount} onClick={() => setPage(value => Math.min(pageCount - 1, value + 1))}><ChevronRight size={14} /></button>
           </div>
         </aside>
       )}

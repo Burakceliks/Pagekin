@@ -1,3 +1,4 @@
+import type { LocalizedText } from '../../i18n/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { formatResourceUri, parseResourceUri, resourceWriteAllowed } from '../../shared/project-paths'
 import { useProjectStore } from '../../stores/project-store'
@@ -43,25 +44,23 @@ import {
   isProjectSessionPath,
 } from '../project-session-gate'
 
-type Text = (zh: string, en: string) => string
-
 const SAVE_FAILED = note('草稿保存失败', 'Could not save the draft', '草稿を保存できませんでした。')
 
-export function reviewDimensions(text: Text) {
+export function reviewDimensions(text: LocalizedText) {
   return [
-    { key: 'continuity', label: text('剧情连贯性', 'Story continuity'), desc: text('与前文是否矛盾', 'Consistency with earlier chapters'), promptLabel: '剧情连贯性' },
-    { key: 'logic', label: text('剧情合理性', 'Story logic'), desc: text('因果逻辑、动机、常识', 'Causality, motivation, and plausibility'), promptLabel: '剧情合理性' },
-    { key: 'character', label: text('角色状态', 'Character state'), desc: text('能力/位置/情感一致性', 'Ability, location, and emotional consistency'), promptLabel: '角色状态' },
-    { key: 'foreshadow', label: text('前后章节串联', 'Chapter connections'), desc: text('伏笔、悬念连贯', 'Foreshadowing and suspense continuity'), promptLabel: '前后章节串联' },
+    { key: 'continuity', label: text('剧情连贯性', 'Story continuity', 'プロットの一貫性'), desc: text('与前文是否矛盾', 'Consistency with earlier chapters', '前の章との矛盾'), promptLabel: '剧情连贯性' },
+    { key: 'logic', label: text('剧情合理性', 'Story logic', 'プロットの妥当性'), desc: text('因果逻辑、动机、常识', 'Causality, motivation, and plausibility', '因果関係、動機、常識との整合性'), promptLabel: '剧情合理性' },
+    { key: 'character', label: text('角色状态', 'Character state', '人物の状態'), desc: text('能力/位置/情感一致性', 'Ability, location, and emotional consistency', '能力、居場所、感情の一貫性'), promptLabel: '角色状态' },
+    { key: 'foreshadow', label: text('前后章节串联', 'Chapter connections', '章と章のつながり'), desc: text('伏笔、悬念连贯', 'Foreshadowing and suspense continuity', '伏線と緊張感の連続性'), promptLabel: '前后章节串联' },
   ]
 }
 
 type OccupiedAction = 'finalize' | 'review' | 'refine'
 
-const OCCUPIED_ACTION_VERB: Record<OccupiedAction, readonly [string, string]> = {
-  finalize: ['定稿', 'finalize'],
-  review: ['审稿', 'review'],
-  refine: ['修稿', 'revise'],
+const OCCUPIED_ACTION_VERB: Record<OccupiedAction, readonly [string, string, string]> = {
+  finalize: ['定稿', 'finalize', '定稿'],
+  review: ['审稿', 'review', 'レビュー'],
+  refine: ['修稿', 'revise', '改稿'],
 }
 
 type Occupier = 'cancelling' | 'run' | 'batch-chapter' | 'paused-batch-chapter' | 'batch-shared' | 'paused-batch-shared'
@@ -73,48 +72,55 @@ function occupierOf(run: WorkflowRun, chapterNumber: number): Occupier {
   return run.status === 'paused' ? `paused-batch-${holds}` : `batch-${holds}`
 }
 
-const OCCUPIED_REASON: Record<Occupier, (title: string, verbZh: string, verbEn: string) => readonly [string, string]> = {
-  'cancelling': (title, verbZh, verbEn) => [
+const OCCUPIED_REASON: Record<Occupier, (title: string, verbZh: string, verbEn: string, verbJa: string) => readonly [string, string, string]> = {
+  'cancelling': (title, verbZh, verbEn, verbJa) => [
     `「${title}」正在取消，${verbZh}要等它停下。`,
     `“${title}” is being cancelled. Wait for it to stop before you ${verbEn}.`,
+    `「${title}」のキャンセル中です。${verbJa}する前に、停止するまでお待ちください。`,
   ],
-  'run': (title, verbZh, verbEn) => [
+  'run': (title, verbZh, verbEn, verbJa) => [
     `「${title}」还在进行，等它结束后再${verbZh}。`,
     `“${title}” is still running. ${verbEn[0].toUpperCase()}${verbEn.slice(1)} after it finishes.`,
+    `「${title}」は実行中です。終了後に${verbJa}できます。`,
   ],
-  'batch-chapter': (title, verbZh, verbEn) => [
+  'batch-chapter': (title, verbZh, verbEn, verbJa) => [
     `批量创作「${title}」正在进行，占着这一章。取消批量创作后就能${verbZh}，已写好的草稿都会保留。`,
     `The batch “${title}” is running and holds this chapter. Cancel the batch to ${verbEn} now; drafts already written are kept.`,
+    `一括執筆「${title}」がこの章を使用中です。一括執筆をキャンセルすると${verbJa}でき、執筆済みの草稿は保持されます。`,
   ],
-  'paused-batch-chapter': (title, verbZh, verbEn) => [
+  'paused-batch-chapter': (title, verbZh, verbEn, verbJa) => [
     `批量创作「${title}」已暂停，但还占着这一章。取消批量创作后就能${verbZh}，已写好的草稿都会保留。`,
     `The batch “${title}” is paused but still holds this chapter. Cancel the batch to ${verbEn} now; drafts already written are kept.`,
+    `一括執筆「${title}」は一時停止中ですが、この章を使用しています。一括執筆をキャンセルすると${verbJa}でき、執筆済みの草稿は保持されます。`,
   ],
-  'batch-shared': (title, verbZh, verbEn) => [
+  'batch-shared': (title, verbZh, verbEn, verbJa) => [
     `批量创作「${title}」占着角色状态和章节要点，暂时不能${verbZh}这一章。等它结束或取消它就能${verbZh}，草稿不会丢。`,
     `The batch “${title}” is using the character states and chapter notes, so you can’t ${verbEn} this chapter yet. Wait for it to finish or cancel it; drafts are kept.`,
+    `一括執筆「${title}」が人物の状態と章の要点を使用中のため、この章を${verbJa}できません。終了を待つかキャンセルすると${verbJa}でき、草稿は保持されます。`,
   ],
-  'paused-batch-shared': (title, verbZh, verbEn) => [
+  'paused-batch-shared': (title, verbZh, verbEn, verbJa) => [
     `批量创作「${title}」已暂停，但仍占着角色状态和章节要点，暂时不能${verbZh}这一章。取消它就能${verbZh}，草稿不会丢。`,
     `The batch “${title}” is paused but still holds the character states and chapter notes, so you can’t ${verbEn} this chapter yet. Cancel it to ${verbEn}; drafts are kept.`,
+    `一時停止中の一括執筆「${title}」が人物の状態と章の要点を使用しているため、この章を${verbJa}できません。一括執筆をキャンセルすると${verbJa}でき、草稿は保持されます。`,
   ],
 }
 
-function explainChapterOccupied(run: WorkflowRun, chapterNumber: number, action: OccupiedAction, text: Text, draftSaved: boolean) {
-  const [verbZh, verbEn] = OCCUPIED_ACTION_VERB[action]
+function explainChapterOccupied(run: WorkflowRun, chapterNumber: number, action: OccupiedAction, text: LocalizedText, draftSaved: boolean) {
+  const [verbZh, verbEn, verbJa] = OCCUPIED_ACTION_VERB[action]
   const chapter = chapterLabel(chapterNumber, text)
   const occupier = occupierOf(run, chapterNumber)
   const cancellable = occupier !== 'cancelling' && occupier !== 'run'
-  const reason = text(...OCCUPIED_REASON[occupier](run.title, verbZh, verbEn))
+  const reason = text(...OCCUPIED_REASON[occupier](run.title, verbZh, verbEn, verbJa))
   const actions: ActionToastAction[] = [
-    ...(cancellable ? [{ label: text('取消批量创作', 'Cancel batch'), onClick: () => useWorkflowStore.getState().cancelWorkflow(run.id) }] : []),
-    { label: text('查看运行', 'Open run'), variant: 'ghost', onClick: () => navigate({ kind: 'run', facet: 'output', runId: run.id }) },
+    ...(cancellable ? [{ label: text('取消批量创作', 'Cancel batch', '一括執筆をキャンセル'), onClick: () => useWorkflowStore.getState().cancelWorkflow(run.id) }] : []),
+    { label: text('查看运行', 'Open run', '実行状況を見る'), variant: 'ghost', onClick: () => navigate({ kind: 'run', facet: 'output', runId: run.id }) },
   ]
   actionToast.show({
     type: 'warning',
     message: text(
       `${chapter}还不能${verbZh}\n\n${draftSaved ? '' : '正文保持原样。'}${reason}`,
       `You can’t ${verbEn} ${chapter} yet\n\n${draftSaved ? '' : 'The draft is unchanged. '}${reason}`,
+      `${chapter}はまだ${verbJa}できません。\n\n${draftSaved ? '' : '本文はそのままです。'}${reason}`,
     ),
     actions,
     duration: 12000,
@@ -318,6 +324,7 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
       toast.warning(text(
         '当前草稿身份已变化，请重新打开后再执行 AI 操作',
         'The current draft identity changed. Reopen it before running the AI action.',
+        '草稿の識別情報が変わりました。草稿を開き直してからAIの操作を実行してください。',
       ))
       return null
     }
@@ -353,6 +360,7 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
       toast.warning(text(
         '确认后正文已变化，本次 AI 操作未启动',
         'The draft changed after confirmation, so the AI action was not started.',
+        '確認後に本文が変わったため、今回のAI操作は開始していません。',
       ))
       return false
     }
@@ -505,7 +513,7 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
           : tab),
       }))
       if (meta) markRestoredPublished(projectSession.leaseId, meta.id, finalizationId)
-      toast.success(text('实体稿已发布', 'Manuscript published'))
+      toast.success(text('实体稿已发布', 'Manuscript published', '原稿ファイルを公開しました。'))
     } catch (error) {
       if (!isProjectSessionCurrent(projectSession)) return
       toast.error(failureText(currentInterfaceLocale(), { note: note('实体稿发布失败', 'Could not publish the manuscript.', '原稿ファイルを公開できませんでした。'), because: caughtFailure(error) }))
@@ -520,7 +528,7 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
       if (!isProjectSessionCurrent(projectSession)) return
       if (!guard.ok) {
         // i18n-exempt: 前置校验的 message 是 workflow-guards 按文案语言写好的句子（日文界面用英文），不是报错原文
-        toast.error(guard.message || text('无法执行修复', 'Could not run the repair.'))
+        toast.error(guard.message || text('无法执行修复', 'Could not run the repair.', '修復を実行できません。'))
         return
       }
       const { createRepairFinalizeWorkflow } = await import('../../services/workflows/chapter-workflow')
@@ -546,6 +554,7 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
       toast.warning(text(
         '当前正文有未保存修改，请先保存并重新打开修订对比',
         'The draft has unsaved changes. Save it and reopen the revision comparison.',
+        '本文に未保存の変更があります。保存してから改稿の比較を開き直してください。',
       ))
       return
     }
@@ -573,6 +582,7 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
       toast.warning(text(
         '读取修订期间正文已变化，请保存后重新打开修订对比',
         'The draft changed while the revision was loading. Save it and reopen the comparison.',
+        '改稿を読み込む間に本文が変わりました。保存してから改稿の比較を開き直してください。',
       ))
       return
     }
@@ -582,11 +592,13 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
       ? text(
           '旧修订稿缺少生成时源稿，修订仍可查看但不能合并。',
           'This legacy revision has no generation source. It remains viewable but cannot be merged.',
+          'この改稿には生成時の元の原稿がありません。改稿の閲覧はできますが、マージはできません。',
         )
       : !isRevisionSourceCurrent(source, { ...meta, status: currentTarget.draftStatus ?? meta.status, content: currentSavedContent })
         ? text(
             '当前草稿已不是该修订稿的生成时源稿，修订仍可查看但不能合并。',
             'The current draft no longer matches this revision’s generation source. It remains viewable but cannot be merged.',
+            '現在の草稿はこの改稿を生成したときの原稿と異なります。改稿の閲覧はできますが、マージはできません。',
           )
         : null
 
@@ -619,6 +631,7 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
       toast.warning(text(
         '打开对比后正文已变化，未提交修订；请保存后重新打开',
         'The draft changed after the comparison opened. The revision was not committed; save and reopen it.',
+        '比較を開いた後に本文が変わったため、改稿は反映されていません。本文を保存してから開き直してください。',
       ))
       return false
     }
@@ -645,10 +658,11 @@ export function useDraftActions({ tabId, filePath, content, projectKey }: DraftT
             ? { ...tab, draftStatus: 'revised' }
             : tab),
         }))
-        toast.success(text('合并完成，草稿已更新', 'Merge complete. The draft is updated.'))
+        toast.success(text('合并完成，草稿已更新', 'Merge complete. The draft is updated.', 'マージが完了し、草稿を更新しました。'))
         if (result.postCommitError) toast.warning(text(
           '合并已持久化，但自动复验未启动；请从审稿报告重试。',
           'The merge is durable, but the automatic recheck did not start. Retry it from the review report.',
+          'マージは保存されましたが、自動の再検証を開始できませんでした。レビューレポートから再試行してください。',
         ))
         reload()
         return true

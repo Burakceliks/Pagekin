@@ -96,13 +96,13 @@ export function useCharacterAvatar(characterId: string | null, editing: boolean)
       }
       else if (!response.cancelled) {
         const url = base64ToObjectUrl(response.image.base64, response.image.mime)
-        if (!url) notice = text('头像预览失败，请换一张图片再试。', 'Could not preview the avatar. Choose another image.')
+        if (!url) notice = text('头像预览失败，请换一张图片再试。', 'Could not preview the avatar. Choose another image.', 'アバターをプレビューできませんでした。別の画像でもう一度お試しください。')
         else {
           revokeObjectUrl(url)
           useCharacterStore.getState().stageAvatar(characterId, { kind: 'image', base64: response.image.base64, mime: response.image.mime }, context)
         }
       }
-    } catch { notice = text('头像操作暂时无法完成，请稍后重试。', 'The avatar operation could not be completed. Try again later.') }
+    } catch { notice = text('头像操作暂时无法完成，请稍后重试。', 'The avatar operation could not be completed. Try again later.', 'アバターの操作を完了できませんでした。しばらくしてからもう一度お試しください。') }
     finally { if (currentKey.current === key) setOperation({ key, busy: false, notice }) }
   }, [characterId, context, editing, key, operation, persisted, saving, text])
 

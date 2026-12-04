@@ -117,6 +117,13 @@ async function openChapterThree() {
 }
 
 describe('版本历史', () => {
+  it('日文界面用日文说明各章保留的版本', async () => {
+    useLocaleStore.setState({ interfaceLocale: 'ja-JP', locale: 'en-US' })
+    await openChapterThree()
+    expect(host!.textContent).toContain('各章の草稿、改稿、定稿の履歴が残ります。')
+    expect(host!.textContent).not.toContain('Every draft, revision and final of each chapter is kept.')
+  })
+
   it('对比是只读的差异视图：标出增删、没有可编辑的地方、不打开修稿合并', async () => {
     await openChapterThree()
     await click(/草稿 v1/)
