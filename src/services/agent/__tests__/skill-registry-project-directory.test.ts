@@ -100,4 +100,28 @@ describe('project skill directory loading', () => {
     await expect(skillRegistry.loadAll()).rejects.toBe(err)
     expect(skillRegistry.listAll().some(skill => skill.skillId === 'builtin:natural-prose-refinement')).toBe(true)
   })
+
+  it('keeps loaded project skills visible while a later reload is still reading the project folder', async () => {
+    let releaseCheck: (exists: boolean) => void = () => {}
+    let holdCheck = false
+    mocks.invokeWithProjectSession.mockImplementation(async (_session, channel) => {
+      if (channel === 'fs:check-exists') return holdCheck ? new Promise<boolean>(resolve => { releaseCheck = resolve }) : true
+      if (channel === 'fs:list-dir') return [{ name: 'scene-voice', isDir: true, path: 'C:/novels/project-1/.ai-novel/skills/scene-voice' }]
+      if (channel === 'fs:read-file') return { success: true, content: '---\nname: scene-voice\ndescription: Steady voice\n---\nKeep the voice steady.' }
+      throw new Error(`unexpected channel: ${channel}`)
+    })
+
+    vi.resetModules()
+    const { skillRegistry } = await import('../skill-registry')
+    await skillRegistry.loadAll()
+    expect(skillRegistry.getById('project:scene-voice')).toBeDefined()
+
+    holdCheck = true
+    const reload = skillRegistry.loadAll()
+    await vi.waitFor(() => expect(mocks.invokeWithProjectSession.mock.calls.filter(([, channel]) => channel === 'fs:check-exists')).toHaveLength(2))
+    expect(skillRegistry.getById('project:scene-voice')).toBeDefined()
+    releaseCheck(true)
+    await reload
+    expect(skillRegistry.getById('project:scene-voice')).toBeDefined()
+  })
 })

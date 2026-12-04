@@ -196,9 +196,6 @@ class SkillRegistryImpl {
       console.log(`[Skills] 加载了 ${userCount} 个用户 Skill`)
     }
 
-    this.skills = staged
-    this.registerToToolRegistry()
-
     if (
       ipc.isElectron
       && projectSession
@@ -213,7 +210,11 @@ class SkillRegistryImpl {
         projectSession.projectPath,
         projectSession,
         staged,
-      )
+      ).catch((error: unknown) => {
+        this.skills = staged
+        this.registerToToolRegistry()
+        throw error
+      })
       if (projectCount > 0) {
         console.log(`[Skills] 加载了 ${projectCount} 个项目 Skill`)
       }
