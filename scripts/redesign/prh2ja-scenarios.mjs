@@ -40,7 +40,7 @@ async function replaceHandler(app, channel, result) {
 }
 
 export const PRH2JA_SCENARIOS = {
-  'prh2ja-update-check-failed': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ app, page, shoot }) => {
+  'prh2ja-update-check-failed': { model: false, setup: seedStageSample, run: async ({ app, page, shoot }) => {
     const state = { status: 'error', currentVersion: '1.2.2', availableVersion: '1.2.3', updateAction: 'download', releaseName: '1.2.3', isReminderDeferred: false }
     await replaceHandler(app, 'update:get-state', { ...state, status: 'available' })
     await replaceHandler(app, 'update:check', { success: false, checked: true, updateAvailable: false, state, failure: { code: 'CHECK_FAILED', note: { key: 'error.updateNetwork' } }, retryable: true })
@@ -55,7 +55,7 @@ export const PRH2JA_SCENARIOS = {
     await shoot('prh2ja-update-check-failed')
     return { shown }
   } },
-  'prh2ja-blueprint-save-failed': { model: false, shell: 'stage', setup: async context => {
+  'prh2ja-blueprint-save-failed': { model: false, setup: async context => {
     await seedStageSample(context)
     withBook(context.samplePath, database => database.exec(`
       CREATE TRIGGER prh2ja_fail_update BEFORE UPDATE ON blueprints BEGIN SELECT RAISE(ABORT, 'database disk image is malformed'); END;
@@ -77,7 +77,7 @@ export const PRH2JA_SCENARIOS = {
     await shoot('prh2ja-blueprint-save-failed')
     return { shown }
   }, after: ({ samplePath }) => withBook(samplePath, database => database.exec('DROP TRIGGER prh2ja_fail_update; DROP TRIGGER prh2ja_fail_insert;')) },
-  'prh2ja-clear-failed': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ app, page, shoot }) => {
+  'prh2ja-clear-failed': { model: false, setup: seedStageSample, run: async ({ app, page, shoot }) => {
     await replaceHandler(app, 'db:project-clear-generated-data', { success: false, failure: { code: 'PROJECT_CLEAR_FAILED', note: { key: 'error.projectClearFailed' } } })
     await toJapanese(page)
     await page.keyboard.press('Escape')

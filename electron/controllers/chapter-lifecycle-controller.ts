@@ -24,7 +24,6 @@ type ChapterLifecycleHandler = (event: unknown, ...args: never[]) => unknown
 
 const REPLACED_CLEANUP_CHANNELS = new Set(['chapter:remove-replaced-knowledge', 'chapter:remove-replaced-manuscripts'])
 
-/** 被替换旧定稿的清理码（含 :[文件名]）原样记进定稿步骤，重试规则按它判，所以单独带回，不当作失败说明。 */
 function failureFields(channel: string, error: unknown) {
   const message = error instanceof Error ? error.message : String(error)
   const stepError = REPLACED_CLEANUP_CHANNELS.has(channel) ? finalizationStepErrorCode(message) : undefined

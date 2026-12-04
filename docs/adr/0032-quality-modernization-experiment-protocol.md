@@ -112,3 +112,9 @@
 - 两臂边界：baseline 整臂一个 parity（登记在 `armBindings`），candidate 逐 attempt 登记 parity；缺任一臂的绑定、两臂绑定错位、把一臂三项身份逐项替换成另一臂的值（相同则换成全 f），均拒绝；终态、`attemptId`、`invocationId` 逐项核对，任一项改成 unknown、写错或换成别的 invocation 都拒绝；candidate 的身份可以不同于上一段（`codeSha` 是其后的提交），`driverHash` 也不同于上一段，旧值不能替代。边界记录的协议 hash 必须是候选代码提交里 `protocol.json` 的字节 hash，可复核时才断言。单一 `armBindings` 无法同时认证两次不同的 candidate 代码身份，这正是分段登记的原因。
 - 只登记 candidate 的单臂边界：baseline 的 reserve 或 attempt 一律拒绝，parityId 必须恰在一处登记；边界通过之后，新 reserve 按当前协议继续，不登记则同一段被当作当前协议而得 `PROTOCOL_DRIFT`；边界内 reserve 的 `invocationId`、`protocolHash`、`codeSha`、逐 attempt `parityId` 不符都拒绝。既有两臂边界（`armBindings` 含整臂 `parityId`）的语义不变。
 - 发送守护：取消发生在 dispatch 之前的预留必须保持「未发送」，不被守护伪造成已发送；幂等，晚到的终态不能改写同一次发送，也不能再多落一行；dispatch 过的发送只能是 settle 或 unknown，不能取消释放，也不能重开同一个 attempt。先写账本再记终态：写失败（例如 `LEDGER_BUSY`）不吞终态，调用方仍可重试。
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/services/workflows/__tests__/context-entry-parity.test.ts`
+
+- `ADMISSION`：S10B 表征护栏：把今天写稿路径拼出的提示词逐字节钉死。 **这两个哈希在 S10B-1b 变过**：渲染的准入权威从「传统遍历」换成了 S10A 的选择契约 （预算单位、排序、受预算的集合都随之改变），提示词因此逐字节不同。哈希改变只证明 提示词确实变了，**不**证明它变好：质量仍是 `not-run`，要等 `early-context` 真模型门 跑完才能判定。护栏本身不因此放松——它仍然是精确的 sha256 钉死，不是快照。 之后又变过一次：定稿原文标题不再印出内部定位状态（`· 定位索引<status>`），其余字节不变。 再变一次：`includeEnding` 的上一章定稿必带 `previousChapterEnding`，不再只靠证据窗口与末两段； 基线第 1 章不足一个结尾上限，于是整章进入，定稿块前多出 `第一章正文。` 一段，其余字节不变。

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { once } from 'node:events'
 import fs from 'node:fs'
 import http from 'node:http'
 import net from 'node:net'
@@ -9,6 +10,21 @@ import { _electron as electron } from 'playwright'
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const listen = server => new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server.address().port)))
+
+const probeServer = net.createServer()
+let ipv6LoopbackError = null
+try {
+  probeServer.listen(0, '::1')
+  await once(probeServer, 'listening')
+  const client = net.connect(probeServer.address().port, '::1')
+  await once(client, 'connect')
+  client.destroy()
+} catch (error) {
+  ipv6LoopbackError = error.code
+  console.log(`skipping [::1] checks: this machine cannot connect to IPv6 loopback (${ipv6LoopbackError})`)
+} finally {
+  probeServer.close()
+}
 
 let app
 let root
@@ -76,7 +92,9 @@ try {
   const local = {
     'local 127.0.0.1': () => invoke('llm:test-connection', model(`http://127.0.0.1:${targetPort}/v1`)),
     'local localhost': () => invoke('llm:test-connection', model(`http://localhost:${targetPort}/v1`)),
-    'local [::1]': () => invoke('llm:test-connection', model(`http://[::1]:${targetPort}/v1`)),
+  }
+  if (ipv6LoopbackError === null) {
+    local['local [::1]'] = () => invoke('llm:test-connection', model(`http://[::1]:${targetPort}/v1`))
   }
   const run = async (phase, table) => {
     const results = {}
@@ -132,7 +150,9 @@ try {
 
   for (const host of ['[::1]', '::1']) {
     assert.deepEqual(await setProxy({ enabled: true, host, port: proxyPort }), { success: true }, `IPv6 proxy host ${host} is accepted`)
-    assert.equal((await calls['test-connection http']()).success, true, `IPv6 proxy host ${host} carries requests`)
+    if (ipv6LoopbackError === null) {
+      assert.equal((await calls['test-connection http']()).success, true, `IPv6 proxy host ${host} carries requests`)
+    }
   }
   assert.deepEqual(await setProxy({ enabled: true, host: 'http://127.0.0.1', port: proxyPort }),
     { success: false, failure: { code: 'NETWORK_PROXY_INVALID' } }, 'a host with a scheme is rejected before it is saved')

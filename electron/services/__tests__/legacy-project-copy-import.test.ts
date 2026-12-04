@@ -206,10 +206,6 @@ async function terminateImportAt(f: ReturnType<typeof fixture>, phase: 'sqlite-c
     if (observed) { expect(killed).toBe(true); expect(signal).toBe('SIGTERM') }
   }
 }
-// A timed-out case keeps running while afterEach starts. Teardown waits for every
-// case body to stop, so it never deletes a database an abandoned import still holds.
-// The wait covers terminateImportAt's 30 s child wait and ends inside the hook budget,
-// so a late hook never closes or deletes what the next case owns.
 const BODY_SETTLE_MS = 30_000
 const runningBodies = new Set<Promise<void>>()
 function owned<A extends unknown[]>(body: (...args: A) => Promise<void>) {
@@ -266,7 +262,6 @@ function addLegacyCards(f: ReturnType<typeof fixture>) {
 }
 
 async function markLegacyCardsReady(f: ReturnType<typeof fixture>, officialV100 = false) {
-  // Produce old ready hashes through the existing roster commit path.
   expect(await importLegacyProjectCopy({ sourceRoot: f.source, targetRoot: f.target, preflightOptions }))
     .toMatchObject({ state: 'ready' })
   const converted = new Database(path.join(f.target, '.ai-novel', 'project.db'), { readonly: true })

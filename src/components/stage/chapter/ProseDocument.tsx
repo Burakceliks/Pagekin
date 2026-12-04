@@ -14,10 +14,6 @@ import { commandLabel } from '../shortcut-keys'
 import { isProjectFileTab, RECOVERY_PREFIX } from './chapter-tab-routing'
 import { note } from '../../../shared/failure'
 
-/**
- * 恢复候选可以编辑，保存只写回这份候选，不会写进正式草稿（F-072）；作者确认没问题后，再从章节里另起一稿。
- * 修稿只读：它已经合并或放弃，这里只供对照。助手按作品目录路径打开的章节、大纲文件也只读显示。
- */
 export default function ProseDocument({ tab, project }: { tab: EditorTab; project: ProjectData }) {
   const text = useLocaleStore(s => s.text)
   const locale = useLocaleStore(s => s.locale)
@@ -38,7 +34,7 @@ export default function ProseDocument({ tab, project }: { tab: EditorTab; projec
     const result = await ipc.invokeWithProjectSession(session, 'db:recovery-candidate-update', candidateId, content, session.projectPath)
     if (!result.success) {
       const failure = resultFailure(result)
-      throw authorErrorOr(currentInterfaceLocale(), failure, note('保存恢复候选失败', 'Could not save the recovery candidate.'))
+      throw authorErrorOr(currentInterfaceLocale(), failure, note('保存恢复候选失败', 'Could not save the recovery candidate.', '復元候補を保存できませんでした。'))
     }
     if (!isProjectSessionCurrent(session)) return
     useEditorStore.getState().settleTabSave(tab.id, snapshot)

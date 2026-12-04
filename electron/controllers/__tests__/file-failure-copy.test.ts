@@ -54,7 +54,7 @@ const failing = (error: Error): WindowsSafeFileSystem => ({
 
 async function shown(result: Promise<unknown>): Promise<string> {
   try {
-    requireIpcSuccess(receivedIpcResult(await result) as { success: boolean }, '读写文件')
+    requireIpcSuccess(receivedIpcResult(await result) as { success: boolean }, ['读写文件', 'read or write the file', 'ファイルの読み書き'])
   } catch (error) {
     return (error as Error).message
   }
@@ -93,10 +93,10 @@ describe('文件读写失败的说明与 master 逐字相同', () => {
   })
 
   it.each([
-    ['PROJECT_SESSION_STALE', '项目租约已失效，已拒绝操作。'],
-    ['PROJECT_SESSION_REQUIRED', '缺少项目会话上下文，已拒绝操作。'],
-    ['PROJECT_FILE_OUTSIDE_PROJECT', '目标超出当前项目范围，已拒绝操作。'],
-    ['PROJECT_CONTEXT_CHANGED', '检测到跨项目读写，已拒绝操作。'],
+    ['PROJECT_SESSION_STALE', '项目已切换或重新打开，这次操作属于之前打开的项目，已拒绝执行。请在当前打开的项目里重新操作。'],
+    ['PROJECT_SESSION_REQUIRED', '这次操作没有带上当前项目的会话，已拒绝执行。请重新打开项目后再试。'],
+    ['PROJECT_FILE_OUTSIDE_PROJECT', '目标文件不在当前项目文件夹里，已拒绝访问。'],
+    ['PROJECT_CONTEXT_CHANGED', '项目已切换或重新打开，这次操作属于之前打开的项目，已拒绝执行。请在当前打开的项目里重新操作。'],
   ])('项目会话拒绝 %s', async (code, expected) => {
     registerFSController(nodeTestSecureFileSystem)
     mocks.accessError = new Error(code)

@@ -43,7 +43,6 @@ function invoke(channel: string, ...args: unknown[]) {
   return handler({ sender: { id: 1, once: vi.fn() } }, ...args, session)
 }
 
-/** Electron 只把 message 带过 IPC，渲染端看到的是这个外壳。 */
 async function shownAfterIpc(promise: Promise<unknown>): Promise<string> {
   const error = await promise.then(() => { throw new Error('expected the channel to reject') }, (rejected: Error) => rejected)
   return appErrorMessage(shownLocale('zh-CN'), new Error(`Error invoking remote method 'kb:search': Error: ${error.message}`))
@@ -102,7 +101,6 @@ describe('knowledge-base channels that throw', () => {
   })
 })
 
-// 知识库层可能把原始 error.message 放进失败结果；经 handle() 交出后，作者只看到通用说明。
 describe('knowledge-base channels that return a failure', () => {
   it('returns the generic code instead of an English failure the knowledge base passed through', async () => {
     const raw = { success: false, error: lanceFailure().message }

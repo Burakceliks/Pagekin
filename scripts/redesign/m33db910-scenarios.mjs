@@ -34,7 +34,7 @@ const chapterTitle = (samplePath, chapterNumber) => withBook(samplePath, databas
   database.prepare('SELECT title FROM blueprints WHERE chapter_number = ?').get(chapterNumber)?.title)
 
 export const M33DB910_SCENARIOS = {
-  'm33db910-blueprint-save-failed-en': { model: false, shell: 'stage', setup: async context => {
+  'm33db910-blueprint-save-failed-en': { model: false, setup: async context => {
     await seedStageSample(context)
     withBook(context.samplePath, database => database.exec(`
       CREATE TRIGGER m33db910_fail_update BEFORE UPDATE ON blueprints BEGIN SELECT RAISE(ABORT, 'database disk image is malformed'); END;

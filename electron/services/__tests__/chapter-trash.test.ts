@@ -18,8 +18,6 @@ import { FinalizationService } from '../finalization-service'
 import { serializeManuscript } from '../manuscript-publisher'
 import * as portableFreeze from '../portable-runtime-freeze'
 
-// 回收站（#564 PR3）：删除进回收站、恢复（三种方式）、彻底删除，在仓库层与服务层的行为。
-
 let projectRoot = ''
 
 beforeEach(() => {
@@ -40,7 +38,6 @@ function write(chapterNumber: number, content: string): number {
   return DraftRepository.create({ chapterNumber, source: 'write', content, wordCount: countDraftUnits(content) })
 }
 
-/** 定稿并登记带知识库导入步骤的后处理；按章号登记模拟旧定稿，按定稿登记模拟新定稿。 */
 function finalize(draftId: number, knowledgeDocumentId: string, runKey: 'chapter' | 'finalization' = 'finalization') {
   const draft = DraftRepository.getFull(draftId)!
   const record = FinalizationRepository.commit({
@@ -81,7 +78,6 @@ function service(options: { failKnowledge?: Set<string>; id?: string } = {}) {
   return { service: instance, removed, retry }
 }
 
-/** 第 1、2、3 章都已定稿，第 2 章定稿过两次（一份旧定稿）。 */
 function threeChapters() {
   finalize(write(1, '第一章：雾钟。'), 'kb-1')
   const old = write(2, '第二章旧稿：北堤外的沉船。')
@@ -92,7 +88,6 @@ function threeChapters() {
   return { old, oldRecord, current, currentRecord }
 }
 
-/** 停在异步边界上的屏障：reached 在工作走到这里时兑现，release 之前 wait 一直不返回。 */
 function barrier() {
   let release!: () => void, reach!: () => void
   const gate = new Promise<void>(resolve => { release = resolve })
@@ -378,7 +373,6 @@ describe('恢复', () => {
       db().prepare('SELECT run_id,step_key,ok,error_msg FROM post_process_steps ORDER BY id').all(),
     ])
     const before = snapshot()
-    // 状态与收据都改完、删收据时才失败：前面的写入都必须一起撤销。
     db().exec("CREATE TRIGGER inject_restore_failure BEFORE DELETE ON chapter_deletion_operations BEGIN SELECT RAISE(ABORT, 'INJECTED_RESTORE_FAILURE'); END")
 
     await expect(s.restore(projectRoot, 'project', { deletionId: 'delete-a', draftId: current, expectedMode: 'into-gap' }))
@@ -396,7 +390,6 @@ describe('恢复', () => {
     await s.delete(projectRoot, { draftId: current, chapterNumber: 2 })
     let reachedRetry!: () => void
     const reached = new Promise<void>(resolve => { reachedRetry = resolve })
-    // 进程停在重发里再也没回来；重启后是一个新的服务实例。
     retry.mockImplementationOnce(() => { reachedRetry(); return new Promise(() => {}) })
 
     void s.restore(projectRoot, 'project', { deletionId: 'delete-a', draftId: current, expectedMode: 'into-gap' })
@@ -430,7 +423,6 @@ describe('恢复', () => {
 
     await expect(restoring).resolves.toMatchObject({ success: true, outcome: 'restored' })
     await expect(deleting).resolves.toMatchObject({ success: true, operation: { operationId: 'delete-b' } })
-    // 再删一次清理本章两份定稿（当前定稿与旧定稿）的实体稿，都在重发之后。
     expect(order).toEqual(['republish', 'remove-manuscript', 'remove-manuscript'])
   })
 })
@@ -507,7 +499,6 @@ describe('回收站列表', () => {
 })
 
 describe('删除清理只删属于这份定稿的实体稿', () => {
-  /** 实体稿用默认清理器的删法；知识库清理不涉及。 */
   const fileCleaner: ChapterDeletionProjectionCleaner = {
     removeManuscript: removeDeletedManuscript,
     async removeKnowledgeDocument() {},
@@ -615,7 +606,6 @@ describe('排队的回收站操作跨作品切换', () => {
     }
   })
 
-  /** 另开一部作品 B（模拟复制出来的作品：收据或定稿 ID 与 A 相同），返回它的根目录。 */
   function otherProject(): string {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-novel-trash-b-'))
     others.push(root)

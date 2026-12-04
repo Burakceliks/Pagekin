@@ -29,8 +29,7 @@ import { captureProjectSession, isProjectSessionCurrent, isProjectSessionPath } 
 import { toast } from '../../ui/Toast'
 import { pluralEn } from '../../../shared/plural-en'
 import { authorError, errorCodeOf, failureText, knownAppErrorMessage, resultFailure } from '../../../i18n/app-errors'
-import { errorLocaleForRun } from '../../../i18n/core'
-import { note } from '../../../shared/failure'
+import { AuthorError, note } from '../../../shared/failure'
 import { providerContextFailureText } from '../../../services/generation/prompt-budget-failure'
 import { plotWriteFailureText } from './plot-write-failure'
 
@@ -53,16 +52,22 @@ export interface PlotThreadsOptions {
 
 type AICandidateMode = 'plan' | 'event'
 
-type LocaleText = (zh: string, en: string) => string
+type LocaleText = (zh: string, en: string, ja: string) => string
 
 const SNAPSHOT_VALIDATION_ERROR_ENDINGS = [
   '无效', '不存在', '不匹配', '超出轨道章节范围', '重复', '不能有父轨道', '必须归属一条主线', '必须是现有主线', '缺少来源引用',
 ] as const
 
+export const PLOT_SOURCES_CHANGED = note(
+  '剧情资料在生成期间已更新，本次结果未保存，请重新生成。',
+  'Plot sources changed during generation. This result was not saved; generate it again.',
+  '生成中にプロットの資料が更新されたため、結果は保存されませんでした。もう一度生成してください。',
+)
+
 export function plotTreeErrorMessage(
   error: unknown,
   text: LocaleText,
-  fallback: [zh: string, en: string],
+  fallback: [zh: string, en: string, ja: string],
 ): string {
   const code = errorCodeOf(error)
   if (code === 'SOURCE_LIMIT_EXCEEDED') {
@@ -70,18 +75,21 @@ export function plotTreeErrorMessage(
     return text(
       `旧剧情树没有改动。剧情树最多读 ${maximum} 章，这部作品的蓝图或定稿超过了。`,
       `The previous plot tree is unchanged. A plot tree reads at most ${maximum} ${pluralEn(maximum, 'chapter')}, and this book has more blueprints or finalized chapters.`,
+      `既存のプロットツリーは変更されていません。プロットツリーが読めるのは最大 ${maximum} 章ですが、この作品のブループリントまたは定稿がそれを超えています。`,
     )
   }
   if (code === 'SOURCE_INPUT_TOO_LARGE') {
     return text(
       '旧剧情树没有改动。剧情资料压缩后仍然太长，缩短蓝图或线索后再试。',
       'The previous plot tree is unchanged. The plot sources are still too long after compacting. Shorten the blueprints or threads and try again.',
+      '既存のプロットツリーは変更されていません。プロットの資料が圧縮後も長すぎます。ブループリントか伏線を短くしてから、もう一度お試しください。',
     )
   }
   if (code === 'NO_EVENT_SOURCES') {
     return text(
       '请先添加章节蓝图、定稿或叙事线索，再生成剧情树。',
       'Add a chapter blueprint, finalized chapter, or narrative thread before generating a plot tree.',
+      'プロットツリーを生成する前に、章ブループリント、定稿、または伏線を追加してください。',
     )
   }
   const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
@@ -90,12 +98,14 @@ export function plotTreeErrorMessage(
     return text(
       '页面已与本次生成断开。请恢复生成记录查看结果。',
       'This page disconnected from the generation. Recover the generation record to view its result.',
+      'ページが今回の生成から切り離されました。生成記録を復元して結果を確認してください。',
     )
   }
   if (message === 'GRAPH_GENERATION_INCOMPLETE' || message === 'GRAPH_GENERATION_CANCELLED') {
     return text(
       '本次生成未完成保存。请恢复生成记录查看结果和取消状态。',
       'This generation was not saved. Recover the generation record to check its result and cancellation status.',
+      '今回の生成は保存されませんでした。生成記録を復元して、結果と取り消しの状態を確認してください。',
     )
   }
   const providerRejection = providerContextFailureText(error, currentInterfaceLocale())
@@ -104,19 +114,14 @@ export function plotTreeErrorMessage(
     return text(
       '本次结果未保存。请恢复生成记录，检查来源是否变化或生成是否已取消。',
       'The result was not saved. Recover the generation record to check whether its sources changed or it was cancelled.',
+      '今回の結果は保存されませんでした。生成記録を復元して、資料が変わったか、生成が取り消されたかを確認してください。',
     )
   }
   if (message.startsWith('剧情树')
     && SNAPSHOT_VALIDATION_ERROR_ENDINGS.some(ending => message.endsWith(ending))) {
-    return text('剧情树快照无效。', 'The plot-tree snapshot is invalid.')
+    return text('剧情树快照无效。', 'The plot-tree snapshot is invalid.', 'プロットツリーのスナップショットが無効です。')
   }
-  if (message === '剧情资料在生成期间已更新，本次结果未保存，请重新生成。'
-    || message === 'Plot sources changed during generation. This result was not saved; generate it again.') {
-    return text(
-      '剧情资料在生成期间已更新，本次结果未保存，请重新生成。',
-      'Plot sources changed during generation. This result was not saved; generate it again.',
-    )
-  }
+  if (error instanceof AuthorError && error.failure.note === PLOT_SOURCES_CHANGED) return error.message
   return text(...fallback)
 }
 
@@ -130,10 +135,6 @@ export interface BoundEventCandidate extends NarrativeThreadEventCandidate {
   chapterNumber: number
 }
 
-/**
- * 剧情树与伏笔线索的数据：线索计划的增删改、定稿事件确认、剧情树生成与清除、AI 候选与生成记录恢复。
- * 「剧情与伏笔」页用它；危险操作的确认由页面呈现。
- */
 export function usePlotThreads(projectKey: string, {
   initialView = 'plans',
   viewRequest,
@@ -339,7 +340,7 @@ export function usePlotThreads(projectKey: string, {
         setPlotError(plotTreeErrorMessage(
           error,
           text,
-          ['无法读取剧情树资料。', 'Could not read plot tree sources.'],
+          ['无法读取剧情树资料。', 'Could not read plot tree sources.', 'プロットツリーの資料を読み込めませんでした。'],
         ))
       }
     }
@@ -404,8 +405,6 @@ export function usePlotThreads(projectKey: string, {
 
   const refreshPlotTree = async () => {
     const session = captureProjectSession(useProjectStore.getState().currentProject)
-    const uiLocale = useLocaleStore.getState().locale
-    const uiText: LocaleText = (zhCNText, enUSText) => uiLocale === 'en-US' ? enUSText : zhCNText
     const frozenModelId = selectedPlotModel?.id
     if (!session || !isProjectSessionPath(session, projectKey) || !plotSources
       || !frozenModelId || plotBusy || aiBusy) return
@@ -417,18 +416,15 @@ export function usePlotThreads(projectKey: string, {
     try {
       const { value } = await startGraph({ kind: 'plot' }, frozenModelId)
       if (value.result?.kind !== 'plot') throw new Error('GRAPH_GENERATION_KIND_MISMATCH')
-      if (value.sourceStatus !== 'current') throw authorError(errorLocaleForRun(uiLocale, currentInterfaceLocale()), { note: note(
-        '剧情资料在生成期间已更新，本次结果未保存，请重新生成。',
-        'Plot sources changed during generation. This result was not saved; generate it again.',
-      ) })
+      if (value.sourceStatus !== 'current') throw authorError(currentInterfaceLocale(), { note: PLOT_SOURCES_CHANGED })
       const effect = await confirmGraph(0, value.view.handle)
       if (effect.kind === 'plot' && isProjectSessionCurrent(session)) setPlotSources(previous => previous ? { ...previous, snapshot: effect.snapshot } : previous)
     } catch (error) {
       if (isProjectSessionCurrent(session) && !controller.signal.aborted) {
         setPlotError(plotTreeErrorMessage(
           error,
-          uiText,
-          ['剧情树生成失败。', 'Could not generate the plot tree.'],
+          useLocaleStore.getState().text,
+          ['剧情树生成失败。', 'Could not generate the plot tree.', 'プロットツリーを生成できませんでした。'],
         ))
       }
     } finally {
@@ -448,14 +444,14 @@ export function usePlotThreads(projectKey: string, {
         projectKey,
       )
       if (!isProjectSessionCurrent(session)) return
-      if (!result.success) return setPlotError(plotWriteFailureText(result, note('无法清除剧情树。', 'Could not clear the plot tree.')))
+      if (!result.success) return setPlotError(plotWriteFailureText(result, note('无法清除剧情树。', 'Could not clear the plot tree.', 'プロットツリーをクリアできませんでした。')))
       setPlotSources(previous => previous ? { ...previous, snapshot: null } : previous)
     } catch (error) {
       if (isProjectSessionCurrent(session)) {
         setPlotError(plotTreeErrorMessage(
           error,
           text,
-          ['无法清除剧情树。', 'Could not clear the plot tree.'],
+          ['无法清除剧情树。', 'Could not clear the plot tree.', 'プロットツリーをクリアできませんでした。'],
         ))
       }
     }
@@ -487,7 +483,6 @@ export function usePlotThreads(projectKey: string, {
     if (plotBusy || aiBusy) return
     if (mode === 'event' && (eventPlanId === null || eventDraftId === 0)) return
     setAiMode(mode)
-    // 沿用作者已选、仍可用的模型；没有选过或已不可用时才回到默认。
     setAiModelId(current => generationModels.some(model => model.id === current) ? current : fallbackModelId)
     if (mode === 'plan') setAiBlueprintChapter(blueprints[0]?.chapterNumber ?? 0)
     setPlanCandidates([])
@@ -559,7 +554,7 @@ export function usePlotThreads(projectKey: string, {
         session, 'db:narrative-thread-plan-create', candidate, projectKey,
       )
       if (!result.success) {
-        if (isProjectSessionCurrent(session)) toast.error(plotWriteFailureText(result, note('保存叙事线索失败', 'Could not save narrative thread')))
+        if (isProjectSessionCurrent(session)) toast.error(plotWriteFailureText(result, note('保存叙事线索失败', 'Could not save narrative thread', '伏線を保存できませんでした。')))
         return
       }
       if (!isProjectSessionCurrent(session)) return
@@ -586,7 +581,7 @@ export function usePlotThreads(projectKey: string, {
         reason: candidate.reason,
       }, projectKey)
       if (!result.success) {
-        if (isProjectSessionCurrent(session)) toast.error(plotWriteFailureText(result, note('保存定稿事件失败', 'Could not save finalized event')))
+        if (isProjectSessionCurrent(session)) toast.error(plotWriteFailureText(result, note('保存定稿事件失败', 'Could not save finalized event', '定稿の出来事を保存できませんでした。')))
         return
       }
       if (!isProjectSessionCurrent(session)) return
@@ -599,7 +594,6 @@ export function usePlotThreads(projectKey: string, {
     }
   }
 
-  /** 保存新建或编辑中的线索计划，成功时返回 true。 */
   const savePlan = async (): Promise<boolean> => {
     const session = captureProjectSession(useProjectStore.getState().currentProject)
     if (!session || !isProjectSessionPath(session, projectKey) || busy) return false
@@ -609,7 +603,7 @@ export function usePlotThreads(projectKey: string, {
         ? await ipc.invokeWithProjectSession(session, 'db:narrative-thread-plan-create', plan, projectKey)
         : await ipc.invokeWithProjectSession(session, 'db:narrative-thread-plan-update', editingId, plan, projectKey)
       if (!result.success) {
-        if (isProjectSessionCurrent(session)) toast.error(plotWriteFailureText(result, note('保存叙事线索失败', 'Could not save narrative thread')))
+        if (isProjectSessionCurrent(session)) toast.error(plotWriteFailureText(result, note('保存叙事线索失败', 'Could not save narrative thread', '伏線を保存できませんでした。')))
         return false
       }
       if (!isProjectSessionCurrent(session)) return false
@@ -632,7 +626,7 @@ export function usePlotThreads(projectKey: string, {
     try {
       const result = await ipc.invokeWithProjectSession(session, 'db:narrative-thread-plan-delete', id, projectKey)
       if (!result.success) {
-        if (isProjectSessionCurrent(session)) toast.error(plotWriteFailureText(result, note('删除叙事线索失败', 'Could not delete narrative thread')))
+        if (isProjectSessionCurrent(session)) toast.error(plotWriteFailureText(result, note('删除叙事线索失败', 'Could not delete narrative thread', '伏線を削除できませんでした。')))
         return
       }
       if (isProjectSessionCurrent(session)) await reload()
@@ -656,7 +650,6 @@ export function usePlotThreads(projectKey: string, {
       if (!result.success) {
         const failure = resultFailure(result)
         if (!isProjectSessionCurrent(session)) return
-        // 登记过的码在表单里说明原因，作者改完可直接重试。
         if (failure && failure.code !== 'PLOT_THREAD_WRITE_FAILED') setEventError(failureText(currentInterfaceLocale(), failure))
         else toast.error(text('保存定稿事件失败', 'Could not save finalized event'))
         return
@@ -677,7 +670,6 @@ export function usePlotThreads(projectKey: string, {
   }
 
 
-  /** 复制原运行的结果：有结构化结果时复制 JSON，否则复制原运行的候选或产物文字。 */
   const copyOriginalResult = async () => {
     if (!graphRecovery) return
     await navigator.clipboard.writeText(graphRecovery.result

@@ -1,6 +1,6 @@
 import { waitForCompletionToast } from './shell.mjs'
 
-export const OUTPUT_TEXT = '.run-output .assistant-content, .writer-ai-panel .assistant-content'
+export const OUTPUT_TEXT = '.run-output .assistant-content'
 
 export const sheet = page => page.getByRole('complementary', { name: /^(运行|Run)$/ })
 export const tab = (page, name) => sheet(page).getByRole('tab', { name, exact: true })

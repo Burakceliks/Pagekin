@@ -54,7 +54,7 @@ async function mergeAndExpectNoRecheck(page, fake, chats) {
 }
 
 export const R702_SCENARIOS = {
-  'r702-restored-review': { model: true, shell: 'stage', setup: context => seedStageSample(context), run: async context => {
+  'r702-restored-review': { model: true, setup: context => seedStageSample(context), run: async context => {
     const { page, shoot } = context
     await chapterView.open(page, 4)
     await runOnce(page, () => chapterView.review(page))
@@ -80,7 +80,7 @@ export const R702_SCENARIOS = {
     await shoot('r702-3-fresh-revise')
     return { label }
   } },
-  'r702-restored-merge': { model: true, shell: 'stage', setup: context => seedStageSample(context), run: async context => {
+  'r702-restored-merge': { model: true, setup: context => seedStageSample(context), run: async context => {
     const { page, fake, shoot } = context
     await openRestoredPendingRevision(context, 'r702-restored-merge')
     assert.equal(await chapterView.merge(page).getByText(/合并后会自动复验/u).count(), 0, '恢复前的修稿：合并视图不说会复验')
@@ -89,7 +89,7 @@ export const R702_SCENARIOS = {
     await shoot('r702-3-restored-merge')
     return { chats: fake.chats.length }
   } },
-  'r702-rereview-old-revision': { model: true, shell: 'stage', setup: context => seedStageSample(context), run: async context => {
+  'r702-rereview-old-revision': { model: true, setup: context => seedStageSample(context), run: async context => {
     const { page, fake, shoot } = context
     await openRestoredPendingRevision(context, 'r702-rereview-old-revision')
     await chapterView.merge(page).getByRole('button', { name: '稍后再合并' }).click()

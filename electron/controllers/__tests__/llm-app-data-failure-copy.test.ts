@@ -86,7 +86,6 @@ const locale = () => shown(mocks.locale as InterfaceLocale)
 
 type Received = { success: boolean; failure?: Failure; error?: string }
 
-/** 同一份用例也要在 master 上跑，那里结果读 error。 */
 async function reasonShown(raw: unknown, fallback: readonly [string, string]): Promise<string> {
   const result = receivedIpcResult(await raw) as Received
   expect(result.success).toBe(false)

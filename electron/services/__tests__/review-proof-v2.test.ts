@@ -79,7 +79,6 @@ function storedProof(db: import('better-sqlite3').Database, runId: string) {
   return proof
 }
 
-/** 前文每章当前投影里都记着「林岚已经死亡」，待审章蓝图仍让林岚出场：每章命中一条预检。 */
 function deadCharacterContext(priorChapters: number) {
   const db = new Database(':memory:')
   cleanup.push(() => db.close())

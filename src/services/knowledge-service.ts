@@ -6,8 +6,9 @@
  */
 
 import { ipc } from './ipc-client'
-import { authorError, failureText, resultFailure } from '../i18n/app-errors'
-import { AuthorError, type Failure } from '../shared/failure'
+import { failureText, resultFailure } from '../i18n/app-errors'
+import { requireIpcSuccess } from './ipc-result'
+import { AuthorError, authorOwned, note, type Failure } from '../shared/failure'
 import { currentInterfaceLocale } from '../stores/locale-store'
 import type {
   AppFailure,
@@ -96,12 +97,6 @@ export async function loadKBData(expectedProjectPath: string): Promise<{ documen
   }
 }
 
-/** 获取缺失向量的文档块数量 */
-export async function getVectorlessCount(expectedProjectPath: string): Promise<number> {
-  const result = unwrapKnowledgeValue(await ipc.invoke('kb:get-vectorless-count', expectedProjectPath))
-  return result.count
-}
-
 /** Read whether an explicit vector rebuild can safely be offered. */
 export async function getVectorRebuildStatus(expectedProjectPath: string): Promise<VectorRebuildStatus> {
   return unwrapKnowledgeValue(await ipc.invoke('kb:get-vector-rebuild-status', expectedProjectPath))
@@ -128,11 +123,8 @@ export async function selectPlanningMaterials(): Promise<PlanningMaterial[]> {
   if (!grants) return []
   const materials: PlanningMaterial[] = []
   for (const grant of grants) {
-    const result = await ipc.invoke('fs:grant-read-file', grant.grantId)
-    if (!result.success) {
-      const failure = resultFailure(result)
-      throw failure ? authorError(currentInterfaceLocale(), failure) : new Error(`Could not read ${grant.displayName}`)
-    }
+    const result = requireIpcSuccess(await ipc.invoke('fs:grant-read-file', grant.grantId),
+      note('读不了「{file}」，请重新选择。', 'Could not read “{file}”. Choose it again.', '「{file}」を読み込めませんでした。もう一度選んでください。', { file: authorOwned(grant.displayName) }))
     materials.push({ fileName: grant.displayName, text: result.content })
   }
   return materials

@@ -16,9 +16,7 @@ import { formatPromptBudgetFailure, PROMPT_BUDGET_FAILURE_CODE } from '../../ser
 export interface RunFailure {
   title: string
   presentation: WorkflowFailurePresentation
-  /** 情节大纲生成被截断且已完成部分已保存：可以从断点续写。 */
   canResumeOutline: boolean
-  /** 情节大纲途中来源被改：同一运行不能恢复，只能到架构页从本批起始章重新生成。 */
   canRestartOutline: boolean
 }
 
@@ -51,7 +49,6 @@ export function runFailure(run: WorkflowRun, interfaceLocale: ErrorDisplayLocale
   }
 }
 
-/** 运行属于当前打开的这次项目会话；失败提示里的动作只对它生效。 */
 export function isCurrentSessionRun(run: Pick<WorkflowRun, 'projectPath' | 'projectSession'>): boolean {
   const project = useProjectStore.getState().currentProject
   return sameProjectPathKey(run.projectPath, project?.path)
@@ -66,7 +63,6 @@ export function openArchitectureFor(run: WorkflowRun): void {
   if (isCurrentSessionRun(run)) navigate({ kind: 'stage', stage: 'architecture' })
 }
 
-/** 从断点续写情节大纲：已完成部分已存为不完整大纲，这次让模型接着末尾写。 */
 export function useResumePlotOutline(run: WorkflowRun) {
   const [resuming, setResuming] = useState(false)
   const resume = async () => {

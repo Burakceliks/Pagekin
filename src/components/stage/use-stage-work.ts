@@ -23,10 +23,6 @@ import { toast } from '../ui/Toast'
 
 const stageWorkReads = new LatestRequestGate()
 
-/**
- * 读一次流程脊需要而 project-store、draft-store 里没有的数据：架构四节是否已确认、蓝图章号与标题；草稿顺带刷新。
- * 只认最后一次请求，项目会话或会话代数变了就丢弃结果。
- */
 export async function refreshStageWork(text: (zh: string, en: string) => string): Promise<void> {
   const { currentProject, projectSessionEpoch } = useProjectStore.getState()
   const session = captureProjectSession(currentProject)
@@ -47,8 +43,6 @@ export async function refreshStageWork(text: (zh: string, en: string) => string)
     const chapters = blueprints.map(({ chapterNumber, title }) => ({ chapterNumber, title }))
     const working = deriveChapters({ blueprints: chapters, drafts: useDraftStore.getState().draftsByChapter, runningChapters: new Set() })
       .flatMap(row => row.draft && row.draft.status !== 'finalized' ? [row.draft] : [])
-    // 落点只看章是否待写或定稿，不需要 facts，所以先出 work；流程脊等 spineFacts。主进程按到达顺序处理读取：
-    // 等一个任务，让落点先把那一章的正文读取发出去，facts 排在它后面。
     useStageStore.setState({ work: { session, architecture, blueprints: chapters } })
     await new Promise(resolve => setTimeout(resolve, 0))
     if (!current()) return
@@ -60,15 +54,10 @@ export async function refreshStageWork(text: (zh: string, en: string) => string)
   }
 }
 
-/** 任一运行的状态或步骤状态变化都要重新读。 */
 function workflowRefreshKey(runs: readonly WorkflowRun[]): string {
   return runs.map(run => `${run.id}:${run.status}|${run.steps.map(step => step.status).join(',')}`).join(';')
 }
 
-/**
- * 换项目或会话代数变化时立即刷新；工作流步骤推进、架构更新、蓝图资源变化、放弃规划恢复稿时合并成一次。
- * 项目身份与工作流共用一个 effect，打开作品时只刷新一次。
- */
 export function useStageWorkRefresh(): void {
   const projectPath = useProjectStore(s => s.currentProject?.path)
   const epoch = useProjectStore(s => s.projectSessionEpoch)
@@ -119,17 +108,14 @@ export interface StageView {
   stages: StageStatus[]
   chapters: ChapterRow[]
   location: StageLocation | null
-  /** 打开作品时该落到的阶段：架构、蓝图与草稿都已按当前项目会话载入、且草稿不在重新载入中才有，不等各稿的审稿与修稿记录。 */
   landing: WorkStage | null
 }
 
-/** 这部作品正在生成的章号，排好序拼成字符串：运行进度每跳一次，只要涉及的章没变，键就不变。 */
 function runningKey(runs: readonly WorkflowRun[], projectPath: string | undefined): string {
   if (!projectPath) return ''
   return [...runningChapters(runs.filter(run => sameProjectPathKey(run.projectPath, projectPath)))].sort((a, b) => a - b).join(',')
 }
 
-/** 当前标签所在的位置。只订阅类型、章号与所属项目这几个原始值，正文每敲一个字外壳不跟着重渲染。 */
 function useActiveLocation(projectPath: string | undefined): StageLocation | null {
   const type = useEditorStore(s => s.tabs.find(tab => tab.id === s.activeTabId)?.type)
   const chapterNumber = useEditorStore(s => s.tabs.find(tab => tab.id === s.activeTabId)?.chapterNumber)
@@ -165,7 +151,6 @@ export function useStageView(): StageView {
     ? deriveStages({ config: project.novelConfig, architecture: currentWork.architecture, blueprints: currentWork.blueprints, drafts, runningChapters: runningChapterSet }, chapters)
     : [], [project, currentWork, drafts, runningChapterSet, chapters])
   const settled = Boolean(currentWork && drafts && !draftsLoading)
-  // 记录读完前章节阶段只能按稿状态估计，会先错后改，所以流程脊与命令面板先空着；落点不受影响。
   const shown = Boolean(session && spineFacts && sameProjectSessionContext(spineFacts, session))
   return {
     stages: shown ? stages : NO_STAGES,
@@ -175,10 +160,6 @@ export function useStageView(): StageView {
   }
 }
 
-/**
- * 打开作品时把内容区放到下一步：设定没填完就停在设定，否则等架构、蓝图与草稿载入后落到第一个未完成的阶段。
- * 每次打开（项目会话）只落一次；这次打开已有标签时保持原样。
- */
 export function useLandingPage(view: StageView): void {
   const project = useProjectStore(s => s.currentProject)
   const landed = useRef<string | null>(null)

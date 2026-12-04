@@ -8,8 +8,8 @@ import {
   proposeChapterBlueprintTool,
 } from '../propose-chapter-blueprint.tool'
 import { builtinTools } from '..'
-import { runAgentLoop } from '../../agent-engine'
 import { toolRegistry } from '../../tool-registry'
+import { startHostedAgentTurn } from '../../__tests__/agent-generation.fixture'
 
 const invoke = vi.fn()
 vi.mock('../../../ipc-client', () => ({
@@ -40,7 +40,17 @@ afterEach(() => {
   toolRegistry.unregister(proposeNovelConfigTool.name)
   toolRegistry.unregister(proposeChapterBlueprintTool.name)
   useProjectStore.setState({ currentProject: null })
+  vi.unstubAllGlobals()
 })
+
+const session = { projectId: project.id, leaseId: project.sessionLease, projectPath: project.path }
+function routeIpcToHost(domain: (channel: string, ...args: unknown[]) => Promise<unknown>) {
+  invoke.mockImplementation((_session, channel: string, ...args: unknown[]) => (
+    globalThis.window as unknown as { aiNovelAPI: { invoke: (channel: string, ...args: unknown[]) => Promise<unknown> } }
+  ).aiNovelAPI.invoke(channel, ...args))
+  return { session, passthrough: vi.fn(domain) }
+}
+const channels = (mock: { mock: { calls: unknown[][] } }) => mock.mock.calls.map(([channel]) => channel)
 
 describe('explicit Agent domain proposals', () => {
   it('exposes exactly the two explicit project-fact proposal tools', () => {
@@ -59,21 +69,20 @@ describe('explicit Agent domain proposals', () => {
       onTextChunk: vi.fn(), onToolCallStart: vi.fn(), onToolCallComplete: vi.fn(),
       onToolCallConfirmRequired: vi.fn(async () => false), onDone: vi.fn(), onError: vi.fn(),
     }
-    const generate = vi.fn()
-      .mockResolvedValueOnce('propose_novel_config\n{"changes":{"genre":"科幻"}}')
-      .mockResolvedValueOnce('已取消。')
-    await runAgentLoop('system', [], '改成科幻', 'model', generate, callbacks, undefined, createAgentExecutionContext())
+    const options = routeIpcToHost(async channel => { throw new Error(`unexpected channel ${channel}`) })
+    const { run, fixture } = await startHostedAgentTurn(['propose_novel_config\n{"changes":{"genre":"科幻"}}', '已取消。'], callbacks, options)
+    await run
     expect(callbacks.onToolCallConfirmRequired).toHaveBeenCalledOnce()
-    expect(invoke).not.toHaveBeenCalled()
+    expect(options.passthrough).not.toHaveBeenCalled()
+    expect(fixture.domainEffects.size).toBe(0)
+    expect(fixture.recovery.rounds[0].actions[0].status).toBe('declined')
   })
 
   it('runs selected config-impact blueprint proposals through separate existing confirmations', async () => {
     toolRegistry.register(proposeNovelConfigTool)
     toolRegistry.register(proposeChapterBlueprintTool)
-    invoke.mockImplementation(async (_session, channel: string) => {
-      if (channel === 'project:update-config') return { success: true }
+    const options = routeIpcToHost(async channel => {
       if (channel === 'db:blueprint-get') return blueprint
-      if (channel === 'db:blueprint-upsert') return { success: true }
       throw new Error(`unexpected channel ${channel}`)
     })
     const confirmation = vi.fn()
@@ -89,14 +98,10 @@ describe('explicit Agent domain proposals', () => {
       onTextChunk: vi.fn(), onToolCallStart: vi.fn(), onToolCallComplete: vi.fn(),
       onToolCallConfirmRequired: confirmation, onDone: vi.fn(), onError: vi.fn(),
     }
-    const generate = vi.fn()
-      .mockResolvedValueOnce('propose_novel_config\n{"changes":{"coreOutline":"蓝钥匙来自旧案"}}')
-      .mockResolvedValueOnce('配置与所选蓝图均已提交。')
 
-    await runAgentLoop(
-      'system', [], '调整旧案线索', 'model', generate, callbacks as never,
-      undefined, createAgentExecutionContext(),
-    )
+    const { run, fixture } = await startHostedAgentTurn(
+      ['propose_novel_config\n{"changes":{"coreOutline":"蓝钥匙来自旧案"}}', '配置与所选蓝图均已提交。'], callbacks as never, options)
+    await run
 
     expect(confirmation).toHaveBeenCalledTimes(2)
     expect(confirmation.mock.calls[0][0]).toMatchObject({ toolName: 'propose_novel_config' })
@@ -104,9 +109,9 @@ describe('explicit Agent domain proposals', () => {
       toolName: 'propose_chapter_blueprint',
       arguments: { chapter_number: 2, changes: { purpose: '埋下蓝钥匙线索' } },
     })
-    expect(invoke.mock.calls.map(([, channel]) => channel)).toEqual([
-      'project:update-config', 'db:blueprint-get', 'db:blueprint-upsert',
-    ])
+    expect(channels(options.passthrough)).toEqual(['db:blueprint-get'])
+    expect(fixture.domainEffects.size).toBe(2)
+    expect(useProjectStore.getState().currentProject?.novelConfig.coreOutline).toBe('蓝钥匙来自旧案')
     expect(callbacks.onDone).toHaveBeenCalledWith(
       '配置与所选蓝图均已提交。',
       [
@@ -120,10 +125,8 @@ describe('explicit Agent domain proposals', () => {
   it('reports the real selected-blueprint failure instead of marking it successful', async () => {
     toolRegistry.register(proposeNovelConfigTool)
     toolRegistry.register(proposeChapterBlueprintTool)
-    invoke.mockImplementation(async (_session, channel: string) => {
-      if (channel === 'project:update-config') return { success: true }
-      if (channel === 'db:blueprint-get') return blueprint
-      if (channel === 'db:blueprint-upsert') return { success: false, failure: { code: 'BLUEPRINT_WRITE_FAILED', note: { key: 'error.blueprintWriteFailed' } } }
+    const options = routeIpcToHost(async channel => {
+      if (channel === 'db:blueprint-get') return null
       throw new Error(`unexpected channel ${channel}`)
     })
     const confirmation = vi.fn()
@@ -139,14 +142,10 @@ describe('explicit Agent domain proposals', () => {
       onTextChunk: vi.fn(), onToolCallStart: vi.fn(), onToolCallComplete: vi.fn(),
       onToolCallConfirmRequired: confirmation, onDone: vi.fn(), onError: vi.fn(),
     }
-    const generate = vi.fn()
-      .mockResolvedValueOnce('propose_novel_config\n{"changes":{"coreOutline":"蓝钥匙来自旧案"}}')
-      .mockResolvedValueOnce('蓝图更新失败。')
 
-    await runAgentLoop(
-      'system', [], '调整旧案线索', 'model', generate, callbacks as never,
-      undefined, createAgentExecutionContext(),
-    )
+    const { run, fixture } = await startHostedAgentTurn(
+      ['propose_novel_config\n{"changes":{"coreOutline":"蓝钥匙来自旧案"}}', '蓝图更新失败。'], callbacks as never, options)
+    await run
 
     expect(callbacks.onDone).toHaveBeenCalledWith(
       '蓝图更新失败。',
@@ -158,7 +157,8 @@ describe('explicit Agent domain proposals', () => {
       ],
       [],
     )
-    expect(JSON.stringify(callbacks.onDone.mock.calls)).not.toContain('BLUEPRINT_WRITE_FAILED')
+    expect(fixture.domainEffects.size).toBe(1)
+    expect(fixture.recovery.rounds[0].actions[1].status).toBe('failed')
   })
 
   it('commits an approved novel-config proposal through the existing project adapter', async () => {

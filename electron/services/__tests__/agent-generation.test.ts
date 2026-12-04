@@ -474,7 +474,6 @@ it('ADR-0030 登记子流程那一轮的 open_key 读不出、绑定读得出：
  const result=await f.round(),ref=result.rounds[0]!.actions[0]!.ref
  f.owner.agents.claimTool({ref,confirmed:true});const registration=f.owner.agents.registerWorkflow(ref)
  f.db.prepare("UPDATE generation_runs SET open_key='{坏' WHERE run_id=?").run(result.handle.runId)
- // 重开会把在途工具置为结果不明；改用进门封存一棵无关的树，让运行索引从库里重读。
  vi.spyOn(console,'warn').mockImplementation(()=>{})
  damageLedger(f.db,'budget_json',f.owner.agents.begin({...f.request,uiActionNonce:'无关的会话'}).handle)
  expect(admitGenerationLedger(f.db).sealedRootCount).toBe(1)

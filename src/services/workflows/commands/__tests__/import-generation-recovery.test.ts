@@ -1,3 +1,4 @@
+import { fixtureArtifact } from '../../../../../test/helpers/generation-outcome'
 import type { ImportGlobalFactsRequest } from '../../../../shared/import-global-facts'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AnalyzeWritingStyleCommand } from '../analyze-style.command'
@@ -80,7 +81,9 @@ it.each(['global', 'style', 'blueprints'] as const)('%s 恢复使用 main 冻结
       expect(input.handle).toEqual(handle)
       expect(input.ordinal).toBe(tasks.length)
       tasks.push(JSON.stringify(input.task))
-      return { run: view, outcome: { status: 'completed', content: stage === 'style' ? '恢复的文风' : stage === 'global' ? JSON.stringify(validInference()) : '不可解析的候选', finishReason: 'stop', receipt: { finishReason: 'stop' } } }
+      const content = stage === 'style' ? '恢复的文风' : stage === 'global' ? JSON.stringify(validInference()) : '不可解析的候选'
+      return { run: view, outcome: { status: 'completed', content, finishReason: 'stop',
+        receipt: { finishReason: 'stop', visibleArtifact: fixtureArtifact(tasks.length, content) } } }
     }
     if (channel === 'db:character-roster-read') return { status: 'ready', revision: 7, entries: [] }
     if (channel === 'kb:search') return { success: true, data: [] }

@@ -6,6 +6,7 @@ import {
   GLOBAL_CONFIG_PATH,
   DEFAULT_GLOBAL_CONFIG,
 } from '../utils/config-utils'
+import { normalizeModelProfiles, type StoredModelProfile } from '../utils/model-profiles'
 import type { GlobalConfig, LLMRequest, LLMResponse, LocalContextWindowRequest, ModelDiscoveryRequest, ModelProfile } from '../../src/shared/ipc-channels'
 import { IPC_HANDLER_FAILED, registeredErrorCode, wireNote } from '../../src/i18n/app-errors'
 import type { MessageKey } from '../../src/i18n/messages/en-US'
@@ -28,7 +29,6 @@ const CONNECTION_TEST_MAX_TOKENS = 1024
 const LOCAL_CONNECTION_TEST_TIMEOUT_MS = 120_000
 const CLOUD_CONNECTION_TEST_TIMEOUT_MS = 30_000
 
-/** 本机模型冷启动要先把权重载入显存，常常超过 30 秒；云端卡住多是网络或代理问题，早点报出来。 */
 function connectionTestTimeoutMs(model: ModelProfile): number {
   return isLocalModelEndpoint(model) ? LOCAL_CONNECTION_TEST_TIMEOUT_MS : CLOUD_CONNECTION_TEST_TIMEOUT_MS
 }
@@ -63,15 +63,15 @@ async function testRerankConnection({ baseUrl, apiKey, modelName }: ModelProfile
 }
 
 function loadModelConfigs(): ModelProfile[] {
-  return readJsonFile<ModelProfile[]>(MODELS_CONFIG_PATH, [])
+  return normalizeModelProfiles(readJsonFile<StoredModelProfile[]>(MODELS_CONFIG_PATH, []))
 }
 
 function loadModelConfigsForUpdate(): ModelProfile[] {
-  const result = tryReadJsonFile<ModelProfile[]>(MODELS_CONFIG_PATH)
+  const result = tryReadJsonFile<StoredModelProfile[]>(MODELS_CONFIG_PATH)
   if (result.status === 'error') {
     throw new Error('LLM_MODEL_CONFIG_CORRUPT', { cause: result.error })
   }
-  return result.status === 'ok' ? result.value : []
+  return result.status === 'ok' ? normalizeModelProfiles(result.value) : []
 }
 
 function loadGlobalConfigForUpdate(): GlobalConfig {
@@ -110,10 +110,6 @@ function rememberContextWindow(snapshot: ModelProfile, windowTokens: number): vo
   }
 }
 
-/**
- * 供应商返回、结束原因与建议地址出自作者自己配置的端点，不含本机信息，作参数带过 IPC。
- * 网络失败按 cause.code 换成连接码。
- */
 function connectionTestFailure(failure: unknown) {
   const detail = failure as { code?: unknown; status?: unknown; suggestedBaseUrl?: unknown } | null
   if (detail?.code === 'EMBEDDING_REQUEST_FAILED') return testFailure(wireNote('error.connectionTestEmbeddingHttp', { status: Number(detail.status) }))
@@ -181,9 +177,9 @@ export function registerLLMController() {
     let originalConfig: GlobalConfig | undefined
     let configChanged = false
     try {
-      const modelsRead = tryReadJsonFile<ModelProfile[]>(MODELS_CONFIG_PATH)
+      const modelsRead = tryReadJsonFile<StoredModelProfile[]>(MODELS_CONFIG_PATH)
       if (modelsRead.status === 'error') throw new Error('LLM_MODEL_CONFIG_CORRUPT', { cause: modelsRead.error })
-      const originalModels = modelsRead.status === 'ok' ? modelsRead.value : []
+      const originalModels = modelsRead.status === 'ok' ? normalizeModelProfiles(modelsRead.value) : []
       const configRead = tryReadJsonFile<GlobalConfig>(GLOBAL_CONFIG_PATH)
       if (configRead.status === 'error') throw new Error('LLM_GLOBAL_CONFIG_CORRUPT', { cause: configRead.error })
       originalConfig = configRead.status === 'ok'
@@ -209,8 +205,6 @@ export function registerLLMController() {
         configChanged = true
       }
 
-      // 先清除引用，再删除被引用对象。若第二个文件写入失败，回滚配置；
-      // 即使回滚也失败，配置中只会缺少默认值，不会悬空指向已删除模型。
       if (configChanged) writeJsonFile(GLOBAL_CONFIG_PATH, nextConfig)
       try {
         saveModelConfigs(originalModels.filter(model => model.id !== modelId))
@@ -310,7 +304,6 @@ export function registerLLMController() {
     model: ModelProfile,
     creativeStrategy: LLMRequest['creativeStrategy'] = 'auto',
   ) => {
-    // 网络卡住时 undici 默认要等 300 秒才报 fetch failed；连接测试自己的截止时间会真正取消请求。
     const timeoutMs = connectionTestTimeoutMs(model)
     const deadline = new AbortController()
     const timer = setTimeout(() => deadline.abort(), timeoutMs)
@@ -331,7 +324,6 @@ export function registerLLMController() {
           messages,
           {
             ...resolveGenerationParameters(model, {
-              // 推理模型可能先消耗 reasoning tokens；预算过小会把可用连接误判为截断失败。
               maxTokens: CONNECTION_TEST_MAX_TOKENS,
               reasoningStage: 'general',
               creativeStrategy,

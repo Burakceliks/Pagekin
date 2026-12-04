@@ -33,7 +33,16 @@ describe('Agent response control and visible projection', () => {
   })
 
   it.each([
-    `说明\n${json}`, `${json}\n补充说明`, `${json}\n${json}`,
+    ['unknown empty tag', '<tool_call><unknown_tool>\n</unknown_tool></tool_call>'],
+    ['non-empty direct child content', '<tool_call><read_blueprint>chapter 1</read_blueprint></tool_call>'],
+    ['direct child tag attributes', '<tool_call><read_blueprint chapter="1">\n</read_blueprint></tool_call>'],
+    ['invalid DSML payload', '<｜DSML｜tool_call>not-json</｜DSML｜tool_call>'],
+  ])('drops a protocol block with %s without executing it', (_name, response) => {
+    expect(parse(response)).toEqual({ textParts: [], toolCalls: [], visibleText: '' })
+  })
+
+  it.each([
+    `说明\n${json}`, `${json}\n补充说明`, `${json}\n${json}`, '说明\n\n{"name":"read_blueprint","arguments":{', '好的，我会读取第 2 章蓝图。',
     '{"name":"start_workflow","arguments":{},"comment":"仅作示例"}',
     'unregistered_tool\n{}', '{"name":"unregistered_tool","arguments":{}}',
     'start_workflow\n{}\n这是例子', '{"name":"start_workflow","arguments":[]}',

@@ -9,7 +9,6 @@ const WRITES = [
   /(?:UPDATE\s+characters\s+SET|INSERT(?:\s+OR\s+\w+)?\s+INTO\s+characters\b)[^`";]{0,400}?(?:\bcs_(?:location|power_level|physical_state|mental_state|key_items|recent_events)\b|\$\{[^}]*\[)/isu,
 ]
 
-/** 写 cs_* 值列或关系表的全部源文件。新增写入方必须走 character-continuity-repository，或在这里写明为什么不追加节点。 */
 const REGISTERED_WRITERS: Readonly<Record<string, string>> = {
   'electron/repositories/character-continuity-repository.ts': '收口：写业务列并在同一事务追加节点',
   'electron/services/legacy-project-copy-import.ts': '旧版项目复制是整库导入，事务末尾由 insertContinuityBaseline 补基线节点',

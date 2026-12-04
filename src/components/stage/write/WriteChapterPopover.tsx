@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../../shared/ignore-failure'
 import { useEffect, useId, useState } from 'react'
 import { ChevronRight, PenLine } from 'lucide-react'
 import { saveFindingExemption, type ConsistencyPreflightResult, type ExemptionScope, type PreflightFinding } from '../../../services/consistency-preflight'
@@ -31,18 +32,11 @@ import WriteThreadTasks from './WriteThreadTasks'
 
 interface WriteChapterPopoverProps {
   chapterNumber: number
-  /** 这一章的蓝图，按旧蓝图页「写作此章」的同一组字段（出场人物以顿号连接）。 */
   blueprint: ChapterWritePrefill
-  /** 主按钮文字：蓝图页是「写第 N 章」，单章视图是「写作此章」。 */
   label: string
-  /** 弹层与按钮哪边对齐：蓝图页按钮在右侧，弹层向左展开（end）；单章视图按钮在左侧，向右展开（start）。 */
   align?: 'start' | 'end'
 }
 
-/**
- * 写作此章：拆分主按钮加一个小弹层。主按钮直接按蓝图开始写；箭头打开弹层，只能改本次模型、作者微操指导和收在「更多」里的检索关键词。
- * 其余参数都取自蓝图，经 launchChapterWrite 启动。一致性预检有提醒、或前置条件不满足时，弹层自己打开说明原因。
- */
 export default function WriteChapterPopover({ chapterNumber, blueprint, label, align = 'end' }: WriteChapterPopoverProps) {
   const text = useLocaleStore(s => s.text)
   const locale = useLocaleStore(s => s.locale)
@@ -75,19 +69,18 @@ export default function WriteChapterPopover({ chapterNumber, blueprint, label, a
     show()
   }, [writeRequest, chapterNumber, show])
 
-  // 与旧对话框一样，打开时列出已保存的一致性安排，作者可以在这里撤销。
   useEffect(() => {
     if (!open) return
     const session = captureProjectSession(useProjectStore.getState().currentProject)
     if (!session) return
-    void ipc.invokeWithProjectSession(session, 'db:consistency-exemption-list', session.projectPath).then(exemptions => {
-      if (isProjectSessionCurrent(session) && exemptions.some(item => !item.revoked)) {
-        setPreflight(current => current ?? { findings: [], exemptions })
-      }
-    }).catch(() => undefined)
+    void ignoreFailure('chapter consistency exemptions unavailable', () =>
+      ipc.invokeWithProjectSession(session, 'db:consistency-exemption-list', session.projectPath).then(exemptions => {
+        if (isProjectSessionCurrent(session) && exemptions.some(item => !item.revoked)) {
+          setPreflight(current => current ?? { findings: [], exemptions })
+        }
+      }))
   }, [open])
 
-  /** expected 是发起时的那次打开：保存安排后接着开写时，作品已换就不写，蓝图与章号属于原来那部。 */
   const start = async (ignoreFindingsOnce: boolean, expected?: ProjectSessionContext) => {
     const project = useProjectStore.getState().currentProject
     const session = captureProjectSession(project)
@@ -109,7 +102,6 @@ export default function WriteChapterPopover({ chapterNumber, blueprint, label, a
         case 'stale':
           return
         case 'started':
-          // 这些选项只用于本次写作；写完后再打开弹层，回到蓝图里的指导与写稿环节的模型。
           setModelId(null)
           setGuidance(null)
           setKnowledgeHint('')
@@ -138,7 +130,6 @@ export default function WriteChapterPopover({ chapterNumber, blueprint, label, a
     }
   }
 
-  /** 保存或撤销一致性安排：进行中按钮不可再点，失败时在弹层里写明原因。成功时返回发起时的会话。 */
   const changeArrangement = async (fallback: AuthorNote, call: (session: ProjectSessionContext) => Promise<{ success: boolean; failure?: Failure }>) => {
     const session = captureProjectSession(useProjectStore.getState().currentProject)
     if (!session || busy) return null
@@ -158,13 +149,13 @@ export default function WriteChapterPopover({ chapterNumber, blueprint, label, a
   }
 
   const saveArrangement = async (finding: PreflightFinding, scope: ExemptionScope) => {
-    const saved = await changeArrangement(note('保存一致性安排失败', 'Could not save the consistency arrangement.'),
+    const saved = await changeArrangement(note('保存一致性安排失败', 'Could not save the consistency arrangement.', '一貫性の扱いを保存できませんでした。'),
       session => saveFindingExemption(session, finding, scope, text))
     if (saved) await start(false, saved)
   }
 
   const revokeArrangement = async (exemption: ConsistencyExemption) => {
-    const revoked = await changeArrangement(note('撤销一致性安排失败', 'Could not revoke the consistency arrangement.'),
+    const revoked = await changeArrangement(note('撤销一致性安排失败', 'Could not revoke the consistency arrangement.', '一貫性の扱いを取り消せませんでした。'),
       session => ipc.invokeWithProjectSession(session, 'db:consistency-exemption-revoke', exemption.stableFactKey, exemption.chapterNumber, session.projectPath))
     if (!revoked) return
     setPreflight(current => current ? {
@@ -175,7 +166,6 @@ export default function WriteChapterPopover({ chapterNumber, blueprint, label, a
 
   const showPreflight = preflight && (preflight.findings.length > 0 || preflight.exemptions.some(item => !item.revoked))
   const taskCount = threads.panel.taskCount
-  // 线索到期不自动开弹层：逾期会连续好几章，每章弹一次等于每章多点一下。
   const threadHint = taskCount > 0 && (
     <Button variant="text" size="sm" onClick={show}>
       {text(`本章要处理 ${taskCount} 条线索`, `${taskCount} ${pluralEn(taskCount, 'thread')} to handle here`)}

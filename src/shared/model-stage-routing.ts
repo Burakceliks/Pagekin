@@ -72,11 +72,11 @@ export function removeModelFromStages(current: StageModelIds, modelId: string): 
 
 export interface RoutableModel {
   readonly id: string
-  readonly purposes?: readonly string[]
+  readonly purposes: readonly string[]
 }
 
 export function isGenerationModel(model: RoutableModel): boolean {
-  return model.purposes?.includes('generation') === true
+  return model.purposes.includes('generation')
 }
 
 export function availableGenerationModelId(models: readonly RoutableModel[], modelId: string | null | undefined): string | null {

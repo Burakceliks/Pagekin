@@ -52,3 +52,81 @@ ADR-0023 取消了发送前按自估 token 拒绝，提示词放不放得下由�
 - `MaterialDecisionDraft`：渲染层完成材料选择后、最终 prompt 尚未组装时的内部裁决。
 - `materialAdmission`：写稿、审修运行的选材依据；其他运行没有。
 - `materialDecision`：S10B 章节材料准入裁决（脱敏收据）。写稿在 begin 时提供；审稿/修稿在运行已开出、 首个物理请求尚未产生时通过受控绑定 IPC 补入。主进程校验后冻进 sourceManifest。
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/services/generation-source-binding.ts`
+
+- `editorInlineInputTokens`：开跑时按写正文同一份额度（resolveMaterialBudget）算出的输入额度；重建沿用冻结材料，不用它。
+- `continuityInputTokens`：只决定放多少章，绝不用来拒绝发送（ADR-0026）。
+
+### `electron/services/main-generation-owner.ts`
+
+- `materialAdmissionOf`：已绑收据的运行沿用收据；审修在选材之前才开运行，尚无收据时按运行冻结的模型现算。
+
+### `electron/services/main-generation-plan.ts`
+
+- 范围过大时不分配预算也不发送，调用方须在保留必要输入的前提下重建较小范围。（原文：No reservation or dispatch occurs for a larger semantic scope. The caller rebuilds an exact smaller scope, preserving every required input byte.）
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/services/workflows/__tests__/chapter-materials.test.ts`
+
+- `fit`：只看选材：把整个额度都给材料，不计提示词其余部分。
+- `bundle`：决定 1B：必需材料也计入预算，先占容量；可选块只能竞争剩下的部分。
+- 结尾不是证据：命中数只来自证据定位。
+- `includeEnding`：其它路径不变：includeEnding 缺省/为假时仍只有证据窗口（命中段 ± 1 段）。
+- `remainingOptionalRoom`：必需材料块的字节数随作者资料字数线性增长（每个「设」3 字节），据此算出各档的剩余容量。
+- 预算只够必需材料：定稿块整体被省略，因此它的段落没有进入提示词， 参考材料族的子串规则也就没有理由跳过这条参考。
+- `bundle`：切换权威后不再是「新章优先」：必需材料在最前，其后按相关度、再按 sourceId 的规范全序， 预算也按同一顺序结算。这里没有相关词，所以顺序就是 sourceId 的码元顺序。
+- `references`：超预算的可选参考材料被**整条**省略，不是截断。
+
+### `src/services/workflows/__tests__/context-entry-parity.test.ts`
+
+- `input`：必需材料先占预算，其余按相关度与规范全序竞争；过大的可选块被整体省略（不是截断）。
+- 必需材料排在最前，其后按相关度与规范全序（同分时按 sourceId 的码元顺序）。
+- `input`：参考材料重复了已纳入定稿里的一段：合同的内容哈希判不出来（文本不同、哈希不同）， 参考材料族的局部子串规则仍然把它整条过滤掉。
+- 必需锚点在；超预算的可选块连一个片段都没有进入材料。
+
+### `src/services/workflows/__tests__/material-budget.test.ts`
+
+- `ranked`：字面命中最多的片段排名最后；没带排名的线索块仍按相关度和片段穿插。
+
+### `src/services/workflows/chapter-materials.ts`
+
+- `ChapterMaterialCapacityError`：必需材料（作者资料 + 角色档案 + 后续计划）装不下容量时的唯一结果。 它携带合同的原始裁决（谁被阻断、原因、覆盖缺口），调用方据此给出可执行提示； 绝不静默截断、也不静默丢掉必需材料。
+- `RENDER_RESERVE_UNITS_PER_SOURCE`：材料块之间的分隔符和「覆盖缺口」里的一条记录，每个来源最多占这么多字节。
+- `selectReviewRevisionMaterials`：审稿/修稿入口共享来源与覆盖校验。合法必需材料保留到现有收据安全上限， 完整模型请求由 main 准入；局部选材额度只限制可选历史，不裁掉必需材料。 来源或安全上限冲突仍抛 ChapterMaterialCapacityError。 会话租约在这里按**当前会话**补上：冻结材料身份是会话无关的（不含 `epoch`），而 `SourceRef` 必须带上活跃租约才能通过 `sameProjectEpoch`。重开同一项目后租约变化， 冻结材料仍然合法——这正是把租约放在使用点、而不是冻进来源清单的原因。 本函数不读数据库、不写文件、不发请求。
+- `nonMaterialUnits`：提示词里材料以外部分的 UTF-8 字节数。
+- `capacity`：收据安全上限的单位已经是 UTF-8 字节，不按字符数或模型窗口再换算。（原文：The receipt limit is already in UTF-8 units; it is not a model window or a character allowance.）
+- `nonMaterialUnits`：提示词里材料以外部分的 UTF-8 字节数。
+- `authorFacts`：---- 必需材料（决定 1B）：作者资料 + 角色档案 + 后续计划是单一候选，---- ---- 装不下就整轮失败，绝不静默截断，也绝不让它挤掉别的块。 ----
+
+### `src/services/workflows/commands/__tests__/generate-draft.command.test.ts`
+
+- 必需材料现在也受预算（决定 1B），这份世界设定会同时进入架构与作者资料， 所以长度要留在材料容量之内，同时仍然长到足以验证架构侧的精确去重。
+- 即使只有命中段触发检索，仍须完整保留它相邻的段落。（原文：Complete adjacent paragraphs are preserved even when only the hit drove retrieval.）
+
+### `src/services/workflows/commands/__tests__/refine-draft.command.test.ts`
+
+- 必需锚点在，超预算的可选块整体省略（不是截断），块头措辞不变。
+
+### `src/services/workflows/commands/generate-draft.command.ts`
+
+- `nonMaterialUnits`：短细纲是首稿提示词里后追加的生成内容，按它的目标字数预留。时间线有自己的条数上限，不占可选材料的额度。
+
+### `src/services/workflows/commands/refine-draft.command.ts`
+
+- `HISTORY_RENDERED_COPIES`：下面的 render 把历史同时填进 global_summary 和 short_summary。
+- `current`：与写稿/审稿路径同一套准入：定稿历史按身份整段纳入或整段省略，绝不无预算地整段拼接。
+
+### `src/services/workflows/commands/review-revision-command.ts`
+
+- 审修在运行打开之后才选材，运行里冻结的模型这时才确定。
+
+### `src/services/workflows/source-selection.ts`
+
+- `renderedCopies`：提示词里出现几份，额度按全部份数算；默认 1。
+- `OptionalMaterialRule`：可选材料的准入规则，必需材料不受它约束。ceiling 比的是已纳入总量（含必需）加本条。
+- `relevanceOf`：只用于给可选材料排序，不作为事实判定依据。
+- `keepKnowledgeRank`：字面命中只决定知识库片段和其他材料怎么穿插；片段彼此的先后归快照排名。

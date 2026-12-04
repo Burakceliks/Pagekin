@@ -98,7 +98,7 @@ describe('角色卡导入入口', () => {
     expect(start).toHaveBeenCalledWith(expect.objectContaining({
       generationModelId: model.id,
       projectSession: { projectId: project.id, projectPath: project.path, leaseId: project.sessionLease },
-      steps: [expect.objectContaining({ name: '生成待确认角色卡' }), expect.objectContaining({ name: '确认并导入角色卡' })],
+      steps: [expect.objectContaining({ name: { key: 'planning.generate-character-candidates' } }), expect.objectContaining({ name: { key: 'planning.confirm-character-cards' } })],
     }), true)
     expect(document.querySelector('textarea')?.value).toBe('姓名：林舟')
   })

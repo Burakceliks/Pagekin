@@ -13,7 +13,7 @@ vi.mock('../../ipc-client', () => ({ ipc: { invokeWithProjectSession: mocks.invo
 
 const session: ProjectSessionContext = { projectId: 'novel', leaseId: 'lease', projectPath: 'C:/novel' }
 const handle = { projectId: session.projectId, epoch: session.leaseId, rootActionId: 'root', runId: 'generation' }
-const view: MainGenerationRunView = { handle, budget: { maxAttempts: 1, maxRequestedOutputTokens: 100, maxRequestedOutputTokensPerAttempt: 100, deadlineAt: 1000 }, status: 'running', nonReplayable: false, artifacts: [] }
+const view: MainGenerationRunView = { handle, status: 'running', nonReplayable: false, artifacts: [] }
 const callbacks = { log: vi.fn(), setProgress: vi.fn(), appendText: vi.fn() }
 const review: WorkflowMainGenerationSelection = { operation: 'review-chapter', chapterNumber: 1, promptKeys: [], skillStages: [], output: 'structured-data' }
 const originalLLM = useLLMStore.getState()

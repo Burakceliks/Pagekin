@@ -38,13 +38,11 @@ function groupByBatch(rows: (AttemptRow & { batch_id: string })[]): ReadonlyMap<
   }
   return groups
 }
-/** Existing generation attempt receipts are the only draft/batch ledger. */
 export class GenerationDraftEffects {
   constructor(private readonly db: Database.Database, private readonly runs: GenerationRunRepository) {}
   private attempts(runId: string): AttemptRow[] {
     return this.db.prepare('SELECT attempt_id,run_id,usage_receipt_json FROM generation_attempts WHERE run_id=? ORDER BY rowid').all(runId) as AttemptRow[]
   }
-  /** 按批次号分组的草稿提交收据，按提交顺序；只取这一批时传 batchId。批次号由库里的 JSON 取出，不在这里逐行解析整份收据。 */
   batchCommits(batchId?: string): ReadonlyMap<string, AttemptRow[]> {
     const batchOf = "json_extract(usage_receipt_json,'$.draftCommit.batchId')"
     const rows = this.db.prepare(`SELECT attempt_id,run_id,usage_receipt_json,${batchOf} AS batch_id
@@ -52,11 +50,6 @@ export class GenerationDraftEffects {
       .all(...(batchId === undefined ? [] : [batchId])) as (AttemptRow & { batch_id: string })[]
     return groupByBatch(rows)
   }
-  /** settledChapter 这一章按已确认完（已发布、后处理关键步骤都完成）算进度，用于放回删除前已确认完的章：放回会把它重置为待发布、待重导。 */
-  /**
-   * 还能续写的批次（根运行 id）：active、paused、未阻断，且作者没点「不再恢复」。侧页列出与锁章共用这一条，免得两边判定又分开。
-   * 绑定读不出的批次续不了：不列出、不锁章，并调 unreadable（候选的取法见 ADR-0030）。
-   */
   resumableBatchIds(projectId: string, unreadable?: () => void): string[] {
     const ids = this.db.prepare(`SELECT r.run_id FROM generation_runs r JOIN generation_roots g ON g.root_action_id=r.root_action_id
       WHERE r.run_id IN (SELECT value FROM json_each(?)) AND COALESCE(json_extract(g.action_json,'$.status'),'') NOT IN ('cancelled','sealed')
@@ -81,7 +74,6 @@ export class GenerationDraftEffects {
     }
     return chapters
   }
-  /** 这份定稿已发布、后处理关键步骤都完成。读 _all 表，回收站里的定稿也能查：删除不动 outbox 与后处理，它们仍是删除前的状态。 */
   finalizationSettled(finalizationId: string): boolean {
     return this.db.prepare("SELECT 1 FROM finalization_outbox_all WHERE finalization_id=? AND publication_status='published'").get(finalizationId) !== undefined
       && this.postProcessComplete(finalizationId)
@@ -169,8 +161,6 @@ export class GenerationDraftEffects {
       if (intent.mode === 'auto_finalize' && chapter.chapterNumber !== settledChapter && (!chapter.finalizationId || !chapter.postProcessComplete)) break
       nextChapterNumber = chapter.chapterNumber === intent.range.endChapter ? null : chapter.chapterNumber + 1
     }
-    // 审稿批次不替作者定稿；作者开始定稿其中一章即结束这一批，剩下的章另起一批（#568）。
-    // 按章查：作者定稿的可能是该章更旧的草稿。批次只能写还没定稿的章，所以这里查到的定稿都在批次之后。
     const chapterFinalized = this.db.prepare('SELECT 1 FROM finalization_outbox WHERE chapter_number=? LIMIT 1').pluck()
     if (intent.mode === 'draft_review' && nextChapterNumber !== null
       && completedChapters.some(chapter => chapterFinalized.get(chapter.chapterNumber))) sourceConflict ??= 'GENERATION_BATCH_FINALIZATION_CONFLICT'

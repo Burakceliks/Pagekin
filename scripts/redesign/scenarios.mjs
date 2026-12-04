@@ -8,13 +8,8 @@ import { ignoreFailure } from '../lib/ignore-failure.mjs'
 import { FAKE_MODEL, FIXTURE_CONFIG, FIXTURE_PROSE } from './fake-model.mjs'
 import * as blueprint from './pages/blueprint.mjs'
 import * as bookshelf from './pages/bookshelf.mjs'
-import * as chapter from './pages/chapter.mjs'
 import * as chapterView from './pages/chapter-view.mjs'
-import * as materials from './pages/materials.mjs'
-import * as project from './pages/project.mjs'
-import * as runPanel from './pages/run-panel.mjs'
 import * as runSheet from './pages/run-sheet.mjs'
-import * as settings from './pages/settings.mjs'
 import * as shell from './pages/shell.mjs'
 import * as stage from './pages/stage.mjs'
 import { countUnits, STAGE_SAMPLE, stageChapterTitle } from './stage-sample.mjs'
@@ -72,7 +67,7 @@ async function openChapter(page, chapterNumber) {
 }
 
 const seedWithDraft = context => seedSample(context, { withDraft: true })
-export const seedWithoutDraft = context => seedSample(context, { withDraft: false })
+const seedWithoutDraft = context => seedSample(context, { withDraft: false })
 
 const runsSettled = page => stage.root(page).locator('.stage-capsule:not([data-tone="ok"])').waitFor({ state: 'detached', timeout: 90_000 })
 
@@ -93,19 +88,19 @@ async function reviewSampleDraft({ page }) {
 }
 
 export const SCENARIOS = {
-  'new-project': { model: false, shell: 'stage', run: async ({ app, page, roots }) => {
+  'new-project': { model: false, run: async ({ app, page, roots }) => {
     await stubOpenDialog(app, roots.projects)
     await bookshelf.createProject(page, SAMPLE.name)
     await stage.setupOutline(page).waitFor({ state: 'visible' })
   } },
-  'open-sample': { model: false, shell: 'stage', setup: seedWithoutDraft, run: async ({ page }) => {
+  'open-sample': { model: false, setup: seedWithoutDraft, run: async ({ page }) => {
     await openChapter(page, SAMPLE.finalizedChapter)
     await chapterView.prose(page).getByText(firstLine(STAGE_SAMPLE.finalized[2])).first().waitFor({ state: 'visible' })
     assert.match(await chapterView.versionButton(page).innerText(), /^定稿 · /, `第 ${SAMPLE.finalizedChapter} 章打开的是预置的定稿`)
   } },
-  'write-chapter': { model: true, shell: 'stage', setup: seedWithoutDraft, run: writeChapter },
-  review: { model: true, shell: 'stage', setup: seedWithDraft, run: reviewSampleDraft },
-  'revise-merge': { model: true, shell: 'stage',
+  'write-chapter': { model: true, setup: seedWithoutDraft, run: writeChapter },
+  review: { model: true, setup: seedWithDraft, run: reviewSampleDraft },
+  'revise-merge': { model: true,
     setup: async context => { await seedWithDraft(context); await reviewSampleDraft(context) },
     run: async ({ page }) => {
       await chapterView.reviseButton(page).click()
@@ -118,13 +113,13 @@ export const SCENARIOS = {
       await chapterView.view(page).getByRole('button', { name: '定稿', exact: true }).waitFor({ state: 'visible', timeout: 30_000 })
       await runsSettled(page)
     } },
-  finalize: { model: true, shell: 'stage', setup: seedWithDraft, run: async ({ page }) => {
+  finalize: { model: true, setup: seedWithDraft, run: async ({ page }) => {
     await openChapter(page, SAMPLE.chapterNumber)
     await chapterView.finalize(page, SAMPLE.chapterNumber)
     await chapterView.postProcess(page).getByText('4 / 4 完成').waitFor({ state: 'visible', timeout: 90_000 })
     await runsSettled(page)
   } },
-  'run-panel': { model: true, shell: 'stage', setup: seedAndWrite, run: async ({ page, reload }) => {
+  'run-panel': { model: true, setup: seedAndWrite, run: async ({ page, reload }) => {
     await reload()
     await openSample(page)
     await runSheet.openFromPalette(page)
@@ -133,25 +128,10 @@ export const SCENARIOS = {
     await chapterView.prose(page).getByText(firstLine(FIXTURE_PROSE)).first().waitFor({ state: 'visible' })
     assert.match(await chapterView.versionButton(page).innerText(), /^草稿 v1 · /, `重开作品后第 ${SAMPLE.chapterNumber} 章仍是写出的草稿 v1`)
   } },
-  settings: { model: false, shell: 'stage', run: async ({ page }) => {
+  settings: { model: false, run: async ({ page }) => {
     await stage.openSettings(page)
     assert.equal(await stage.currentSettingsPage(page), 'AI 模型', '设置打开后落在 AI 模型')
   }, after: ({ page }) => stage.closeSettings(page) },
-}
-
-async function assertRunPanelHiddenThenOpens(page, open) {
-  await runPanel.waitUntilOpen(page)
-  await shell.hideRunPanel(page)
-  assert.equal(await runPanel.isOpen(page), false, '收起后 AI 输出应隐藏')
-  await open()
-  await runPanel.waitUntilOpen(page)
-}
-
-async function assertBottomOpensOn(page, start) {
-  await shell.closeBottomPanel(page)
-  await start()
-  await page.waitForFunction(() => !document.querySelector('#writer-bottom')?.hasAttribute('hidden'))
-  await shell.bottomTabLabel(page, '任务').waitFor({ state: 'visible', timeout: 5_000 })
 }
 
 function projectFiles(root) {
@@ -180,136 +160,6 @@ export const EXTRA_SCENARIOS = {
     await page.waitForTimeout(1500)
     const manifest = JSON.parse(fs.readFileSync(path.join(created, '.ai-novel', 'project.json'), 'utf8'))
     return { files: projectFiles(created), manifest: stableShape(manifest) }
-  } },
-  'write-latency': { model: true, setup: seedWithoutDraft, run: async ({ page }) => {
-    await project.openBlueprints(page)
-    if (await runPanel.isOpen(page)) {
-      await shell.hideRunPanel(page)
-      await runPanel.waitUntilClosed(page)
-    }
-    const writeToOutputMs = await runPanel.msFromClickToOpen(page, '开始创作', () => chapter.writeThisChapter(page, 100))
-    await runPanel.waitForWorkflowDone(page)
-    return { writeToOutputMs }
-  } },
-  'nav-switch-project': { model: false, setup: seedWithDraft, run: async ({ app, page, roots, invoke }) => {
-    const other = await invoke(page, 'project:create', { parentGrantId: (await chooseProjectDirectoryGrant(app, page, roots.projects)).grantId,
-      name: '雾岛', genre: '悬疑', targetAudience: '成年读者', writingLanguage: 'zh-CN' }, randomUUID(), null)
-    assert.equal(other.success, true, other.error)
-    await shell.clickRail(page, '角色')
-    await shell.toggleImmersion(page)
-    assert.equal(await shell.isImmersive(page), true)
-    await stubOpenDialog(app, other.projectPath)
-    await shell.switchProject(page)
-    await project.tree(page).getByText('雾岛', { exact: true }).waitFor({ state: 'visible' })
-    assert.equal(await shell.isImmersive(page), false, '切换项目后应退出沉浸')
-    assert.equal((await shell.panels(page)).sidebar, true, '切换项目后侧栏应显示')
-    await project.tree(page).waitFor({ state: 'visible' })
-  } },
-  'nav-toast-open': { model: true, setup: seedWithoutDraft, run: async ({ page }) => {
-    await project.openBlueprints(page)
-    await chapter.writeThisChapter(page, 100)
-    await runPanel.waitForWorkflowDone(page)
-    await assertRunPanelHiddenThenOpens(page, () => runPanel.openFromCompletionToast(page))
-    await runPanel.waitForPersistedRun(page, `第${SAMPLE.chapterNumber}章候选`)
-  } },
-  'nav-status-capsule': { model: true, setup: seedWithoutDraft, run: async ({ page, fake }) => {
-    fake.gate.hold()
-    await project.openBlueprints(page)
-    await chapter.writeThisChapter(page, 100)
-    await runPanel.waitForStatusCapsule(page)
-    await assertRunPanelHiddenThenOpens(page, () => runPanel.openFromStatusCapsule(page))
-  }, after: async ({ page, fake }) => {
-    fake.gate.release()
-    await runPanel.waitForWorkflowDone(page)
-  } },
-  'nav-settings-model': { model: true, setup: seedWithoutDraft, run: async ({ page }) => {
-    await shell.openBackupSettings(page)
-    await settings.waitForSection(page, '项目备份')
-    await settings.close(page)
-    await shell.clickStatusBarModel(page)
-    await settings.waitForSection(page, 'AI 生成模型')
-  }, after: ({ page }) => settings.close(page) },
-  'nav-kb-import': { model: true, setup: seedWithoutDraft, run: async ({ app, page, roots }) => {
-    const file = path.join(roots.temp, '灯塔资料.txt')
-    fs.writeFileSync(file, '林岚：旧港潮汐记录的测绘师，追查失踪地图的来源。')
-    await stubOpenDialog(app, file)
-    await shell.clickRail(page, '小说')
-    await assertBottomOpensOn(page, () => materials.importPlanningMaterial(page))
-  }, after: ({ page }) => runPanel.cancelActiveRuns(page) },
-  'nav-card-import': { model: true, setup: seedWithoutDraft, run: async ({ page }) => {
-    await shell.clickRail(page, '角色')
-    await assertBottomOpensOn(page, () => materials.importCharacterCards(page, '姓名：守塔人\n身份：灯塔看守，记得每一次钟声。'))
-  }, after: ({ page }) => runPanel.cancelActiveRuns(page) },
-  'nav-batch': { model: true, setup: seedWithoutDraft, run: async ({ page, fake }) => {
-    fake.gate.hold()
-    await project.openBlueprints(page)
-    await assertBottomOpensOn(page, () => chapter.startBatch(page, FAKE_MODEL.id, 100))
-    await untilGateHolds(fake.gate)
-  }, after: async ({ page, fake }) => {
-    fake.gate.release()
-    await runPanel.waitForWorkflowDone(page)
-  } },
-  'nav-home-import': { model: true, setup: seedWithoutDraft, run: async ({ app, page, roots, fake }) => {
-    const file = path.join(roots.temp, '参考小说.txt')
-    fs.writeFileSync(file, `第1章 旧港\n${FIXTURE_PROSE}\n\n第2章 北堤\n${FIXTURE_PROSE}\n`)
-    await stubOpenDialog(app, file)
-    await shell.clickRail(page, '首页')
-    await shell.shelf(page).waitFor({ state: 'visible' })
-    assert.equal(await project.tree(page).isVisible(), false, '首页不显示项目树')
-    assert.equal(await runPanel.isOpen(page), false, '首页不显示 AI 输出')
-    fake.gate.hold({ embeddings: true })
-    await materials.importReferenceNovelIntoCurrentProject(page, 2)
-    await project.tree(page).waitFor({ state: 'visible' })
-    await runPanel.waitUntilOpen(page)
-    assert.equal(await shell.shelf(page).isVisible(), false, '启动导入后应离开首页')
-    await project.waitForTreeRefreshed(page, SAMPLE.blueprints.length)
-    await untilGateHolds(fake.gate)
-  }, after: async ({ page, fake }) => {
-    fake.gate.release()
-    await runPanel.waitForStatusCapsuleGone(page)
-  } },
-  'settings-appearance': { model: false, run: async ({ page }) => {
-    await settings.open(page)
-    await settings.showSection(page, '外观')
-  }, after: ({ page }) => settings.close(page) },
-  'nav-immersive-twice': { model: false, setup: seedWithDraft, run: async ({ page }) => {
-    await shell.closeBottomPanel(page)
-    const before = await shell.panels(page)
-    await shell.toggleImmersion(page)
-    assert.deepEqual(await shell.panels(page), { sidebar: false, assistant: false, bottom: false })
-    await shell.toggleImmersion(page)
-    assert.deepEqual(await shell.panels(page), before, '两次切换后面板应恢复到切换前')
-    assert.equal(await shell.isImmersive(page), false)
-  } },
-  'nav-plot-blueprint-source': { model: true, setup: seedWithoutDraft, run: async ({ page }) => {
-    const title = page.getByPlaceholder('引人入胜的章节标题')
-    const selectedChapter = () => page.locator('input[type="number"][aria-readonly="true"]').inputValue()
-    const openSourceOf = async chapterNumber => {
-      await project.openNode(page, '伏笔与叙事线索')
-      await page.getByRole('tab', { name: '剧情树' }).click()
-      await page.getByRole('button', { name: /^已计划/ }).nth(chapterNumber - 1).click()
-      await page.getByText(`第 ${chapterNumber} 章 · 已计划`).waitFor({ state: 'visible' })
-      await page.getByRole('button', { name: `第 ${chapterNumber} 章蓝图` }).click()
-      await title.waitFor({ state: 'visible' })
-    }
-    await project.openNode(page, '伏笔与叙事线索')
-    await page.getByRole('tab', { name: '剧情树' }).click()
-    await page.getByRole('button', { name: '生成剧情树' }).click()
-    await page.getByRole('button', { name: /^已计划/ }).nth(SAMPLE.blueprints.length - 1).waitFor({ state: 'visible', timeout: 60_000 })
-
-    await openSourceOf(1)
-    assert.equal(await selectedChapter(), '1')
-    await title.fill('旧港（未保存的改动）')
-    await openSourceOf(2)
-    assert.equal(await selectedChapter(), '2', '从剧情树打开第 2 章蓝图应选中第 2 章')
-    await openSourceOf(1)
-    assert.equal(await selectedChapter(), '1')
-    assert.equal(await title.inputValue(), '旧港（未保存的改动）', '切换选中后第 1 章未保存的改动仍在')
-    await page.getByText('北堤', { exact: true }).click()
-    assert.equal(await selectedChapter(), '2')
-    await openSourceOf(1)
-    assert.equal(await selectedChapter(), '1', '再次打开同一来源应重新选中第 1 章')
-    assert.equal(await title.inputValue(), '旧港（未保存的改动）')
   } },
 }
 
@@ -344,7 +194,7 @@ export async function afterIpc(app, page, channel, action) {
 }
 
 export async function seedStageSample(context,
-  { totalChapters = STAGE_SAMPLE.totalChapters, beforeReload, landOnChapter3 = true, open = true, blueprintCount = STAGE_SAMPLE.titles.length } = {}) {
+  { totalChapters = STAGE_SAMPLE.totalChapters, beforeReload, landOnChapter3 = true, open = true } = {}) {
   const { app, page, roots, invoke, reload } = context
   const created = await invoke(page, 'project:create', { parentGrantId: (await chooseProjectDirectoryGrant(app, page, roots.projects)).grantId,
     name: STAGE_SAMPLE.name, genre: '悬疑', targetAudience: '成年读者', writingLanguage: 'zh-CN' }, randomUUID(), null)
@@ -387,16 +237,8 @@ export async function seedStageSample(context,
   await beforeReload?.({ page, invoke, path, session })
   await reload()
   if (!open) return
-  if (await stage.root(page).count() > 0) {
-    await stage.openFromLibrary(page, STAGE_SAMPLE.name)
-    if (landOnChapter3) await moveToChapter3(page)
-    return
-  }
-  await bookshelf.openProject(page, STAGE_SAMPLE.name)
-  await project.waitForTreeRefreshed(page, blueprintCount)
-  if (!landOnChapter3) return
-  await project.draftOfChapter(page, 3).click()
-  await chapter.editor(page).getByText(firstLine(STAGE_SAMPLE.drafts[3].text)).waitFor({ state: 'visible' })
+  await stage.openFromLibrary(page, STAGE_SAMPLE.name)
+  if (landOnChapter3) await moveToChapter3(page)
 }
 
 async function moveToChapter3(page) {
@@ -613,12 +455,12 @@ async function closeDialog(page, name) {
 }
 
 export const STAGE_SCENARIOS = {
-  'stage-open-sample': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'stage-open-sample': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await assertSpineMatchesSample(page)
     assert.equal(await stage.tabList(page).count(), 0, '只有一个标签时标签条收起')
     assert.deepEqual(await chromeContrastFailures(page), [], '外壳文字对比度不足')
   } },
-  'stage-tabs': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'stage-tabs': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await stage.stageButton(page, '设定').click()
     await stage.tabList(page).waitFor({ state: 'visible' })
     await stage.stageButton(page, '蓝图').click()
@@ -631,7 +473,7 @@ export const STAGE_SCENARIOS = {
     await stage.closeTabButton(page, '蓝图').click()
     await stage.tabList(page).waitFor({ state: 'detached' })
   } },
-  'stage-dirty-close': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'stage-dirty-close': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await stage.stageButton(page, '设定').click()
     await stage.dirtySetup(page)
     await stage.closeTabButton(page, '设定').click()
@@ -642,13 +484,13 @@ export const STAGE_SCENARIOS = {
     assert.equal(await stage.tab(page, '设定').getAttribute('aria-selected'), 'true', '取消后标签仍在')
     assert.equal(await stage.setupOutline(page).inputValue(), `${STAGE_SAMPLE.core.coreOutline}还有一盏灯没有熄灭。`, '取消后修改保留')
   } },
-  'stage-save': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'stage-save': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await stage.stageButton(page, '设定').click()
     await stage.dirtySetup(page)
     await page.keyboard.press('ControlOrMeta+S')
     await stage.saveStatus(page).filter({ hasText: '已保存' }).waitFor({ state: 'visible' })
   } },
-  'stage-find-chapter': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'stage-find-chapter': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await stage.stageButton(page, '蓝图').click()
     await stage.tab(page, '蓝图').waitFor({ state: 'visible' })
     await stage.stageButton(page, '设定').click()
@@ -659,7 +501,7 @@ export const STAGE_SCENARIOS = {
     await stage.waitForProse(page, firstLine(STAGE_SAMPLE.drafts[3].text))
     assert.deepEqual((await stage.chapterRows(page)).filter(row => row.current).map(row => row.number), [3])
   } },
-  'stage-focus': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'stage-focus': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await stage.focusToggle(page).click()
     await stage.spine(page).waitFor({ state: 'detached' })
     assert.equal(await stage.tabList(page).count(), 0)
@@ -669,7 +511,7 @@ export const STAGE_SCENARIOS = {
     await page.keyboard.press('Escape')
     await stage.spine(page).waitFor({ state: 'visible' })
   } },
-  'stage-1280': { model: false, shell: 'stage', setup: async context => {
+  'stage-1280': { model: false, setup: async context => {
     await context.page.setViewportSize({ width: 1280, height: 900 })
     await seedStageSample(context)
   }, run: async ({ page }) => {
@@ -682,7 +524,7 @@ export const STAGE_SCENARIOS = {
     })
     assert.deepEqual(overflow, { horizontal: 0, clipped: [] })
   } },
-  'stage-palette': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'stage-palette': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await page.keyboard.press('ControlOrMeta+K')
     await stage.paletteInput(page).fill('灯')
     await stage.palette(page).getByRole('option', { name: /第二盏灯/ }).waitFor({ state: 'visible' })
@@ -690,14 +532,14 @@ export const STAGE_SCENARIOS = {
     await page.keyboard.press('Escape')
     await stage.palette(page).waitFor({ state: 'hidden' })
   } },
-  'stage-library': { model: false, shell: 'stage', run: async ({ page }) => {
+  'stage-library': { model: false, run: async ({ page }) => {
     await page.getByRole('heading', { name: '书架还是空的' }).waitFor({ state: 'visible' })
     assert.equal(await stage.spine(page).count(), 0, '书房没有流程脊')
     assert.deepEqual(await stage.primaryButtons(page), ['新建作品'], '空书房唯一的主按钮是新建作品')
     await stage.modelMissingNotice(page).waitFor({ state: 'visible' })
     assert.deepEqual(await chromeContrastFailures(page), [], '空书房文字对比度不足')
   } },
-  'stage-library-preview': { model: false, shell: 'stage', setup: context => seedStageSample(context, { open: false }), run: async ({ page }) => {
+  'stage-library-preview': { model: false, setup: context => seedStageSample(context, { open: false }), run: async ({ page }) => {
     await stage.previewBook(page, STAGE_SAMPLE.name)
     const bars = await stage.overviewBars(page, STAGE_SAMPLE.name)
     assert.deepEqual({ architecture: bars.architecture, blueprint: bars.blueprint, manuscript: bars.manuscript },
@@ -706,7 +548,7 @@ export const STAGE_SCENARIOS = {
     assert.deepEqual(await stage.primaryButtons(page), [`打开《${STAGE_SAMPLE.name}》`], '预览时唯一的主按钮是打开这部作品')
     assert.deepEqual(await chromeContrastFailures(page), [], '书房预览文字对比度不足')
   } },
-  'stage-library-remove': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'stage-library-remove': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await stage.backToLibrary(page, STAGE_SAMPLE.name)
     assert.deepEqual(await chromeContrastFailures(page), [], '书房文字对比度不足')
     await stage.bookMenu(page, STAGE_SAMPLE.name, '从最近项目移除…')
@@ -716,7 +558,7 @@ export const STAGE_SCENARIOS = {
     await stage.cover(page, STAGE_SAMPLE.name).waitFor({ state: 'detached' })
     assert.equal(fs.existsSync(samplePath), true, '移除书架记录后作品文件夹仍在')
   } },
-  'stage-library-delete': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'stage-library-delete': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await stage.backToLibrary(page, STAGE_SAMPLE.name)
     await stage.bookMenu(page, STAGE_SAMPLE.name, '删除作品…')
     const dialog = page.getByRole('dialog', { name: `删除《${STAGE_SAMPLE.name}》？` })
@@ -730,7 +572,7 @@ export const STAGE_SCENARIOS = {
     await dialog.waitFor({ state: 'detached' })
     assert.equal(fs.existsSync(samplePath), true, '取消删除后作品文件夹仍在')
   } },
-  'stage-update-card': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ app, page }) => {
+  'stage-update-card': { model: false, setup: seedStageSample, run: async ({ app, page }) => {
     await stubUpdates(app)
     await stage.stageButton(page, '设定').click()
     await stage.dirtySetup(page)
@@ -743,7 +585,7 @@ export const STAGE_SCENARIOS = {
     await page.getByRole('dialog', { name: '请先处理未保存的修改' }).getByRole('button', { name: '返回保存' }).click()
     assert.equal(await app.evaluate(() => globalThis.__driveUpdate.installs), 0, '有未保存修改时不会重启安装')
   } },
-  'stage-update-check-failed-en': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ app, page, shoot }) => {
+  'stage-update-check-failed-en': { model: false, setup: seedStageSample, run: async ({ app, page, shoot }) => {
     await stubUpdates(app, { checkFails: true })
     await stage.openSettings(page)
     await stage.showSettingsPage(page, '外观')
@@ -760,7 +602,7 @@ export const STAGE_SCENARIOS = {
     await shoot('update-check-failed-en')
     return { shown }
   } },
-  'stage-setup-required': { model: false, shell: 'stage', run: async ({ app, page, roots }) => {
+  'stage-setup-required': { model: false, run: async ({ app, page, roots }) => {
     await stubOpenDialog(app, roots.projects)
     await bookshelf.createProject(page, '雾岛')
     await stage.setupOutline(page).fill('一个收到匿名信的年轻人，在一座本该拆除的车站登上末班车。')
@@ -778,7 +620,7 @@ export const STAGE_SCENARIOS = {
     await page.getByRole('navigation', { name: '位置' }).getByText('架构', { exact: true }).waitFor({ state: 'visible' })
     assert.equal(await stage.saveStatus(page).innerText(), '已保存', '下一步先保存设定')
   } },
-  'stage-setup-short': { model: false, shell: 'stage', run: async ({ app, page, roots }) => {
+  'stage-setup-short': { model: false, run: async ({ app, page, roots }) => {
     await stubOpenDialog(app, roots.projects)
     await bookshelf.createProject(page, '雾岛')
     await stage.setupOutline(page).waitFor({ state: 'visible' })
@@ -794,7 +636,7 @@ export const STAGE_SCENARIOS = {
   }, after: async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
   } },
-  'stage-setup-fill': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'stage-setup-fill': { model: true, setup: seedStageSample, run: async ({ page }) => {
     await stage.stageButton(page, '设定').click()
     await stage.setupFill(page).click()
     const confirm = page.getByRole('dialog', { name: '扩写已有的设定？' })
@@ -809,7 +651,7 @@ export const STAGE_SCENARIOS = {
     assert.equal(await stage.setupDetailRow(page, '世界观').locator('[data-mark]').count(), 0, '作者改过的世界观不再标 AI')
     await stage.saveStatus(page).filter({ hasText: '未保存' }).waitFor({ state: 'visible' })
   } },
-  'stage-settings-groups': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'stage-settings-groups': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await stage.openSettings(page)
     assert.deepEqual(await stage.settingsGroups(page), [
       { group: '常用', pages: ['AI 模型', '检索模型', '外观'] },
@@ -831,7 +673,7 @@ export const STAGE_SCENARIOS = {
     await stage.settingsNav(page).waitFor({ state: 'detached' })
     await stage.waitForProse(page, firstLine(STAGE_SAMPLE.drafts[3].text))
   } },
-  'stage-settings-required': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page, shoot }) => {
+  'stage-settings-required': { model: false, setup: seedStageSample, run: async ({ page, shoot }) => {
     await stage.openSettings(page)
     const mark = name => stage.settingsLink(page, name).locator('.stage-set-required').innerText()
     assert.deepEqual([await mark('AI 模型'), await mark('检索模型')], ['必需', '未配置'], '导航标出必需页，检索模型还没配默认')
@@ -847,7 +689,7 @@ export const STAGE_SCENARIOS = {
     await page.keyboard.press('Escape')
     await stage.settingsNav(page).waitFor({ state: 'detached' })
   } },
-  'stage-settings-about': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'stage-settings-about': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await stage.openSettings(page)
     await stage.showSettingsPage(page, '关于与更新')
     await stage.root(page).getByText('书童 Pagekin', { exact: true }).waitFor({ state: 'visible' })
@@ -859,7 +701,7 @@ export const STAGE_SCENARIOS = {
     assert.ok(marks.every(image => image.includes('pagekin-mark')), `顶栏与关于页都用书页精灵标识：${marks.join(' | ')}`)
     assert.deepEqual(await chromeContrastFailures(page), [], '关于页文字对比度不足')
   } },
-  'stage-settings-dark': { model: false, shell: 'stage', setup: seedStageSample, run: async context => {
+  'stage-settings-dark': { model: false, setup: seedStageSample, run: async context => {
     await stage.openSettings(context.page)
     await stage.showSettingsPage(context.page, '外观')
     await context.page.getByRole('radiogroup', { name: '主题' }).getByRole('radio', { name: /^深色/ }).click()
@@ -874,7 +716,7 @@ export const STAGE_SCENARIOS = {
     assert.equal(await page.getByRole('radio', { name: /^深色/ }).getAttribute('aria-checked'), 'true')
     assert.deepEqual(await chromeContrastFailures(page), [], '深色设置页文字对比度不足')
   } },
-  'stage-settings-model': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'stage-settings-model': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await stage.openSettings(page)
     const models = page.getByRole('list', { name: 'AI 模型' })
     await models.getByText(FAKE_MODEL.name, { exact: true }).waitFor({ state: 'visible' })
@@ -885,7 +727,7 @@ export const STAGE_SCENARIOS = {
     await page.getByRole('dialog', { name: `删除「${FAKE_MODEL.name}」？` }).getByRole('button', { name: '取消', exact: true }).click()
     await page.getByRole('list', { name: 'AI 模型' }).getByText(FAKE_MODEL.name, { exact: true }).waitFor({ state: 'visible' })
   } },
-  'stage-first-model': { model: false, shell: 'stage', run: async ({ page }) => {
+  'stage-first-model': { model: false, run: async ({ page }) => {
     await stage.modelMissingNotice(page).getByRole('button', { name: '添加模型' }).click()
     await stage.settingsNav(page).waitFor({ state: 'visible' })
     assert.equal(await stage.currentSettingsPage(page), 'AI 模型')
@@ -893,7 +735,7 @@ export const STAGE_SCENARIOS = {
     assert.deepEqual(await stage.primaryButtons(page), ['添加模型'], '没有模型时设置页唯一的主按钮是添加模型')
     assert.deepEqual(await chromeContrastFailures(page), [], '首次使用的设置页文字对比度不足')
   } },
-  'stage-lazy-retry': { model: false, shell: 'stage', setup: context => seedStageSample(context, { open: false }), run: async context => {
+  'stage-lazy-retry': { model: false, setup: context => seedStageSample(context, { open: false }), run: async context => {
     await blockChunks(context.app, 'StageSetup-')
     await context.reload()
     const { page } = context
@@ -909,7 +751,7 @@ export const STAGE_SCENARIOS = {
     const requests = await app.evaluate(() => globalThis.__driveChunkBlock.log)
     assert.ok(requests.some(entry => entry.startsWith('allow StageSetup-') && entry.includes('.js?retry=')), `重试重新读取了设定页代码：${requests.join(' | ')}`)
   } },
-  'stage-setup-save-fail': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ app, page }) => {
+  'stage-setup-save-fail': { model: false, setup: seedStageSample, run: async ({ app, page }) => {
     await stage.stageButton(page, '设定').click()
     await stage.dirtySetup(page)
     await failProjectSaves(app, true)
@@ -927,7 +769,7 @@ export const STAGE_SCENARIOS = {
     await stage.saveStatus(page).filter({ hasText: '已保存' }).waitFor({ state: 'visible' })
     assert.equal(await stage.setupFoot(page).getByRole('alert').count(), 0, '再保存成功后失败说明消失')
   } },
-  'stage-error-code-display': { model: false, shell: 'stage', setup: context => seedStageSample(context, { beforeReload: async ({ page, invoke, path, session }) => {
+  'stage-error-code-display': { model: false, setup: context => seedStageSample(context, { beforeReload: async ({ page, invoke, path, session }) => {
     const imported = await invoke(page, 'kb:import-planning-text', '灯塔建于旧港北岸，守塔人每晚记录潮汐。', '灯塔资料.txt', path, session)
     assert.equal(imported.success, true, imported.error)
   } }), run: async context => {
@@ -982,11 +824,11 @@ export const STAGE_SCENARIOS = {
     }
     return measured
   } },
-  'stage-settings-legacy': { model: false, shell: 'stage', setup: seedStageSample, run: async context => {
+  'stage-settings-legacy': { model: false, setup: seedStageSample, run: async context => {
     const { page } = context
     await stage.openSettings(page)
     await page.getByRole('button', { name: `编辑「${FAKE_MODEL.name}」` }).click()
-    const heights = selector => stage.legacySettings(page).locator(selector).evaluateAll(nodes => nodes
+    const heights = selector => stage.settingsBody(page).locator(selector).evaluateAll(nodes => nodes
       .filter(node => node.getClientRects().length > 0).map(node => Math.round(node.getBoundingClientRect().height)))
     assert.deepEqual([...new Set(await heights('input:not([type="checkbox"]):not([type="radio"]):not([type="range"])'))], [40], '模型编辑的输入框与新页一样 40px 高')
     await context.shoot('stage-settings-legacy-model')
@@ -997,10 +839,10 @@ export const STAGE_SCENARIOS = {
     }
     await stage.showSettingsPage(page, '项目备份')
     await stage.root(page).getByText('WebDAV', { exact: true }).waitFor({ state: 'visible' })
-    const solid = await stage.legacySettings(page).locator(stage.PRIMARY_BUTTON).evaluateAll(buttons => buttons.map(button => button.textContent.trim()))
+    const solid = await stage.settingsBody(page).locator(stage.PRIMARY_BUTTON).evaluateAll(buttons => buttons.map(button => button.textContent.trim()))
     assert.deepEqual(solid, ['导出本地存档'], '项目备份页只有一个实心主按钮')
   } },
-  'stage-settings-leave': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'stage-settings-leave': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await stage.openSettings(page)
     await page.getByRole('button', { name: `编辑「${FAKE_MODEL.name}」` }).click()
     const name = stage.root(page).getByPlaceholder('如：DeepSeek 主力 / GPT-4o 备用')
@@ -1027,7 +869,7 @@ export const STAGE_SCENARIOS = {
     await stage.settingsNav(page).waitFor({ state: 'detached' })
     await stage.tab(page, '角色').and(page.locator('[aria-selected="true"]')).waitFor({ state: 'visible' })
   } },
-  'stage-settings-leave-work': { model: false, shell: 'stage', setup: seedStageSample, run: async context => {
+  'stage-settings-leave-work': { model: false, setup: seedStageSample, run: async context => {
     const { page } = context
     await stage.stageButton(page, '蓝图').click()
     await stage.tab(page, '蓝图').waitFor({ state: 'visible' })
@@ -1057,7 +899,7 @@ export const STAGE_SCENARIOS = {
     await discardChanges(page)
     await stage.shelf(page).waitFor({ state: 'visible' })
   } },
-  'stage-settings-leave-library': { model: false, shell: 'stage', setup: context => seedStageSample(context, { open: false }), run: async context => {
+  'stage-settings-leave-library': { model: false, setup: context => seedStageSample(context, { open: false }), run: async context => {
     const { app, page } = context
     const entries = [
       ['命令面板打开作品', () => pickFromPalette(page, STAGE_SAMPLE.name, new RegExp(`打开《${STAGE_SAMPLE.name}》`)), null],
@@ -1085,7 +927,7 @@ export const STAGE_SCENARIOS = {
       await context.shoot(`arrived-${name}`)
     }
   } },
-  'stage-run': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, fake }) => {
+  'stage-run': { model: true, setup: seedStageSample, run: async ({ page, fake }) => {
     fake.gate.hold()
     await blueprint.open(page)
     await blueprint.writeNext(page)
@@ -1100,33 +942,7 @@ export const STAGE_SCENARIOS = {
     await runSheet.waitForRunDone(page)
     await stage.waitForProse(page, firstLine(FIXTURE_PROSE))
   } },
-  'stage-migrate': { model: false, run: async ({ page, reload }) => {
-    const previousKey = 'ai-novel-writer-appearance'
-    const v3Key = 'ai-novel-writer-appearance-v3'
-    const observed = []
-    for (const [schemaVersion, colorTheme, shellPreference, expected] of [[1, 'galaxy', 'writer', 'dark'], [2, 'paper', 'classic', 'light']]) {
-      const previous = JSON.stringify({ schemaVersion, revision: 7, shellPreference, colorTheme, zoom: 1.1,
-        writingFont: 'noto-serif-sc', uiFont: 'inter', origin: 'author', legacyImportCompleted: true, legacyFontDefaultsVersion: 1 })
-      await page.evaluate(([v3, key, raw]) => { localStorage.removeItem(v3); localStorage.setItem(key, raw) }, [v3Key, previousKey, previous])
-      await reload()
-      await stage.root(page).waitFor({ state: 'visible' })
-      const stored = await page.evaluate(([v3, key]) => ({ v3: JSON.parse(localStorage.getItem(v3) ?? 'null'), previous: localStorage.getItem(key) }), [v3Key, previousKey])
-      observed.push({
-        from: colorTheme,
-        theme: await stage.root(page).getAttribute('data-theme'),
-        dark: await page.evaluate(() => document.documentElement.classList.contains('dark')),
-        v3: { schemaVersion: stored.v3?.schemaVersion, colorTheme: stored.v3?.colorTheme, zoom: stored.v3?.zoom },
-        previousUnchanged: stored.previous === previous,
-        blocked: await page.getByRole('heading', { name: '启动尚未完成' }).count() > 0,
-      })
-      assert.equal(observed.at(-1).theme, expected)
-    }
-    assert.deepEqual(observed, [
-      { from: 'galaxy', theme: 'dark', dark: true, v3: { schemaVersion: 3, colorTheme: 'dark', zoom: 1.1 }, previousUnchanged: true, blocked: false },
-      { from: 'paper', theme: 'light', dark: false, v3: { schemaVersion: 3, colorTheme: 'light', zoom: 1.1 }, previousUnchanged: true, blocked: false },
-    ], '旧主题迁成纸墨的深色或浅色，旧键原样保留')
-  } },
-  'stage-modal-layers': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ app, page }) => {
+  'stage-modal-layers': { model: false, setup: seedStageSample, run: async ({ app, page }) => {
     await stage.stageButton(page, '设定').click()
     await stage.dirtySetup(page)
     await stage.openWorkMenuItem(page, STAGE_SAMPLE.name, '导出…')
@@ -1153,7 +969,7 @@ export const STAGE_SCENARIOS = {
     await page.keyboard.press('Escape')
     await page.getByRole('dialog', { name: '导出项目' }).waitFor({ state: 'hidden' })
   } },
-  'stage-close-key': { model: false, shell: 'stage', run: async ({ app, page }) => {
+  'stage-close-key': { model: false, run: async ({ app, page }) => {
     await shell.firstInteractiveControl(page).waitFor({ state: 'visible' })
     await page.evaluate(() => {
       window.__driveCloseKey = []
@@ -1173,20 +989,20 @@ export const STAGE_SCENARIOS = {
     await page.keyboard.press('Escape')
     await stage.palette(page).waitFor({ state: 'hidden' })
   } },
-  'stage-reopen': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'stage-reopen': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await stage.backToLibrary(page, STAGE_SAMPLE.name)
     await stage.openFromPalette(page, STAGE_SAMPLE.name)
     await stage.prose(page).getByText(firstLine(STAGE_SAMPLE.drafts[4].text)).first().waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {})
     assert.deepEqual(await stage.landing(page), { crumbs: ['正文', '第 4 章'], empty: false }, '重开同一部作品再次落到最后一章在写的第 4 章')
   } },
-  'stage-partial-blueprint': { model: false, shell: 'stage',
+  'stage-partial-blueprint': { model: false,
     setup: context => seedStageSample(context, { totalChapters: 100, landOnChapter3: false }),
     run: async ({ page }) => {
       await stage.prose(page).getByText(firstLine(STAGE_SAMPLE.drafts[4].text)).first().waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {})
       assert.deepEqual({ ...(await stage.landing(page)), blueprint: (await stage.stageStates(page)).blueprint },
         { crumbs: ['正文', '第 4 章'], empty: false, blueprint: 'done' }, '规划 100 章只写了 12 章蓝图时，蓝图已完成，落点仍是正文第 4 章')
     } },
-  'stage-revert-after-final': { model: false, shell: 'stage',
+  'stage-revert-after-final': { model: false,
     setup: context => seedStageSample(context, { landOnChapter3: false, beforeReload: async ({ page, invoke, path, session }) => {
       const reopened = await invoke(page, 'chapter:reopen', { chapterNumber: 1 }, path, session)
       assert.equal(reopened.success, true, JSON.stringify(reopened))
@@ -1204,7 +1020,7 @@ export const STAGE_SCENARIOS = {
       assert.deepEqual({ phase: row.phase, opened: await reverted.isVisible() }, { phase: 'draft', opened: true },
         '定稿后回退出的新草稿按草稿显示，打开的是这份草稿')
     } },
-  'stage-new-project': { model: false, shell: 'stage', run: async ({ app, page, roots }) => {
+  'stage-new-project': { model: false, run: async ({ app, page, roots }) => {
     await stubOpenDialog(app, roots.projects)
     await bookshelf.createProject(page, '雾岛')
     await stage.stageButton(page, '正文').waitFor({ state: 'visible' })
@@ -1212,7 +1028,7 @@ export const STAGE_SCENARIOS = {
     assert.deepEqual(await chromeContrastFailures(page), [], '新作品首屏外壳文字对比度不足')
     assert.deepEqual(await stage.spineLayout(page), { ringRadius: '8.5', setupMetaBelowName: true, resourceIconsFollowRow: true })
   } },
-  'stage-focus-search': { model: false, shell: 'stage', setup: seedStageSample, run: async ({ page }) => {
+  'stage-focus-search': { model: false, setup: seedStageSample, run: async ({ page }) => {
     await stage.focusToggle(page).click()
     await stage.spine(page).waitFor({ state: 'detached' })
     await stage.prose(page).click()
@@ -1226,7 +1042,7 @@ export const STAGE_SCENARIOS = {
     await page.keyboard.press('Escape')
     await stage.spine(page).waitFor({ state: 'visible' })
   } },
-  'stage-rd5-tour': { model: false, shell: 'stage', run: async ({ app, page, roots }) => {
+  'stage-rd5-tour': { model: false, run: async ({ app, page, roots }) => {
     const pause = ms => page.waitForTimeout(ms)
     await stubOpenDialog(app, roots.projects)
     await pause(2500)
@@ -1270,7 +1086,7 @@ export const STAGE_SCENARIOS = {
     await confirm.getByRole('button', { name: '取消', exact: true }).click()
     await pause(1500)
   } },
-  'stage-tour': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, fake }) => {
+  'stage-tour': { model: true, setup: seedStageSample, run: async ({ page, fake }) => {
     const pause = ms => page.waitForTimeout(ms)
     await pause(1500)
     for (const name of ['设定', '架构', '蓝图']) {
@@ -1314,10 +1130,7 @@ export const STAGE_SCENARIOS = {
   } },
   'chapter-switch': { model: false, setup: seedStageSample, run: async ({ page }) => {
     const target = firstLine(STAGE_SAMPLE.drafts[4].text)
-    if (await stage.root(page).count() > 0) {
-      return { chapterSwitchMs: await msFromClickToProse(page, stage.chapterButton(page, 4), '.stage-content .cm-content', target) }
-    }
-    return { chapterSwitchMs: await msFromClickToProse(page, project.draftOfChapter(page, 4), chapter.EDITOR, target) }
+    return { chapterSwitchMs: await msFromClickToProse(page, stage.chapterButton(page, 4), '.stage-content .cm-content', target) }
   } },
 }
 

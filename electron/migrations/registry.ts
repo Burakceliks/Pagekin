@@ -1,7 +1,6 @@
 import type { DamagedReviewCycle } from '../../src/shared/damaged-review-cycle'
 import type { MigrationId } from '../../src/shared/project-storage'
 
-/** The desktop-only schema lane. Version 0 is unversioned legacy, not a known schema. */
 export const MIGRATION_LANE = Object.freeze([
   Object.freeze({ id: 'M00', from: 0, to: 1, owner: 'S04' }),
   Object.freeze({ id: 'M01', from: 1, to: 2, owner: 'S05' }),
@@ -20,9 +19,6 @@ export const MIGRATION_LANE = Object.freeze([
 export const LATEST_SCHEMA_VERSION = 12
 export type { MigrationId } from '../../src/shared/project-storage'
 
-/** This adapter is supplied for an already authorized, exclusive staging DB by S04.
- * Read methods must not create files, take leases, fence sessions or run repositories.
- */
 export interface SchemaReader {
   readUserVersion(): number
   readSchemaFingerprint(): string
@@ -31,7 +27,6 @@ export interface SchemaReader {
 }
 
 export interface SchemaWriter extends SchemaReader {
-  /** All changes, including PRAGMA user_version, commit together or roll back on throw. */
   transaction<T>(operation: () => T): T
   writeUserVersion(version: number): void
   executeMigrationSql(sql: string): void
@@ -43,13 +38,11 @@ export interface MigrationImplementation {
   readonly to: number
   readonly owner: string
   readonly migrate: (db: SchemaWriter) => void
-  /** Read-only domain invariants; failure rolls back this step and its version. */
   readonly verify: (db: SchemaReader) => boolean
 }
 
 export interface RecognizedSchema {
   readonly version: number
-  /** Safe structural digest only, never user data, paths, secretRef or credential hashes. */
   readonly fingerprint: string
 }
 
@@ -65,7 +58,6 @@ export class SchemaMigrationError extends Error {
   }
 }
 
-/** Only the central integration owner installs the business functions and proven schemas. */
 export function createMigrationRegistry(
   implementations: readonly MigrationImplementation[] = [],
   recognizedSchemas: readonly RecognizedSchema[] = [],
@@ -95,5 +87,3 @@ export function createMigrationRegistry(
   })
 }
 
-// Installed business steps live exclusively in desktop-registry.ts. Tests can
-// construct an empty registry with the same factory without a second runtime lane.

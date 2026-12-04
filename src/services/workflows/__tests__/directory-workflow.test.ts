@@ -64,9 +64,6 @@ afterEach(() => {
     history: [],
     globalLogs: [],
     waitingRuns: {},
-    currentRun: null,
-    waitingForConfirm: false,
-    waitingAfterStepIndex: -1,
   })
 })
 
@@ -96,11 +93,11 @@ function project(path: string): ProjectData {
   }
 }
 
-function workflowStep(name: string) {
+function workflowStep(id: string) {
   return {
-    id: name,
-    name,
-    description: name,
+    id,
+    name: { key: 'blueprints.generate' } as const,
+    description: id,
     status: 'running' as const,
     logs: [],
   }
@@ -717,7 +714,7 @@ describe('directory workflow project context', () => {
       title: 'Generate chapter blueprints (all)',
       status: 'completed',
       steps: [{
-        name: 'Read architecture',
+        name: { key: 'blueprints.read-architecture' },
         description: 'Load the project architecture from SQLite',
         status: 'completed',
         result: 'Architecture loaded (1 section)',
@@ -778,7 +775,7 @@ describe('directory workflow project context', () => {
       .resolves.toContain('架构加载完成')
     expect(invoke).toHaveBeenCalledWith('db:project-core-get', projectA.path, context.projectSession)
 
-    expect(workflow.steps.map(step => step.name)).toEqual(['读取架构', '生成蓝图'])
+    expect(workflow.steps.map(step => step.name)).toEqual([{ key: 'blueprints.read-architecture' }, { key: 'blueprints.generate' }])
     expect(invoke.mock.calls.map(([channel]) => channel)).not.toContain('db:blueprint-upsert-many')
   })
 })

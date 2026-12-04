@@ -112,3 +112,133 @@
 - `stateFieldView`：当前状态档案的一个字段：定稿派生、但已不在当前派生集合里的值是历史记录，编辑框留空，原值只作参考显示。
 - `rosterStateChanged`：口径与保存时判定要写节点的字段相同。
 - `authorStateEdit`：作者手改一个状态字段：记为作者输入，章节号沿用最后更新的那一章。
+
+## 主进程口径（注释清理 #852 第 6 个 PR，electron）
+
+### `electron/migrations/baseline-schema.ts`
+
+- `summaryColumns`：在既有摘要投影上新增连续性事实，升级保留旧快照，新行绑定定稿身份。（原文：Durable continuity facts were added to the existing summary projection so older projects keep their legacy snapshots while new rows bind to a finalized draft identity.）
+- 兼容旧库：将「无 currentState」的哨兵 0 迁移为 NULL（chapter 0 合法状态不受影响）
+
+### `electron/migrations/m08-continuity-foundation.ts`
+
+- `M08_CONTINUITY_FOUNDATION_SQL`：角色会被整表删除后回填（手工保存名单），所以 subject_id、target_id 不挂外键，靠名字快照留住当时的称呼。 外键目标带引号，与 SQLite 改名时改写出的写法相同，表来回改名后 schema 文本不变。
+
+### `electron/repositories/__tests__/character-continuity-writers.test.ts`
+
+- `REGISTERED_WRITERS`：写 cs_* 值列或关系表的全部源文件。新增写入方必须走 character-continuity-repository，或在这里写明为什么不追加节点。
+
+### `electron/repositories/character-continuity-repository.ts`
+
+- `kind: 'derived'`：fieldRevision 进节点号：同一份定稿重跑时模型可能给出新值，那是一个新节点，不是重复。
+- `nextChapter`：作者的改动从下一章开始算，下一章指已定稿的最大章之后。
+- `requireTransaction`：业务写入和节点要一起成败，放在写业务列之前检查。
+- `effectiveChapter`：不早于同系列已有节点：否则按章折叠会读到更早写入的值，与当前列分叉。派生关系没有当前列，按章记。
+- `writeCharacterStateField`：写 cs_* 值列的唯一入口。返回 false 表示角色已不在名单上，什么也没写。
+- `deleteCharacterRelationship`：删除 character_relationships 的唯一入口。节点的值为空，靠 relationshipId 指出删的是哪一行。
+- `derivedRelationSeries`：派生关系与作者关系行分开记，派生值不会盖掉作者设定。
+- `appendDerivedRelationNode`：只进事件表，不碰 character_relationships（ADR-0007）。节点绑定定稿稿，稿被替换后随之失效（ADR-0024、ADR-0025）。
+- `effectiveChapter`：M08 记的是升级时的快照章；升级前作者填的状态按当时记下的章排。
+- `readCharacterContinuityNodes`：读有效节点，喂给 latestNodesBefore。挂稿的节点要求稿仍是定稿，被替换和进回收站的稿不再算数。 退休角色不产生删除节点，这里统一排除，迁移基线里早已退休的角色也一并覆盖。 characterIds 筛主语或关系对象的节点，null 不筛。
+- `readCharacterStateNodes`：只读在册角色的状态节点，不含关系事件。
+- `readContinuityNodesWithCurrentNames`：节点里的名字是写入时的快照，改名后对不上蓝图。给预检用的读取换成角色现在的名字。
+
+### `electron/repositories/character-repository.ts`
+
+- `updatedChapter`：currentState 存在与否由列是否为 NULL 决定（chapter 0 为合法状态）
+
+### `electron/repositories/character-roster-repository.ts`
+
+- `refreshCharacterStateProjection`：刷新动态状态须使读者失效，但不得重写作者静态展示文本。（原文：Dynamic state refreshes invalidate readers without rewriting author/static compatibility prose.）
+- `fields`：静态角色编辑不得改动 cs_* 动态状态的来源记录。（原文：Static edits leave all cs_* dynamic provenance untouched.）
+
+### `electron/repositories/summary-repository.ts`
+
+- `freezeFinalizedCharacterSnapshot`：定稿角色身份回执只读，须与不可变 outbox 在同一事务建索引。（原文：A read-only identity receipt, atomically indexed alongside the immutable outbox.）
+- `candidate`：重跑同一份定稿时沿用当初的作者行快照，否则作者后改作废的建议会复活。
+- originProjectId 必须由本项目的便携权威读取入口提供，且仅允许原纪元派生字段推进。（原文：originProjectId must come from readPortableCurrentAuthority for this project; it only lets origin-epoch derived fields advance.）
+- 实体还可能是物件或地点，只有绑定来源的 characterRef 才能证明角色关联。（原文：Entities also include objects and places. A readable tag is not a character association; only a source-bound characterRef is one.）
+
+### `electron/services/__tests__/character-continuity-roundtrip.test.ts`
+
+- `openProject`：release 为 '1.3.2' 时模拟旧版本打开：不做续写纪元改记。
+
+### `electron/services/__tests__/finalization-generation.test.ts`
+
+- 原项目在 generation 0 派生；恢复副本复制同一计数器，重新定稿后绑定更大的 generation。
+- C17-B 夹具同时推进修订号和代号，分别区分新旧来源。（原文：C17-B shape: prior revision 3 / generation 2, new revision 4 / generation 3.）
+- 过滤提示词不能丢掉原比较基线或绕开作者并发编辑检查。（原文：Filtering the prompt must not erase the old comparison baseline or bypass a concurrent author edit.）
+- `templateShaped`：夹具重现按模板仅给姓名、无证据且带全字段和新角色的实际模型输出。（原文：Replays the observed template-following shape: name instead of characterId, no evidence, all fields, newCharacters.）
+- `f`：提取内容由替身提供，用例覆盖提示词、来源和持久化之间的数据传递。（原文：The double supplies the extraction: this verifies prompt/source/persistence wiring, not model understanding.）
+
+### `electron/services/__tests__/finalized-character-generation-proof.test.ts`
+
+- `binding`：历史夹具保留原有持久产物并移除专用元数据，单独验证旧证明的精确纪元要求。（原文：Historical fixture only: public generic admission is intentionally closed. Retain the actual persisted artifact, then remove dedicated metadata to exercise the legacy proof's exact-epoch rules independently of admission.）
+- `updateBinding`：此夹具仅模拟主进程清单及已存恢复身份，准入和转换另测。（原文：Simulate only the new main-issued manifest and stored resume identity. The owner admission/transition is tested separately.）
+
+### `electron/services/__tests__/main-generation-owner.test.ts`
+
+- `envelope`：历史夹具模拟旧版本持久化证明时未写派生标记的状态。（原文：Historical fixture: the old release persisted this proof without a derivation marker.）
+
+### `electron/services/__tests__/review-revision-context.test.ts`
+
+- 手写 SQL 绕过了作者保存入口，需要 M08 基线才有时间线节点。
+
+### `electron/services/character-proposal-service.ts`
+
+- 只有主进程专用上下文支持历史 ACK，其他旧类型仍须通过写入门槛。（原文：Only the dedicated main context supports historical ACKs. Legacy kinds keep their write gate.）
+
+### `electron/services/current-character-projection.ts`
+
+- `currentDerivedCharacterFields`：展示用派生角色字段须根据写稿所用的同一来源证明授予。（原文：Display-only field grant derived from the same source proof used for drafting.）
+
+### `electron/services/finalization-generation.ts`
+
+- `applied`：transferOrigin 同步读取已验证的转移凭据，与本事务同属一次同步执行；凭据被篡改只会读出 null/抛错，趋向冲突而非放行。
+
+### `electron/services/finalized-character-generation-proof.ts`
+
+- `proveFinalizedCharacterGeneration`：生成值全部来自不可变产物，请求只能携带引用。（原文：All generated values are read from the immutable artifact; the request carries references only.）
+- `normalizeFinalizedCharacterProposalSource`：稳定证据身份不能充当现场写授权，调用方必须另查当前句柄。（原文：Stable evidence identity is not live write authority; callers must separately check currentHandle.）
+
+### `electron/services/finalized-character-generation.ts`
+
+- 生成清单里的身份和字段快照由主进程签发，不能由渲染端构造。（原文：A renderer cannot manufacture the identity/field snapshot placed in a generation manifest.）
+- `receipt`：transferOrigin 同步读取已验证的转移凭据，与本事务同属一次同步执行；凭据被篡改只会读出 null/抛错，趋向冲突而非放行。
+
+### `electron/services/generation-source-binding.ts`
+
+- `finalizedCharacterContextHash`：主进程签发的角色定稿上下文须经所有者准入才可注入其哈希。（原文：Injected only after the owner admits a main-issued finalized identity context.）
+
+### `electron/services/main-generation-owner.ts`
+
+- `transferOrigin`：转移来源项目号须在提交时读取已验证的便携凭据。（原文：Verified portable-transfer originProjectId (readPortableCurrentAuthority), read at commit time.）
+
+### `electron/services/review-revision-context.ts`
+
+- `authorStates`：按被审章节读时间线：作者选了更晚生效章的状态，审更早的章时还不成立。
+
+### `electron/services/transferred-character-continuity.ts`
+
+- `localSourceProof`：来源在本库留有证明：定稿收据还在，或者这一章已经删除、删章记录与来源对得上。 删章记录离开 authorization_required 时稿件和收据已在同一事务里删掉，原项目照常允许后面的章节覆盖这类字段（#484）。
+- `adoptTransferredCharacterContinuity`：派生字段的续写纪元写成「写下它的项目 ID:投影代数」。项目每经一次备份恢复就换一个新 ID， 而当前项目只认自己和上一个来源项目，隔两次恢复以上的字段就会被当成历史记录、定稿时报来源冲突（#491）。 同一个数据库文件里的投影代数是随文件一路复制下来的同一个计数器，所以前缀只说明是谁写的。 这里只改写前缀：字段的来源必须在本库留有证明，代数不超过本库的当前代数；值、来源与章节顺序都不动。 返回改写的字段数；再次执行不再改动。调用方必须先确认本项目来自经验证的转移。
+- `adoptTransferredCharacterContinuityOnOpen`：打开项目时调用。转移凭据缺失或无效时什么也不改，派生字段照旧按历史记录显示，打开项目不受影响。
+
+## 工作流与组件余下口径（注释清理 #852 第 7 个 PR，src/services/workflows 与 src/components 余下文件）
+
+### `src/components/characters/use-pending-relation-candidates.ts`
+
+- `usePendingRelationCandidates`：定稿发现的、和作者设定不一致的关系：采用、保留原设定，或以后再说（什么都不记）。
+
+### `src/components/characters/use-pending-state-candidates.ts`
+
+- `usePendingStateCandidates`：定稿产生的待处理角色状态建议：列出、检查、接受、拒绝。
+
+### `src/services/workflows/commands/__tests__/finalize-postprocess-character.integration.test.ts`
+
+- `modelFixtureResponse`：测试模型须显式给出预置身份与 UTF-16 证据，生产解析器不可根据角色姓名推断映射。（原文：The deterministic model double explicitly emits the seeded ID and UTF-16 evidence. The production parser is never allowed to infer this mapping from a name.）
+- FINALIZED_CHARACTER_CONTEXT_CHANGED 比对的字段，提交前的来源校验已经整组比过，同一条件在这里先以 IDENTITY_CHANGED 拒写。
+
+### `src/services/workflows/commands/finalize-chapter.command.ts`
+
+- 模型给出的角色 ID 仅引用原次定稿冻结的身份快照。（原文：Model IDs refer only to the identity snapshot frozen by the original finalization.）

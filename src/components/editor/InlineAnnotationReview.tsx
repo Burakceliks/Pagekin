@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../shared/ignore-failure'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { diff_match_patch, DIFF_DELETE, DIFF_INSERT } from 'diff-match-patch'
 import { Check } from 'lucide-react'
@@ -26,7 +27,6 @@ function splitChanges(before: string, after: string): Piece[] {
     if (kind === DIFF_DELETE) run.before += text
     if (kind === DIFF_INSERT) run.after += text
   }
-  // diff 按 UTF-16 切分，会把扩展区汉字的代理对拆在相同与修改两边。
   runs.forEach((run, i) => {
     if ('same' in run) return
     const prev = runs[i - 1], next = runs[i + 1]
@@ -67,7 +67,9 @@ export default function InlineAnnotationReview({ before, after, annotations, onC
   const rerollClients = useRef(new Set<ReturnType<typeof createEditorInlineGeneration>>())
   useEffect(() => {
     const clients = rerollClients.current
-    return () => { for (const client of clients) void client.cancel().catch(() => {}) }
+    return () => {
+      for (const client of clients) void ignoreFailure('inline rewrite cancellation failed', () => client.cancel())
+    }
   }, [])
   const shownRerolls = useRef(new Set<ReturnType<typeof createEditorInlineGeneration>>())
   useEffect(() => {
@@ -142,12 +144,10 @@ export default function InlineAnnotationReview({ before, after, annotations, onC
   return <section className="inline-annotation-review" aria-label={text('批注修改对比', 'Annotation revision comparison')}>
     <p>{text('红色为删除，绿色为新增。点击标色文字可编辑、重新生成或接受；全部确认后自动保存版本。', 'Red is removed, green is added. Select a change to edit, reroll or accept it; confirming all saves a version.')}</p>
     <div className="inline-annotation-prose">{pieces.map((piece, position) => piece.kind === 'same' ? <span key={position}>{piece.text.slice(closingAfter(position - 1).length)}</span> : <span key={position} className="inline-annotation-change">
-      {/* <button> 是原子行内盒，整段修改无法在中间断行，所以用可聚焦的 span */}
       <span role="button" tabIndex={0} className="inline-annotation-mark" aria-label={text(`查看修改 ${piece.index + 1}`, `Inspect change ${piece.index + 1}`)} aria-expanded={activeChange === piece.index}
         onClick={() => toggle(piece.index)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle(piece.index) } }}>
         {piece.before && <del>{wrapAllBut(piece.before, changes[piece.index]!.value ? 0 : 1)}</del>}{changes[piece.index]!.value && <ins>{wrapAllBut(changes[piece.index]!.value, 1)}</ins>}
       </span>
-      {/* 对勾与操作区是原子盒，浏览器会在其前后断行；末字不放进可断区，才能与它们和句读一起换行 */}
       {changes[piece.index]!.accepted && <Check size={13} aria-label={text('已接受', 'Accepted')} />}
       {activeChange === piece.index && <span className="inline-annotation-actions">
         {changes[piece.index]!.editing && <textarea aria-label={text(`编辑修改 ${piece.index + 1}`, `Edit change ${piece.index + 1}`)} value={changes[piece.index]!.value} onChange={event => update(piece.index, { value: event.target.value, accepted: false, error: '' })} />}

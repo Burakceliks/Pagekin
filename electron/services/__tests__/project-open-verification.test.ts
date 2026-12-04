@@ -68,7 +68,6 @@ function damageContentPage(file: string, table = 'contents') {
   try { fs.writeSync(fd, Buffer.alloc(64, 0xff), 0, 64, (rootPage - 1) * pageSize) } finally { fs.closeSync(fd) }
 }
 
-/** Leaves committed rows only in -wal, as a crash before checkpoint would. */
 function commitToWalOnly(file: string, rows: number, sql = '') {
   const crashed = `${file}.crashed`
   const db = new Database(file)
@@ -83,7 +82,6 @@ function commitToWalOnly(file: string, rows: number, sql = '') {
   for (const suffix of ['', '-wal', '-shm']) fs.renameSync(crashed + suffix, file + suffix)
 }
 
-/** Runs the change once the read-only verification handle closes, before the writable handle opens. */
 function afterVerification(file: string, change: () => void): () => boolean {
   const close = Database.prototype.close
   let ran = false
@@ -273,7 +271,6 @@ describe('project open verification', () => {
   })
 })
 
-/** 新建作品建库中途失败或被强杀：清单写好了，库文件是空的或还没建出来。 */
 function unfinishedProject(database: 'empty' | 'missing') {
   const base = path.resolve('.runtime/.cache/perf-536/open')
   fs.mkdirSync(base, { recursive: true })

@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../shared/ignore-failure'
 import { ipc } from '../../services/ipc-client'
 import { confirmationSourceReviewId, parseHumanConfirmedReviewSnapshot } from '../../shared/human-confirmed-review'
 import type { ExpectedDraftSource, ProjectSessionContext } from '../../shared/ipc-channels'
@@ -27,7 +28,8 @@ async function readLatestReview(reviews: readonly { id: number; reviewIndex: num
   if (!latest) return null
   const full = await ipc.invokeWithProjectSession(session, 'db:review-get-full', latest.id, session.projectPath)
   const cycleReviewId = confirmationSourceReviewId(parseHumanConfirmedReviewSnapshot(full?.content ?? ''), latest.id)
-  const cycle = await ipc.invokeWithProjectSession(session, 'db:review-cycle-get', cycleReviewId, session.projectPath).catch(() => null)
+  const cycle = await ignoreFailure('review cycle unavailable', () =>
+    ipc.invokeWithProjectSession(session, 'db:review-cycle-get', cycleReviewId, session.projectPath))
   return { createdAt: latest.createdAt, cycleStatus: cycle?.revisionStatus ?? null }
 }
 
@@ -63,7 +65,8 @@ export async function refreshChapterFacts(drafts: readonly { id: number }[], ses
     latestRequest.set(draft.id, request)
     return { id: draft.id, request }
   })
-  const results = await Promise.all(requests.map(({ id }) => readChapterFacts(id, session).catch(() => null)))
+  const results = await Promise.all(requests.map(({ id }) =>
+    ignoreFailure(`chapter facts unavailable for draft ${id}`, () => readChapterFacts(id, session))))
   if (!sameProjectSessionContext(session, getActiveProjectSessionContext())) return
   useStageStore.setState(state => {
     const byDraft = state.chapterFacts && sameProjectSessionContext(state.chapterFacts.session, session) ? { ...state.chapterFacts.byDraft } : {}

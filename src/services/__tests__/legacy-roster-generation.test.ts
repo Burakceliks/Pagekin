@@ -204,3 +204,23 @@ it('按规划环节开出的修复运行记下实际用的模型，改这个模�
  expect(useWorkflowStore.getState().activeRuns[0]?.generationModelId).toBe('规划模型')
  useLLMStore.setState({ models: [], stageModelIds: {} })
 })
+
+it('取消请求失败时，等待生成期间只记一次取消失败', async () => {
+ const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+ const args = params()
+ const invoke = vi.fn(async (channel: string) => {
+  if (channel === 'legacy-roster:read-source') return source
+  if (channel === 'generation:list') return []
+  if (channel === 'legacy-roster:begin') return { ...stored, artifact: undefined, attemptCount: 0 }
+  if (channel === 'legacy-roster:read') return { ...stored, artifact: undefined, attemptCount: 0 }
+  if (channel === 'legacy-roster:cancel') throw new Error('取消请求发不出去')
+  if (channel === 'legacy-roster:execute') {
+   args.context.cancelled = true
+   await new Promise(resolve => setTimeout(resolve, 400))
+   throw new Error('生成已停止')
+  }
+  throw new Error(`Unexpected ${channel}`)
+ }); install(invoke)
+ await expect(new RepairLegacyCharacterRosterCommand({ expectedProjectPath: session.projectPath }).execute(args)).rejects.toThrow()
+ expect(warn.mock.calls.filter(([message]) => message === '[ignored] legacy roster repair cancellation failed')).toHaveLength(1)
+})

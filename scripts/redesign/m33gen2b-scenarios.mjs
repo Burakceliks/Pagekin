@@ -10,7 +10,7 @@ const checkReply = prompt => prompt.includes('"timeline":[') ? '{"findings":[]}'
 const checkRequests = fake => fake.requests.filter(kind => kind === 'review').length
 
 export const M33GEN2B_SCENARIOS = {
-  'm33gen2b-blueprint-check-failed-en': { model: true, shell: 'stage', setup: context => seedStageSample(context, { beforeReload: seedKeeperRelation }),
+  'm33gen2b-blueprint-check-failed-en': { model: true, setup: context => seedStageSample(context, { beforeReload: seedKeeperRelation }),
     run: async ({ app, page, invoke, reload, shoot, fake }) => {
       assert.equal((await invoke(page, 'config:set', { locale: 'en-US' })).success, true)
       await reload()

@@ -1,3 +1,4 @@
+import { ignoreFailure } from '../../shared/ignore-failure'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { ipc } from '../../services/ipc-client'
@@ -25,10 +26,6 @@ const fallbackOpenReleaseError = failed('OPEN_RELEASE_FAILED', true)
 
 const MAX_TIMER_DELAY_MS = 2_147_000_000
 
-/**
- * setTimeout 在约 24.8 天后会溢出；30 天提醒必须拆成多段，并在每段
- * 到期后依据当前时钟重新计算。返回值用于版本切换和组件卸载时取消。
- */
 export function scheduleReminderRefresh(
   reminderUntil: string,
   refresh: () => void | Promise<void>,
@@ -60,7 +57,6 @@ export function scheduleReminderRefresh(
   }
 }
 
-/** 将 IPC 订阅和更新操作集中在一个可替换的状态边界内。 */
 export function useUpdateState() {
   const [state, setState] = useState<UpdateState>(disabledState)
   const [manualCheckRequested, setManualCheckRequested] = useState(false)
@@ -94,12 +90,10 @@ export function useUpdateState() {
 
     let active = true
     const cancel = scheduleReminderRefresh(state.reminderUntil, async () => {
-      try {
+      await ignoreFailure('scheduled update status refresh failed', async () => {
         const refreshed = await ipc.invoke('update:get-state')
         if (active) setState(refreshed)
-      } catch {
-        // 下一次主进程状态事件或手动检查仍可恢复；不制造误导性错误卡。
-      }
+      })
     })
     return () => {
       active = false

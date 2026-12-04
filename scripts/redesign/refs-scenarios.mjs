@@ -5,7 +5,6 @@ import path from 'node:path'
 import * as chapterView from './pages/chapter-view.mjs'
 import * as refs from './pages/refs.mjs'
 import * as runSheet from './pages/run-sheet.mjs'
-import * as shell from './pages/shell.mjs'
 import * as stage from './pages/stage.mjs'
 import { chromeContrastFailures, msFromClickToProse, seedStageSample } from './scenarios.mjs'
 import { countUnits, STAGE_SAMPLE } from './stage-sample.mjs'
@@ -120,17 +119,12 @@ async function seedHundred(context) {
   await seedHundredChapters(context)
   const { page, fake } = context
   fake.replyPlotTree()
-  if (await stage.root(page).count() > 0) {
-    await refs.open(page, 'plot')
-    await refs.buildPlotTree(page)
-  } else {
-    await shell.clickRail(page, '剧情')
-    await page.getByRole('button', { name: '生成剧情树' }).click()
-  }
+  await refs.open(page, 'plot')
+  await refs.buildPlotTree(page)
   await page.getByRole('button', { name: '刷新剧情树' }).waitFor({ state: 'visible', timeout: 60_000 })
 }
 
-const seedHundredChapters = context => seedStageSample(context, { totalChapters: 100, blueprintCount: 100, landOnChapter3: false, beforeReload: async ({ page, invoke, path: projectPath, session }) => {
+const seedHundredChapters = context => seedStageSample(context, { totalChapters: 100, landOnChapter3: false, beforeReload: async ({ page, invoke, path: projectPath, session }) => {
   for (let chapterNumber = STAGE_SAMPLE.titles.length + 1; chapterNumber <= 100; chapterNumber++) {
     const upserted = await invoke(page, 'db:blueprint-upsert', { chapterNumber, title: `潮汐第${chapterNumber}夜`, role: '发展', purpose: '推进灯塔与沉船的线索',
       keyEvents: '林岚在灯塔里找到新的线索', characters: [] }, projectPath, session)
@@ -166,7 +160,7 @@ const narrowSetup = width => async context => {
 }
 
 const NARROW = Object.fromEntries([1280, 1440].flatMap(width => [
-  [`refs-narrow-plot-${width}`, { model: true, shell: 'stage', setup: narrowSetup(width), run: async ({ page, fake }) => {
+  [`refs-narrow-plot-${width}`, { model: true, setup: narrowSetup(width), run: async ({ page, fake }) => {
     fake.replyPlotTree()
     await refs.open(page, 'plot')
     await refs.buildPlotTree(page)
@@ -179,7 +173,7 @@ const NARROW = Object.fromEntries([1280, 1440].flatMap(width => [
     assert.ok(Math.abs((route.y + route.height / 2) - (more.y + more.height / 2)) < route.height, '「更多」与线索路线在同一行')
     return { contentWidth: await page.locator('.stage-content').evaluate(node => node.clientWidth) }
   } }],
-  [`refs-narrow-kb-${width}`, { model: true, shell: 'stage', setup: narrowSetup(width), run: async ({ page }) => {
+  [`refs-narrow-kb-${width}`, { model: true, setup: narrowSetup(width), run: async ({ page }) => {
     await refs.open(page, 'knowledge')
     await refs.materialButton(page, '守塔人小传').click()
     await refs.copyEditor(page).waitFor({ state: 'visible' })
@@ -188,7 +182,7 @@ const NARROW = Object.fromEntries([1280, 1440].flatMap(width => [
     assert.ok(editor.width >= 300, `原文编辑区有可读的宽度：${editor.width}`)
     return { contentWidth: await page.locator('.stage-content').evaluate(node => node.clientWidth), editorWidth: Math.round(editor.width) }
   } }],
-  [`refs-narrow-history-${width}`, { model: true, shell: 'stage', setup: narrowSetup(width), run: async ({ page }) => {
+  [`refs-narrow-history-${width}`, { model: true, setup: narrowSetup(width), run: async ({ page }) => {
     await openChapterThreeVersions(page)
     await refs.versionButton(page, '草稿 v1').click()
     await refs.diffPage(page).waitFor({ state: 'visible' })
@@ -201,7 +195,7 @@ const NARROW = Object.fromEntries([1280, 1440].flatMap(width => [
 
 export const REFS_SCENARIOS = {
   ...NARROW,
-  'refs-kb-finalized': { model: true, shell: 'stage', setup: seedRefs, run: async ({ page }) => {
+  'refs-kb-finalized': { model: true, setup: seedRefs, run: async ({ page }) => {
     await chapterView.finalize(page, 3, { untilReadOnly: false })
     await runSheet.waitForRunDone(page)
     await refs.open(page, 'knowledge')
@@ -216,20 +210,15 @@ export const REFS_SCENARIOS = {
   'refs-regression': { model: true, setup: seedRefs, run: async ({ app, page, fake, invoke }) => {
     fake.replyPlotTree()
     await watchSession(app)
-    if (await stage.root(page).count() > 0) {
-      await refs.open(page, 'plot')
-      await refs.buildPlotTree(page)
-    } else {
-      await shell.clickRail(page, '剧情')
-      await page.getByRole('button', { name: '生成剧情树' }).click()
-    }
+    await refs.open(page, 'plot')
+    await refs.buildPlotTree(page)
     await page.getByRole('button', { name: '刷新剧情树' }).waitFor({ state: 'visible', timeout: 60_000 })
     const session = await lastSession(app)
     const { snapshot } = await invoke(page, 'db:plot-tree-read', session.projectPath, session)
     assert.ok(snapshot, '剧情树已保存')
     return { tracks: snapshot.tracks }
   } },
-  'refs-plot': { model: true, shell: 'stage', setup: seedRefs, run: async ({ page, fake }) => {
+  'refs-plot': { model: true, setup: seedRefs, run: async ({ page, fake }) => {
     fake.replyPlotTree()
     await refs.open(page, 'plot')
     await refs.buildPlotTree(page)
@@ -240,7 +229,7 @@ export const REFS_SCENARIOS = {
     await refs.plotTable(page).getByRole('button', { name: '旧港' }).click()
     await page.getByRole('button', { name: '打开来源：第 1 章定稿' }).waitFor({ state: 'visible' })
   } },
-  'refs-clear': { model: true, shell: 'stage', setup: seedRefs, run: async ({ page, fake }) => {
+  'refs-clear': { model: true, setup: seedRefs, run: async ({ page, fake }) => {
     fake.replyPlotTree()
     await refs.open(page, 'plot')
     await refs.buildPlotTree(page)
@@ -251,7 +240,7 @@ export const REFS_SCENARIOS = {
     await refs.dialog(page).getByRole('button', { name: '取消', exact: true }).click()
     await refs.plotTable(page).waitFor({ state: 'visible' })
   } },
-  'refs-threads': { model: false, shell: 'stage', setup: seedRefs, run: async ({ page }) => {
+  'refs-threads': { model: false, setup: seedRefs, run: async ({ page }) => {
     await refs.open(page, 'plot')
     await refs.plotView(page, '伏笔线索').click()
     assert.deepEqual(await refs.routeStates(page, THREAD.title), ['todo', 'none', 'todo'])
@@ -264,7 +253,7 @@ export const REFS_SCENARIOS = {
     await page.getByRole('list', { name: '已确认的定稿事件' }).waitFor({ state: 'visible' })
     assert.deepEqual(await refs.routeStates(page, THREAD.title), ['done', 'none', 'todo'], '确认后埋设一站变成已发生')
   } },
-  'refs-history-missing': { model: false, shell: 'stage', setup: seedRefs, run: async ({ app, page, invoke }) => {
+  'refs-history-missing': { model: false, setup: seedRefs, run: async ({ app, page, invoke }) => {
     await watchSession(app)
     await openChapterThreeVersions(page)
     const session = await lastSession(app)
@@ -279,7 +268,7 @@ export const REFS_SCENARIOS = {
     await refs.versionButton(page, '草稿 v2').waitFor({ state: 'visible' })
     await refs.historyChapters(page).getByRole('button', { name: /雾钟/ }).getByText('1 稿').waitFor({ state: 'visible' })
   } },
-  'refs-thread-evidence-en': { model: false, shell: 'stage', setup: seedRefs, run: async ({ page, shoot }) => {
+  'refs-thread-evidence-en': { model: false, setup: seedRefs, run: async ({ page, shoot }) => {
     await refs.open(page, 'plot')
     await refs.plotView(page, '伏笔线索').click()
     await stage.openSettings(page)
@@ -302,7 +291,7 @@ export const REFS_SCENARIOS = {
     assert.equal(await page.getByLabel('Quote from the final').inputValue(), '这句话不在定稿里', '表单留着作者的输入，改完能直接重试')
     return observed
   } },
-  'refs-kb-errors-en': { model: true, shell: 'stage', setup: seedRefs, run: async context => {
+  'refs-kb-errors-en': { model: true, setup: seedRefs, run: async context => {
     const { page, shoot } = context
     const englishOnly = (observed, key) => assert.doesNotMatch(observed[key], /[A-Z]{3,}_|\p{Script=Han}/u, JSON.stringify(observed))
     await importMaterials(context)
@@ -345,7 +334,7 @@ export const REFS_SCENARIOS = {
     englishOnly(index, 'alert')
     return { saved, index }
   } },
-  'models-test-connection-en': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, fake, shoot }) => {
+  'models-test-connection-en': { model: true, setup: seedStageSample, run: async ({ page, fake, shoot }) => {
     await stage.openSettings(page)
     await stage.showSettingsPage(page, '外观')
     await page.getByLabel('界面语言').selectOption('en-US')
@@ -365,7 +354,7 @@ export const REFS_SCENARIOS = {
     assert.equal(fake.requests.length, before, '假服务在鉴权前就回 403，不算一次模型请求')
     return observed
   } },
-  'models-name-empty': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, fake, shoot }) => {
+  'models-name-empty': { model: true, setup: seedStageSample, run: async ({ page, fake, shoot }) => {
     await openNewModelForm(page)
     const combobox = page.locator('input[role="combobox"]')
     const fieldOrder = await combobox.evaluate(input => {
@@ -392,7 +381,7 @@ export const REFS_SCENARIOS = {
     assert.equal(observed.status, '填写 base_url 和 API Key 后获取模型列表。')
     return observed
   } },
-  'models-name-auto': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, fake, shoot }) => {
+  'models-name-auto': { model: true, setup: seedStageSample, run: async ({ page, fake, shoot }) => {
     await openNewModelForm(page)
     await page.getByPlaceholder('sk-...').fill(FAKE_MODEL.apiKey)
     const status = page.getByText(/^已从端点获取 \d+ 个模型。$/u)
@@ -412,7 +401,7 @@ export const REFS_SCENARIOS = {
     assert.equal(observed.status, `已从端点获取 ${FIXTURE_ENDPOINT_MODELS.length} 个模型。`)
     return observed
   } },
-  'models-name-failed': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, shoot }) => {
+  'models-name-failed': { model: true, setup: seedStageSample, run: async ({ page, shoot }) => {
     await openNewModelForm(page)
     await page.getByPlaceholder('sk-...').fill('wrong-key-for-model-list')
     const status = page.getByText('鉴权失败：请检查 API Key。手工模型 ID 仍可使用。', { exact: true })
@@ -426,7 +415,7 @@ export const REFS_SCENARIOS = {
     assert.equal(observed.options, 0, '获取失败时没有候选')
     return observed
   } },
-  'models-name-endpoint': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
+  'models-name-endpoint': { model: true, setup: seedStageSample, run: async context => {
     const observed = await openFixtureModelSuggestions(context, 'zh-CN')
     await context.shoot('models-name-endpoint')
     assert.equal(observed.requests, 1, '展开时自动获取一次')
@@ -440,7 +429,7 @@ export const REFS_SCENARIOS = {
     assert.equal(context.fake.requests.filter(kind => kind === 'models').length, 1, '再次展开不重复获取')
     return observed
   } },
-  'models-name-en': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
+  'models-name-en': { model: true, setup: seedStageSample, run: async context => {
     const observed = await openFixtureModelSuggestions(context, 'en-US')
     await context.shoot('models-name-en')
     assert.equal(observed.options[0].trim(), FIXTURE_ENDPOINT_MODELS[0], JSON.stringify(observed))
@@ -448,7 +437,7 @@ export const REFS_SCENARIOS = {
     assert.equal(observed.status, `Fetched ${FIXTURE_ENDPOINT_MODELS.length} models from the endpoint.`)
     return observed
   } },
-  'models-name-narrow': { model: true, shell: 'stage', setup: seedStageSample, run: async context => {
+  'models-name-narrow': { model: true, setup: seedStageSample, run: async context => {
     await context.page.setViewportSize({ width: 1024, height: 700 })
     const observed = await openFixtureModelSuggestions(context, 'zh-CN')
     const layout = await context.page.evaluate(() => {
@@ -484,7 +473,7 @@ export const REFS_SCENARIOS = {
     assert.ok(Number.parseFloat(layout.optionFontSize) >= 13, '列表行字号不小于 13px')
     return { ...observed, layout, afterDrag }
   } },
-  'models-gemini-thinking-off': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, shoot }) => {
+  'models-gemini-thinking-off': { model: true, setup: seedStageSample, run: async ({ page, shoot }) => {
     await openNewModelForm(page)
     await page.locator('select').filter({ has: page.locator('option[value="gemini"]') }).first().selectOption('gemini')
     assert.equal(await page.locator('input[role="combobox"]').inputValue(), '', '切换服务商后模型名留空')
@@ -502,7 +491,7 @@ export const REFS_SCENARIOS = {
     assert.equal(observed.wire, 'thinking_level=low')
     return observed
   } },
-  'models-test-connection-timeout': { model: true, shell: 'stage', setup: seedStageSample, run: async ({ page, fake, shoot }) => {
+  'models-test-connection-timeout': { model: true, setup: seedStageSample, run: async ({ page, fake, shoot }) => {
     fake.gate.hold()
     await stage.openSettings(page)
     await page.getByRole('button', { name: `编辑「${FAKE_MODEL.name}」`, exact: true }).click()
@@ -516,7 +505,7 @@ export const REFS_SCENARIOS = {
     assert.ok(observed.elapsedMs >= 29_000 && observed.elapsedMs < 45_000, JSON.stringify(observed))
     return observed
   }, after: async ({ fake }) => { fake.gate.release() } },
-  'refs-delete': { model: false, shell: 'stage', setup: seedRefs, run: async ({ page }) => {
+  'refs-delete': { model: false, setup: seedRefs, run: async ({ page }) => {
     await refs.open(page, 'plot')
     await refs.plotView(page, '伏笔线索').click()
     await refs.threadMore(page, THREAD.title).click()
@@ -526,7 +515,7 @@ export const REFS_SCENARIOS = {
     await refs.dialog(page).getByRole('button', { name: '取消', exact: true }).click()
     await refs.threadRoute(page, THREAD.title).waitFor({ state: 'visible' })
   } },
-  'refs-kb': { model: true, shell: 'stage', setup: seedRefs, run: async context => {
+  'refs-kb': { model: true, setup: seedRefs, run: async context => {
     const { page } = context
     await importMaterials(context)
     await refs.materialButton(page, '守塔人小传').click()
@@ -535,7 +524,7 @@ export const REFS_SCENARIOS = {
     assert.ok((await refs.results(page).locator('mark').allInnerTexts()).includes('雾钟'), '结果片段里标出了查找词')
     assert.doesNotMatch(await everyWord(page), IMPLEMENTATION_TERMS, '知识库页不出现实现术语')
   } },
-  'refs-kb-dirty': { model: true, shell: 'stage', setup: seedRefs, run: async context => {
+  'refs-kb-dirty': { model: true, setup: seedRefs, run: async context => {
     const { page } = context
     await importMaterials(context)
     await refs.materialButton(page, '守塔人小传').click()
@@ -549,11 +538,11 @@ export const REFS_SCENARIOS = {
     await page.keyboard.press('ControlOrMeta+S')
     await page.getByText('有未保存的修改').waitFor({ state: 'detached' })
   } },
-  'refs-diff': { model: false, shell: 'stage', setup: seedRefs, run: async ({ page }) => {
+  'refs-diff': { model: false, setup: seedRefs, run: async ({ page }) => {
     await openChapterThreeVersions(page)
     await assertComparisonReadOnly(page)
   } },
-  'refs-revert': { model: false, shell: 'stage', setup: seedRefs, run: async ({ page }) => {
+  'refs-revert': { model: false, setup: seedRefs, run: async ({ page }) => {
     await openChapterThreeVersions(page)
     await refs.versionButton(page, '草稿 v1').click()
     await page.getByRole('button', { name: '回退到此版本…' }).click()
@@ -564,7 +553,7 @@ export const REFS_SCENARIOS = {
     await refs.versionButton(page, '草稿 v3').click()
     await page.getByText('与当前稿相同').waitFor({ state: 'visible' })
   } },
-  'refs-dark': { model: true, shell: 'stage', setup: seedRefs, run: async context => {
+  'refs-dark': { model: true, setup: seedRefs, run: async context => {
     const { page, fake } = context
     fake.replyPlotTree()
     await importMaterials(context)
@@ -579,7 +568,7 @@ export const REFS_SCENARIOS = {
     assert.deepEqual(await chromeContrastFailures(page, REFS_CONTRAST), [], '剧情树对比度不足')
     assert.deepEqual(await chromeContrastFailures(page), [], '外壳对比度不足')
   } },
-  'refs-tour': { model: true, shell: 'stage', setup: seedRefs, run: async context => {
+  'refs-tour': { model: true, setup: seedRefs, run: async context => {
     const { page, fake } = context
     fake.replyPlotTree()
     await refs.open(page, 'plot')
@@ -612,11 +601,8 @@ export const REFS_SCENARIOS = {
     await pause(3000)
   } },
   'refs-timing': { model: true, setup: seedHundred, run: async ({ page }) => {
-    const onStage = await stage.root(page).count() > 0
-    const rail = name => page.locator('.writer-left-rail').getByRole('button', { name: new RegExp(`^${name}`) })
-    const historyOpenMs = await msFromClickToProse(page, onStage ? refs.resourceButton(page, 'history') : rail('历史'),
-      '.stage-hist-chapter, .cursor-pointer', '潮汐第100夜')
-    const plotOpenMs = await msFromClickToProse(page, onStage ? refs.resourceButton(page, 'plot') : rail('剧情'), 'table button', STAGE_SAMPLE.titles[0])
+    const historyOpenMs = await msFromClickToProse(page, refs.resourceButton(page, 'history'), '.stage-hist-chapter, .cursor-pointer', '潮汐第100夜')
+    const plotOpenMs = await msFromClickToProse(page, refs.resourceButton(page, 'plot'), 'table button', STAGE_SAMPLE.titles[0])
     return { plotOpenMs, historyOpenMs }
   } },
 }

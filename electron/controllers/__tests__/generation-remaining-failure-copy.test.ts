@@ -37,7 +37,6 @@ const model: ModelProfile = { id: 'fixture', name: '合成模型', provider: 'op
 const sender = { isDestroyed: () => false, send: vi.fn() }
 let root = '', session: ProjectSessionContext
 
-/** 渲染端经 Electron 收到的样子：只有 message 过 IPC，前面加上调用通道。 */
 function invokeOverElectron(channel: string, ...args: unknown[]): Promise<unknown> {
   return Promise.resolve(mocks.handlers.get(channel)!({ sender }, ...args)).catch((error: unknown) => {
     throw new Error(`Error invoking remote method '${channel}': ${String(error)}`)
@@ -111,7 +110,7 @@ it('生成的取消、重试与预算判定与 master 相同', async () => {
   expect(errorCodeOf(blueprint)).toBe('GENERATION_GRAPH_BLUEPRINT_REQUIRED')
   for (const thrown of [new PlotTreeSourceError(), new PlotTreeSourceLimitError(1), new PlotTreeInputLimitError(1)]) {
     const received = await failureOf('graph-generation:execute', 'executeGraphGeneration', thrown)
-    expect(plotTreeErrorMessage(received, text, ['剧情树生成失败。', 'x'])).toBe(plotTreeErrorMessage(coded('graph-generation:execute', thrown.code), text, ['剧情树生成失败。', 'x']))
+    expect(plotTreeErrorMessage(received, text, ['剧情树生成失败。', 'x', 'x'])).toBe(plotTreeErrorMessage(coded('graph-generation:execute', thrown.code), text, ['剧情树生成失败。', 'x', 'x']))
   }
 
   expect(isWorkflowCancellation(await failureOf('graph-generation:cancel', 'cancelGraphGeneration', new Error('GENERATION_ACTION_CANCELLED')))).toBe(true)

@@ -89,7 +89,7 @@ async function restoreFailingAt({ app, page }, labels, archive, parent, failing)
 }
 
 export const ERRL2_SCENARIOS = {
-  'errl2-source-unreadable': { model: true, shell: 'stage', requires: { platform: 'win32' }, setup: async context => { await seedLargeBook(context, 1) }, run: async context => {
+  'errl2-source-unreadable': { model: true, requires: { platform: 'win32' }, setup: async context => { await seedLargeBook(context, 1) }, run: async context => {
     const { page, roots, shoot, diagnostics } = context
     await stage.openAfterRestart(page, BOOK)
     await stage.openSettings(page)
@@ -144,7 +144,7 @@ export const ERRL2_SCENARIOS = {
     assert.equal(fs.existsSync(blocked), false, '没有写出存档')
     return { blocked: path.basename(blocked) }
   } },
-  'errl2-export-inside-source': { model: true, shell: 'stage', setup: async context => { await seedLargeBook(context, 1) }, run: async context => {
+  'errl2-export-inside-source': { model: true, setup: async context => { await seedLargeBook(context, 1) }, run: async context => {
     const { page, roots, shoot } = context
     await stage.openAfterRestart(page, BOOK)
     await stage.openSettings(page)
@@ -163,7 +163,7 @@ export const ERRL2_SCENARIOS = {
     assert.equal(fs.existsSync(inside), false, '作品文件夹里没有写出存档')
     return { zh, en }
   } },
-  'errl2-restore-archive-moved': { model: true, shell: 'stage', setup: async context => { await seedLargeBook(context, 1) }, run: async context => {
+  'errl2-restore-archive-moved': { model: true, setup: async context => { await seedLargeBook(context, 1) }, run: async context => {
     const { page, roots, shoot } = context
     const target = path.join(roots.temp, '恢复到这里')
     fs.mkdirSync(target)
@@ -185,7 +185,7 @@ export const ERRL2_SCENARIOS = {
     assert.deepEqual(fs.readdirSync(target), [], '恢复位置没有建出副本')
     return { zh, en }
   } },
-  'errl2-restore-mid-install': { model: true, shell: 'stage', setup: async context => { await seedLargeBook(context, 1) }, run: async context => {
+  'errl2-restore-mid-install': { model: true, setup: async context => { await seedLargeBook(context, 1) }, run: async context => {
     const { page, roots, shoot } = context
     const parent = path.join(roots.temp, '恢复到这里')
     fs.mkdirSync(parent)

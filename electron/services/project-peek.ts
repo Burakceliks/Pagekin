@@ -28,7 +28,6 @@ const require = createRequire(import.meta.url)
 const Database = require('better-sqlite3') as typeof import('better-sqlite3')
 const UNAVAILABLE: ProjectOverview = Object.freeze({ state: 'unavailable' })
 const SQLITE_SUFFIXES = ['', '-wal', '-shm'] as const
-/** 概览读的表和列自 v1.2.0-Preview 写出的 7 起都在，更早的库要先打开升级。 */
 const OLDEST_PEEKABLE_SCHEMA_VERSION = 7
 
 interface ManifestState {
@@ -48,7 +47,6 @@ export interface PeekSnapshotRequest {
   projectId: string
   manifestFingerprint: string
   scratchRoot: string
-  /** 由主进程传入：worker 每次新起，自己建迁移注册表要几十毫秒。 */
   recognizedSchemas: readonly RecognizedSchema[]
 }
 
@@ -310,7 +308,6 @@ function aggregateProject(
   })
 }
 
-/** Windows 的 copyFileSync 复制期间不让别人写源文件，同时打开这本书的可写连接会退成只读；openSync 的句柄不限制别人写。 */
 function copySharingWrites(source: string, target: string): void {
   const input = fs.openSync(source, 'r')
   try {
@@ -322,7 +319,23 @@ function copySharingWrites(source: string, target: string): void {
   } finally { fs.closeSync(input) }
 }
 
-/** 不升级：概览读的表和列各版本都在，升级留到打开作品时（校验范围见 ADR-0029 决定 1）。 */
+function sameBytes(source: string, copy: string): boolean {
+  const left = fs.openSync(source, 'r')
+  try {
+    const right = fs.openSync(copy, 'r')
+    try {
+      const a = Buffer.allocUnsafe(1 << 20)
+      const b = Buffer.allocUnsafe(1 << 20)
+      for (let position = 0; ;) {
+        const read = fs.readSync(left, a, 0, a.length, position)
+        if (read !== fs.readSync(right, b, 0, b.length, position) || !a.subarray(0, read).equals(b.subarray(0, read))) return false
+        if (read === 0) return true
+        position += read
+      }
+    } finally { fs.closeSync(right) }
+  } finally { fs.closeSync(left) }
+}
+
 export function readPeekSnapshot(request: PeekSnapshotRequest): ProjectOverview {
   const before = sourceState(request.databasePath)
   fs.mkdirSync(request.scratchRoot, { recursive: true })
@@ -341,7 +354,8 @@ export function readPeekSnapshot(request: PeekSnapshotRequest): ProjectOverview 
     for (const file of before) copySharingWrites(request.databasePath + file.suffix, snapshotPath + file.suffix)
     const copied = sourceState(snapshotPath)
     const after = sourceState(request.databasePath)
-    if (!sameFileSizes(before, copied) || JSON.stringify(before) !== JSON.stringify(after)) {
+    if (!sameFileSizes(before, copied) || JSON.stringify(before) !== JSON.stringify(after)
+      || before.some(file => file.suffix !== '-shm' && !sameBytes(request.databasePath + file.suffix, snapshotPath + file.suffix))) {
       throw new Error('PROJECT_PEEK_SOURCE_CHANGED')
     }
     const opened = database = new Database(snapshotPath, { readonly: true, fileMustExist: true })

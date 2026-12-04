@@ -164,10 +164,10 @@ async function restoreNewerGeneration(context, locale) {
 }
 
 export const ERRL3_SCENARIOS = {
-  'errl3-cloud-newer-zh': { model: true, shell: 'stage', setup: async context => {
+  'errl3-cloud-newer-zh': { model: true, setup: async context => {
     await seedLargeBook(context, 1)
   }, run: context => restoreNewerGeneration(context, 'zh-CN') },
-  'errl3-cloud-newer-en': { model: true, shell: 'stage', setup: async context => {
+  'errl3-cloud-newer-en': { model: true, setup: async context => {
     await seedLargeBook(context, 1)
   }, run: context => restoreNewerGeneration(context, 'en-US') },
 }
