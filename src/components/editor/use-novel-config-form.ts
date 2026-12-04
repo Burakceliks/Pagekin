@@ -75,7 +75,7 @@ export function useNovelConfigForm(projectKey: string) {
       const saved = await saveProject(projectSession)
       if (!isProjectSessionCurrent(projectSession)) return false
       if (!saved) throw authorError(currentInterfaceLocale(), { note: note('项目配置未能写入磁盘', 'The project configuration could not be written to disk.', 'プロジェクトの設定をディスクに書き込めませんでした。') })
-      addLog('info', text('小说配置已保存', 'Novel configuration saved'))
+      addLog('info', text('小说配置已保存', 'Novel configuration saved', '小説の設定を保存しました。'))
       const stillDirty = useEditorStore.getState().tabs.some(
         tab => tab.type === 'config' && tab.projectKey === projectKey && tab.dirty,
       )
@@ -86,7 +86,7 @@ export function useNovelConfigForm(projectKey: string) {
         setSaveOutcome('failed')
         console.error('[NovelConfigEditor] 保存失败:', error)
         const reason = displayedErrorMessage(currentInterfaceLocale(), error)
-        addLog('error', text(`保存失败：${reason}`, `Save failed: ${reason}`))
+        addLog('error', text(`保存失败：${reason}`, `Save failed: ${reason}`, `保存に失敗しました：${reason}`))
       }
       if (propagateFailure) throw error
       return false
@@ -102,7 +102,7 @@ export function useNovelConfigForm(projectKey: string) {
     const projectSession = captureProjectSession(currentProject)
     if (!projectSession || !isProjectSessionPath(projectSession, projectKey)) return
     if (!routeModelId('generate-global-config')) {
-      addLog('error', text('请先在设置中配置 AI 模型', 'Configure an AI model in Settings first.'))
+      addLog('error', text('请先在设置中配置 AI 模型', 'Configure an AI model in Settings first.', '先に設定でAIモデルを指定してください。'))
       return
     }
     setGenerateSession(projectSession)
@@ -113,7 +113,7 @@ export function useNovelConfigForm(projectKey: string) {
     const projectSession = captureProjectSession(currentProject)
     if (!projectSession || !isProjectSessionPath(projectSession, projectKey)) return
     if (!routeModelId(`generate-field:${fieldKey}`)) {
-      addLog('error', text('请先在设置中配置 AI 模型', 'Configure an AI model in Settings first.'))
+      addLog('error', text('请先在设置中配置 AI 模型', 'Configure an AI model in Settings first.', '先に設定でAIモデルを指定してください。'))
       return
     }
     if (generatingField) return
@@ -150,10 +150,11 @@ export function useNovelConfigForm(projectKey: string) {
         ? text(
           '生成期间小说配置已修改。已保留你的修改，请按当前配置重新生成。',
           'The novel configuration changed during generation. Your edits have been preserved. Generate again using the current configuration.',
+          '生成中に小説の設定が変わりました。変更は保持されているので、現在の設定で再生成してください。',
         )
-        : text(`生成失败：${reason}`, `Generation failed: ${reason}`))
+        : text(`生成失败：${reason}`, `Generation failed: ${reason}`, `生成に失敗しました：${reason}`))
       setGenerateError({ field: fieldKey, message: draftChanged
-        ? text('生成期间设定改过了，已保留你的修改，请再生成一次', 'The setup changed while generating. Your edits are kept; generate again')
+        ? text('生成期间设定改过了，已保留你的修改，请再生成一次', 'The setup changed while generating. Your edits are kept; generate again', '生成中の設定変更は保持されています。もう一度生成してください。')
         : reason.replace(/[。.]\s*$/, '') })
     } finally {
       if (isProjectSessionCurrent(projectSession)) setGeneratingField(null)

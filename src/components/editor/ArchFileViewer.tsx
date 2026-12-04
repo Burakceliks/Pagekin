@@ -54,11 +54,11 @@ import {
 import { note } from '../../shared/failure'
 
 
-const ARCH_META: Record<ArchStepKey, { iconName: string; view: readonly [string, string]; desc: string; descEn: string }> = {
-  premise: { iconName: 'target', view: ARCH_STEP_NAMES.premise, desc: 'Logline、核心冲突、金手指定位', descEn: 'Logline, central conflict, and story hook' },
-  characters: { iconName: 'users', view: ['角色名单全文', 'Cast as text'], desc: '角色弧光、关系网、矛盾交织', descEn: 'Character arcs, relationships, and conflicts' },
-  worldbuilding: { iconName: 'globe', view: ARCH_STEP_NAMES.worldbuilding, desc: '核心规则、阶层断层、深层危机', descEn: 'Core rules, social divides, and deeper crises' },
-  synopsis: { iconName: 'map', view: ARCH_STEP_NAMES.synopsis, desc: '三幕式情节骨架', descEn: 'Three-act story structure' },
+const ARCH_META: Record<ArchStepKey, { iconName: string; view: readonly [string, string, string]; desc: string; descEn: string; descJa: string }> = {
+  premise: { iconName: 'target', view: ARCH_STEP_NAMES.premise, desc: 'Logline、核心冲突、金手指定位', descEn: 'Logline, central conflict, and story hook', descJa: 'ログライン、中心となる対立、主人公の強みの位置づけ' },
+  characters: { iconName: 'users', view: ['角色名单全文', 'Cast as text', '登場人物の全文'], desc: '角色弧光、关系网、矛盾交织', descEn: 'Character arcs, relationships, and conflicts', descJa: '人物の成長、関係の広がり、絡み合う対立' },
+  worldbuilding: { iconName: 'globe', view: ARCH_STEP_NAMES.worldbuilding, desc: '核心规则、阶层断层、深层危机', descEn: 'Core rules, social divides, and deeper crises', descJa: '基本ルール、階層間の隔たり、潜在的な危機' },
+  synopsis: { iconName: 'map', view: ARCH_STEP_NAMES.synopsis, desc: '三幕式情节骨架', descEn: 'Three-act story structure', descJa: '三幕構成のプロットの骨組み' },
 }
 
 function castTextForView(markdown: string): string {
@@ -118,7 +118,7 @@ function ArchFileViewerSession({
   const hasRecovery = Boolean(recoveryTab)
   const currentProjectKey = currentProject?.path
   const projectMatches = isArchProjectCurrent(projectKey, currentProjectKey)
-  const planningTargetUnit = recovery?.plotOutline?.sourceExpected.writingLanguage === 'en-US' ? text('词', 'words') : text('字', 'characters')
+  const planningTargetUnit = recovery?.plotOutline?.sourceExpected.writingLanguage === 'en-US' ? text('词', 'words', '語') : text('字', 'characters', '字')
 
   const refreshRecovery = useCallback(async () => {
     const session = recoverySession.current
@@ -536,6 +536,7 @@ function ArchFileViewerSession({
       placeholder={text(
         '尚未生成内容，点击右上角「AI 生成」或直接在此编辑...',
         'No content yet. Click “AI Generate” in the top-right or start editing here...',
+        'まだ内容がありません。右上の「AIで生成」を選ぶか、ここに直接入力してください。',
       )}
     />
   )
@@ -545,19 +546,19 @@ function ArchFileViewerSession({
     const editable = view.phase === 'editable' && projectMatches
     return (
       <PlanningRecoveryFrame
-        label={text('大纲恢复', 'Outline recovery')}
-        eyebrow={text('架构 · 大纲恢复稿', 'Architecture · Outline recovery draft')}
-        heading={text('补齐中断的大纲', 'Finish the interrupted outline')}
+        label={text('大纲恢复', 'Outline recovery', 'アウトラインの復元')}
+        eyebrow={text('架构 · 大纲恢复稿', 'Architecture · Outline recovery draft', '物語の構成 · アウトラインの復元稿')}
+        heading={text('补齐中断的大纲', 'Finish the interrupted outline', '中断したアウトラインを完成させる')}
         busy={saving || continuing}
         end={{ value: authorEnd, min: recovery.plotOutline?.range.from, max: recovery.plotOutline?.range.to, disabled: !editable, onChange: value => {
           authorEndRef.current = value; setAuthorEnd(value)
           useEditorStore.setState(state => ({ tabs: state.tabs.map(tab => tab.id === tabId ? { ...tab, planningSaveEnd: value } : tab) }))
         } }}
         proceed={{ disabled: continuing || saving || !projectMatches || !view.continuable, onClick: () => { void continuePlanning() } }}
-        save={{ label: text('保存恢复大纲', 'Save recovered outline'), title: text('只写入本地，不调用模型', 'Saves locally. No model call.'), disabled: saving || !editable || !isDirty, onClick: () => { void handleSave(currentContentRef.current) } }}
+        save={{ label: text('保存恢复大纲', 'Save recovered outline', '復元したアウトラインを保存'), title: text('只写入本地，不调用模型', 'Saves locally. No model call.', 'ローカルにのみ保存します。モデルは使用しません。'), disabled: saving || !editable || !isDirty, onClick: () => { void handleSave(currentContentRef.current) } }}
         primary={projectMatches ? view.primary : null}
         tools={(
-          <Button variant="icon" aria-label={text('重新读取恢复状态', 'Reload recovery status')} title={text('重新读取恢复状态', 'Reload recovery status')} disabled={!projectMatches} onClick={() => { void handleReload() }}>
+          <Button variant="icon" aria-label={text('重新读取恢复状态', 'Reload recovery status', '復元状態を再読み込み')} title={text('重新读取恢复状态', 'Reload recovery status', '復元状態を再読み込み')} disabled={!projectMatches} onClick={() => { void handleReload() }}>
             <RefreshCw size={15} aria-hidden />
           </Button>
         )}
@@ -575,7 +576,7 @@ function ArchFileViewerSession({
     )
   }
 
-  const reloadLabel = text('从磁盘重新加载（AI 生成完成后可点击刷新）', 'Reload from disk (refresh after AI generation completes)')
+  const reloadLabel = text('从磁盘重新加载（AI 生成完成后可点击刷新）', 'Reload from disk (refresh after AI generation completes)', 'ディスクから再読み込み（AI生成の完了後に更新できます）')
   return (
     <div className="h-full flex flex-col overflow-hidden">
       <div
@@ -588,11 +589,11 @@ function ArchFileViewerSession({
         <div className="flex items-center gap-1.5 min-w-0">
           <span className="flex-shrink-0" style={{ color: 'var(--ink-3)', opacity: 0.6 }}>{meta ? renderIcon(meta.iconName, 14) : <FileText size={14} />}</span>
           <span className="text-xs font-medium flex-shrink-0" style={{ color: 'var(--ink-2)' }}>
-            {meta ? text(...meta.view) : text('架构文档', 'Architecture document')}
+            {meta ? text(...meta.view) : text('架构文档', 'Architecture document', '物語の構成文書')}
           </span>
           {meta && (
             <span className="text-xs truncate hidden sm:inline" style={{ color: 'var(--ink-3)' }}>
-              — {text(meta.desc, meta.descEn)}
+              — {text(meta.desc, meta.descEn, meta.descJa)}
             </span>
           )}
         </div>
@@ -604,15 +605,15 @@ function ArchFileViewerSession({
 
           {charCount > 0 && (
             <span className="text-xs tabular-nums" style={{ color: 'var(--ink-3)' }}>
-              {charCount.toLocaleString()} {text('字', 'characters')}
+              {charCount.toLocaleString()} {text('字', 'characters', '字')}
             </span>
           )}
 
           {saving && (
-            <span className="text-xs" style={{ color: 'var(--accent)' }}>{text('保存中...', 'Saving...')}</span>
+            <span className="text-xs" style={{ color: 'var(--accent)' }}>{text('保存中...', 'Saving...', '保存中…')}</span>
           )}
           {isDirty && !saving && (
-            <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: 'var(--color-warning)' }} title={text('有未保存的修改', 'Unsaved changes')} />
+            <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: 'var(--color-warning)' }} title={text('有未保存的修改', 'Unsaved changes', '未保存の変更があります')} />
           )}
           <SaveFeedback dirty={isDirty} saving={saving} outcome={saveOutcome} />
 
@@ -633,10 +634,10 @@ function ArchFileViewerSession({
               size="sm"
               onClick={() => { void handleSave(currentContentRef.current) }}
               disabled={saving || !projectMatches}
-              title={text('保存（Cmd+S）', 'Save (Cmd+S)')}
+              title={text('保存（Cmd+S）', 'Save (Cmd+S)', '保存（Cmd+S）')}
             >
               <Save size={12} />
-              {text('保存', 'Save')}
+              {text('保存', 'Save', '保存')}
             </Button>
           )}
 
@@ -653,7 +654,7 @@ function ArchFileViewerSession({
                 ? <RefreshCw size={12} className="animate-spin opacity-90" />
                 : <AlertTriangle size={12} className="opacity-90" />
               }
-              {extracting ? text('处理中...', 'Working...') : rosterPresentation.actionLabel}
+              {extracting ? text('处理中...', 'Working...', '処理中…') : rosterPresentation.actionLabel}
             </Button>
           )}
 
@@ -664,11 +665,11 @@ function ArchFileViewerSession({
               onClick={handleOpenDialog}
               disabled={checkingArch || !projectMatches}
               title={generated
-                ? text(`AI 重新生成「${ARCH_STEP_NAMES[stepKey][0]}」`, `AI Regenerate “${ARCH_STEP_NAMES[stepKey][1]}”`)
-                : text(`AI 生成「${ARCH_STEP_NAMES[stepKey][0]}」`, `AI Generate “${ARCH_STEP_NAMES[stepKey][1]}”`)}
+                ? text(`AI 重新生成「${ARCH_STEP_NAMES[stepKey][0]}」`, `AI Regenerate “${ARCH_STEP_NAMES[stepKey][1]}”`, `AIで「${ARCH_STEP_NAMES[stepKey][2]}」を再生成`)
+                : text(`AI 生成「${ARCH_STEP_NAMES[stepKey][0]}」`, `AI Generate “${ARCH_STEP_NAMES[stepKey][1]}”`, `AIで「${ARCH_STEP_NAMES[stepKey][2]}」を生成`)}
             >
               {checkingArch ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
-              {generated ? text('AI 重新生成', 'AI Regenerate') : text('AI 生成', 'AI Generate')}
+              {generated ? text('AI 重新生成', 'AI Regenerate', 'AIで再生成') : text('AI 生成', 'AI Generate', 'AIで生成')}
             </Button>
           )}
         </div>
@@ -704,15 +705,15 @@ function ArchFileViewerSession({
             borderBottom: '1px solid var(--rule-strong)',
           }}
         >
-          <span>{text('这是角色名单的只读全文，由名单自动生成。修改角色身份、档案和关系请到「角色名单」页。', 'This is the read-only text of the cast, generated from it. Edit identities, profiles and relationships on the Cast page.')}</span>
+          <span>{text('这是角色名单的只读全文，由名单自动生成。修改角色身份、档案和关系请到「角色名单」页。', 'This is the read-only text of the cast, generated from it. Edit identities, profiles and relationships on the Cast page.', '登場人物のデータから自動生成した、読み取り専用の全文です。人物の素性、プロフィール、関係は「登場人物」で編集してください。')}</span>
           {isDirty && (
             <Button
               variant="secondary"
               size="sm"
               onClick={discardCharacterProjectionDraft}
-              title={text('旧草稿可先复制；点击后明确放弃并加载当前的角色名单全文', 'Copy the legacy draft first; this explicitly discards it and loads the current cast text.')}
+              title={text('旧草稿可先复制；点击后明确放弃并加载当前的角色名单全文', 'Copy the legacy draft first; this explicitly discards it and loads the current cast text.', '古い草稿は先にコピーできます。続けると古い草稿を破棄し、現在の登場人物の全文を読み込みます。')}
             >
-              {text('放弃旧草稿并加载投影', 'Discard draft and load projection')}
+              {text('放弃旧草稿并加载投影', 'Discard draft and load projection', '古い草稿を破棄して登場人物の全文を読み込む')}
             </Button>
           )}
         </div>
