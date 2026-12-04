@@ -4438,6 +4438,40 @@ ${headingPrefix}第3章：潮门
   })
 
   it.each([
+    { uiLocale: 'zh-CN' as const, continued: '  自动续写第 1 段：当前约 1000/2000 词', saved: '草稿已自动入库保存为版本 v1（1900 词）' },
+    { uiLocale: 'en-US' as const, continued: '  Auto-continuation 1: currently about 1000/2000 words', saved: 'Draft saved automatically as version v1 (1900 words)' },
+  ])('counts English manuscripts in words in the $uiLocale continuation and save logs', async ({ uiLocale, continued, saved }) => {
+    const runtime = fakeOutcomes(outcome('word '.repeat(1000).trim(), 'stop', 1), outcome(` ${'more '.repeat(900).trim()}.`, 'stop', 2))
+    const { context, callbacks, command } = setup({ runtime, writingLanguage: 'en-US', uiLocale, wordsPerChapter: 2000, wordsTarget: 2000 })
+
+    await command.execute({ step: {}, context, callbacks })
+
+    const logs = vi.mocked(callbacks.log).mock.calls.flat()
+    expect(logs).toContain(continued)
+    expect(logs).toContain(saved)
+  })
+
+  it('counts English manuscripts in words in the Chinese condense and overlength logs', async () => {
+    const draft = `${'word '.repeat(1400).trim()}.`
+    const runtime = fakeOutcomes(outcome(draft, 'stop', 1), outcome('', 'unknown', 2))
+    const { context, callbacks, command } = setup({ runtime, writingLanguage: 'en-US', wordsPerChapter: 1000, wordsTarget: 1000 })
+
+    await expect(command.execute({ step: {}, context, callbacks })).resolves.toBe(draft)
+
+    const logs = vi.mocked(callbacks.log).mock.calls.flat()
+    expect(logs).toContain('  正文约 1400 词，超出参考上限 1300 词，执行唯一一次压缩修订')
+    expect(callbacks.log).toHaveBeenLastCalledWith('第1章词数超过约定')
+  })
+
+  it('counts English manuscripts in words when a too-short draft is rejected in Chinese', async () => {
+    const runtime = fakeRuntime(() => outcome('Too short.', 'stop'))
+    const { context, callbacks, command } = setup({ runtime, writingLanguage: 'en-US', wordsTarget: 500 })
+
+    await expect(command.execute({ step: { id: 'draft-step' }, context, callbacks }))
+      .rejects.toThrow(/正文仅约 \d+\/500 词，明显未达到章节目标，结果未保存。请提高最大输出 Tokens、降低本章目标词数，/u)
+  })
+
+  it.each([
     { label: 'target 900 with a 1300-unit draft', target: 900, draftUnits: 1300, condensedUnits: 850, aim: 801, ceil: 945, cut: 499, percent: 38 },
     { label: 'the minimum target 100 with a 140-unit draft', target: 100, draftUnits: 140, condensedUnits: 100, aim: 89, ceil: 105, cut: 51, percent: 36 },
   ])('states the current length, aim, ceiling and cut in the zh condense prompt: $label', async ({ target, draftUnits, condensedUnits, aim, ceil, cut, percent }) => {
