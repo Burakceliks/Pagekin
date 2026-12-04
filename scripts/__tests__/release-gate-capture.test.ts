@@ -159,6 +159,22 @@ try {
     expect(result).toEqual({ count: 1, kind: 'process' })
   }, 65_000)
 
+  windowsIt('appends evidence while a reader that shares writes keeps the log open', () => {
+    const result = runMonitorLibrary(String.raw`
+$path = [IO.Path]::GetTempFileName()
+$reader = [IO.FileStream]::new($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+try {
+  '{"kind":"window"}' | Add-AiNovelGateEvidenceContent -Path $path
+  $lines = [IO.StreamReader]::new($reader).ReadToEnd().Trim() -split "\r?\n"
+  @{ count = $lines.Length; kind = ($lines[0] | ConvertFrom-Json).kind } | ConvertTo-Json -Compress
+} finally {
+  $reader.Dispose()
+  [IO.File]::Delete($path)
+}
+`, 60_000)
+    expect(result).toEqual({ count: 1, kind: 'window' })
+  }, 65_000)
+
   windowsIt('reads the same image path through NT class 27 as QueryFullProcessImageName on live processes', () => {
     const result = compareImagePaths(false)
     expectSameImagePaths(result.results as Array<Record<string, unknown>>, [
