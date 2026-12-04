@@ -94,7 +94,7 @@ function OwnImpactNotice({ impact, projectKey, acknowledged, onAcknowledge }: { 
   )
   const checkHint = !checkable || loading ? null : postProcessing
     ? <p>{text('定稿后处理做完后才能检查后续蓝图：新章的人物状态要先记进时间线。', 'You can check later blueprints once post-finalization steps finish, so the new chapter’s character states are in the timeline.', '新しい章の人物の状態をタイムラインに記録する必要があります。定稿後処理が完了すると、後続のブループリントをチェックできます。')}</p>
-    : !complete && <p>{text('角色状态没更新完，建议可能不全。', 'Character states were not fully updated, so suggestions may be incomplete.', '人物の状態がまだ更新中のため、提案に漏れがある可能性があります。')}</p>
+    : !complete && <p>{text('角色状态没更新完，建议可能不全。', 'Character states were not fully updated, so suggestions may be incomplete.', '人物の状態の更新が完了していないため、提案に漏れがある可能性があります。')}</p>
   return (
     <>
       {acknowledged

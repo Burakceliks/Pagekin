@@ -17,6 +17,7 @@ import DeletionCleanupNotices from './DeletionCleanupNotices'
 import ReplacementImpactNotices from './ReplacementImpactNotices'
 import { useChapterBlueprint } from './use-chapter-blueprint'
 import { pluralEn } from '../../../shared/plural-en'
+import { getChapterRoleLabels } from '../../../shared/chapter-role'
 
 export default function ChapterPlan({ tab, chapterNumber, projectKey }: { tab: EditorTab; chapterNumber: number; projectKey: string }) {
   const text = useLocaleStore(s => s.text)
@@ -26,6 +27,7 @@ export default function ChapterPlan({ tab, chapterNumber, projectKey }: { tab: E
   const { blueprint, failed: blueprintFailed, reload: reloadBlueprint } = useChapterBlueprint(chapterNumber, projectKey)
   const { chapters } = useStageView()
   const row = chapters.find(candidate => candidate.number === chapterNumber)
+  const roleLabels = getChapterRoleLabels(blueprint?.role)
   const draft = row?.draft ?? null
 
   useEffect(() => {
@@ -104,7 +106,7 @@ export default function ChapterPlan({ tab, chapterNumber, projectKey }: { tab: E
                 <Button variant="text" size="sm" onClick={editBlueprint}>{text('在蓝图中编辑', 'Edit in blueprint', 'ブループリントで編集')}</Button>
               </div>
               <dl className="stage-ch-plan-grid">
-                <dt>{text('定位', 'Role', '章の役割')}</dt><dd>{blueprint.role || '—'}</dd>
+                <dt>{text('定位', 'Role', '章の役割')}</dt><dd>{roleLabels ? text(roleLabels.zhCN, roleLabels.enUS, roleLabels.jaJP) : blueprint.role || '—'}</dd>
                 <dt>{text('出场角色', 'Characters', '登場人物')}</dt>
                 <dd>{blueprint.characters.length > 0
                   ? <span className="stage-ch-chips">{blueprint.characters.map(name => <span key={name} className="stage-ch-chip">{name}</span>)}</span>

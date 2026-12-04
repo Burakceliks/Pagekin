@@ -78,7 +78,7 @@ function SuggestionCard({ card, check, drafted, unsaved }: { card: ContinuitySug
 function chapterList(chapters: readonly number[], text: LocalizedText) {
   const first = chapters[0]
   const last = chapters.at(-1)
-  return first === last ? text(`第 ${first} 章`, `chapter ${first}`, `第${first}章`) : text(`第 ${first}–${last} 章`, `chapters ${first}–${last}`, `第${first}〜${last}章`)
+  return first === last ? text(`第 ${first} 章`, `chapter ${first}`, `第${first}章`) : text(`第 ${first}–${last} 章`, `chapters ${first}–${last}`, `第${first}–${last}章`)
 }
 
 export default function LaterBlueprintSuggestions({ check, projectKey, pendingOnly }: {
