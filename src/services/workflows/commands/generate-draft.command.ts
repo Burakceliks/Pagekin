@@ -58,7 +58,7 @@ import type { FinalizedContinuityProjection } from '../../../shared/finalized-co
 import { chapterThreadTasks, parseChapterThreadTasks, type ChapterThreadTask } from '../../../shared/narrative-thread'
 import { activeNarrativeThreadBlock, listRelevantNarrativeThreads, readCharacterProfiles, threadScheduleNote } from '../chapter-context-readers'
 import { promptLanguageText } from '../../prompt-language'
-import { countDraftUnits, draftTargetUnitRange } from '../../../shared/draft-units'
+import { countDraftUnits, DRAFT_UNIT_NAMES, draftTargetUnitRange } from '../../../shared/draft-units'
 import type { RecoveryChapterSource } from '../../../shared/recovery-candidate'
 import type { CharacterTimelinePromptLines } from '../../../shared/character-timeline-prompt'
 import {
@@ -388,12 +388,16 @@ function draftTooShortError(
   units: number,
   targetUnits: number,
 ): Error {
-  return authorError(context.interfaceLocale, { note: note(
-    '模型已声明生成结束，但正文仅约 {units}/{targetUnits} 字，明显未达到章节目标，结果未保存。请提高最大输出 Tokens、降低本章目标字数，或改用输出能力更强的模型后重试。',
-    'The model reported completion, but the draft is only about {units}/{targetUnits} units and clearly misses the chapter target, so it was not saved. Increase the maximum output tokens, lower the chapter target, or use a model with greater output capacity and try again.',
-    'モデルは生成を終了しましたが、本文は目標（{targetUnits}）に対して約 {units} と短いため、保存しませんでした。「Max output tokens」を増やすか、章の目標の長さを減らすか、より長い本文を出力できるモデルでやり直してください。',
-    { units, targetUnits },
-  ) })
+  const ja = 'モデルは生成を終了しましたが、本文は目標（{targetUnits}）に対して約 {units} と短いため、保存しませんでした。「Max output tokens」を増やすか、章の目標の長さを減らすか、より長い本文を出力できるモデルでやり直してください。'
+  return authorError(context.interfaceLocale, { note: workflowWritingLanguage(context) === 'en-US'
+    ? note(
+      '模型已声明生成结束，但正文仅约 {units}/{targetUnits} 词，明显未达到章节目标，结果未保存。请提高最大输出 Tokens、降低本章目标词数，或改用输出能力更强的模型后重试。',
+      'The model reported completion, but the draft is only about {units}/{targetUnits} words and clearly misses the chapter target, so it was not saved. Increase the maximum output tokens, lower the chapter target, or use a model with greater output capacity and try again.',
+      ja, { units, targetUnits })
+    : note(
+      '模型已声明生成结束，但正文仅约 {units}/{targetUnits} 字，明显未达到章节目标，结果未保存。请提高最大输出 Tokens、降低本章目标字数，或改用输出能力更强的模型后重试。',
+      'The model reported completion, but the draft is only about {units}/{targetUnits} units and clearly misses the chapter target, so it was not saved. Increase the maximum output tokens, lower the chapter target, or use a model with greater output capacity and try again.',
+      ja, { units, targetUnits }) })
 }
 
 function chapterLengthContractText(writingLanguage: WritingLanguage, targetUnits: number): string {
@@ -1385,13 +1389,14 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
       })
     })
 
-    callbacks.log(uiText(
-      `草稿已自动入库保存为版本 v${nextVersion}（${countDraftUnits(cleanDraftText)} 字）`,
-      `Draft saved automatically as version v${nextVersion} (${countDraftUnits(cleanDraftText)} ${pluralEn(countDraftUnits(cleanDraftText), 'unit')})`,
-    ))
     const units = countDraftUnits(cleanDraftText), { maximum } = draftTargetUnitRange(targetChars)
+    const unit = DRAFT_UNIT_NAMES[workflowWritingLanguage(context)]
+    callbacks.log(uiText(
+      `草稿已自动入库保存为版本 v${nextVersion}（${units} ${unit.zh}）`,
+      `Draft saved automatically as version v${nextVersion} (${units} ${pluralEn(units, unit.en)})`,
+    ))
     if (units > maximum) callbacks.log(uiText(
-      `第${this.chapterInfo.chapterNumber}章字数超过约定`,
+      `第${this.chapterInfo.chapterNumber}章${unit.zh}数超过约定`,
       `Chapter ${this.chapterInfo.chapterNumber} exceeds the agreed length.`,
     ))
     return cleanDraftText
@@ -1464,10 +1469,10 @@ export class GenerateDraftCommand extends BaseWorkflowCommand {
     while (this.shouldAutoContinue(draft, params.targetChars, rounds, lastFinishReason)) {
       if (params.context.cancelled) break
       rounds += 1
-      const currentChars = countDraftUnits(draft)
+      const currentChars = countDraftUnits(draft), unit = DRAFT_UNIT_NAMES[params.writingLanguage]
       params.callbacks.log(uiText(
-        `  自动续写第 ${rounds} 段：当前约 ${currentChars}/${params.targetChars} 字`,
-        `  Auto-continuation ${rounds}: currently about ${currentChars}/${params.targetChars} units`,
+        `  自动续写第 ${rounds} 段：当前约 ${currentChars}/${params.targetChars} ${unit.zh}`,
+        `  Auto-continuation ${rounds}: currently about ${currentChars}/${params.targetChars} ${pluralEn(params.targetChars, unit.en)}`,
       ))
 
       const range = draftTargetUnitRange(params.targetChars)
@@ -1597,7 +1602,7 @@ ${visibleDraft}`,
       if (addition.finishReason === 'length' && mergedDelta < 300) {
         params.callbacks.replaceText?.(draft)
         if (noProgressRecoveryUsed) {
-          throw authorError(params.context.interfaceLocale, { note: note('唯一一次无进展恢复请求仍未增加足够的新正文，结果未保存。请缩短章节目标后重试。', 'The single no-progress recovery request still did not add enough new prose, so the result was not saved. Shorten the chapter target and try again.', '一度再開しても十分な本文が追加されなかったため、保存しませんでした。章の目標字数を減らしてから、もう一度お試しください。') })
+          throw authorError(params.context.interfaceLocale, { note: note('唯一一次无进展恢复请求仍未增加足够的新正文，结果未保存。请缩短章节目标后重试。', 'The single no-progress recovery request still did not add enough new prose, so the result was not saved. Shorten the chapter target and try again.', '一度再開しても十分な本文が追加されなかったため、保存しませんでした。章の目標の長さを減らしてから、もう一度お試しください。') })
         }
         noProgressRecoveryUsed = true
         recoveryPending = true
@@ -1668,9 +1673,10 @@ ${visibleDraft}`,
     }
     const originalUnits = countDraftUnits(params.candidate.text)
     if (originalUnits <= range.maximum || params.alreadyAttempted) return original()
+    const unit = DRAFT_UNIT_NAMES[params.writingLanguage]
     params.callbacks.log(uiText(
-      `  正文约 ${originalUnits} 字，超出参考上限 ${range.maximum} 字，执行唯一一次压缩修订`,
-      `  Draft is about ${originalUnits} units, above the reference maximum of ${range.maximum}; running the single condense revision`,
+      `  正文约 ${originalUnits} ${unit.zh}，超出参考上限 ${range.maximum} ${unit.zh}，执行唯一一次压缩修订`,
+      `  Draft is about ${originalUnits} ${pluralEn(originalUnits, unit.en)}, above the reference maximum of ${range.maximum}; running the single condense revision`,
     ))
     const authorMaterial = draftAuthorMaterialBlock(params.writingLanguage, params)
     const lengthContract = chapterLengthContractText(params.writingLanguage, params.targetChars)
