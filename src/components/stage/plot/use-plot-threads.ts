@@ -37,12 +37,12 @@ const EMPTY_PLAN: NarrativeThreadPlanInput = {
   title: '', type: '', targetStartChapter: 1, targetEndChapter: 1, authorIntent: '',
 }
 
-export const STATUS_LABELS: Record<NarrativeThreadView['status'], [string, string]> = {
-  planned: ['已计划', 'Planned'],
-  planted: ['已埋设', 'Planted'],
-  progressing: ['推进中', 'Progressing'],
-  resolved: ['已解决', 'Resolved'],
-  abandoned: ['已放弃', 'Abandoned'],
+export const STATUS_LABELS: Record<NarrativeThreadView['status'], [string, string, string]> = {
+  planned: ['已计划', 'Planned', '計画済み'],
+  planted: ['已埋设', 'Planted', '仕込み済み'],
+  progressing: ['推进中', 'Progressing', '進展中'],
+  resolved: ['已解决', 'Resolved', '回収済み'],
+  abandoned: ['已放弃', 'Abandoned', '断念済み'],
 }
 
 export interface PlotThreadsOptions {
@@ -192,11 +192,13 @@ export function usePlotThreads(projectKey: string, {
     ? text(
         '没有已配置且可用于文本生成的模型。请先在设置中添加生成模型。',
         'No configured model can generate text. Add a generation model in Settings first.',
+        'テキスト生成に使えるモデルが設定されていません。設定で生成モデルを追加してください。',
       )
     : !selectedModel
       ? text(
           '所选识别模型已不可用，请重新选择。',
           'The selected analysis model is unavailable. Select another model.',
+          '選んだ識別モデルは使えなくなりました。モデルを選び直してください。',
         )
       : ''
   const plotModelSelectionError = generationModels.length === 0
@@ -205,6 +207,7 @@ export function usePlotThreads(projectKey: string, {
       ? text(
           '所选剧情树模型已不可用，请重新选择。',
           'The selected plot-tree model is unavailable. Select another model.',
+          '選んだプロットツリー用のモデルは使えなくなりました。モデルを選び直してください。',
         )
       : ''
 
@@ -214,7 +217,7 @@ export function usePlotThreads(projectKey: string, {
     try {
       const runs = await ipc.invokeWithProjectSession(session, 'generation:list', ['plot-tree-snapshot', 'narrative-thread-plan-candidate', 'narrative-thread-event-candidate'])
       if (isProjectSessionCurrent(session)) setGraphRuns(runs)
-    } catch { if (isProjectSessionCurrent(session)) setGraphError(text('无法读取生成历史。', 'Could not read generation history.')) }
+    } catch { if (isProjectSessionCurrent(session)) setGraphError(text('无法读取生成历史。', 'Could not read generation history.', '生成履歴を読み込めませんでした。')) }
   }, [projectKey, text])
   useEffect(() => {
     let active = true
@@ -264,7 +267,7 @@ export function usePlotThreads(projectKey: string, {
     try {
       const value = await client.open({ handle: run.handle })
       if (isProjectSessionCurrent(session) && graphClient.current === client) { showGraphRecovery(value); setGraphError('') }
-    } catch { setGraphError(text('无法恢复原生成记录。', 'Could not recover the original generation.')) }
+    } catch { setGraphError(text('无法恢复原生成记录。', 'Could not recover the original generation.', '元の生成記録を復元できませんでした。')) }
   }
   const continueGraph = async () => {
     const client = graphClient.current
@@ -277,7 +280,7 @@ export function usePlotThreads(projectKey: string, {
       if (graphClient.current === client) showGraphRecovery(value)
       assertGraphResult(value)
     } catch (error) {
-      if (graphClient.current === client) setGraphError(providerContextFailureText(error, currentInterfaceLocale()) ?? text('原运行未完成，结果已保留。', 'The original run did not complete; its output is preserved.'))
+      if (graphClient.current === client) setGraphError(providerContextFailureText(error, currentInterfaceLocale()) ?? text('原运行未完成，结果已保留。', 'The original run did not complete; its output is preserved.', '元の実行は未完了ですが、結果は残っています。'))
     } finally {
       if (graphClient.current === client) setGenerationBusy(false)
     }
@@ -297,7 +300,7 @@ export function usePlotThreads(projectKey: string, {
       await client.cancel()
       const value = await client.read()
       if (graphClient.current === client) showGraphRecovery(value)
-    } catch { setGraphError(text('取消状态尚未确认。', 'Cancellation is not confirmed.')) }
+    } catch { setGraphError(text('取消状态尚未确认。', 'Cancellation is not confirmed.', 'キャンセルされたかどうかは、まだ確認できていません。')) }
   }
 
   const reload = useCallback(async () => {
@@ -319,7 +322,7 @@ export function usePlotThreads(projectKey: string, {
       setEventDraftId(previous => previous || finalized[0]?.id || 0)
       setAiBlueprintChapter(previous => previous || nextBlueprints[0]?.chapterNumber || 0)
     } catch {
-      if (isProjectSessionCurrent(session)) toast.error(text('加载叙事线索失败', 'Could not load narrative threads'))
+      if (isProjectSessionCurrent(session)) toast.error(text('加载叙事线索失败', 'Could not load narrative threads', '伏線を読み込めませんでした。'))
     }
   }, [projectKey, text])
 
@@ -461,7 +464,7 @@ export function usePlotThreads(projectKey: string, {
     if (source.type === 'blueprint') {
       openBuiltinEditor(
         'chapter-card-editor',
-        text('章节蓝图', 'Chapter blueprint'),
+        text('章节蓝图', 'Chapter blueprint', '章のブループリント'),
         'chapter-card',
         undefined,
         source.chapterNumber,
@@ -471,7 +474,7 @@ export function usePlotThreads(projectKey: string, {
     if (source.type === 'finalized-chapter') {
       void openChapterFile(
         formatResourceUri({ kind: 'manuscript', id: source.draftId }),
-        text(`第 ${source.chapterNumber} 章定稿`, `Chapter ${source.chapterNumber} finalized draft`),
+        text(`第 ${source.chapterNumber} 章定稿`, `Chapter ${source.chapterNumber} finalized draft`, `第${source.chapterNumber}章の定稿`),
       )
       return
     }
@@ -508,7 +511,7 @@ export function usePlotThreads(projectKey: string, {
       await startGraph({ kind: 'plan', chapterNumber: blueprint.chapterNumber }, frozenModelId)
     } catch (error) {
       if (isProjectSessionCurrent(session) && !controller.signal.aborted) {
-        setAiError(providerContextFailureText(error, currentInterfaceLocale()) ?? text('未生成有效的计划候选，请重试。', 'No valid plan candidates were generated. Try again.'))
+        setAiError(providerContextFailureText(error, currentInterfaceLocale()) ?? text('未生成有效的计划候选，请重试。', 'No valid plan candidates were generated. Try again.', '有効な計画の候補を生成できませんでした。再試行してください。'))
       }
     } finally {
       if (candidateAbortRef.current === controller) candidateAbortRef.current = null
@@ -536,6 +539,7 @@ export function usePlotThreads(projectKey: string, {
         setAiError(providerContextFailureText(error, currentInterfaceLocale()) ?? text(
           '未生成带有效定稿证据的事件候选，请重试。',
           'No event candidate with valid finalized evidence was generated. Try again.',
+          '定稿から有効な根拠を示せる出来事の候補を生成できませんでした。再試行してください。',
         ))
       }
     } finally {
@@ -561,7 +565,7 @@ export function usePlotThreads(projectKey: string, {
       setPlanCandidates(previous => previous.filter(item => item !== candidate))
       await reload()
     } catch {
-      if (isProjectSessionCurrent(session)) toast.error(text('保存叙事线索失败', 'Could not save narrative thread'))
+      if (isProjectSessionCurrent(session)) toast.error(text('保存叙事线索失败', 'Could not save narrative thread', '伏線を保存できませんでした。'))
     } finally {
       if (isProjectSessionCurrent(session)) setBusy(false)
     }
@@ -588,7 +592,7 @@ export function usePlotThreads(projectKey: string, {
       setEventCandidates(previous => previous.filter(item => item !== candidate))
       await reload()
     } catch {
-      if (isProjectSessionCurrent(session)) toast.error(text('保存定稿事件失败', 'Could not save finalized event'))
+      if (isProjectSessionCurrent(session)) toast.error(text('保存定稿事件失败', 'Could not save finalized event', '定稿の出来事を保存できませんでした。'))
     } finally {
       if (isProjectSessionCurrent(session)) setBusy(false)
     }
@@ -612,7 +616,7 @@ export function usePlotThreads(projectKey: string, {
       await reload()
       return true
     } catch {
-      if (isProjectSessionCurrent(session)) toast.error(text('保存叙事线索失败', 'Could not save narrative thread'))
+      if (isProjectSessionCurrent(session)) toast.error(text('保存叙事线索失败', 'Could not save narrative thread', '伏線を保存できませんでした。'))
       return false
     } finally {
       if (isProjectSessionCurrent(session)) setBusy(false)
@@ -631,7 +635,7 @@ export function usePlotThreads(projectKey: string, {
       }
       if (isProjectSessionCurrent(session)) await reload()
     } catch {
-      if (isProjectSessionCurrent(session)) toast.error(text('删除叙事线索失败', 'Could not delete narrative thread'))
+      if (isProjectSessionCurrent(session)) toast.error(text('删除叙事线索失败', 'Could not delete narrative thread', '伏線を削除できませんでした。'))
     } finally {
       if (isProjectSessionCurrent(session)) setBusy(false)
     }
@@ -651,7 +655,7 @@ export function usePlotThreads(projectKey: string, {
         const failure = resultFailure(result)
         if (!isProjectSessionCurrent(session)) return
         if (failure && failure.code !== 'PLOT_THREAD_WRITE_FAILED') setEventError(failureText(currentInterfaceLocale(), failure))
-        else toast.error(text('保存定稿事件失败', 'Could not save finalized event'))
+        else toast.error(text('保存定稿事件失败', 'Could not save finalized event', '定稿の出来事を保存できませんでした。'))
         return
       }
       if (!isProjectSessionCurrent(session)) return
@@ -663,7 +667,7 @@ export function usePlotThreads(projectKey: string, {
       if (!isProjectSessionCurrent(session)) return
       const reason = knownAppErrorMessage(currentInterfaceLocale(), error)
       if (reason) setEventError(reason)
-      else toast.error(text('保存定稿事件失败', 'Could not save finalized event'))
+      else toast.error(text('保存定稿事件失败', 'Could not save finalized event', '定稿の出来事を保存できませんでした。'))
     } finally {
       if (isProjectSessionCurrent(session)) setBusy(false)
     }
@@ -683,14 +687,14 @@ export function usePlotThreads(projectKey: string, {
     void client.cancel()
       .then(() => client.read())
       .then(value => { if (graphClient.current === client) showGraphRecovery(value) })
-      .catch(() => setGraphError(text('取消状态尚未确认。', 'Cancellation is not confirmed.')))
+      .catch(() => setGraphError(text('取消状态尚未确认。', 'Cancellation is not confirmed.', 'キャンセルされたかどうかは、まだ確認できていません。')))
   }
 
   const saveOriginalPlotTree = () => {
     if (!graphRecovery) return
     void confirmGraph(0, graphRecovery.view.handle)
       .then(() => loadPlotTree())
-      .catch(() => setGraphError(text('无法保存原剧情树。', 'Could not save the original plot tree.')))
+      .catch(() => setGraphError(text('无法保存原剧情树。', 'Could not save the original plot tree.', '元のプロットツリーを保存できませんでした。')))
   }
 
   const rejectPlanCandidate = (candidate: BoundPlanCandidate) => setPlanCandidates(previous => previous.filter(item => item !== candidate))

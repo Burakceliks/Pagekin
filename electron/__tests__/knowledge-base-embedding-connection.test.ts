@@ -35,7 +35,7 @@ async function rebuildFailureShown(locale: 'zh-CN' | 'en-US', baseUrl: string): 
   await importText('林岚核对潮位表。', '第1章 旧港.txt', projectPath, 'openai', localModel(baseUrl), { mode: 'fts-only' })
   const result = await backfillVectors(projectPath, 'openai', localModel(baseUrl))
   expect(result.success).toBe(false)
-  return workflowMainProcessError(shownLocale(locale), resultFailure(result), '重建检索失败', 'Could not rebuild search.').message
+  return workflowMainProcessError(shownLocale(locale), resultFailure(result), '重建检索失败', 'Could not rebuild search.', '検索を再構築できませんでした。').message
 }
 
 beforeAll(() => { fs.mkdirSync(path.resolve('.runtime/.cache'), { recursive: true }) })

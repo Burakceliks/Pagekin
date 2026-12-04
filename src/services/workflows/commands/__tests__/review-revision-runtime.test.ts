@@ -129,6 +129,17 @@ describe('review/revision consumers using the main contract (synthetic transport
     }
   })
 
+  it('counts English manuscripts in words in the Chinese revision logs', async () => {
+    const project = useProjectStore.getState().currentProject!
+    useProjectStore.setState({ currentProject: { ...project, novelConfig: { ...project.novelConfig, wordsPerChapter: 1000, writingLanguage: 'en-US' } } })
+    const content = `${'revised '.repeat(1400).trim()}.`
+    const f = setup([{ content, finishReason: 'stop' }], [], { ...source, content: `${'source '.repeat(1000).trim()}.` })
+    await expect(f.command('refine-draft').execute(f.args)).resolves.toBe(content)
+    const logs = f.args.callbacks.log.mock.calls.map(([text]) => text)
+    expect(logs).toContainEqual(expect.stringMatching(/^修稿完成（1400 词），修订稿版本 r\d+$/u))
+    expect(logs).toContain('第1章词数超过约定')
+  })
+
   it.each(['zh-CN', 'en-US'] as const)('limits ordinary time judgments to draft precision while preserving conflict checks in %s', async language => {
     const project = useProjectStore.getState().currentProject!
     useProjectStore.setState({ currentProject: { ...project, novelConfig: { ...project.novelConfig, writingLanguage: language } } })

@@ -5,7 +5,7 @@ import { shown } from '../../i18n/__tests__/shown-locale'
 import { codeOf, failureCode, note } from '../../shared/failure'
 import { failureOr } from '../failure-reason'
 
-const SAVE = note('草稿保存失败', 'Could not save the draft')
+const SAVE = note('草稿保存失败', 'Could not save the draft', '下書きを保存できませんでした。')
 
 it('原因说不清时保留这一处的说明', () => {
   const zh = shown('zh-CN'); const en = shown('en-US')

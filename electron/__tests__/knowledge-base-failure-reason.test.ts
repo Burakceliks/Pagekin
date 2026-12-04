@@ -29,7 +29,7 @@ function failKnowledgeCopyWrite(error: NodeJS.ErrnoException) {
 }
 
 const rebuildShown = (result: { error?: string; errorCode?: string }) =>
-  workflowMainProcessError(shown('zh-CN'), resultFailure(result), '重建检索失败', 'Could not rebuild search.').message
+  workflowMainProcessError(shown('zh-CN'), resultFailure(result), '重建检索失败', 'Could not rebuild search.', '検索を再構築できませんでした。').message
 
 beforeAll(() => { fs.mkdirSync(path.resolve('.runtime/.cache'), { recursive: true }) })
 

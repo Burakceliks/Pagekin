@@ -78,7 +78,7 @@ beforeEach(async () => {
   backend.install()
   for (const spy of Object.values(workflows)) spy.mockClear()
   startWorkflow = vi.fn(async () => 'chapter-run')
-  useLocaleStore.setState({ locale: 'zh-CN' })
+  useLocaleStore.setState({ interfaceLocale: 'zh-CN', locale: 'zh-CN' })
   useProjectStore.setState({ currentProject: chapterProject() })
   setActiveProjectSessionContext(SESSION)
   useEditorStore.setState({ tabs: [], activeTabId: null, draftLedgers: {} })
@@ -113,6 +113,16 @@ describe('单章视图的主按钮随五种状态变化', () => {
     expect({ number: chapterInfo.chapterNumber, title: chapterInfo.title, purpose: chapterInfo.purpose, characters: chapterInfo.characters })
       .toEqual({ number: 3, title: '雨夜车站', purpose: BLUEPRINT.purpose, characters: ['林舟', '老周'] })
     expect(started()[0].type).toBe('chapter_creation')
+  })
+
+  it('待写、日文界面：本章蓝图的标题、字段名和内置定位都显示日文', async () => {
+    useLocaleStore.setState({ interfaceLocale: 'ja-JP', locale: 'en-US' })
+    await mount()
+    await act(async () => openChapterPlan(3, BLUEPRINT.title, SESSION))
+    await expect.element(page.getByRole('heading', { name: 'この章のブループリント' })).toBeVisible()
+    const plan = page.getByRole('region', { name: 'この章のブループリント' }).element()
+    const role = [...plan.querySelectorAll('dt')].find(term => term.textContent === '章の役割')
+    expect(role?.nextElementSibling?.textContent).toBe('展開')
   })
 
   it('草稿：主按钮是 AI 审稿，按勾选的检查维度对当前正文启动审稿', async () => {
